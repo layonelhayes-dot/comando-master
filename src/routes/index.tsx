@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { executeProjectChanges } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Activity, AlertCircle, Check, CheckCircle2, ChevronDown, ChevronRight,
@@ -39,24 +39,39 @@ function Index() {
   const [executionKey, setExecutionKey] = useState("");
   const [pendingRequest, setPendingRequest] = useState("");
 
-  const send = () => {
+  const send = async () => {
     const value = draft.trim();
     if (!value && !attachments.length) return;
-    setMessages((m) => [...m, { role: "user", text: value || "Anexos enviados: " + attachments.join(", ") }]);
-    setPendingRequest(value || "Anexos enviados: " + attachments.join(", "));
+    const request = value || "Anexos enviados: " + attachments.join(", ");
+    setMessages((m) => [...m, { role: "user", text: request }]);
+    setPendingRequest(request);
     setDraft("");
     setAttachments([]);
     setIsThinking(true);
-    setPlanReady(mode === "Criar");
+    setPlanReady(false);
     setApproved(false);
+
+    if (mode === "Criar") {
+      setMessages((m) => [...m, { role: "assistant", agent: "GEMINI + CHATGPT", text: "IDEIA RECEBIDA. Gemini fará a primeira análise; em seguida, ChatGPT vai revisar criticamente os pontos e consolidar um único parecer. Nenhum arquivo será alterado nesta etapa." }]);
+      try {
+        const result = await analyzeProjectIdea({ data: { project, request } });
+        setMessages((m) => [...m, { role: "assistant", agent: "PARECER CONJUNTO — GEMINI + CHATGPT", text: result.report }]);
+        setPlanReady(true);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Falha inesperada na análise.";
+        setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE CONJUNTA. " + message + "\\n\\nNenhuma alteração foi feita no repositório." }]);
+      } finally {
+        setIsThinking(false);
+      }
+      return;
+    }
+
     window.setTimeout(() => {
       setMessages((m) => [...m, {
         role: "assistant",
         agent: mode === "Conversar" ? "GEMINI" : "CHATGPT",
-        text: mode === "Criar"
-          ? "Entendi sua solicitação. Preparei um plano inicial para o projeto " + project + ". Revise a solicitação e use CONFIRMAR para autorizar a próxima etapa.\n\n• Analisar a estrutura atual\n• Identificar os arquivos necessários\n• Implementar a alteração preservando o restante do projeto"
-          : mode === "Analisar"
-          ? "Análise concluída. Posso aprofundar os pontos técnicos ou transformar as recomendações em um plano de implementação."
+        text: mode === "Analisar"
+          ? "Análise concluída. Posso aprofundar os pontos técnicos ou transformar as recomendações em uma ideia para revisão conjunta no modo Criar."
           : "Entendido. Vamos explorar essa ideia sem modificar os arquivos do projeto."
       }]);
       setIsThinking(false);
@@ -152,7 +167,7 @@ function Index() {
             {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "CHATGPT"}</div>}
             <p>{m.text}</p>
           </article>)}
-          {isThinking && <div className="thinking"><span className="online-dot"/> {modeAgents.join(" + ")} PROCESSANDO...</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
+          {isThinking && <div className="thinking"><span className="online-dot"/> {mode === "Criar" ? "GEMINI + CHATGPT ANALISANDO..." : modeAgents.join(" + ") + " PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
         </div>
       </section>}
 
