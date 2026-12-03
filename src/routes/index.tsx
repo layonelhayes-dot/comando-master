@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
+import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
@@ -53,7 +54,7 @@ export function KsiApp() {
   }, []);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([
-    { role: "assistant", agent: "CHATGPT", text: "Command Center iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
+    { role: "assistant", agent: "CHATGPT", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
   ]);
   const [planReady, setPlanReady] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
@@ -210,6 +211,7 @@ export function KsiApp() {
 
       <header className="topbar">
         <div className="header-brand-group">
+          <img src={ksiLogo} alt="Logo oficial KSI" style={{ width: 54, height: 54, objectFit: "contain", flex: "0 0 54px", filter: "drop-shadow(0 0 9px rgba(0,255,102,.28))" }} />
           <div className="brand-lockup" aria-label="KSI — Kinetic Synthesis Interface">
             <div className="brand-wordmark">KS<span>I</span></div>
             <div className="brand-subtitle">KINETIC SYNTHESIS INTERFACE <span>//</span> MULTI-AGENT ORCHESTRATOR</div>
