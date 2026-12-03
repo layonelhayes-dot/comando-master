@@ -16,7 +16,8 @@
     "@capacitor/device": "^7.0.2",
     "@capacitor/filesystem": "^7.1.0",
     "@capacitor/local-notifications": "^7.0.2",
-    "@capacitor/network": "^7.0.2"
+    "@capacitor/network": "^7.0.2",
+    "@capacitor/app": "^7.0.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
