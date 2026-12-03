@@ -28,6 +28,7 @@ async function github<T>(token: string, path: string, init: RequestInit = {}): P
     },
   });
   if (!response.ok) throw new Error(`GitHub (${response.status}): ${(await response.text()).slice(0, 400)}`);
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -273,7 +274,7 @@ Deno.serve(async (req) => {
         defaultBranch:r.default_branch, updatedAt:r.updated_at, url:r.html_url
       }))});
     }
-    if (action === "github-tree" || action === "github-file" || action === "github-workflows" || action === "github-runs") {
+    if (action === "github-tree" || action === "github-file" || action === "github-workflows" || action === "github-runs" || action === "github-dispatch") {
       if (typeof body.project !== "string") return json({error:"Repositório inválido."},400);
       const repo = await getRepository(githubToken, body.project);
       if (action === "github-tree") {
@@ -287,6 +288,14 @@ Deno.serve(async (req) => {
         if (!item) return json({error:"Arquivo não encontrado na branch atual."},404);
         const content = await readBlob(githubToken, repo.repository, item.sha);
         return json({path:item.path, content:content.slice(0,50000), truncated:content.length>50000, sha:item.sha});
+      }
+      if (action === "github-dispatch") {
+        const workflowId = Number(body.workflowId);
+        if (!Number.isInteger(workflowId) || workflowId <= 0) return json({error:"Workflow inválido."},400);
+        await github<void>(githubToken, `/repos/${repo.repository}/actions/workflows/${workflowId}/dispatches`, {
+          method:"POST", body:JSON.stringify({ref:repo.branch})
+        });
+        return json({success:true,branch:repo.branch,message:"Workflow iniciado no GitHub Actions."});
       }
       if (action === "github-workflows") {
         const data = await github<{workflows:Array<{id:number;name:string;path:string;state:string;html_url:string}>(
