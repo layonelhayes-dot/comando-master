@@ -1,5 +1,8 @@
 # KSIC — KSI Core Runtime
 
+> KSI significa **Kinetic Solutions Interface**. KSIC é a ferramenta interna de runtime, APIs e geração de aplicativos da plataforma KSI.
+
+
 KSIC is the KSI-owned, Capacitor-compatible application runtime. Its long-term role is to replace the third-party Capacitor runtime, not merely rename or wrap it.
 
 ## Runtime architecture
