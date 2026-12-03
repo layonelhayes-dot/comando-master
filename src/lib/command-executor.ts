@@ -83,10 +83,15 @@ async function runChatGPT(apiKey: string, request: string, project: string, anal
 
 export const executeProjectChanges = createServerFn({ method: "POST" })
   .inputValidator(z.object({
-    project: z.string().min(1).max(100).regex(/^[a-zA-Z0-9_.-]+$/),
+    project: z.enum(["comando-master", "Controle", "molde-master", "pdv-loja-paqueta"]),
     request: z.string().min(3).max(8000),
+    accessKey: z.string().min(1).max(256),
   }))
   .handler(async ({ data }) => {
+    const executionKey = process.env.COMMAND_CENTER_EXECUTION_KEY;
+    if (!executionKey || data.accessKey !== executionKey) {
+      throw new Error("Acesso negado. Informe a chave de execução configurada no servidor.");
+    }
     const githubToken = process.env.GITHUB_TOKEN;
     const geminiKey = process.env.GEMINI_API_KEY;
     const openaiKey = process.env.OPENAI_API_KEY;
