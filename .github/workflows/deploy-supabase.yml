@@ -60,16 +60,16 @@ jobs:
             supabase db push --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD" --yes
           else
             migration_sql="$(cat supabase/migrations/20261203000100_ksi_integration_vault.sql)"
-            migration_payload="$(jq -n --arg query "$migration_sql" '{query: $query, read_only: false}')"
+            migration_payload="$(jq -n --arg query "$migration_sql" --arg name "20261203000100_ksi_integration_vault" '{query: $query, name: $name}')"
             migration_status="$(curl -sS -o /tmp/ksi-migration-response.json -w "%{http_code}" \
-              --request POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/database/query" \
+              --request POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/database/migrations" \
               --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
               --header "Content-Type: application/json" \
               --data "$migration_payload")"
-            if [ "$migration_status" = "201" ]; then
+            if [ "$migration_status" = "200" ]; then
               echo "KSI integration vault database migration applied through the Supabase Management API."
             else
-              echo "::warning::Migration not applied through Management API (HTTP $migration_status). Configure SUPABASE_DB_PASSWORD or grant database_write to SUPABASE_ACCESS_TOKEN."
+              echo "::warning::Migration not applied through Management API (HTTP $migration_status). Configure SUPABASE_DB_PASSWORD or grant database_migrations_write to SUPABASE_ACCESS_TOKEN."
               cat /tmp/ksi-migration-response.json
             fi
           fi
