@@ -1,6 +1,6 @@
-# KSI
+# KSI — Kinetic Solutions Interface
 
-**KSI — Kinetic Synthesis Interface // Multi-Agent Orchestrator**
+**KSI — Kinetic Solutions Interface // Multi-Agent Orchestrator**
 
 KSI é uma interface de orquestração multiagente para analisar projetos, planejar alterações e coordenar integrações com serviços de IA, GitHub e Supabase.
 
