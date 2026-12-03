@@ -118,6 +118,9 @@ jobs:
           manifest = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
           permission = '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'
+          camera_permission = '<uses-permission android:name="android.permission.CAMERA" />'
+          if camera_permission not in xml:
+              xml = xml.replace("<application", camera_permission + "\\n    <application", 1)
           notification_permission = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
           if notification_permission not in xml:
               xml = xml.replace("<application", notification_permission + "\\n    <application", 1)
