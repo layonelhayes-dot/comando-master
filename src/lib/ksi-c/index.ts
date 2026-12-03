@@ -1,2 +1,3 @@
 export * from "./contracts";
-export { bootKsiCRuntime, getKsiCRuntimeInfo } from "./runtime";
+export { registerKsiCModule, getKsiCModuleInfo, getKsiCRegisteredCapabilities } from "./modules";
+export { bootKsiCRuntime, getKsiCRuntimeInfo, stopKsiCRuntime } from "./runtime";
