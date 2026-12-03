@@ -73,12 +73,12 @@ jobs:
         working-directory: android-wrapper
         run: npx cap add android
 
-      - name: Install first-party KSIC Kotlin bridge
+      - name: Install first-party KSIC Android bridge
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
-          source = Path("android-wrapper/native-src/main/java/com/commandcenter/mobile/KSINativePlugin.kt")
+          source = Path("android-wrapper/native-src/main/java/com/commandcenter/mobile/KSINativePlugin.java")
           target = Path("android-wrapper/android/app/src/main/java/com/commandcenter/mobile/KSINativePlugin.kt")
           target.parent.mkdir(parents=True, exist_ok=True)
           target.write_text(source.read_text())
@@ -119,7 +119,7 @@ jobs:
           if permission not in xml:
               xml = xml.replace("<application", permission + "\n    <application", 1)
           manifest.write_text(xml)
-          print("Ponte Kotlin KSIC copiada e registrada no host Android.")
+          print("Ponte KSIC Java copiada e registrada no host Android.")
           PY
 
       - name: Configure KSI password-recovery deep link
