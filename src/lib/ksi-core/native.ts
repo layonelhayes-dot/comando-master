@@ -1,6 +1,5 @@
 import { Capacitor } from "@capacitor/core";
 import { Camera } from "@capacitor/camera";
-import { Filesystem, Directory } from "@capacitor/filesystem";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
 import { KsiNative } from "../ksi-c/native-bridge";
@@ -32,12 +31,17 @@ export async function requestKsiCameraPermission() {
 
 export async function saveKsiLocalFile(name: string, data: string) {
   if (!/^[a-zA-Z0-9._-]{1,100}$/.test(name)) throw new Error("Nome de arquivo inválido.");
-  return Filesystem.writeFile({ path: "ksi/" + name, data, directory: Directory.Data, recursive: true });
+  if (isKsiNative()) return KsiNative.writeFile({ name, data });
+  localStorage.setItem("ksi.file." + name, data);
+  return { uri: "localStorage:ksi.file." + name };
 }
 
 export async function readKsiLocalFile(name: string) {
   if (!/^[a-zA-Z0-9._-]{1,100}$/.test(name)) throw new Error("Nome de arquivo inválido.");
-  return Filesystem.readFile({ path: "ksi/" + name, directory: Directory.Data });
+  if (isKsiNative()) return KsiNative.readFile({ name });
+  const data = localStorage.getItem("ksi.file." + name);
+  if (data === null) throw new Error("Arquivo KSI não encontrado.");
+  return { data };
 }
 
 export async function setKsiLocalValue(key: string, value: string) {
