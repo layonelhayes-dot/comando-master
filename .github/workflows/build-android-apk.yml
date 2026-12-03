@@ -55,6 +55,9 @@ jobs:
 
       - name: Bundle the real Command Center interface locally
         working-directory: android-wrapper
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run android:bundle
 
       - name: Generate Android project
