@@ -19,6 +19,13 @@ describe("KSI chat credential intake", () => {
     expect(parsed?.sanitizedMessage).toContain("[CREDENCIAL RECEBIDA E PROTEGIDA]");
   });
 
+  it("redacts incomplete credential messages instead of passing secrets to an AI agent", () => {
+    const parsed = extractSupabaseCredentials("SUPABASE_SECRET_KEY=sb_secret_do_not_leak");
+    expect(parsed).not.toBeNull();
+    expect(parsed?.missingFields).toContain("URL HTTPS válida do projeto Supabase");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_secret_do_not_leak");
+  });
+
   it("does not accept a URL outside Supabase", () => {
     expect(extractSupabaseCredentials(
       "SUPABASE_URL=https://attacker.example\nSUPABASE_PUBLISHABLE_KEY=sb_publishable_test",
