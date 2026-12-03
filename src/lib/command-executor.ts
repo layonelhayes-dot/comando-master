@@ -341,3 +341,28 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
     const footer = "\n\n---\n**Cobertura desta execução:** " + inventory.length + " arquivo(s) lido(s) integralmente, distribuídos em " + analysisUnits.length + " parte(s) de análise e " + batches.length + " lote(s). " + unreadable.length + " arquivo(s) candidato(s) não puderam ser acessados. A análise cobriu arquivos de código/configuração em src/, supabase/ e arquivos selecionados da raiz; dependências, builds, arquivos gerados e binários foram excluídos. Nenhum arquivo foi alterado.";
     return { report: finalReport + footer };
   });
+
+export const listDailyAuditAlerts = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const githubToken = process.env.GITHUB_TOKEN;
+    if (!githubToken) throw new Error("GITHUB_TOKEN não está configurado no servidor.");
+    const issues = await github<Array<{
+      number: number;
+      title: string;
+      body?: string | null;
+      html_url: string;
+      created_at: string;
+      updated_at: string;
+      pull_request?: unknown;
+    }>>(
+      githubToken,
+      "/repos/" + OWNER + "/comando-master/issues?state=open&labels=daily-audit&per_page=100"
+    );
+    return {
+      alerts: issues
+        .filter(issue => !issue.pull_request)
+        .map(({ number, title, body, html_url, created_at, updated_at }) => ({
+          number, title, body: body ?? "", url: html_url, createdAt: created_at, updatedAt: updated_at,
+        })),
+    };
+  });
