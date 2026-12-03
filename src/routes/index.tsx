@@ -258,8 +258,14 @@ function Index() {
         .message{width:fit-content;max-width:min(76%,680px);padding:11px 15px;border:1px solid #00ff6645!important;border-radius:17px!important;background:rgba(3,15,8,.84)!important;backdrop-filter:blur(8px)!important;box-shadow:0 3px 14px rgba(0,0,0,.28),0 0 12px rgba(0,255,102,.08)!important;text-shadow:none;font-size:13px;line-height:1.6}
         .message-user{align-self:flex-end;text-align:left;border-color:#00ff6680!important;background:rgba(0,75,35,.88)!important;border-bottom-right-radius:5px!important}
         .message-ai{align-self:flex-start;text-align:left;border-bottom-left-radius:5px!important}
+        /* Balões sem preenchimento: somente o texto permanece visível */
+        .message,.message-user,.message-ai{background:transparent!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important}
+        .message{ text-shadow:0 0 8px rgba(0,0,0,.95),0 0 5px rgba(0,255,102,.25)}
         .message-agent{justify-content:flex-start;margin-bottom:6px}
         .thinking{text-align:left;align-self:flex-start}
+        /* Remove qualquer contorno/forma do botão: fica apenas o ícone */
+        .confirm-button{background:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;clip-path:none!important;border-radius:0!important}
+        .confirm-button:focus,.confirm-button:focus-visible{outline:0!important;box-shadow:none!important}
         @media(max-width:700px){
           .confirm-button{top:48%;width:58px;height:58px}
           .message{max-width:86%;font-size:12px;padding:10px 12px}
