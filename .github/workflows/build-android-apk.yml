@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - android/apk-wrapper
+      - android/local-native-app
     paths:
       - "android-wrapper/**"
       - ".github/workflows/build-android-apk.yml"
@@ -42,9 +43,16 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Install application dependencies
+        run: npm install --no-audit --no-fund
+
       - name: Install Capacitor dependencies
         working-directory: android-wrapper
-        run: npm install
+        run: npm install --no-audit --no-fund
+
+      - name: Bundle the real Command Center interface locally
+        working-directory: android-wrapper
+        run: npm run android:bundle
 
       - name: Generate Android project
         working-directory: android-wrapper
