@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
@@ -106,16 +106,15 @@ export function Index() {
       return;
     }
 
-    window.setTimeout(() => {
-      setMessages((m) => [...m, {
-        role: "assistant",
-        agent: mode === "Conversar" ? "GEMINI" : "CHATGPT",
-        text: mode === "Analisar"
-          ? "Análise concluída. Posso aprofundar os pontos técnicos ou transformar as recomendações em uma ideia para revisão conjunta no modo Criar."
-          : "Entendido. Vamos explorar essa ideia sem modificar os arquivos do projeto."
-      }]);
+    try {
+      const result = await converseWithGemini({ data: { message: request, accessKey: executionKey } });
+      setMessages((m) => [...m, { role: "assistant", agent: "GEMINI", text: result.reply }]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
+      setMessages((m) => [...m, { role: "assistant", agent: "GEMINI", text: "NÃO FOI POSSÍVEL CONECTAR AO GEMINI. " + message }]);
+    } finally {
       setIsThinking(false);
-    }, 650);
+    }
   };
 
   const nodes = [
