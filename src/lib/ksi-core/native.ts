@@ -5,11 +5,11 @@ import { KsiNative, callKsiHost, isKsiHostAvailable } from "../ksi-c/native-brid
 export type KsiCapability = "device.read" | "network.read" | "camera.permission" | "storage.read" | "storage.write" | "notification.schedule";
 export const KSI_CAPABILITIES: readonly KsiCapability[] = ["device.read", "network.read", "camera.permission", "storage.read", "storage.write", "notification.schedule"] as const;
 
-export function isKsiNative(): boolean { return Capacitor.isNativePlatform(); }
+export function isKsiNative(): boolean { return isKsiHostAvailable() || Capacitor.isNativePlatform(); }
 
 export async function getKsiDeviceInfo() {
   if (!isKsiNative()) return { platform: "web", model: "Browser", operatingSystem: "unknown" };
-  if (isKsiHostAvailable()) return callKsiHost("device.info");
+  if (isKsiHostAvailable()) return callKsiHost<{ platform: string; model: string; operatingSystem: string; osVersion: string; manufacturer: string; isVirtual: boolean }>("device.info");
   return KsiNative.getDeviceInfo();
 }
 
@@ -18,7 +18,7 @@ export async function getKsiNetworkStatus() {
     const connected = typeof navigator === "undefined" ? true : navigator.onLine;
     return { connected, connectionType: connected ? "unknown" : "none" };
   }
-  if (isKsiHostAvailable()) return callKsiHost("network.status");
+  if (isKsiHostAvailable()) return callKsiHost<{ connected: boolean; connectionType: string }>("network.status");
   return KsiNative.getNetworkStatus();
 }
 
@@ -32,7 +32,7 @@ export async function requestKsiCameraPermission() {
 export async function saveKsiLocalFile(name: string, data: string) {
   if (!/^[a-zA-Z0-9._-]{1,100}$/.test(name)) throw new Error("Nome de arquivo inválido.");
   if (isKsiNative()) {
-    if (isKsiHostAvailable()) return callKsiHost("file.write", { name, data });
+    if (isKsiHostAvailable()) return callKsiHost<{ uri: string }>("file.write", { name, data });
     return KsiNative.writeFile({ name, data });
   }
   localStorage.setItem("ksi.file." + name, data);
@@ -42,7 +42,7 @@ export async function saveKsiLocalFile(name: string, data: string) {
 export async function readKsiLocalFile(name: string) {
   if (!/^[a-zA-Z0-9._-]{1,100}$/.test(name)) throw new Error("Nome de arquivo inválido.");
   if (isKsiNative()) {
-    if (isKsiHostAvailable()) return callKsiHost("file.read", { name });
+    if (isKsiHostAvailable()) return callKsiHost<{ data: string }>("file.read", { name });
     return KsiNative.readFile({ name });
   }
   const data = localStorage.getItem("ksi.file." + name);
@@ -71,7 +71,7 @@ export async function getKsiLocalValue(key: string) {
     if (legacyKey) {
       const legacy = await Preferences.get({ key: legacyKey });
       if (legacy.value !== null) {
-        await KsiNative.setValue({ key, value: legacy.value });
+        await setKsiLocalValue(key, legacy.value);
         return legacy;
       }
     }
