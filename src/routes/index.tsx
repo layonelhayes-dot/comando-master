@@ -51,15 +51,26 @@ function Index() {
     setPlanReady(false);
     setApproved(false);
 
-    if (mode === "Criar") {
-      setMessages((m) => [...m, { role: "assistant", agent: "GEMINI + CHATGPT", text: "IDEIA RECEBIDA. Gemini fará a primeira análise; em seguida, ChatGPT vai revisar criticamente os pontos e consolidar um único parecer. Nenhum arquivo será alterado nesta etapa." }]);
+    if (mode === "Criar" || mode === "Analisar") {
+      const isAnalysisMode = mode === "Analisar";
+      setMessages((m) => [...m, {
+        role: "assistant",
+        agent: isAnalysisMode ? "CHATGPT — LEITURA REAL DO REPOSITÓRIO" : "GEMINI + CHATGPT",
+        text: isAnalysisMode
+          ? "ANÁLISE INICIADA. Vou consultar o repositório no GitHub, ler os arquivos relevantes e avaliar o conteúdo antes de responder. Nenhum arquivo será alterado."
+          : "IDEIA RECEBIDA. Gemini fará a primeira análise; em seguida, ChatGPT vai revisar criticamente os pontos e consolidar um único parecer. Nenhum arquivo será alterado nesta etapa."
+      }]);
       try {
         const result = await analyzeProjectIdea({ data: { project, request, accessKey: executionKey } });
-        setMessages((m) => [...m, { role: "assistant", agent: "PARECER CONJUNTO — GEMINI + CHATGPT", text: result.report }]);
-        setPlanReady(true);
+        setMessages((m) => [...m, {
+          role: "assistant",
+          agent: isAnalysisMode ? "RELATÓRIO DE ANÁLISE — ARQUIVOS LIDOS" : "PARECER CONJUNTO — GEMINI + CHATGPT",
+          text: result.report
+        }]);
+        setPlanReady(!isAnalysisMode);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha inesperada na análise.";
-        setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE CONJUNTA. " + message + "\n\nNenhuma alteração foi feita no repositório." }]);
+        setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE. " + message + "\n\nNenhuma alteração foi feita no repositório." }]);
       } finally {
         setIsThinking(false);
       }
