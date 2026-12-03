@@ -1,21 +1,22 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { callKsiHost, isKsiHostAvailable } from "../lib/ksi-c/native-bridge";
 
 type TestHost = {
-  onmessage: ((event: MessageEvent) => void) | null;
+  listeners: Array<(event: { data: unknown }) => void>;
+  addEventListener: (type: "message", listener: (event: { data: unknown }) => void) => void;
   postMessage: (message: string) => void;
 };
 
 const host: TestHost = {
-  onmessage: null,
+  listeners: [],
+  addEventListener(_type, listener) { host.listeners.push(listener); },
   postMessage(message) {
     const request = JSON.parse(message) as { id: string; method: string; args: Record<string, unknown> };
     queueMicrotask(() => {
-      host.onmessage?.(new MessageEvent("message", {
-        data: JSON.stringify(request.method === "test.fail"
-          ? { id: request.id, ok: false, error: "Expected test failure" }
-          : { id: request.id, ok: true, result: { received: request.args } }),
-      }));
+      const data = JSON.stringify(request.method === "test.fail"
+        ? { id: request.id, ok: false, error: "Expected test failure" }
+        : { id: request.id, ok: true, result: { received: request.args } });
+      host.listeners.forEach(listener => listener({ data }));
     });
   },
 };
