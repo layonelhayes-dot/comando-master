@@ -161,11 +161,11 @@ async function analyze(project: string, request: string, keys: {github: string; 
     const payload = batch.map(x => `===== ${x.path} =====\n${x.content}`).join("\n\n");
     reports.push(await askOpenAI(keys.openai,
       "Você é analista sênior de software. Analise os arquivos reais enviados, explique o funcionamento e identifique bugs, riscos de segurança, desempenho, UX, acessibilidade, manutenção e testes. Dê evidências concretas por caminho/símbolo, gravidade, impacto e correção. Separe fatos de hipóteses. Não invente testes. Responda em português brasileiro.",
-      `Repositório ${repo.repository}. Pedido: ${request}. Lote ${Math.floor(i/3)+1}.\n\n${payload}`, 3000));
+      `Repositório ${repo.repository}. Contexto compartilhado e pedido atual: ${contextualRequest}. Lote ${Math.floor(i/3)+1}.\n\n${payload}`, 3000));
   }
   const report = await askOpenAI(keys.openai,
     "Consolide os achados sem descartar problemas distintos. Faça um relatório técnico em português brasileiro com resumo, arquivos lidos, funcionamento, pontos positivos, erros e riscos com gravidade/evidências, melhorias priorizadas e parecer final. Não diga que executou testes.",
-    `Repositório: ${repo.repository}\nPedido: ${request}\nParecer inicial do Gemini:\n${geminiAnalysis}\n\nArquivos lidos: ${[...new Set(units.map(x=>x.path))].join(", ")}\nArquivos inacessíveis: ${unreadable.join("; ") || "nenhum"}\n\n${reports.join("\n\n")}`, 6500);
+    `Repositório: ${repo.repository}\nContexto compartilhado: ${contextualRequest}\nPedido: ${request}\nParecer inicial do Gemini:\n${geminiAnalysis}\n\nArquivos lidos: ${[...new Set(units.map(x=>x.path))].join(", ")}\nArquivos inacessíveis: ${unreadable.join("; ") || "nenhum"}\n\n${reports.join("\n\n")}`, 6500);
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
 }
 
