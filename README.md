@@ -1,4 +1,4 @@
-#comando mestre
+#comando-mestre
 
 Oi
 
