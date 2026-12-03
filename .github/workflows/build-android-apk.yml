@@ -1,4 +1,4 @@
-name: Build Command Center Android APK
+name: Build KSI Android APK
 # Includes KSI native bridge, offline persistence, and dual-provider AI updates.
 
 on:
@@ -72,6 +72,21 @@ jobs:
       - name: Generate Android project
         working-directory: android-wrapper
         run: npx cap add android
+
+      - name: Apply KSI launcher icon and app branding
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          for item in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $item
+            density="$1"
+            size="$2"
+            target="android-wrapper/android/app/src/main/res/mipmap-$density"
+            mkdir -p "$target"
+            rsvg-convert -w "$size" -h "$size" branding/ksi-logo.svg > "$target/ic_launcher.png"
+            cp "$target/ic_launcher.png" "$target/ic_launcher_round.png"
+            cp "$target/ic_launcher.png" "$target/ic_launcher_foreground.png"
+          done
 
       - name: Sync Capacitor
         working-directory: android-wrapper
