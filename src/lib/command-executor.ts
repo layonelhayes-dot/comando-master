@@ -233,7 +233,6 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
       used += excerpt.length;
     }
 
-    const geminiAnalysis = await runGemini(geminiKey!, data.request, data.project, tree.tree.map(item => item.path));
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${openaiKey!}`, "Content-Type": "application/json" },
@@ -241,8 +240,8 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
         model: "gpt-4.1",
         temperature: 0.2,
         messages: [
-          { role: "system", content: "Você é o ChatGPT, segundo analista em uma revisão conjunta com Gemini. Leia a ideia do usuário e a análise independente do Gemini. Faça uma crítica real: concorde ou discorde com justificativas, identifique riscos técnicos, de segurança, dados, custos, UX e manutenção. Não implemente nada. Entregue UM ÚNICO PARECER em português brasileiro, claro e prático, com as seções: O QUE ACHAMOS; PONTOS FORTES; MELHORIAS RECOMENDADAS; RISCOS E COMO EVITÁ-LOS; RECOMENDAÇÃO FINAL. Não invente fatos sobre o repositório. Termine dizendo explicitamente que nada será alterado até o usuário aprovar." },
-          { role: "user", content: JSON.stringify({ repository, idea: data.request, projectFiles: context, geminiAnalysis }) }
+          { role: "system", content: "Você é o agente ChatGPT responsável pelo modo Analisar do Command Center. Leia de verdade os conteúdos dos arquivos fornecidos; não responda apenas que a análise foi concluída. Baseie cada observação nos arquivos lidos, cite os caminhos dos arquivos e, quando possível, explique trechos, dependências, fluxo de execução e consequências. Se o pedido envolver um arquivo específico que não esteja no contexto, informe isso claramente e não finja tê-lo lido. Identifique problemas concretos, evidências, riscos técnicos/de segurança/dados/UX/manutenção e recomendações priorizadas. Não implemente nada nem proponha um commit. Entregue em português brasileiro, com as seções: RESUMO DO PEDIDO; ARQUIVOS LIDOS; O QUE ENCONTREI; PROBLEMAS E EVIDÊNCIAS; RECOMENDAÇÕES; CONCLUSÃO. Diferencie fatos observados de hipóteses. Termine dizendo que nenhum arquivo foi alterado." },
+          { role: "user", content: JSON.stringify({ repository, request: data.request, filesRead: context }) }
         ],
       }),
     });
