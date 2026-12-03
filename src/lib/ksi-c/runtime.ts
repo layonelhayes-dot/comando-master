@@ -1,4 +1,4 @@
-import { getKsiDeviceInfo, getKsiNetworkStatus, isKsiNative } from "../ksi-core/native";
+import { getKsiDeviceInfo, getKsiNetworkStatus, isKsiNative, KSI_CAPABILITIES } from "../ksi-core/native";
 import type { KsiCAdapter, KsiCCapability, KsiCRuntimeInfo } from "./contracts";
 import { getKsiCModuleDefinitions, getKsiCModuleInfo, lockKsiCModuleRegistry, setKsiCModuleState } from "./modules";
 const RUNTIME_VERSION = "0.2.0";
@@ -32,7 +32,7 @@ export function bootKsiCRuntime(): Promise<KsiCRuntimeInfo> {
         }
       }
       const info = getKsiCModuleInfo();
-      const capabilities = info.filter(item => item.state === "ready").flatMap(item => item.capabilities);
+      const capabilities = [...KSI_CAPABILITIES, ...info.filter(item => item.state === "ready").flatMap(item => item.capabilities)];
       runtimeInfo = snapshot(failed.length ? "degraded" : "ready", device.platform, adapter.isNative(), startedAt, [...new Set(capabilities)]);
       return runtimeInfo;
     } catch (error) {
