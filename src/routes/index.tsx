@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -28,6 +28,9 @@ export function KsiApp() {
   const [githubFileContent, setGithubFileContent] = useState<{path:string;content:string;truncated:boolean}|null>(null);
   const [githubExplorerError, setGithubExplorerError] = useState("");
   const [githubBusy, setGithubBusy] = useState(false);
+  const [githubWorkflows, setGithubWorkflows] = useState<Array<{id:number;name:string;path:string;state:string;html_url:string}>>([]);
+  const [githubRuns, setGithubRuns] = useState<Array<{id:number;name:string;display_title:string;status:string;conclusion:string|null;html_url:string;created_at:string;head_branch:string}>>([]);
+  const [githubWorkflowMessage, setGithubWorkflowMessage] = useState("");
   const [chatVisible, setChatVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -357,6 +360,35 @@ export function KsiApp() {
             }}><Code2 size={14}/><span>{file.path}</span></button>)}
             {githubFiles.length > 250 && <p className="menu-note">Mostrando os primeiros 250 arquivos de {githubFiles.length}.</p>}
           </div>}
+          <div className="github-workflow-tools">
+            <div className="github-file-title"><strong>AUTOMAÇÕES DO GITHUB</strong>
+              <button onClick={async () => {
+                setGithubBusy(true); setGithubWorkflowMessage("");
+                try {
+                  const [wf,runs] = await Promise.all([listGitHubWorkflows(project),listGitHubRuns(project)]);
+                  setGithubWorkflows(wf.workflows); setGithubRuns(runs.runs);
+                  setGithubWorkflowMessage("Workflows e execuções atualizados.");
+                } catch(error) { setGithubWorkflowMessage(error instanceof Error ? error.message : "Falha ao consultar automações."); }
+                finally { setGithubBusy(false); }
+              }}>ATUALIZAR</button>
+            </div>
+            {githubWorkflowMessage && <p className="menu-note">{githubWorkflowMessage}</p>}
+            {githubWorkflows.map(wf => <div className="github-workflow-row" key={wf.id}>
+              <span><strong>{wf.name}</strong><small>{wf.state} · {wf.path}</small></span>
+              <button disabled={githubBusy || wf.state !== "active"} onClick={async () => {
+                if (!window.confirm("Executar o workflow " + wf.name + " na branch principal " + (githubRepos.find(r=>r.name===project)?.defaultBranch || "padrão") + "?")) return;
+                setGithubBusy(true); setGithubWorkflowMessage("");
+                try {
+                  const result = await dispatchGitHubWorkflow(project,wf.id);
+                  setGithubWorkflowMessage(result.message + " Branch: " + result.branch);
+                } catch(error) { setGithubWorkflowMessage(error instanceof Error ? error.message : "Não foi possível iniciar o workflow."); }
+                finally { setGithubBusy(false); }
+              }}>EXECUTAR</button>
+            </div>)}
+            {githubRuns.slice(0,8).map(run => <a className="github-run-row" key={run.id} href={run.html_url} target="_blank" rel="noreferrer">
+              <span>{run.display_title || run.name}</span><small>{run.status} · {run.conclusion || "em andamento"} · {run.head_branch}</small>
+            </a>)}
+          </div>
           {githubFileContent && <div className="github-file-preview">
             <div className="github-file-title"><strong>{githubFileContent.path}</strong><button onClick={() => setGithubFileContent(null)}>Voltar à lista</button></div>
             <pre>{githubFileContent.content}</pre>
@@ -379,6 +411,7 @@ export function KsiApp() {
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap');
         *{box-sizing:border-box} .command-shell{background:#050a07;font-family:Inter,system-ui,sans-serif;color:#f2fff6}
+        .github-workflow-tools{border:1px solid #00ff6633;border-radius:9px;padding:10px;margin:12px 0}.github-workflow-row,.github-run-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border-top:1px solid #00ff6622;color:#dfffea;font-size:10px;text-decoration:none}.github-workflow-row span,.github-run-row span{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}.github-workflow-row small,.github-run-row small{color:#8fb99b;font-size:9px}.github-workflow-row button,.github-file-title button{color:#00ff66;border:1px solid #00ff6655;border-radius:6px;padding:5px 8px;font-size:9px;white-space:nowrap}.github-workflow-row button:disabled{opacity:.4}
         .github-explorer-modal{max-height:82vh;overflow:auto}.github-file-list{display:flex;flex-direction:column;gap:4px;max-height:42vh;overflow:auto;margin:12px 0}.github-file-list button{display:flex;align-items:center;gap:9px;text-align:left;padding:9px 10px;border:1px solid #00ff6625;border-radius:8px;background:#06100b;color:#dfffea;font-size:11px}.github-file-list button span{overflow-wrap:anywhere}.github-file-preview{margin:12px 0;border:1px solid #00ff6644;border-radius:9px;padding:10px}.github-file-title{display:flex;justify-content:space-between;gap:8px;font-size:11px}.github-file-title button{color:#00ff66}.github-file-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;font:10px/1.5 monospace;color:#d7ffe3;margin-top:10px}
         .header-brand-group{display:flex;align-items:center;gap:18px;min-width:0}
         .brand-lockup{display:flex;flex-direction:column;gap:1px;min-width:0}
