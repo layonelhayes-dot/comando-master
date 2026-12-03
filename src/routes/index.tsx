@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -62,6 +63,46 @@ export function KsiApp() {
   const [approved, setApproved] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [pendingRequest, setPendingRequest] = useState("");
+  const [persistenceReady, setPersistenceReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void loadKsiSnapshot().then((snapshot) => {
+      if (!active) return;
+      if (snapshot) {
+        setMode(snapshot.mode);
+        setProject(snapshot.project);
+        setChatVisible(snapshot.chatVisible);
+        if (snapshot.messages.length) setMessages(snapshot.messages);
+        setPendingRequest(snapshot.pendingRequest);
+      }
+      setPersistenceReady(true);
+    }).catch((error) => {
+      console.warn("[KSI storage] Inicialização local falhou.", error);
+      if (active) setPersistenceReady(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!persistenceReady) return;
+    const timer = window.setTimeout(() => {
+      void saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest }).catch((error) => {
+        console.warn("[KSI storage] Não foi possível salvar a sessão.", error);
+      });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [persistenceReady, mode, project, chatVisible, messages, pendingRequest]);
+
+  useEffect(() => {
+    const retrySync = () => {
+      if (!persistenceReady) return;
+      const snapshot: KsiSnapshot = { version: 1, updatedAt: new Date().toISOString(), mode, project, chatVisible, messages, pendingRequest };
+      void syncKsiSnapshot(snapshot);
+    };
+    window.addEventListener("online", retrySync);
+    return () => window.removeEventListener("online", retrySync);
+  }, [persistenceReady, mode, project, chatVisible, messages, pendingRequest]);
 
   const send = async () => {
     const value = draft.trim();
