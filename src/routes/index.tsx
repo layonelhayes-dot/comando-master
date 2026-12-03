@@ -36,7 +36,7 @@ function Index() {
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
-  const [apiKey, setApiKey] = useState("");
+  const [executionKey, setExecutionKey] = useState("");
   const [pendingRequest, setPendingRequest] = useState("");
 
   const send = () => {
@@ -132,7 +132,7 @@ function Index() {
           setIsExecuting(true);
           setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. Gemini está analisando, ChatGPT está preparando as alterações e o GitHub aplicará um commit no repositório " + project + "..." }]);
           try {
-            const result = await executeProjectChanges({ data: { project, request: pendingRequest } });
+            const result = await executeProjectChanges({ data: { project, request: pendingRequest, accessKey: executionKey } });
             setApproved(true);
             setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "EXECUÇÃO CONCLUÍDA. " + result.summary + "\n\nArquivos atualizados:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nCommit: " + result.commitSha + "\n" + result.note + "\n" + result.commitUrl }]);
           } catch (error) {
@@ -188,7 +188,8 @@ function Index() {
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
         <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
           <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
-          <p className="settings-copy">O executor agora roda no servidor. Configure os segredos GITHUB_TOKEN, GEMINI_API_KEY e OPENAI_API_KEY nas variáveis de ambiente do deploy. Não cole tokens nesta tela: campos no navegador não são um armazenamento seguro.</p>
+          <p className="settings-copy">O executor roda no servidor. Configure COMMAND_CENTER_EXECUTION_KEY, GITHUB_TOKEN, GEMINI_API_KEY e OPENAI_API_KEY nas variáveis de ambiente do deploy. A chave abaixo funciona como autorização adicional; os tokens das integrações nunca devem ser colados aqui.</p>
+          <label>CHAVE DE AUTORIZAÇÃO<input type="password" value={executionKey} onChange={(e) => setExecutionKey(e.target.value)} placeholder="Chave COMMAND_CENTER_EXECUTION_KEY"/></label>
           <div className="connection-row"><span><span className="online-dot"/> GitHub</span><span className="connection-status">Requer GITHUB_TOKEN no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> Gemini</span><span className="connection-status">Requer GEMINI_API_KEY no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> ChatGPT</span><span className="connection-status">Requer OPENAI_API_KEY no servidor</span></div>
