@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
-type Project = "comando-master" | "Controle" | "molde-master" | "pdv-loja-paqueta";
+type Project = string;
 
 type RequestData = {
   project: Project;
@@ -36,6 +36,25 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
     throw new Error(String((data as {error: unknown}).error));
   }
   return data as T;
+}
+
+export type GitHubRepository = { name:string; fullName:string; private:boolean; description:string; defaultBranch:string; updatedAt:string; url:string };
+export type GitHubFile = { path:string; sha:string; type:string };
+
+export async function listGitHubRepositories(): Promise<{repositories:GitHubRepository[]}> {
+  return invokeCommandCenter({action:"github-repositories"});
+}
+export async function listGitHubTree(project:string): Promise<{repository:string;branch:string;headSha:string;files:GitHubFile[]}> {
+  return invokeCommandCenter({action:"github-tree",project});
+}
+export async function readGitHubFile(project:string,path:string): Promise<{path:string;content:string;truncated:boolean;sha:string}> {
+  return invokeCommandCenter({action:"github-file",project,path});
+}
+export async function listGitHubWorkflows(project:string): Promise<{workflows:Array<{id:number;name:string;path:string;state:string;html_url:string}>}> {
+  return invokeCommandCenter({action:"github-workflows",project});
+}
+export async function listGitHubRuns(project:string): Promise<{runs:Array<{id:number;name:string;display_title:string;status:string;conclusion:string|null;html_url:string;created_at:string;head_branch:string}>}> {
+  return invokeCommandCenter({action:"github-runs",project});
 }
 
 /** Conversa direta com o agente Gemini, sem executar alterações no repositório. */
