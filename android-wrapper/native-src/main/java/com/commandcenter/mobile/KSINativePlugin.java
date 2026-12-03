@@ -1,6 +1,9 @@
 package com.commandcenter.mobile;
 
 import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.provider.MediaStore;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Intent;
@@ -11,6 +14,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Build;
 
+import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -106,6 +110,40 @@ public class KSINativePlugin extends Plugin {
             call.resolve(result);
         } catch (Exception error) {
             call.reject("KSIC notification scheduling failed.", error);
+        }
+    }
+
+    @PluginMethod
+    public void capturePhoto(PluginCall call) {
+        Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+            call.reject("No camera application is available on this device.");
+            return;
+        }
+        startActivityForResult(call, intent, "cameraCaptureResult");
+    }
+
+    @com.getcapacitor.annotation.ActivityCallback
+    private void cameraCaptureResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getExtras() == null) {
+            call.reject("Camera capture was cancelled or returned no image.");
+            return;
+        }
+        Object image = result.getData().getExtras().get("data");
+        if (!(image instanceof android.graphics.Bitmap)) {
+            call.reject("Camera did not return a supported image.");
+            return;
+        }
+        try {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            ((android.graphics.Bitmap) image).compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, bytes);
+            JSObject response = new JSObject();
+            response.put("data", android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP));
+            response.put("format", "jpeg");
+            call.resolve(response);
+        } catch (Exception error) {
+            call.reject("KSIC could not encode the captured photo.", error);
         }
     }
 
