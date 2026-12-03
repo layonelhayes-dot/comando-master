@@ -77,16 +77,17 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     }
   };
 
-  if (!ready) return <main className="command-shell min-h-screen grid place-items-center p-6 text-white"><p>Verificando acesso seguro...</p></main>;
+  const gateStyle: React.CSSProperties = { minHeight: "100vh", width: "100%", boxSizing: "border-box", display: "grid", placeItems: "center", padding: 24, background: "#050a07", color: "#f2fff6", fontFamily: "system-ui, sans-serif" };
+  if (!ready) return <main style={gateStyle}><p style={{ color: "#00ff66", fontSize: 16 }}>KSI — Verificando acesso seguro...</p></main>;
   if (!session) return (
-    <main className="command-shell min-h-screen grid place-items-center p-6 text-white">
-      <form onSubmit={signIn} className="settings-modal w-full max-w-md" style={{ margin: "auto" }}>
-        <div className="modal-title"><div><ShieldCheck size={20}/> ACESSO AO KSI</div></div>
-        <p className="settings-copy">Entre com a conta administradora autorizada no Supabase.</p>
-        <label>E-MAIL<input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
-        <label>SENHA<input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
-        {error && <p className="settings-copy" role="alert">{error}</p>}
-        <button className="save-settings" type="submit" disabled={busy}>{busy ? "ENTRANDO..." : "ENTRAR"}</button>
+    <main style={gateStyle}>
+      <form onSubmit={signIn} style={{ width: "100%", maxWidth: 440, margin: "auto", padding: 24, border: "1px solid #00ff6680", borderRadius: 20, background: "#06100b", color: "#f2fff6", boxShadow: "0 0 35px #00ff6630", boxSizing: "border-box" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> ACESSO AO KSI</div>
+        <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>Entre com a conta administradora autorizada no Supabase.</p>
+        <label style={{ display: "grid", gap: 8, margin: "18px 0", color: "#82ffa7", fontSize: 12, fontWeight: 700 }}>E-MAIL<input style={{ width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 9, border: "1px solid #00ff6655", background: "#020704", color: "#fff", fontSize: 16 }} type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
+        <label style={{ display: "grid", gap: 8, margin: "18px 0", color: "#82ffa7", fontSize: 12, fontWeight: 700 }}>SENHA<input style={{ width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 9, border: "1px solid #00ff6655", background: "#020704", color: "#fff", fontSize: 16 }} type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
+        {error && <p style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }} role="alert">{error}</p>}
+        <button style={{ marginTop: 18, width: "100%", padding: 13, borderRadius: 10, border: "1px solid #00ff66", background: "#063817", color: "#caffd7", fontWeight: 700, letterSpacing: 1, fontSize: 13 }} type="submit" disabled={busy}>{busy ? "ENTRANDO..." : "ENTRAR"}</button>
       </form>
     </main>
   );
