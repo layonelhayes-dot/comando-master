@@ -145,20 +145,13 @@ async function auditRepository(repoName) {
   return { repository: fullName, branch: repo.default_branch, scannedFiles: files.length, findings: [...unique.values()] };
 }
 
-async function ensureLabel() {
-  try {
-    await github(`/repos/${OWNER}/${COMMAND_REPO}/labels/daily-audit`);
-  } catch {
-    await github(`/repos/${OWNER}/${COMMAND_REPO}/labels`, {
-      method: "POST",
-      body: JSON.stringify({ name: "daily-audit", color: "d73a4a", description: "Alertas da auditoria automática diária" }),
-    });
-  }
-}
-
 async function publishAlert(result) {
-  const issues = await github(`/repos/${OWNER}/${COMMAND_REPO}/issues?state=open&labels=daily-audit&per_page=100`);
-  const existing = issues.find(issue => !issue.pull_request && issue.title.includes(result.repository));
+  const issues = await github(`/repos/${OWNER}/${COMMAND_REPO}/issues?state=open&per_page=100`);
+  const existing = issues.find(issue =>
+    !issue.pull_request &&
+    issue.title.startsWith("[Auditoria automática]") &&
+    issue.title.includes(result.repository)
+  );
   if (!result.findings.length) {
     if (existing) {
       await github(`/repos/${OWNER}/${COMMAND_REPO}/issues/${existing.number}`, {
@@ -202,14 +195,13 @@ async function publishAlert(result) {
       body: JSON.stringify({
         title: `[Auditoria automática] ${result.repository} — ${result.findings.length} erro(s)`,
         body,
-        labels: ["daily-audit"],
-        assignees: [OWNER],
       }),
     });
   }
 }
 
-await ensureLabel();
+// A auditoria não depende da criação de labels: isso evita bloquear a análise
+// quando o token não tem permissão para administrar etiquetas no repositório.
 const results = [];
 for (const repository of REPOSITORIES) {
   try {
