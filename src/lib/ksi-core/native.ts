@@ -1,5 +1,4 @@
 import { Capacitor } from "@capacitor/core";
-import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
 import { KsiNative } from "../ksi-c/native-bridge";
 
@@ -70,10 +69,16 @@ export async function getKsiLocalValue(key: string) {
 
 export async function scheduleKsiNotification(title: string, body: string, at = new Date(Date.now() + 60_000)) {
   if (!title.trim() || !body.trim()) throw new Error("Título e mensagem são obrigatórios.");
-  const permission = await LocalNotifications.checkPermissions();
-  const granted = permission.display === "granted" ? permission : await LocalNotifications.requestPermissions();
-  if (granted.display !== "granted") throw new Error("Permissão de notificações não concedida.");
   const id = Math.floor(Date.now() % 2_000_000_000);
-  await LocalNotifications.schedule({ notifications: [{ id, title: title.slice(0, 100), body: body.slice(0, 500), schedule: { at } }] });
-  return { id };
+  if (!isKsiNative()) {
+    if (typeof Notification === "undefined") throw new Error("Notificações não são suportadas neste navegador.");
+    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (permission !== "granted") throw new Error("Permissão de notificações não concedida.");
+    window.setTimeout(() => new Notification(title.slice(0, 100), { body: body.slice(0, 500) }), Math.max(0, at.getTime() - Date.now()));
+    return { id };
+  }
+  const permission = await KsiNative.checkNotificationPermission();
+  const granted = permission.display === "granted" ? permission : await KsiNative.requestNotificationPermission();
+  if (granted.display !== "granted") throw new Error("Permissão de notificações não concedida.");
+  return KsiNative.scheduleNotification({ id, title: title.slice(0, 100), body: body.slice(0, 500), at: at.getTime() });
 }
