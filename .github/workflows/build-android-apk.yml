@@ -14,6 +14,10 @@ on:
       - "package.json"
       - ".github/workflows/build-android-apk.yml"
 
+concurrency:
+  group: ksi-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
