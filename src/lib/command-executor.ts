@@ -353,16 +353,17 @@ export const listDailyAuditAlerts = createServerFn({ method: "GET" })
       html_url: string;
       created_at: string;
       updated_at: string;
+      state: "open" | "closed";
       pull_request?: unknown;
     }>>(
       githubToken,
-      "/repos/" + OWNER + "/comando-master/issues?state=open&labels=daily-audit&per_page=100"
+      "/repos/" + OWNER + "/comando-master/issues?state=all&labels=daily-audit&per_page=100"
     );
     return {
       alerts: issues
         .filter(issue => !issue.pull_request)
-        .map(({ number, title, body, html_url, created_at, updated_at }) => ({
-          number, title, body: body ?? "", url: html_url, createdAt: created_at, updatedAt: updated_at,
+        .map(({ number, title, body, html_url, created_at, updated_at, state }) => ({
+          number, title, body: body ?? "", url: html_url, createdAt: created_at, updatedAt: updated_at, state,
         })),
     };
   });
