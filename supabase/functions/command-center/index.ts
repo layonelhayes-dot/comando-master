@@ -7,7 +7,6 @@ const corsHeaders = {
 };
 
 const OWNER = "layonelhayes-dot";
-const ALLOWED_PROJECTS = new Set(["comando-master", "Controle", "molde-master", "pdv-loja-paqueta"]);
 const MAX_CHANGED_FILES = 8;
 
 function json(data: unknown, status = 200) {
@@ -112,9 +111,10 @@ async function runGeminiChat(apiKey: string, message: string) {
 }
 
 async function getRepository(token: string, project: string) {
-  if (!ALLOWED_PROJECTS.has(project)) throw new Error("Repositório não permitido.");
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(project) || project === "." || project === "..") throw new Error("Nome de repositório inválido.");
   const repository = `${OWNER}/${project}`;
-  const repo = await github<{default_branch: string}>(token, `/repos/${repository}`);
+  const repo = await github<{default_branch: string; owner: {login: string}; archived?: boolean}>(token, `/repos/${repository}`);
+  if (repo.owner.login.toLowerCase() !== OWNER.toLowerCase() || repo.archived) throw new Error("Repositório não permitido ou arquivado.");
   const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${encodeURIComponent(repo.default_branch)}`);
   const commit = await github<{tree: {sha: string}}>(token, `/repos/${repository}/git/commits/${ref.object.sha}`);
   const tree = await github<{tree: Array<{path: string; type: string; sha: string}>; truncated?: boolean}>(token, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
@@ -265,13 +265,45 @@ Deno.serve(async (req) => {
     }
     const githubToken = Deno.env.get("GITHUB_TOKEN") ?? "";
     if (!githubToken) throw new Error("GITHUB_TOKEN não configurado nos segredos do Supabase.");
+    if (action === "github-repositories") {
+      const repos = await github<Array<{name:string;full_name:string;private:boolean;description?:string|null;default_branch:string;updated_at:string;html_url:string;archived?:boolean}>>(
+        githubToken, `/users/${OWNER}/repos?type=owner&sort=updated&per_page=100`);
+      return json({repositories: repos.filter(r => !r.archived).map(r => ({
+        name:r.name, fullName:r.full_name, private:r.private, description:r.description ?? "",
+        defaultBranch:r.default_branch, updatedAt:r.updated_at, url:r.html_url
+      }))});
+    }
+    if (action === "github-tree" || action === "github-file" || action === "github-workflows" || action === "github-runs") {
+      if (typeof body.project !== "string") return json({error:"Repositório inválido."},400);
+      const repo = await getRepository(githubToken, body.project);
+      if (action === "github-tree") {
+        return json({repository:repo.repository, branch:repo.branch, headSha:repo.headSha,
+          files:repo.tree.filter(x => x.type === "blob").map(x => ({path:x.path,sha:x.sha,type:x.type}))});
+      }
+      if (action === "github-file") {
+        if (typeof body.path !== "string" || body.path.length > 500 || body.path.startsWith("/") ||
+            body.path.split("/").includes("..")) return json({error:"Caminho de arquivo inválido."},400);
+        const item = repo.tree.find(x => x.type === "blob" && x.path === body.path);
+        if (!item) return json({error:"Arquivo não encontrado na branch atual."},404);
+        const content = await readBlob(githubToken, repo.repository, item.sha);
+        return json({path:item.path, content:content.slice(0,50000), truncated:content.length>50000, sha:item.sha});
+      }
+      if (action === "github-workflows") {
+        const data = await github<{workflows:Array<{id:number;name:string;path:string;state:string;html_url:string} }>(
+          githubToken, `/repos/${repo.repository}/actions/workflows?per_page=100`);
+        return json({workflows:data.workflows});
+      }
+      const data = await github<{workflow_runs:Array<{id:number;name:string;display_title:string;status:string;conclusion:string|null;html_url:string;created_at:string;head_branch:string}>}>(
+        githubToken, `/repos/${repo.repository}/actions/runs?per_page=30`);
+      return json({runs:data.workflow_runs});
+    }
     if (action === "alerts") {
       const issues = await github<Array<{number:number;title:string;body?:string|null;html_url:string;created_at:string;updated_at:string;state:"open"|"closed";pull_request?:unknown}>>(
         githubToken, `/repos/${OWNER}/comando-master/issues?state=all&labels=daily-audit&per_page=100`);
       return json({alerts: issues.filter(x=>!x.pull_request).map(({number,title,body,html_url,created_at,updated_at,state})=>({
         number,title,body:body??"",url:html_url,createdAt:created_at,updatedAt:updated_at,state}))});
     }
-    if (typeof body.project !== "string" || !ALLOWED_PROJECTS.has(body.project) ||
+    if (typeof body.project !== "string" ||
         typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 8000) {
       return json({error: "Dados da solicitação inválidos."}, 400);
     }
