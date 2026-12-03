@@ -237,7 +237,12 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
         {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete={signupMode ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} minLength={signupMode ? 8 : undefined} required /></label>}
         {error && <p style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }} role="alert">{error}</p>}
         {notice && <p style={{ color: "#9dffb8", fontSize: 12, lineHeight: 1.6 }} role="status">{notice}</p>}
-        {signupMode ? (\n          <>\n            <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "CRIANDO CONTA..." : "CRIAR CONTA"}</button>\n            <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setSignupMode(false); setPassword(""); setError(""); setNotice(""); }}>VOLTAR AO LOGIN</button>\n          </>\n        ) : forgotMode ? (
+        {signupMode ? (
+          <>
+            <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "CRIANDO CONTA..." : "CRIAR CONTA"}</button>
+            <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setSignupMode(false); setPassword(""); setError(""); setNotice(""); }}>VOLTAR AO LOGIN</button>
+          </>
+        ) : forgotMode ? (
           <>
             <button style={buttonStyle} type="button" disabled={busy} onClick={() => void requestPasswordReset()}>{busy ? "ENVIANDO..." : "ENVIAR LINK DE RECUPERAÇÃO"}</button>
             <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setForgotMode(false); setError(""); setNotice(""); }}><ArrowLeft size={14} style={{ verticalAlign: "middle", marginRight: 7 }}/> VOLTAR AO LOGIN</button>
@@ -245,7 +250,8 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
         ) : (
           <>
             <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "ENTRANDO..." : "ENTRAR"}</button>
-            <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40", color: "#9dffb8" }} type="button" onClick={() => { setForgotMode(true); setError(""); setNotice(""); }}>ESQUECI MINHA SENHA</button>\n            <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40", color: "#9dffb8" }} type="button" onClick={() => { setSignupMode(true); setForgotMode(false); setError(""); setNotice(""); }}>CRIAR CONTA</button>
+            <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40", color: "#9dffb8" }} type="button" onClick={() => { setForgotMode(true); setError(""); setNotice(""); }}>ESQUECI MINHA SENHA</button>
+            <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40", color: "#9dffb8" }} type="button" onClick={() => { setSignupMode(true); setForgotMode(false); setError(""); setNotice(""); }}>CRIAR CONTA</button>
           </>
         )}
       </form>
