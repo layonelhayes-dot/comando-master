@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
+import { KsiAuthGate } from "@/components/KsiAuthGate";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
   Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
@@ -17,7 +18,7 @@ const projects = [
   "comando-master", "Controle", "molde-master", "pdv-loja-paqueta",
 ];
 
-export function Index() {
+function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
   const [modeOpen, setModeOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -351,4 +352,9 @@ export function Index() {
       `}</style>
     </main>
   );
+}
+
+
+export function Index() {
+  return <KsiAuthGate><KsiApp /></KsiAuthGate>;
 }
