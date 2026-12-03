@@ -1,6 +1,10 @@
 package com.commandcenter.mobile;
 
 import android.Manifest;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.os.SystemClock;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -17,7 +21,7 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /** First-party KSIC bridge for device, network and app-private key/value storage. */
-@CapacitorPlugin(name = "KSINative", permissions = { @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }) })
+@CapacitorPlugin(name = "KSINative", permissions = { @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }), @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }) })
 public class KSINativePlugin extends Plugin {
     @PluginMethod
     public void checkCameraPermission(PluginCall call) {
@@ -42,6 +46,67 @@ public class KSINativePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("camera", getPermissionState("camera").toString().toLowerCase());
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void checkNotificationPermission(PluginCall call) {
+        JSObject result = new JSObject();
+        if (Build.VERSION.SDK_INT < 33) result.put("display", "granted");
+        else result.put("display", getPermissionState("notifications").toString().toLowerCase());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            JSObject result = new JSObject();
+            result.put("display", "granted");
+            call.resolve(result);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void notificationPermissionCallback(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("display", getPermissionState("notifications").toString().toLowerCase());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void scheduleNotification(PluginCall call) {
+        String title = call.getString("title");
+        String body = call.getString("body");
+        long at = call.getLong("at", System.currentTimeMillis());
+        int notificationId = call.getInt("id", (int) (System.currentTimeMillis() & 0x7fffffff));
+        if (title == null || title.trim().isEmpty() || title.length() > 100 || body == null || body.trim().isEmpty() || body.length() > 500) {
+            call.reject("Invalid KSIC notification title or body.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            call.reject("Notification permission has not been granted.");
+            return;
+        }
+        try {
+            Intent intent = new Intent(getContext(), KSINotificationReceiver.class);
+            intent.putExtra("title", title);
+            intent.putExtra("body", body);
+            intent.putExtra("notificationId", notificationId);
+            PendingIntent pending = PendingIntent.getBroadcast(
+                getContext(), notificationId, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
+            );
+            AlarmManager alarm = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+            if (alarm == null) throw new IllegalStateException("Alarm service unavailable");
+            long triggerAt = Math.max(at, System.currentTimeMillis());
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            JSObject result = new JSObject();
+            result.put("id", notificationId);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("KSIC notification scheduling failed.", error);
+        }
     }
 
     @PluginMethod
