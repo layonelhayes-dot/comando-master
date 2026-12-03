@@ -29,10 +29,15 @@ export function Index() {
   const [alertsError, setAlertsError] = useState("");
 
   useEffect(() => {
+    if (!executionKey) {
+      setAuditAlerts([]);
+      setAlertsError("");
+      return;
+    }
     let mounted = true;
     const loadAlerts = async () => {
       try {
-        const result = await listDailyAuditAlerts();
+        const result = await listDailyAuditAlerts(executionKey);
         if (mounted) {
           setAuditAlerts(result.alerts);
           setAlertsError("");
@@ -47,7 +52,7 @@ export function Index() {
       mounted = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [executionKey]);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", agent: "CHATGPT", text: "Command Center iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
