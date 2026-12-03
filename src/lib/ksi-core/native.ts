@@ -1,5 +1,4 @@
 import { Capacitor } from "@capacitor/core";
-import { Camera } from "@capacitor/camera";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
 import { KsiNative } from "../ksi-c/native-bridge";
@@ -23,10 +22,10 @@ export async function getKsiNetworkStatus() {
 }
 
 export async function requestKsiCameraPermission() {
-  if (!isKsiNative()) return { camera: "prompt" as const };
-  const current = await Camera.checkPermissions();
+  if (!isKsiNative()) return { camera: "prompt" };
+  const current = await KsiNative.checkCameraPermission();
   if (current.camera === "granted") return current;
-  return Camera.requestPermissions({ permissions: ["camera"] });
+  return KsiNative.requestCameraPermission();
 }
 
 export async function saveKsiLocalFile(name: string, data: string) {
