@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { validateKsiBuildRequest } from "../lib/ksi-c/builds";
+import { isKsiCapabilityGranted, validateKsiAppManifest } from "../lib/ksi-c/app-manifest";
+
+describe("KSIC build request validation", () => {
+  it("accepts hybrid and native Android build targets", () => {
+    for (const target of ["hybrid", "native-android"] as const) {
+      expect(validateKsiBuildRequest({
+        appName: "Meu Aplicativo",
+        applicationId: "com.exemplo.app",
+        target,
+      }).valid).toBe(true);
+    }
+  });
+
+  it("rejects invalid app names and Android identifiers", () => {
+    expect(validateKsiBuildRequest({
+      appName: " ",
+      applicationId: "com",
+      target: "native-android",
+    }).valid).toBe(false);
+  });
+});
+
+describe("KSIC app manifest and capability policy", () => {
+  const validManifest = {
+    id: "com.exemplo.catalogo",
+    version: "1.0.0",
+    displayName: "Catálogo",
+    target: "native-android" as const,
+    minimumKsiApi: "1.0.0",
+    requestedCapabilities: ["storage.read", "camera.capture"] as const,
+  };
+
+  it("accepts a well-formed manifest and rejects unknown capabilities", () => {
+    expect(validateKsiAppManifest(validManifest)).toBe(true);
+    expect(validateKsiAppManifest({ ...validManifest, requestedCapabilities: ["root.access"] })).toBe(false);
+  });
+
+  it("uses deny-by-default capability grants", () => {
+    expect(isKsiCapabilityGranted("camera.capture", ["storage.read"])).toBe(false);
+    expect(isKsiCapabilityGranted("storage.read", ["storage.read"])).toBe(true);
+  });
+});
