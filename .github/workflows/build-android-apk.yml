@@ -73,6 +73,55 @@ jobs:
         working-directory: android-wrapper
         run: npx cap add android
 
+      - name: Install first-party KSIC Kotlin bridge
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("android-wrapper/native-src/main/java/com/commandcenter/mobile/KSINativePlugin.kt")
+          target = Path("android-wrapper/android/app/src/main/java/com/commandcenter/mobile/KSINativePlugin.kt")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(source.read_text())
+          java = next(Path("android-wrapper/android/app/src/main/java").rglob("MainActivity.java"), None)
+          kotlin = next(Path("android-wrapper/android/app/src/main/java").rglob("MainActivity.kt"), None)
+          if java:
+              java.write_text("""package com.commandcenter.mobile;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(KSINativePlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          """)
+          elif kotlin:
+              kotlin.write_text("""package com.commandcenter.mobile
+
+          import android.os.Bundle
+          import com.getcapacitor.BridgeActivity
+
+          class MainActivity : BridgeActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  registerPlugin(KSINativePlugin::class.java)
+                  super.onCreate(savedInstanceState)
+              }
+          }
+          """)
+          else:
+              raise SystemExit("MainActivity Android não encontrada para registrar o KSIC.")
+          manifest = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text()
+          permission = '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'
+          if permission not in xml:
+              xml = xml.replace("<application", permission + "\\n    <application", 1)
+          manifest.write_text(xml)
+          print("Ponte Kotlin KSIC copiada e registrada no host Android.")
+          PY
+
       - name: Configure KSI password-recovery deep link
         run: |
           python3 - <<'PY'
