@@ -183,6 +183,11 @@ export function KsiApp() {
     setApproved(false);
 
     if (integrationInput) {
+      if (integrationInput.missingFields.length) {
+        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "Identifiquei credenciais Supabase e ocultei os valores antes de qualquer envio à IA. Para salvar com segurança, ainda preciso de: " + integrationInput.missingFields.join("; ") + ". Envie os campos identificados em uma única mensagem. Não cole credenciais em mensagens sem os rótulos correspondentes." }]);
+        setIsThinking(false);
+        return;
+      }
       try {
         const result = await saveProjectSupabaseIntegration(project, integrationInput.credentials);
         setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO SUPABASE REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note }]);
