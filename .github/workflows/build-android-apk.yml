@@ -117,7 +117,7 @@ jobs:
           xml = manifest.read_text()
           permission = '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'
           if permission not in xml:
-              xml = xml.replace("<application", permission + "\\n    <application", 1)
+              xml = xml.replace("<application", permission + "\n    <application", 1)
           manifest.write_text(xml)
           print("Ponte Kotlin KSIC copiada e registrada no host Android.")
           PY
