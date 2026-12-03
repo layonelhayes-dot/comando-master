@@ -36,6 +36,11 @@ class StartupErrorBoundary extends React.Component<
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("KSI root element was not found.");
 
+// Initialize the platform-owned KSIC runtime boundary before the UI starts.
+void bootKsiCRuntime()
+  .then((info) => console.info("[KSIC] Runtime pronto.", info))
+  .catch((error) => console.error("[KSIC] Runtime iniciou em modo degradado.", error));
+
 window.addEventListener("error", (event) => {
   console.error("[KSI startup] Erro global.", event.error || event.message);
 });
