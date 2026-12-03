@@ -1,0 +1,8 @@
+# Comando Master — AI Command Center
+
+Interface web de orquestração e gestão de repositórios GitHub com estética futurista neon, desenvolvida na Lovable e integrada com Supabase, GitHub API, Gemini e OpenAI.
+
+## Funcionalidades Principais
+- **Menu Estrela Interativo:** Navegação entre os modos **Criar**, **Conversar** e **Analisar**.
+- **Seletor de Projetos:** Leitura e sincronização direta de repositórios conectados via GitHub API.
+- **Orquestração Multi-IA:** Integração preparada para fluxos assistidos por Gemini e ChatGPT com validação antes de commits.
