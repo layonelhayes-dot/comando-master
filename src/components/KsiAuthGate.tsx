@@ -3,6 +3,10 @@ import { ShieldCheck, Mail, ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Session } from "@supabase/supabase-js";
 import ksiLogo from "../../branding/ksi-logo.svg";
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+
+const KSI_RECOVERY_REDIRECT = "com.commandcenter.mobile://auth/callback";
 
 const ADMIN_EMAIL = "Layo.hayes@gmail.com";
 const fieldStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 9, border: "1px solid #00ff6655", background: "#020704", color: "#fff", fontSize: 16 };
@@ -23,6 +27,51 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     let unsubscribe = () => {};
+    let appUrlListener: { remove: () => Promise<void> } | undefined;
+
+    const processRecoveryUrl = async (rawUrl: string) => {
+      try {
+        const parsed = new URL(rawUrl);
+        const query = parsed.searchParams;
+        const hash = new URLSearchParams(parsed.hash.replace(/^#/, ""));
+        const code = query.get("code");
+        const tokenHash = query.get("token_hash") || hash.get("token_hash");
+        const accessToken = hash.get("access_token");
+        const refreshToken = hash.get("refresh_token");
+
+        if (tokenHash) {
+          const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+          if (verifyError) throw verifyError;
+        } else if (code) {
+          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+          if (exchangeError) throw exchangeError;
+        } else if (accessToken && refreshToken) {
+          const { error: sessionError } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+          if (sessionError) throw sessionError;
+        } else {
+          return;
+        }
+
+        if (!active) return;
+        setRecoveryMode(true);
+        setForgotMode(false);
+        setError("");
+        setNotice("Link confirmado. Escolha uma nova senha para sua conta KSI.");
+      } catch (cause) {
+        if (!active) return;
+        const message = cause instanceof Error ? cause.message : "Link inválido ou expirado.";
+        setError("Não foi possível validar o link de recuperação: " + message);
+      }
+    };
+
+    if (Capacitor.isNativePlatform()) {
+      void App.addListener("appUrlOpen", ({ url }) => { void processRecoveryUrl(url); })
+        .then(listener => { appUrlListener = listener; })
+        .catch(cause => console.error("[KSI auth] Não foi possível registrar o link profundo.", cause));
+      void App.getLaunchUrl().then(launch => {
+        if (launch?.url) void processRecoveryUrl(launch.url);
+      }).catch(cause => console.error("[KSI auth] Não foi possível ler o link de inicialização.", cause));
+    }
 
     try {
       const { data: listener } = supabase.auth.onAuthStateChange((event, next) => {
@@ -69,6 +118,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     return () => {
       active = false;
       unsubscribe();
+      void appUrlListener?.remove();
     };
   }, []);
 
@@ -94,7 +144,10 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     try {
       const targetEmail = email.trim();
       if (!targetEmail) throw new Error("Informe o e-mail da conta KSI.");
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(targetEmail);
+      const redirectTo = Capacitor.isNativePlatform()
+        ? KSI_RECOVERY_REDIRECT
+        : `${window.location.origin}/`;
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(targetEmail, { redirectTo });
       if (resetError) throw resetError;
       setNotice("Enviamos um link de recuperação para " + targetEmail + ". Abra o e-mail e siga as instruções para criar uma nova senha. Confira também o spam.");
     } catch (cause) {
