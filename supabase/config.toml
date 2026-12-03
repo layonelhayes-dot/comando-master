@@ -1,1 +1,4 @@
 project_id = "aspolxkuiqniaaivagta"
+
+[functions.command-center]
+verify_jwt = false
