@@ -2,6 +2,7 @@ import React, { type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { KsiApp } from "../../src/routes/index";
 import { KsiAuthGate } from "../../src/components/KsiAuthGate";
+import { bootKsiCRuntime } from "../../src/lib/ksi-c";
 import "../../src/styles.css";
 
 class StartupErrorBoundary extends React.Component<
