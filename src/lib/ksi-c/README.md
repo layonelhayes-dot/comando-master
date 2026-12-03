@@ -6,9 +6,9 @@ KSIC is the platform-owned runtime layer inside the existing KSI Android applica
 
 - Own runtime identity, version and capability contracts.
 - Startup health handshake when the Android app launches.
-- First-party Java plugin registered by the generated Android host, with native device, network, camera permission, app-private file/key-value storage and scheduled notifications.
+- First-party Java plugin registered by the generated Android host, with native device, network, camera permission/capture, app-private file/key-value storage and scheduled notifications.
 - Native device metadata through `KSINative.getDeviceInfo`.
-- Native Android connectivity detection through `KSINative.getNetworkStatus`.
+- Native Android connectivity detection through `KSINative.getNetworkStatus`.\n- Camera handoff/capture through the Android camera app, returned as a JPEG thumbnail.
 - Native app-private key/value storage through Android `SharedPreferences`.
 - Native app-private file read/write and scheduled notifications through an Android receiver.\n- Migration of the previous KSI snapshot and sync-outbox values from Capacitor Preferences into KSIC storage.
 - Supabase remains the cloud synchronization layer; KSIC local storage is the offline source of truth.
