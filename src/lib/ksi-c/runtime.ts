@@ -1,63 +1,54 @@
-import {
-  getKsiDeviceInfo,
-  getKsiNetworkStatus,
-  isKsiNative,
-  KSI_CAPABILITIES,
-} from "../ksi-core/native";
-import type { KsiCAdapter, KsiCRuntimeInfo } from "./contracts";
-
-const adapter: KsiCAdapter = {
-  isNative: isKsiNative,
-  getDeviceInfo: getKsiDeviceInfo,
-  getNetworkStatus: getKsiNetworkStatus,
-};
-
+import { getKsiDeviceInfo, getKsiNetworkStatus, isKsiNative } from "../ksi-core/native";
+import type { KsiCAdapter, KsiCCapability, KsiCRuntimeInfo } from "./contracts";
+import { getKsiCModuleDefinitions, getKsiCModuleInfo, lockKsiCModuleRegistry, setKsiCModuleState } from "./modules";
+const RUNTIME_VERSION = "0.2.0";
+const adapter: KsiCAdapter = { isNative: isKsiNative, getDeviceInfo: getKsiDeviceInfo, getNetworkStatus: getKsiNetworkStatus };
 let runtimeInfo: KsiCRuntimeInfo | null = null;
 let bootPromise: Promise<KsiCRuntimeInfo> | null = null;
-
-/**
- * KSIC is the platform-owned runtime boundary. The current adapter uses
- * Capacitor internally while native Kotlin services are implemented and
- * validated capability-by-capability. App features must target this API,
- * never import Capacitor plugins directly.
- */
+function snapshot(state: KsiCRuntimeInfo["state"], platform: string, native: boolean, startedAt: string | null, capabilities: readonly KsiCCapability[]): KsiCRuntimeInfo {
+  return { name: "KSIC", version: RUNTIME_VERSION, state, platform, native, capabilities, modules: getKsiCModuleInfo(), startedAt };
+}
+/** Starts the KSI-owned runtime and initializes registered modules once. */
 export function bootKsiCRuntime(): Promise<KsiCRuntimeInfo> {
   if (runtimeInfo?.state === "ready") return Promise.resolve(runtimeInfo);
   if (bootPromise) return bootPromise;
-
   bootPromise = (async () => {
     const startedAt = new Date().toISOString();
+    runtimeInfo = snapshot("starting", "unknown", adapter.isNative(), startedAt, []);
+    lockKsiCModuleRegistry();
     try {
       const device = await adapter.getDeviceInfo();
       await adapter.getNetworkStatus();
-      runtimeInfo = {
-        name: "KSIC",
-        version: "0.1.0",
-        state: "ready",
-        platform: device.platform,
-        native: adapter.isNative(),
-        capabilities: KSI_CAPABILITIES,
-        startedAt,
-      };
+      const failed: string[] = [];
+      for (const module of getKsiCModuleDefinitions()) {
+        try {
+          setKsiCModuleState(module.id, "starting");
+          await module.initialize?.();
+          if (module.healthCheck && !(await module.healthCheck())) throw new Error("Module health check failed");
+          setKsiCModuleState(module.id, "ready");
+        } catch (error) {
+          setKsiCModuleState(module.id, "degraded"); failed.push(module.id);
+          console.error("[KSIC] Module initialization failed:", module.id, error);
+        }
+      }
+      const info = getKsiCModuleInfo();
+      const capabilities = info.filter(item => item.state === "ready").flatMap(item => item.capabilities);
+      runtimeInfo = snapshot(failed.length ? "degraded" : "ready", device.platform, adapter.isNative(), startedAt, [...new Set(capabilities)]);
+      return runtimeInfo;
     } catch (error) {
-      runtimeInfo = {
-        name: "KSIC",
-        version: "0.1.0",
-        state: "degraded",
-        platform: "unknown",
-        native: adapter.isNative(),
-        capabilities: [],
-        startedAt,
-      };
-      bootPromise = null;
-      throw error;
+      runtimeInfo = snapshot("degraded", "unknown", adapter.isNative(), startedAt, []);
+      bootPromise = null; throw error;
     }
-    return runtimeInfo;
   })();
-
   return bootPromise;
 }
-
-export function getKsiCRuntimeInfo(): KsiCRuntimeInfo | null {
-  return runtimeInfo;
+export function getKsiCRuntimeInfo(): KsiCRuntimeInfo | null { return runtimeInfo; }
+/** Stops modules in reverse order; the Android host process remains OS-owned. */
+export async function stopKsiCRuntime(): Promise<void> {
+  for (const module of [...getKsiCModuleDefinitions()].reverse()) {
+    try { await module.shutdown?.(); setKsiCModuleState(module.id, "stopped"); }
+    catch (error) { console.error("[KSIC] Module shutdown failed:", module.id, error); setKsiCModuleState(module.id, "degraded"); }
+  }
+  if (runtimeInfo) runtimeInfo = { ...runtimeInfo, state: "stopped", modules: getKsiCModuleInfo() };
+  bootPromise = null;
 }
