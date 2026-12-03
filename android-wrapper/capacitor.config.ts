@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.commandcenter.mobile",
-  appName: "Command Center",
+  appName: "KSI",
   webDir: "www",
   // No remote server.url: Capacitor loads the bundled files from the APK.
   server: {
