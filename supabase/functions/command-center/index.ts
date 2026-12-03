@@ -173,9 +173,9 @@ async function execute(project: string, request: string, keys: {github: string; 
   const paths = repo.tree.map(x => x.path);
   const geminiAnalysis = await runGemini(keys.gemini, project, request, paths);
   const candidates = repo.tree.filter(x => x.type === "blob" &&
-    (x.path === "package.json" || x.path.startsWith("src/")) &&
-    /\.(tsx?|jsx?|json|css|html)$/.test(x.path) &&
-    !/(node_modules|dist|build|\.lock|\.min\.)/.test(x.path)).slice(0, 18);
+    (x.path.startsWith("src/") || x.path.startsWith("supabase/functions/")) &&
+    /\.(tsx?|jsx?|json|css|html|sql)$/.test(x.path) &&
+    !/(node_modules|dist|build|\.lock|\.min\.)/.test(x.path)).slice(0, 24);
   const currentFiles: Array<{path: string; content: string}> = [];
   let used = 0;
   for (const item of candidates) {
@@ -185,21 +185,26 @@ async function execute(project: string, request: string, keys: {github: string; 
     used += content.length;
   }
   const raw = await askOpenAI(keys.openai,
-    'Você é implementador de software. Retorne somente JSON: {"summary":"...","files":[{"path":"...","content":"conteúdo completo"}]}. Edite apenas arquivos necessários já existentes. Nunca inclua segredos, arquivos .env, lockfiles, dependências ou arquivos gerados. Se não puder implementar com segurança, retorne files vazio.',
+    'Você é engenheiro de software sênior do KSI. Retorne somente JSON válido: {"summary":"...","files":[{"path":"...","content":"conteúdo completo"}]}. Você pode EDITAR arquivos existentes e CRIAR arquivos novos. Para criar, escolha caminhos novos dentro de src/; para editar, limite-se a src/ e supabase/functions/. Use os arquivos fornecidos como fonte de verdade, preserve padrões e integrações existentes, implemente a funcionalidade completa e inclua imports/estilos necessários. Nunca inclua segredos, arquivos .env, lockfiles, dependências, arquivos gerados ou binários. Não invente APIs. Se o pedido for inseguro ou insuficientemente especificado, retorne files vazio com explicação em summary.',
     JSON.stringify({repository: repo.repository, request, geminiAnalysis, currentFiles,
-      constraints: ["Não crie arquivos novos.", "Não altere .env, lockfiles ou dependências.", "Retorne o conteúdo completo de cada arquivo modificado."]}), 7000, true);
+      constraints: ["Pode criar arquivos novos dentro de src/.", "Pode editar arquivos existentes em src/ e supabase/functions/.", "Não altere .env, lockfiles, dependências ou arquivos gerados.", "Retorne o conteúdo completo de cada arquivo criado ou modificado.", "Mantenha compatibilidade com a arquitetura atual do projeto."]}), 9000, true);
   const result = JSON.parse(raw) as {summary?: string; files?: Array<{path: string; content: string}>};
   if (!Array.isArray(result.files) || result.files.length === 0) throw new Error(result.summary || "Nenhuma alteração foi proposta.");
   if (result.files.length > MAX_CHANGED_FILES) throw new Error("Limite de 8 arquivos por execução excedido.");
   const existing = new Set(paths);
+  const seen = new Set<string>();
   const blobs: Array<{path: string; mode: "100644"; type: "blob"; sha: string}> = [];
   for (const file of result.files) {
-    if (!file.path || !existing.has(file.path) || file.path.startsWith("/") || file.path.split("/").includes("..") ||
-      /(^|\/)(\.env[^/]*|node_modules|dist|\.git)(\/|$)/i.test(file.path) ||
-      /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(file.path) ||
+    const safeRoot = file.path?.startsWith("src/") || (existing.has(file.path) && file.path.startsWith("supabase/functions/"));
+    const safeExtension = /\.(tsx?|jsx?|json|css|html|sql)$/.test(file.path || "");
+    if (!file.path || !safeRoot || !safeExtension || seen.has(file.path) || file.path.startsWith("/") ||
+      file.path.split("/").some(part => !part || part === "." || part === "..") ||
+      /(^|\/)(\.env[^/]*|node_modules|dist|build|coverage|\.git)(\/|$)/i.test(file.path) ||
+      /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(file.path) ||
       typeof file.content !== "string" || file.content.length > 100000) {
       throw new Error(`Caminho ou conteúdo não permitido: ${file.path || "(vazio)"}`);
     }
+    seen.add(file.path);
     const blob = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/blobs`, {
       method: "POST", body: JSON.stringify({content: file.content, encoding: "utf-8"}),
     });
@@ -228,7 +233,7 @@ async function execute(project: string, request: string, keys: {github: string; 
   });
   return {success: true, summary: result.summary || "Proposta criada.", analysis: geminiAnalysis,
     changedFiles: result.files.map(x=>x.path), commitSha: nextCommit.sha,
-    commitUrl: pull.html_url, pullRequestUrl: pull.html_url, pullRequestNumber: pull.number,
+    pullRequestUrl: pull.html_url, pullRequestNumber: pull.number,
     note: "Pull Request criado. A branch principal não foi alterada; revise e mescle a proposta no GitHub."};
 }
 
