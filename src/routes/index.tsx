@@ -59,7 +59,7 @@ function Index() {
         setPlanReady(true);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha inesperada na análise.";
-        setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE CONJUNTA. " + message + "\\n\\nNenhuma alteração foi feita no repositório." }]);
+        setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE CONJUNTA. " + message + "\n\nNenhuma alteração foi feita no repositório." }]);
       } finally {
         setIsThinking(false);
       }
