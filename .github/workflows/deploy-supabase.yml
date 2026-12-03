@@ -1,0 +1,59 @@
+name: Deploy Command Center Edge Function
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android/local-native-app
+    paths:
+      - "supabase/**"
+      - ".github/workflows/deploy-supabase.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate required secrets
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          GITHUB_TOKEN: ${{ secrets.COMMAND_CENTER_GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          COMMAND_CENTER_EXECUTION_KEY: ${{ secrets.COMMAND_CENTER_EXECUTION_KEY }}
+        run: |
+          set -e
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_ID GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY COMMAND_CENTER_EXECUTION_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Deploy Edge Function and configure server secrets
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          COMMAND_CENTER_GITHUB_TOKEN: ${{ secrets.COMMAND_CENTER_GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          COMMAND_CENTER_EXECUTION_KEY: ${{ secrets.COMMAND_CENTER_EXECUTION_KEY }}
+        run: |
+          set -e
+          supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt
+          supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" \
+            GITHUB_TOKEN="$COMMAND_CENTER_GITHUB_TOKEN" \
+            GEMINI_API_KEY="$GEMINI_API_KEY" \
+            OPENAI_API_KEY="$OPENAI_API_KEY" \
+            COMMAND_CENTER_EXECUTION_KEY="$COMMAND_CENTER_EXECUTION_KEY"
