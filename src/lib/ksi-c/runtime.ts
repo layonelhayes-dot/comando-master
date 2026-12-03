@@ -21,6 +21,15 @@ export function bootKsiCRuntime(): Promise<KsiCRuntimeInfo> {
       await adapter.getNetworkStatus();
       const failed: string[] = [];
       for (const module of getKsiCModuleDefinitions()) {
+        const blockedDependency = (module.dependencies ?? []).find(id =>
+          getKsiCModuleInfo().find(item => item.id === id)?.state !== "ready"
+        );
+        if (blockedDependency) {
+          setKsiCModuleState(module.id, "degraded");
+          failed.push(module.id);
+          console.error("[KSIC] Module dependency is not ready:", module.id, blockedDependency);
+          continue;
+        }
         try {
           setKsiCModuleState(module.id, "starting");
           await module.initialize?.();
