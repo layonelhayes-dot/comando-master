@@ -22,6 +22,11 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
   return data as T;
 }
 
+/** Conversa direta com o agente Gemini, sem executar alterações no repositório. */
+export async function converseWithGemini({ data }: { data: { message: string; accessKey: string } }): Promise<{reply: string}> {
+  return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
+}
+
 /** As operações sensíveis são executadas no Supabase, nunca dentro do APK. */
 export async function analyzeProjectIdea({ data }: { data: RequestData }): Promise<{report: string}> {
   return invokeCommandCenter<{report: string}>({ action: "analyze", ...data });
