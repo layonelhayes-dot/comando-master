@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   Activity, AlertCircle, Check, CheckCircle2, ChevronDown, ChevronRight,
   Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
-  Mic, Paperclip, Plus, Send, Settings, Sparkles, Terminal,
+  Mic, Paperclip, Plus, Send, Settings, ShieldCheck, Sparkles, Terminal,
   X, BarChart3, Zap, Bot, LockKeyhole
 } from "lucide-react";
 
@@ -157,7 +157,7 @@ function Index() {
             setIsExecuting(false);
           }
         }}>
-          <span>{isExecuting ? "EXECUTANDO..." : approved ? "APLICADO" : "CONFIRMAR"}</span>
+          <ShieldCheck size={38}/><span>{isExecuting ? "EXECUTANDO..." : approved ? "APLICADO" : "CONFIRMAR"}</span>
         </button>
       </section>
 
