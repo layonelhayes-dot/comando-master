@@ -81,6 +81,9 @@ jobs:
           target = Path("android-wrapper/android/app/src/main/java/com/commandcenter/mobile/KSINativePlugin.java")
           target.parent.mkdir(parents=True, exist_ok=True)
           target.write_text(source.read_text())
+          receiver_source = Path("android-wrapper/native-src/main/java/com/commandcenter/mobile/KSINotificationReceiver.java")
+          receiver_target = target.parent / "KSINotificationReceiver.java"
+          receiver_target.write_text(receiver_source.read_text())
           java = next(Path("android-wrapper/android/app/src/main/java").rglob("MainActivity.java"), None)
           kotlin = next(Path("android-wrapper/android/app/src/main/java").rglob("MainActivity.kt"), None)
           if java:
@@ -115,6 +118,12 @@ jobs:
           manifest = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
           permission = '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'
+          notification_permission = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
+          if notification_permission not in xml:
+              xml = xml.replace("<application", notification_permission + "\\n    <application", 1)
+          receiver = '<receiver android:name=".KSINotificationReceiver" android:enabled="true" android:exported="false" />'
+          if receiver not in xml:
+              xml = xml.replace("</application>", "    " + receiver + "\\n    </application>", 1)
           if permission not in xml:
               xml = xml.replace("<application", permission + "\n    <application", 1)
           manifest.write_text(xml)
