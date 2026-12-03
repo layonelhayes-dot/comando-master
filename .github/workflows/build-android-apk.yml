@@ -43,8 +43,11 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Pin npm to a stable release
+        run: npm install --global npm@10.9.4
+
       - name: Install application dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Install Capacitor dependencies
         working-directory: android-wrapper
