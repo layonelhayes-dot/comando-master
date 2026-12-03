@@ -184,3 +184,66 @@ export const executeProjectChanges = createServerFn({ method: "POST" })
       note: "Commit enviado ao GitHub. A compilação e o deploy dependem do workflow configurado no repositório.",
     };
   });
+
+
+export const analyzeProjectIdea = createServerFn({ method: "POST" })
+  .inputValidator(z.object({
+    project: z.enum(["comando-master", "Controle", "molde-master", "pdv-loja-paqueta"]),
+    request: z.string().min(3).max(8000),
+  }))
+  .handler(async ({ data }) => {
+    const githubToken = process.env.GITHUB_TOKEN;
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const openaiKey = process.env.OPENAI_API_KEY;
+    const missing = [
+      ...(!githubToken ? ["GITHUB_TOKEN"] : []),
+      ...(!geminiKey ? ["GEMINI_API_KEY"] : []),
+      ...(!openaiKey ? ["OPENAI_API_KEY"] : []),
+    ];
+    if (missing.length) throw new Error(`Configure os segredos no servidor para habilitar a análise conjunta: ${missing.join(", ")}.`);
+
+    const repository = `${OWNER}/${data.project}`;
+    const repo = await github<{ default_branch: string }>(githubToken!, `/repos/${repository}`);
+    const ref = await github<{ object: { sha: string } }>(githubToken!, `/repos/${repository}/git/ref/heads/${encodeURIComponent(repo.default_branch)}`);
+    const commit = await github<{ tree: { sha: string } }>(githubToken!, `/repos/${repository}/git/commits/${ref.object.sha}`);
+    const tree = await github<{ tree: GitHubTreeItem[]; truncated?: boolean }>(githubToken!, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
+    if (tree.truncated) throw new Error("O repositório é grande demais para análise automática nesta execução.");
+
+    const relevantPaths = tree.tree.filter(item =>
+      item.type === "blob" &&
+      (item.path === "package.json" || item.path.startsWith("src/")) &&
+      /\\.(tsx?|jsx?|json|css|html)$/.test(item.path) &&
+      !/(node_modules|dist|build|\\.lock|\\.min\\.)/.test(item.path)
+    ).slice(0, 12);
+    const context: Array<{ path: string; content: string }> = [];
+    let used = 0;
+    for (const item of relevantPaths) {
+      if (used >= 10000) break;
+      const blob = await github<{ content: string; encoding: string }>(githubToken!, `/repos/${repository}/git/blobs/${item.sha}`);
+      const content = blob.encoding === "base64"
+        ? new TextDecoder().decode(Uint8Array.from(atob(blob.content.replace(/\\n/g, "")), c => c.charCodeAt(0)))
+        : blob.content;
+      const excerpt = content.slice(0, Math.min(2500, 10000 - used));
+      context.push({ path: item.path, content: excerpt });
+      used += excerpt.length;
+    }
+
+    const geminiAnalysis = await runGemini(geminiKey!, data.request, data.project, tree.tree.map(item => item.path));
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${openaiKey!}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "gpt-4.1",
+        temperature: 0.2,
+        messages: [
+          { role: "system", content: "Você é o ChatGPT, segundo analista em uma revisão conjunta com Gemini. Leia a ideia do usuário e a análise independente do Gemini. Faça uma crítica real: concorde ou discorde com justificativas, identifique riscos técnicos, de segurança, dados, custos, UX e manutenção. Não implemente nada. Entregue UM ÚNICO PARECER em português brasileiro, claro e prático, com as seções: O QUE ACHAMOS; PONTOS FORTES; MELHORIAS RECOMENDADAS; RISCOS E COMO EVITÁ-LOS; RECOMENDAÇÃO FINAL. Não invente fatos sobre o repositório. Termine dizendo explicitamente que nada será alterado até o usuário aprovar." },
+          { role: "user", content: JSON.stringify({ repository, idea: data.request, projectFiles: context, geminiAnalysis }) }
+        ],
+      }),
+    });
+    if (!response.ok) throw new Error(`ChatGPT (${response.status}): ${(await response.text()).slice(0, 400)}`);
+    const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+    const report = result.choices?.[0]?.message?.content?.trim();
+    if (!report) throw new Error("Não foi possível gerar o parecer consolidado.");
+    return { report, geminiAnalysis };
+  });
