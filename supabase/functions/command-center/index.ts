@@ -9,7 +9,6 @@ const corsHeaders = {
 const OWNER = "layonelhayes-dot";
 const ALLOWED_PROJECTS = new Set(["comando-master", "Controle", "molde-master", "pdv-loja-paqueta"]);
 const MAX_CHANGED_FILES = 8;
-const ALLOWED_EMAIL = (Deno.env.get("KSI_ALLOWED_EMAIL") ?? "").trim().toLowerCase();
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -238,13 +237,13 @@ Deno.serve(async (req) => {
   try {
     const authorization = req.headers.get("Authorization") ?? "";
     const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-    if (!token || !ALLOWED_EMAIL) return json({error: "Acesso não autorizado."}, 401);
+    if (!token) return json({error: "Acesso não autorizado."}, 401);
     const authClient = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_ANON_KEY") ?? "", {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: { user }, error: authError } = await authClient.auth.getUser(token);
-    if (authError || !user?.email || user.email.trim().toLowerCase() !== ALLOWED_EMAIL) {
-      return json({error: "Esta conta não tem permissão para usar o KSI."}, 403);
+    if (authError || !user?.id) {
+      return json({error: "Sessão inválida ou expirada. Entre novamente no KSI."}, 401);
     }
     const body = await req.json();
     const action = body.action;
