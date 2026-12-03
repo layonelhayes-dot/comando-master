@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "android:bundle": "vite build --config vite.config.ts",
     "android:add": "cap add android",
     "android:sync": "cap sync android"
   },
