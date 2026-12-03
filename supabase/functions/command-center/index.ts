@@ -70,7 +70,7 @@ async function runGemini(apiKey: string, project: string, request: string, paths
   return data.candidates?.[0]?.content?.parts?.map((part: {text?: string}) => part.text ?? "").join("\n") ?? "";
 }
 
-async function runOpenAIChat(apiKey: string, message: string) {
+async function runOpenAIChat(apiKey: string, message: string, context = "", project = "") {
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -79,7 +79,7 @@ async function runOpenAIChat(apiKey: string, message: string) {
       temperature: 0.7,
       max_tokens: 1800,
       messages: [
-        { role: "system", content: "Você é o agente conversacional ChatGPT do KSI. Responda em português brasileiro, com clareza. Nunca afirme que executou ações que não foram realizadas." },
+        { role: "system", content: `Você é o agente conversacional ChatGPT do KSI. Responda em português brasileiro, com clareza. Compartilha a memória central com Gemini e STINGER: use o histórico como contexto, reconheça decisões e resultados anteriores e não peça novamente informações já fornecidas. Projeto: ${project || "não especificado"}. Nunca afirme que executou ações que não foram realizadas.\n\nHISTÓRICO COMPARTILHADO:\n${context.slice(-24000) || "Ainda não há histórico anterior."}` },
         { role: "user", content: message },
       ],
     }),
@@ -91,14 +91,14 @@ async function runOpenAIChat(apiKey: string, message: string) {
   return answer;
 }
 
-async function runGeminiChat(apiKey: string, message: string) {
+async function runGeminiChat(apiKey: string, message: string, context = "", project = "") {
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: "Você é o agente conversacional Gemini do KSI. Responda em português brasileiro, de forma clara e útil. Não afirme que alterou arquivos, acessou serviços ou executou ações que não foram realizadas." }] },
+        systemInstruction: { parts: [{ text: `Você é o agente conversacional Gemini do KSI. Responda em português brasileiro, de forma clara e útil. Compartilha a memória central com ChatGPT e STINGER: use o histórico como contexto, reconheça decisões e resultados anteriores e não peça novamente informações já fornecidas. Projeto: ${project || "não especificado"}. Não afirme que alterou arquivos, acessou serviços ou executou ações que não foram realizadas.\n\nHISTÓRICO COMPARTILHADO:\n${context.slice(-24000) || "Ainda não há histórico anterior."}` }] },
         contents: [{ role: "user", parts: [{ text: message }] }],
         generationConfig: { temperature: 0.7, maxOutputTokens: 1800 },
       }),
@@ -131,9 +131,10 @@ async function readBlob(token: string, repository: string, sha: string) {
   return new TextDecoder().decode(bytes);
 }
 
-async function analyze(project: string, request: string, keys: {github: string; openai: string; gemini: string}) {
+async function analyze(project: string, request: string, keys: {github: string; openai: string; gemini: string}, context = "") {
   const repo = await getRepository(keys.github, project);
-  const geminiAnalysis = await runGemini(keys.gemini, project, request, repo.tree.map(x => x.path));
+  const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}`;
+  const geminiAnalysis = await runGemini(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path));
   const ext = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
   const excluded = /(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i;
   const candidates = repo.tree.filter(x => x.type === "blob" &&
@@ -168,10 +169,11 @@ async function analyze(project: string, request: string, keys: {github: string; 
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
 }
 
-async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string}) {
+async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string}, context = "") {
   const repo = await getRepository(keys.github, project);
   const paths = repo.tree.map(x => x.path);
-  const geminiAnalysis = await runGemini(keys.gemini, project, request, paths);
+  const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}`;
+  const geminiAnalysis = await runGemini(keys.gemini, project, contextualRequest, paths);
   const candidates = repo.tree.filter(x => x.type === "blob" &&
     (x.path.startsWith("src/") || x.path.startsWith("supabase/functions/")) &&
     /\.(tsx?|jsx?|json|css|html|sql)$/.test(x.path) &&
@@ -186,7 +188,7 @@ async function execute(project: string, request: string, keys: {github: string; 
   }
   const raw = await askOpenAI(keys.openai,
     'Você é engenheiro de software sênior do KSI. Retorne somente JSON válido: {"summary":"...","files":[{"path":"...","content":"conteúdo completo"}]}. Você pode EDITAR arquivos existentes e CRIAR arquivos novos. Para criar, escolha caminhos novos dentro de src/; para editar, limite-se a src/ e supabase/functions/. Use os arquivos fornecidos como fonte de verdade, preserve padrões e integrações existentes, implemente a funcionalidade completa e inclua imports/estilos necessários. Nunca inclua segredos, arquivos .env, lockfiles, dependências, arquivos gerados ou binários. Não invente APIs. Se o pedido for inseguro ou insuficientemente especificado, retorne files vazio com explicação em summary.',
-    JSON.stringify({repository: repo.repository, request, geminiAnalysis, currentFiles,
+    JSON.stringify({repository: repo.repository, request: contextualRequest, geminiAnalysis, currentFiles,
       constraints: ["Pode criar arquivos novos dentro de src/.", "Pode editar arquivos existentes em src/ e supabase/functions/.", "Não altere .env, lockfiles, dependências ou arquivos gerados.", "Retorne o conteúdo completo de cada arquivo criado ou modificado.", "Mantenha compatibilidade com a arquitetura atual do projeto."]}), 9000, true);
   const result = JSON.parse(raw) as {summary?: string; files?: Array<{path: string; content: string}>};
   if (!Array.isArray(result.files) || result.files.length === 0) throw new Error(result.summary || "Nenhuma alteração foi proposta.");
@@ -259,7 +261,8 @@ Deno.serve(async (req) => {
       }
       const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
       if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
-      return json({reply: await runOpenAIChat(openai, body.message)});
+      if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
+      return json({reply: await runOpenAIChat(openai, body.message, typeof body.context === "string" ? body.context : "", typeof body.project === "string" ? body.project : "")});
     }
     if (action === "chat") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
@@ -267,7 +270,8 @@ Deno.serve(async (req) => {
       }
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
       if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
-      return json({reply: await runGeminiChat(gemini, body.message)});
+      if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
+      return json({reply: await runGeminiChat(gemini, body.message, typeof body.context === "string" ? body.context : "", typeof body.project === "string" ? body.project : "")});
     }
     // Compatibilidade com os dois nomes usados nas configurações do Supabase.
     const githubToken = Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
@@ -331,7 +335,7 @@ Deno.serve(async (req) => {
         number,title,body:body??"",url:html_url,createdAt:created_at,updatedAt:updated_at,state}))});
     }
     if (typeof body.project !== "string" ||
-        typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 8000) {
+        typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 8000 || (body.context != null && (typeof body.context !== "string" || body.context.length > 24000))) {
       return json({error: "Dados da solicitação inválidos."}, 400);
     }
     const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
@@ -339,12 +343,12 @@ Deno.serve(async (req) => {
     if (action === "analyze") {
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
       if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
-      return json(await analyze(body.project, body.request, {github: githubToken, openai, gemini}));
+      return json(await analyze(body.project, body.request, {github: githubToken, openai, gemini}, typeof body.context === "string" ? body.context : ""));
     }
     if (action === "execute") {
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
       if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
-      return json(await execute(body.project, body.request, {github: githubToken, gemini, openai}));
+      return json(await execute(body.project, body.request, {github: githubToken, gemini, openai}, typeof body.context === "string" ? body.context : ""));
     }
     return json({error: "Ação desconhecida."}, 400);
   } catch (error) {
