@@ -1,0 +1,39 @@
+# KSIC — Plano de conclusão dos oito pilares
+
+**Produto:** KSI — Kinetic Solutions Interface  
+**Componente interno:** KSIC  
+**Princípio arquitetural:** KSIC é uma ferramenta interna do KSI. Não é um segundo aplicativo nem o host que executa o próprio KSI.
+
+## 1. Runtime e módulos
+**Estado:** fundação existente. Runtime com boot/stop, registry, dependências, capacidades e health checks. Próximos itens: eventos, permissões por capacidade, erros estruturados, isolamento e testes de ciclo de vida.
+
+## 2. Host Android independente
+**Estado:** ponte KSI de primeira parte existe, mas está instalada no projeto Android gerado pelo Capacitor. Próximos itens: projeto Android host próprio, Activity, WebView lifecycle, navegação, intents, deep links, file chooser, back handling, bridge e migração segura de dados. Não remover Capacitor antes de paridade validada.
+
+## 3. APIs nativas
+**Estado:** device, rede, armazenamento e arquivos já têm caminho KSI; câmera e notificações ainda dependem de compatibilidade Capacitor em fluxos importantes. Próximos itens: câmera nativa robusta, notificações, localização, sensores, áudio, vibração, compartilhamento e permissões em tempo de execução.
+
+## 4. Motores de APK
+**Estado:** o workflow atual gera o APK híbrido do KSI; foi criado um template Kotlin/Android Views independente de WebView e um workflow manual para compilar um APK nativo inicial. Próximos itens: gerador de projetos parametrizado, injeção de fontes/telas, dependências, testes, assinatura release e orquestração pelo KSI. O workflow nativo atual é uma prova de construção do template, não um gerador visual completo.
+
+## 5. Módulos instaláveis
+**Estado:** registry em memória. Próximos itens: manifesto, catálogo, pacote versionado, hash/assinatura, resolução de dependências, instalação, atualização, remoção, rollback e migrações. Código executável deve ser assinado e limitado por capabilities; extensões nativas exigem novo APK.
+
+## 6. Segurança e isolamento
+**Estado:** ponte Android tem allowlist, validação de origem e limite de payload; não existe ainda sandbox completa por app. Próximos itens: storage por app, origem isolada, CSP, permissões concedidas/revogadas, verificação de pacotes, trilha de auditoria e testes de abuso. Apps dentro do mesmo APK/UID não ganham isolamento de segurança do sistema operacional; UID separado exige APK/processo instalado separadamente.
+
+## 7. SDK
+**Estado:** API inicial `ksi` exportada. Próximos itens: pacote SDK versionado, documentação, tipos estáveis, eventos, permissões, erros, scaffolding e exemplos híbridos/nativos.
+
+## 8. Diagnósticos
+**Estado:** serviço inicial read-only em `runKsiDiagnostics`. Próximos itens: tela no KSI, logs, status por módulo/API, Supabase/outbox, testes sob demanda de hardware, exportação de relatório e diagnóstico de build.
+
+## Critérios de conclusão
+- Builds híbridos e nativos independentes reproduzíveis.
+- Instalação, atualização e assinatura verificadas.
+- Testes automatizados e instrumentados.
+- Validação física em Android real para câmera, notificações, sensores, armazenamento, offline e ciclo de vida.
+- Nenhuma remoção de compatibilidade antes de testes de regressão e migração sem perda.
+- Segredos de assinatura e credenciais apenas em secrets/servidor, nunca no APK ou repositório.
+
+"100%" significa todos os critérios de aceitação aprovados em CI e em dispositivos reais suportados; um APK compilado não prova funcionamento de hardware.
