@@ -70,6 +70,26 @@ async function runGemini(apiKey: string, project: string, request: string, paths
   return data.candidates?.[0]?.content?.parts?.map((part: {text?: string}) => part.text ?? "").join("\n") ?? "";
 }
 
+async function runGeminiChat(apiKey: string, message: string) {
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: "Você é o agente conversacional Gemini do KSI. Responda em português brasileiro, de forma clara e útil. Não afirme que alterou arquivos, acessou serviços ou executou ações que não foram realizadas." }] },
+        contents: [{ role: "user", parts: [{ text: message }] }],
+        generationConfig: { temperature: 0.7, maxOutputTokens: 1800 },
+      }),
+    },
+  );
+  if (!response.ok) throw new Error(`Gemini (${response.status}): ${(await response.text()).slice(0, 400)}`);
+  const data = await response.json();
+  const answer = data.candidates?.[0]?.content?.parts?.map((part: {text?: string}) => part.text ?? "").join("\n").trim();
+  if (!answer) throw new Error("Gemini retornou uma resposta vazia.");
+  return answer;
+}
+
 async function getRepository(token: string, project: string) {
   if (!ALLOWED_PROJECTS.has(project)) throw new Error("Repositório não permitido.");
   const repository = `${OWNER}/${project}`;
@@ -89,8 +109,9 @@ async function readBlob(token: string, repository: string, sha: string) {
   return new TextDecoder().decode(bytes);
 }
 
-async function analyze(project: string, request: string, keys: {github: string; openai: string}) {
+async function analyze(project: string, request: string, keys: {github: string; openai: string; gemini: string}) {
   const repo = await getRepository(keys.github, project);
+  const geminiAnalysis = await runGemini(keys.gemini, project, request, repo.tree.map(x => x.path));
   const ext = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
   const excluded = /(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i;
   const candidates = repo.tree.filter(x => x.type === "blob" &&
@@ -121,7 +142,7 @@ async function analyze(project: string, request: string, keys: {github: string; 
   }
   const report = await askOpenAI(keys.openai,
     "Consolide os achados sem descartar problemas distintos. Faça um relatório técnico em português brasileiro com resumo, arquivos lidos, funcionamento, pontos positivos, erros e riscos com gravidade/evidências, melhorias priorizadas e parecer final. Não diga que executou testes.",
-    `Repositório: ${repo.repository}\nPedido: ${request}\nArquivos lidos: ${[...new Set(units.map(x=>x.path))].join(", ")}\nArquivos inacessíveis: ${unreadable.join("; ") || "nenhum"}\n\n${reports.join("\n\n")}`, 6500);
+    `Repositório: ${repo.repository}\nPedido: ${request}\nParecer inicial do Gemini:\n${geminiAnalysis}\n\nArquivos lidos: ${[...new Set(units.map(x=>x.path))].join(", ")}\nArquivos inacessíveis: ${unreadable.join("; ") || "nenhum"}\n\n${reports.join("\n\n")}`, 6500);
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
 }
 
@@ -183,12 +204,20 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const action = body.action;
-    const githubToken = Deno.env.get("GITHUB_TOKEN") ?? "";
-    if (!githubToken) throw new Error("GITHUB_TOKEN não configurado nos segredos do Supabase.");
     const expected = Deno.env.get("COMMAND_CENTER_EXECUTION_KEY") ?? "";
     if (!expected || typeof body.accessKey !== "string" || body.accessKey !== expected) {
       return json({error: "Acesso negado. Confira a chave de autorização nas configurações."}, 401);
     }
+    if (action === "chat") {
+      if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
+        return json({error: "Mensagem inválida."}, 400);
+      }
+      const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
+      if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
+      return json({reply: await runGeminiChat(gemini, body.message)});
+    }
+    const githubToken = Deno.env.get("GITHUB_TOKEN") ?? "";
+    if (!githubToken) throw new Error("GITHUB_TOKEN não configurado nos segredos do Supabase.");
     if (action === "alerts") {
       const issues = await github<Array<{number:number;title:string;body?:string|null;html_url:string;created_at:string;updated_at:string;state:"open"|"closed";pull_request?:unknown}>>(
         githubToken, `/repos/${OWNER}/comando-master/issues?state=all&labels=daily-audit&per_page=100`);
@@ -201,7 +230,11 @@ Deno.serve(async (req) => {
     }
     const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
     if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
-    if (action === "analyze") return json(await analyze(body.project, body.request, {github: githubToken, openai}));
+    if (action === "analyze") {
+      const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
+      if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
+      return json(await analyze(body.project, body.request, {github: githubToken, openai, gemini}));
+    }
     if (action === "execute") {
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
       if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
