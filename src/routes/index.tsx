@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { executeProjectChanges } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Activity, AlertCircle, Check, CheckCircle2, ChevronDown, ChevronRight,
@@ -36,11 +37,13 @@ function Index() {
   const [approved, setApproved] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [apiKey, setApiKey] = useState("");
+  const [pendingRequest, setPendingRequest] = useState("");
 
   const send = () => {
     const value = draft.trim();
     if (!value && !attachments.length) return;
     setMessages((m) => [...m, { role: "user", text: value || "Anexos enviados: " + attachments.join(", ") }]);
+    setPendingRequest(value || "Anexos enviados: " + attachments.join(", "));
     setDraft("");
     setAttachments([]);
     setIsThinking(true);
@@ -122,8 +125,24 @@ function Index() {
 
       <section className="agent-layer" aria-label="Rede de agentes">
         {nodes.map((n) => <button key={n.id} className={`agent-hit agent-${n.id.toLowerCase()} ${activeAgents.includes(n.id) ? "is-active" : ""}`} aria-label={n.label}>{nodeIcon(n.id)}</button>)}
-        <button className={`confirm-hex ${planReady ? "ready" : ""} ${approved ? "approved" : ""}`} disabled={!planReady} onClick={() => { setApproved(true); setPlanReady(false); setIsExecuting(true); setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "Confirmação recebida. Todos os agentes e módulos foram ativados visualmente para esta etapa. A execução real ainda depende das integrações de IA, GitHub e ambiente de build configuradas." }]); window.setTimeout(() => setIsExecuting(false), 4500); }}>
-          <ShieldCheck size={38}/><span>{approved ? "CONFIRMADO" : "CONFIRMAR"}</span>
+        <button className={`confirm-hex ${planReady ? "ready" : ""} ${approved ? "approved" : ""}`} disabled={!planReady || isExecuting} onClick={async () => {
+          if (!pendingRequest.trim()) return;
+          setApproved(false);
+          setPlanReady(false);
+          setIsExecuting(true);
+          setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. Gemini está analisando, ChatGPT está preparando as alterações e o GitHub aplicará um commit no repositório " + project + "..." }]);
+          try {
+            const result = await executeProjectChanges({ data: { project, request: pendingRequest } });
+            setApproved(true);
+            setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "EXECUÇÃO CONCLUÍDA. " + result.summary + "\n\nArquivos atualizados:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nCommit: " + result.commitSha + "\n" + result.note + "\n" + result.commitUrl }]);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Falha inesperada na execução.";
+            setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL APLICAR AS ALTERAÇÕES. " + message }]);
+          } finally {
+            setIsExecuting(false);
+          }
+        }}>
+          <ShieldCheck size={38}/><span>{isExecuting ? "EXECUTANDO..." : approved ? "APLICADO" : "CONFIRMAR"}</span>
         </button>
       </section>
 
@@ -169,12 +188,11 @@ function Index() {
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
         <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
           <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
-          <p className="settings-copy">Configure as conexões dos agentes. As chaves são mantidas apenas no estado desta interface; para produção, armazene-as em variáveis seguras no servidor.</p>
-          <label>CHAVE DE API / TOKEN<input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Cole sua chave aqui"/></label>
-          <div className="connection-row"><span><span className="online-dot"/> GitHub</span><span className="connection-status">Conector disponível</span></div>
-          <div className="connection-row"><span><span className="online-dot"/> Gemini</span><span className="connection-status">Aguardando configuração</span></div>
-          <div className="connection-row"><span><span className="online-dot"/> Supabase</span><span className="connection-status">Aguardando configuração</span></div>
-          <button className="save-settings" onClick={() => setSettingsOpen(false)}>SALVAR CONFIGURAÇÕES</button>
+          <p className="settings-copy">O executor agora roda no servidor. Configure os segredos GITHUB_TOKEN, GEMINI_API_KEY e OPENAI_API_KEY nas variáveis de ambiente do deploy. Não cole tokens nesta tela: campos no navegador não são um armazenamento seguro.</p>
+          <div className="connection-row"><span><span className="online-dot"/> GitHub</span><span className="connection-status">Requer GITHUB_TOKEN no servidor</span></div>
+          <div className="connection-row"><span><span className="online-dot"/> Gemini</span><span className="connection-status">Requer GEMINI_API_KEY no servidor</span></div>
+          <div className="connection-row"><span><span className="online-dot"/> ChatGPT</span><span className="connection-status">Requer OPENAI_API_KEY no servidor</span></div>
+          <button className="save-settings" onClick={() => setSettingsOpen(false)}>FECHAR</button>
         </div>
       </div>}
       <style>{`
