@@ -56,6 +56,9 @@ jobs:
         working-directory: android-wrapper
         run: npm install --no-audit --no-fund
 
+      - name: Run application tests
+        run: npm test
+
       - name: Bundle the real Command Center interface locally
         working-directory: android-wrapper
         env:
