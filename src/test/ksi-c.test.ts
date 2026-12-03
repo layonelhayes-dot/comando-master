@@ -28,6 +28,15 @@ describe("KSIC module registry", () => {
     })).toThrow("already registered");
   });
 
+  it("orders modules after their dependencies and rejects missing dependencies", async () => {
+    const { getKsiCModuleDefinitions, registerKsiCModule } = await import("../lib/ksi-c/modules");
+    registerKsiCModule({ id: "test.consumer", version: "1.0.0", capabilities: [], dependencies: ["test.provider"] });
+    registerKsiCModule({ id: "test.provider", version: "1.0.0", capabilities: [] });
+    expect(getKsiCModuleDefinitions().map(module => module.id)).toEqual(["test.registry", "test.provider", "test.consumer"]);
+    registerKsiCModule({ id: "test.missing", version: "1.0.0", capabilities: [], dependencies: ["test.unknown"] });
+    expect(() => getKsiCModuleDefinitions()).toThrow("Missing KSIC module dependency");
+  });
+
   it("rejects invalid module identifiers and versions", () => {
     expect(() => registerKsiCModule({
       id: "Invalid Module",
