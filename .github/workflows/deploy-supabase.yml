@@ -52,8 +52,25 @@ jobs:
         run: |
           set -e
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
-          supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --yes \
-            GITHUB_TOKEN="$COMMAND_CENTER_GITHUB_TOKEN" \
-            GEMINI_API_KEY="$GEMINI_API_KEY" \
-            OPENAI_API_KEY="$OPENAI_API_KEY" \
-            KSI_ALLOWED_EMAIL="$KSI_ALLOWED_EMAIL"
+          existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
+          missing=()
+          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_ALLOWED_EMAIL; do
+            if ! printf '%s' "$existing_secrets" | jq -e --arg name "$name" '.[] | select(.name == $name)' >/dev/null; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "All required Command Center secrets already exist in the Supabase project; leaving their values unchanged."
+          else
+            echo "Missing Supabase secrets: ${missing[*]}. Attempting to configure only those values."
+            args=()
+            for name in "${missing[@]}"; do
+              case "$name" in
+                GITHUB_TOKEN) args+=("GITHUB_TOKEN=$COMMAND_CENTER_GITHUB_TOKEN") ;;
+                GEMINI_API_KEY) args+=("GEMINI_API_KEY=$GEMINI_API_KEY") ;;
+                OPENAI_API_KEY) args+=("OPENAI_API_KEY=$OPENAI_API_KEY") ;;
+                KSI_ALLOWED_EMAIL) args+=("KSI_ALLOWED_EMAIL=$KSI_ALLOWED_EMAIL") ;;
+              esac
+            done
+            supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --yes "${args[@]}"
+          fi
