@@ -113,7 +113,7 @@ jobs:
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(KSINativePlugin.class);
                   super.onCreate(savedInstanceState);
-                  KSIWebMessageHost.install(getBridge().getWebView(), this);
+                  if (KSIWebMessageHost.install(getBridge().getWebView(), this)) {\n                      getBridge().getWebView().reload();\n                  }
               }
           }
           """)
@@ -127,7 +127,7 @@ jobs:
               override fun onCreate(savedInstanceState: Bundle?) {
                   registerPlugin(KSINativePlugin::class.java)
                   super.onCreate(savedInstanceState)
-                  KSIWebMessageHost.install(getBridge().getWebView(), this)
+                  if (KSIWebMessageHost.install(getBridge().getWebView(), this)) {\n                      getBridge().getWebView().reload()\n                  }
               }
           }
           """)
