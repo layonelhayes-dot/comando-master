@@ -39,7 +39,7 @@ export async function executeProjectChanges({ data }: { data: RequestData }): Pr
   return invokeCommandCenter({ action: "execute", ...data });
 }
 
-export async function listDailyAuditAlerts(): Promise<{alerts: Array<{
+export async function listDailyAuditAlerts(accessKey: string): Promise<{alerts: Array<{
   number: number;
   title: string;
   body: string;
@@ -48,5 +48,5 @@ export async function listDailyAuditAlerts(): Promise<{alerts: Array<{
   updatedAt: string;
   state: "open" | "closed";
 }>}> {
-  return invokeCommandCenter({ action: "alerts" });
+  return invokeCommandCenter({ action: "alerts", accessKey });
 }
