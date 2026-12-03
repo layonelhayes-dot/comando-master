@@ -1,23 +1,20 @@
-/** Public contracts owned by KSIC (KSI Capacitor-compatible runtime). */
-export type KsiCRuntimeState = "cold" | "starting" | "ready" | "degraded";
-export type KsiCCapability =
-  | "device.read"
-  | "network.read"
-  | "camera.permission"
-  | "storage.read"
-  | "storage.write"
-  | "notification.schedule";
-
-export interface KsiCRuntimeInfo {
-  name: "KSIC";
-  version: "0.1.0";
-  state: KsiCRuntimeState;
-  platform: string;
-  native: boolean;
-  capabilities: readonly KsiCCapability[];
-  startedAt: string;
+/** Public, versioned contracts owned by the KSI runtime (KSIC). */
+export type KsiCRuntimeState = "cold" | "starting" | "ready" | "degraded" | "stopped";
+export type KsiCCapability = "device.read" | "network.read" | "camera.permission" | "camera.capture" | "storage.read" | "storage.write" | "notification.schedule" | "cloud.sync";
+export type KsiCModuleState = "registered" | "starting" | "ready" | "degraded" | "stopped";
+export interface KsiCModule {
+  readonly id: string;
+  readonly version: string;
+  readonly capabilities: readonly KsiCCapability[];
+  initialize?(): Promise<void>;
+  shutdown?(): Promise<void>;
+  healthCheck?(): Promise<boolean>;
 }
-
+export interface KsiCModuleInfo { id: string; version: string; state: KsiCModuleState; capabilities: readonly KsiCCapability[]; error?: string; }
+export interface KsiCRuntimeInfo {
+  name: "KSIC"; version: string; state: KsiCRuntimeState; platform: string; native: boolean;
+  capabilities: readonly KsiCCapability[]; modules: readonly KsiCModuleInfo[]; startedAt: string | null;
+}
 export interface KsiCAdapter {
   isNative(): boolean;
   getDeviceInfo(): Promise<{ platform: string; model: string; operatingSystem: string }>;
