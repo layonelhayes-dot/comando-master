@@ -64,7 +64,9 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-        run: npm run android:bundle
+        run: |
+          node --input-type=module -e 'const url = process.env.VITE_SUPABASE_URL; const expected = "yhesbpspjprmeuehxwyp.supabase.co"; if (!url || new URL(url).hostname !== expected) { console.error("VITE_SUPABASE_URL não aponta para o projeto Supabase KSI correto."); process.exit(1); } console.log("Supabase URL validada para o projeto KSI correto.");'
+          npm run android:bundle
 
       - name: Generate Android project
         working-directory: android-wrapper
