@@ -239,6 +239,102 @@ async function execute(project: string, request: string, keys: {github: string; 
     note: "Pull Request criado. A branch principal não foi alterada; revise e mescle a proposta no GitHub."};
 }
 
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+async function integrationVaultKey(): Promise<CryptoKey> {
+  const secret = Deno.env.get("KSI_INTEGRATION_ENCRYPTION_KEY") ?? "";
+  if (secret.length < 32) throw new Error("Configure KSI_INTEGRATION_ENCRYPTION_KEY (mínimo 32 caracteres) nos segredos do Supabase.");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+
+function validateIntegrationProject(project: unknown): string {
+  if (typeof project !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(project)) {
+    throw new Error("Identificador do projeto inválido.");
+  }
+  return project;
+}
+
+async function saveIntegration(userId: string, projectValue: unknown, provider: unknown, rawCredentials: unknown) {
+  const project = validateIntegrationProject(projectValue);
+  if (provider !== "supabase" || !rawCredentials || typeof rawCredentials !== "object") {
+    throw new Error("Provedor ou credenciais não suportados.");
+  }
+  const input = rawCredentials as Record<string, unknown>;
+  const url = typeof input.url === "string" ? input.url : "";
+  const publishableKey = typeof input.publishableKey === "string" ? input.publishableKey : "";
+  const secretKey = typeof input.secretKey === "string" ? input.secretKey : "";
+  const managementToken = typeof input.managementToken === "string" ? input.managementToken : "";
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { throw new Error("URL do Supabase inválida."); }
+  if (parsed.protocol !== "https:" || !(parsed.hostname.endsWith(".supabase.co") || parsed.hostname.endsWith(".supabase.in"))) {
+    throw new Error("A URL precisa pertencer a um projeto Supabase HTTPS.");
+  }
+  if (!(publishableKey.startsWith("sb_publishable_") || publishableKey.startsWith("eyJ")) || publishableKey.length > 4096) {
+    throw new Error("Chave pública do Supabase inválida.");
+  }
+  if (secretKey && (!(secretKey.startsWith("sb_secret_") || secretKey.startsWith("eyJ")) || secretKey.length > 4096)) {
+    throw new Error("Chave secreta do Supabase inválida.");
+  }
+  if (managementToken && (!managementToken.startsWith("sbp_") || managementToken.length > 4096)) {
+    throw new Error("Token de gerenciamento Supabase inválido.");
+  }
+  if (url.length > 300 || !secretKey && !managementToken) {
+    throw new Error("Envie também uma credencial administrativa do projeto (secret key ou token de gerenciamento) para habilitar a configuração automatizada. Ela ficará somente no cofre do servidor.");
+  }
+
+  const credentials = { url: parsed.origin, publishableKey, secretKey, managementToken };
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await integrationVaultKey();
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(credentials)));
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!serviceKey) throw new Error("Configure SUPABASE_SERVICE_ROLE_KEY nos segredos da Edge Function para habilitar o cofre.");
+  const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const metadata = {
+    projectRef: parsed.hostname.split(".")[0],
+    hasPublishableKey: true,
+    hasSecretKey: Boolean(secretKey),
+    hasManagementToken: Boolean(managementToken),
+  };
+  const { error } = await service.from("ksi_integrations").upsert({
+    user_id: userId,
+    project_slug: project,
+    provider: "supabase",
+    encrypted_payload: encodeBase64(new Uint8Array(encrypted)),
+    encryption_iv: encodeBase64(iv),
+    metadata,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id,project_slug,provider" });
+  if (error) throw new Error("Não foi possível persistir a integração no cofre seguro: " + error.message);
+  return { success: true, provider: "supabase", project, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas no servidor e vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
+}
+
+async function listIntegrations(userId: string, projectValue: unknown) {
+  const project = validateIntegrationProject(projectValue);
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!serviceKey) throw new Error("Cofre ainda não configurado no servidor.");
+  const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await service.from("ksi_integrations")
+    .select("provider,project_slug,metadata,updated_at")
+    .eq("user_id", userId).eq("project_slug", project);
+  if (error) throw new Error("Não foi possível consultar o cofre: " + error.message);
+  return { integrations: (data ?? []).map((item: {provider:string;project_slug:string;metadata:Record<string,unknown>;updated_at:string}) => ({
+    provider: item.provider, project: item.project_slug, configured: true,
+    updatedAt: item.updated_at,
+    fields: ["URL", ...(item.metadata.hasPublishableKey ? ["chave pública"] : []), ...(item.metadata.hasSecretKey ? ["chave secreta"] : []), ...(item.metadata.hasManagementToken ? ["token de gerenciamento"] : [])],
+  })) };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", {headers: corsHeaders});
   if (req.method !== "POST") return json({error: "Método não permitido."}, 405);
@@ -255,6 +351,12 @@ Deno.serve(async (req) => {
     }
     const body = await req.json();
     const action = body.action;
+    if (action === "integration-save") {
+      return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
+    }
+    if (action === "integration-list") {
+      return json(await listIntegrations(user.id, body.project));
+    }
     if (action === "chat-openai") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
         return json({error: "Mensagem inválida."}, 400);
