@@ -84,3 +84,16 @@ await ksi.files.write("notes.txt", "Hello from a KSI app");
 The current SDK surface is an initial version, not a claim of complete native
 parity. Camera and notifications still rely on the temporary Capacitor adapter
 until their first-party host implementations and device tests are complete.
+
+
+## Official identity and expanded KSIC scope
+
+KSI means **Kinetic Solutions Interface**. KSIC is an internal KSI tool, not a separate app. Its scope includes the runtime, native host integration, SDK, module lifecycle, security controls, diagnostics, and two app delivery targets: hybrid APKs and standalone native Android APKs.
+
+## Builder foundations added
+
+- `validateKsiBuildRequest` validates hybrid/native build metadata.
+- `runKsiDiagnostics` provides an initial read-only runtime/host/network report.
+- `ksic/templates/native-android` is a Kotlin + Android Views starter project with no WebView or Capacitor.
+- `.github/workflows/ksic-native-android.yml` builds and uploads a standalone native debug APK. It is an initial native template pipeline, not yet a complete visual app generator or release-signing service.
+- The existing Android workflow remains the hybrid APK pipeline while the independent KSI host is developed.
