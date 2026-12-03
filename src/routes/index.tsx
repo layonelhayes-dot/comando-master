@@ -30,15 +30,10 @@ function KsiApp() {
   const [alertsError, setAlertsError] = useState("");
 
   useEffect(() => {
-    if (!executionKey) {
-      setAuditAlerts([]);
-      setAlertsError("");
-      return;
-    }
     let mounted = true;
     const loadAlerts = async () => {
       try {
-        const result = await listDailyAuditAlerts(executionKey);
+        const result = await listDailyAuditAlerts();
         if (mounted) {
           setAuditAlerts(result.alerts);
           setAlertsError("");
@@ -53,7 +48,7 @@ function KsiApp() {
       mounted = false;
       window.clearInterval(timer);
     };
-  }, [executionKey]);
+  }, []);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", agent: "CHATGPT", text: "Command Center iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
@@ -66,7 +61,6 @@ function KsiApp() {
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
-  const [executionKey, setExecutionKey] = useState("");
   const [pendingRequest, setPendingRequest] = useState("");
 
   const send = async () => {
@@ -91,7 +85,7 @@ function KsiApp() {
           : "IDEIA RECEBIDA. Gemini fará a primeira análise; em seguida, ChatGPT vai revisar criticamente os pontos e consolidar um único parecer. Nenhum arquivo será alterado nesta etapa."
       }]);
       try {
-        const result = await analyzeProjectIdea({ data: { project, request, accessKey: executionKey } });
+        const result = await analyzeProjectIdea({ data: { project, request } });
         setMessages((m) => [...m, {
           role: "assistant",
           agent: isAnalysisMode ? "RELATÓRIO DE ANÁLISE — ARQUIVOS LIDOS" : "PARECER CONJUNTO — GEMINI + CHATGPT",
@@ -108,7 +102,7 @@ function KsiApp() {
     }
 
     try {
-      const result = await converseWithGemini({ data: { message: request, accessKey: executionKey } });
+      const result = await converseWithGemini({ data: { message: request } });
       setMessages((m) => [...m, { role: "assistant", agent: "GEMINI", text: result.reply }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
@@ -214,7 +208,7 @@ function KsiApp() {
           setIsExecuting(true);
           setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. Gemini está analisando, ChatGPT está preparando as alterações e o GitHub aplicará um commit no repositório " + project + "..." }]);
           try {
-            const result = await executeProjectChanges({ data: { project, request: pendingRequest, accessKey: executionKey } });
+            const result = await executeProjectChanges({ data: { project, request: pendingRequest } });
             setApproved(true);
             setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "EXECUÇÃO CONCLUÍDA. " + result.summary + "\n\nArquivos atualizados:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nCommit: " + result.commitSha + "\n" + result.note + "\n" + result.commitUrl }]);
           } catch (error) {
@@ -270,8 +264,7 @@ function KsiApp() {
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
         <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
           <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
-          <p className="settings-copy">O executor roda no servidor. Configure COMMAND_CENTER_EXECUTION_KEY, GITHUB_TOKEN, GEMINI_API_KEY e OPENAI_API_KEY nas variáveis de ambiente do deploy. A chave abaixo funciona como autorização adicional; os tokens das integrações nunca devem ser colados aqui.</p>
-          <label>CHAVE DE AUTORIZAÇÃO<input type="password" value={executionKey} onChange={(e) => setExecutionKey(e.target.value)} placeholder="Chave COMMAND_CENTER_EXECUTION_KEY"/></label>
+          <p className="settings-copy">A conta administradora é autenticada pelo Supabase. As chaves de integração ficam protegidas no servidor e nunca devem ser inseridas aqui.</p>
           <div className="connection-row"><span><span className="online-dot"/> GitHub</span><span className="connection-status">Requer GITHUB_TOKEN no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> Gemini</span><span className="connection-status">Requer GEMINI_API_KEY no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> ChatGPT</span><span className="connection-status">Requer OPENAI_API_KEY no servidor</span></div>
