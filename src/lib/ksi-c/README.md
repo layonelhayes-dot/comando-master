@@ -57,3 +57,27 @@ A successful CI APK build verifies compilation and packaging, not behavior on ev
 physical device. Camera, notifications, lifecycle edge cases, and device-specific
 WebView support still require real-device validation before any Capacitor component
 can be removed.
+
+## Public application SDK
+
+KSI-created applications import the stable `ksi` API from `src/lib/ksi-c`.
+The initial API surface groups device metadata, network status, app-private
+key/value storage, app-private files, camera permission/capture, and scheduled
+notifications. The API delegates to KSI-owned facades; it does not expose
+Capacitor plugin objects to application code. During migration, unsupported
+native operations still use the documented compatibility adapter internally.
+
+Example:
+
+```ts
+import { ksi } from "@/lib/ksi-c";
+
+const device = await ksi.device.getInfo();
+await ksi.storage.set("example", "saved locally");
+const saved = await ksi.storage.get("example");
+await ksi.files.write("notes.txt", "Hello from a KSI app");
+```
+
+The current SDK surface is an initial version, not a claim of complete native
+parity. Camera and notifications still rely on the temporary Capacitor adapter
+until their first-party host implementations and device tests are complete.
