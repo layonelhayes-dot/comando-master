@@ -15,26 +15,49 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
+    let unsubscribe = () => {};
+
+    try {
+      const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => {
+        if (next?.user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+          setSession(next);
+          setError("");
+        } else {
+          setSession(null);
+          if (next) void supabase.auth.signOut();
+        }
+        setReady(true);
+      });
+      unsubscribe = () => listener.subscription.unsubscribe();
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      console.error("[KSI auth] Não foi possível iniciar o listener de autenticação.", cause);
+      setError("Falha ao iniciar a autenticação: " + message);
+      setReady(true);
+    }
+
+    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
       if (!active) return;
+      if (sessionError) throw sessionError;
       const current = data.session;
       if (current && current.user.email?.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
         void supabase.auth.signOut();
         setSession(null);
       } else setSession(current);
-      setReady(true);
+    }).catch((cause: unknown) => {
+      if (!active) return;
+      const message = cause instanceof Error ? cause.message : String(cause);
+      console.error("[KSI auth] Falha ao recuperar a sessão.", cause);
+      setSession(null);
+      setError("Não foi possível verificar a sessão no Supabase: " + message);
+    }).finally(() => {
+      if (active) setReady(true);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (next?.user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
-        setSession(next);
-        setError("");
-      } else {
-        setSession(null);
-        if (next) void supabase.auth.signOut();
-      }
-      setReady(true);
-    });
-    return () => { active = false; listener.subscription.unsubscribe(); };
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
