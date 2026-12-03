@@ -91,7 +91,7 @@ jobs:
           if 'android:scheme="com.commandcenter.mobile"' not in xml:
               if marker not in xml:
                   raise SystemExit("Não foi possível localizar a Activity principal no AndroidManifest.xml")
-              xml = xml.replace(marker, intent_filter + "\\n        " + marker, 1)
+              xml = xml.replace(marker, intent_filter + "\n        " + marker, 1)
               path.write_text(xml)
           print("Deep link de recuperação KSI configurado.")
           PY
