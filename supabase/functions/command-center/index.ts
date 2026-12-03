@@ -269,12 +269,25 @@ Deno.serve(async (req) => {
       if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
       return json({reply: await runGeminiChat(gemini, body.message)});
     }
-    const githubToken = Deno.env.get("GITHUB_TOKEN") ?? "";
-    if (!githubToken) throw new Error("GITHUB_TOKEN não configurado nos segredos do Supabase.");
+    // Compatibilidade com os dois nomes usados nas configurações do Supabase.
+    const githubToken = Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
+    if (!githubToken) throw new Error("Configure COMMAND_CENTER_GITHUB_TOKEN (ou GITHUB_TOKEN) nos segredos do Supabase.");
+
     if (action === "github-repositories") {
-      const repos = await github<Array<{name:string;full_name:string;private:boolean;description?:string|null;default_branch:string;updated_at:string;html_url:string;archived?:boolean}>>(
-        githubToken, `/users/${OWNER}/repos?type=owner&sort=updated&per_page=100`);
-      return json({repositories: repos.filter(r => !r.archived).map(r => ({
+      // /user/repos retorna repositórios privados aos quais o token autenticado tem acesso.
+      const account = await github<{login:string}>(githubToken, "/user");
+      if (account.login.toLowerCase() !== OWNER.toLowerCase()) {
+        throw new Error(`O token do GitHub pertence a @${account.login}, mas o KSI está configurado para @${OWNER}.`);
+      }
+      type GitHubRepo = {name:string;full_name:string;private:boolean;description?:string|null;default_branch:string;updated_at:string;html_url:string;archived?:boolean};
+      const repos: GitHubRepo[] = [];
+      for (let page = 1; page <= 10; page++) {
+        const batch = await github<GitHubRepo[]>(githubToken,
+          `/user/repos?visibility=all&affiliation=owner&sort=updated&per_page=100&page=${page}`);
+        repos.push(...batch);
+        if (batch.length < 100) break;
+      }
+      return json({repositories: repos.filter(r => !r.archived && r.full_name.split("/")[0].toLowerCase() === OWNER.toLowerCase()).map(r => ({
         name:r.name, fullName:r.full_name, private:r.private, description:r.description ?? "",
         defaultBranch:r.default_branch, updatedAt:r.updated_at, url:r.html_url
       }))});
