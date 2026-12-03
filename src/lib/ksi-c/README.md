@@ -33,3 +33,27 @@ The APK still uses Capacitor 7 for Android project generation, WebView hosting, 
 - Keep the existing Android host until the KSIC host passes device tests.
 - Never delete legacy storage or remove Capacitor before verified migration.
 - Every capability must be permission-gated, input-validated and tested on-device.
+
+## KSI Android Host and KSIC boundary
+
+The KSI Android host is a first-party transport owned by the KSI application. It is
+separate from the KSIC runtime: the host exposes a narrow set of Android primitives,
+while KSIC organizes those primitives into reusable modules and capabilities that
+future KSI-created applications can consume.
+
+The Android host currently uses AndroidX WebKit's `WebMessageListener`, restricted
+to the bundled `https://localhost` origin and the main frame. Requests use an
+explicit method allowlist, request IDs, bounded message sizes, and structured
+success/error responses. The current host-owned methods cover device information,
+network state, app-private key/value storage, and app-private file reads/writes.
+
+The TypeScript adapter prefers this first-party host when it is injected. Existing
+Capacitor plugin calls remain as a compatibility fallback for capabilities not yet
+migrated (including camera and notification permission/activity flows), and
+Capacitor continues to host the current Android WebView while migration is in
+progress. The KSIC runtime does not treat Capacitor as its engine or as its identity.
+
+A successful CI APK build verifies compilation and packaging, not behavior on every
+physical device. Camera, notifications, lifecycle edge cases, and device-specific
+WebView support still require real-device validation before any Capacitor component
+can be removed.
