@@ -25,7 +25,7 @@ function Index() {
   const [chatVisible, setChatVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
-  const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string }>>([]);
+  const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
 
   useEffect(() => {
@@ -170,7 +170,7 @@ function Index() {
         <div className="flex items-center gap-2">
           <button className="icon-button alert-bell" onClick={() => setAlertsOpen(!alertsOpen)} title="Alertas da auditoria automática" aria-label="Alertas da auditoria automática">
             <Bell />
-            {auditAlerts.length > 0 && <span className="alert-count">{auditAlerts.length}</span>}
+            {auditAlerts.filter(alert => alert.state === "open").length > 0 && <span className="alert-count">{auditAlerts.filter(alert => alert.state === "open").length}</span>}
           </button>
           <button className="icon-button" onClick={() => setChatVisible(!chatVisible)} title="Ocultar chat / Ver estrela">{chatVisible ? <EyeOff/> : <Eye/>}</button>
           <button className="icon-button" onClick={() => setSettingsOpen(true)} title="Configurações"><Settings/></button>
@@ -182,11 +182,11 @@ function Index() {
           <div><Bell size={16} /> ALERTAS DE ERROS</div>
           <button onClick={() => setAlertsOpen(false)} aria-label="Fechar alertas"><X size={17} /></button>
         </div>
-        <p className="audit-alert-subtitle">Verificação diária às 00:00 · horário de Brasília</p>
+        <p className="audit-alert-subtitle">Alertas ativos e histórico · verificação diária às 00:00 (Brasília)</p>
         {alertsError && <p className="audit-alert-empty">{alertsError}</p>}
-        {!alertsError && auditAlerts.length === 0 && <p className="audit-alert-empty">Nenhum erro pendente encontrado.</p>}
+        {!alertsError && auditAlerts.length === 0 && <p className="audit-alert-empty">Nenhum erro registrado até agora.</p>}
         {auditAlerts.map(alert => <a key={alert.number} className="audit-alert-item" href={alert.url} target="_blank" rel="noreferrer">
-          <strong>{alert.title}</strong>
+          <strong>{alert.state === "open" ? "● PENDENTE · " : "✓ RESOLVIDO · "}{alert.title}</strong>
           <span>{alert.body.split("\n").filter(Boolean).slice(0, 3).join(" · ").slice(0, 220)}</span>
           <small>#{alert.number} · {new Date(alert.updatedAt).toLocaleString("pt-BR")}</small>
         </a>)}
