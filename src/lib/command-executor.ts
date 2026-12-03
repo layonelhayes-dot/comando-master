@@ -217,7 +217,7 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
     const relevantPaths = tree.tree.filter(item =>
       item.type === "blob" &&
       (item.path === "package.json" || item.path.startsWith("src/")) &&
-      /\\.(tsx?|jsx?|json|css|html)$/.test(item.path) &&
+      /\.(tsx?|jsx?|json|css|html)$/.test(item.path) &&
       !/(node_modules|dist|build|\\.lock|\\.min\\.)/.test(item.path)
     ).slice(0, 12);
     const context: Array<{ path: string; content: string }> = [];
@@ -226,7 +226,7 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
       if (used >= 10000) break;
       const blob = await github<{ content: string; encoding: string }>(githubToken!, `/repos/${repository}/git/blobs/${item.sha}`);
       const content = blob.encoding === "base64"
-        ? new TextDecoder().decode(Uint8Array.from(atob(blob.content.replace(/\\n/g, "")), c => c.charCodeAt(0)))
+        ? new TextDecoder().decode(Uint8Array.from(atob(blob.content.replace(/\n/g, "")), c => c.charCodeAt(0)))
         : blob.content;
       const excerpt = content.slice(0, Math.min(2500, 10000 - used));
       context.push({ path: item.path, content: excerpt });
