@@ -17,7 +17,7 @@ const projects = [
   "comando-master", "Controle", "molde-master", "pdv-loja-paqueta",
 ];
 
-function Index() {
+export function Index() {
   const [mode, setMode] = useState<Mode>("Criar");
   const [modeOpen, setModeOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
