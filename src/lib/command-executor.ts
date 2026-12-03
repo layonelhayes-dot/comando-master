@@ -198,11 +198,9 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
       throw new Error("Acesso negado. Informe a chave de execução configurada no servidor.");
     }
     const githubToken = process.env.GITHUB_TOKEN;
-    const geminiKey = process.env.GEMINI_API_KEY;
     const openaiKey = process.env.OPENAI_API_KEY;
     const missing = [
       ...(!githubToken ? ["GITHUB_TOKEN"] : []),
-      ...(!geminiKey ? ["GEMINI_API_KEY"] : []),
       ...(!openaiKey ? ["OPENAI_API_KEY"] : []),
     ];
     if (missing.length) throw new Error(`Configure os segredos no servidor para habilitar a análise conjunta: ${missing.join(", ")}.`);
