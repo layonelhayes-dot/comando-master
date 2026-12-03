@@ -4,9 +4,8 @@ const config: CapacitorConfig = {
   appId: "com.commandcenter.mobile",
   appName: "Command Center",
   webDir: "www",
+  // No remote server.url: Capacitor loads the bundled files from the APK.
   server: {
-    url: "https://oi-kind-greeting-garden.lovable.app",
-    cleartext: false,
     androidScheme: "https"
   }
 };
