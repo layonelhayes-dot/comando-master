@@ -6,11 +6,12 @@ export interface KsiCModule {
   readonly id: string;
   readonly version: string;
   readonly capabilities: readonly KsiCCapability[];
+  readonly dependencies?: readonly string[];
   initialize?(): Promise<void>;
   shutdown?(): Promise<void>;
   healthCheck?(): Promise<boolean>;
 }
-export interface KsiCModuleInfo { id: string; version: string; state: KsiCModuleState; capabilities: readonly KsiCCapability[]; error?: string; }
+export interface KsiCModuleInfo { id: string; version: string; state: KsiCModuleState; capabilities: readonly KsiCCapability[]; dependencies: readonly string[]; error?: string; }
 export interface KsiCRuntimeInfo {
   name: "KSIC"; version: string; state: KsiCRuntimeState; platform: string; native: boolean;
   capabilities: readonly KsiCCapability[]; modules: readonly KsiCModuleInfo[]; startedAt: string | null;
