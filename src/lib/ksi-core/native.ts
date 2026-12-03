@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { Camera } from "@capacitor/camera";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { Preferences } from "@capacitor/preferences";
 import { KsiNative } from "../ksi-c/native-bridge";
 
 export type KsiCapability = "device.read" | "network.read" | "camera.permission" | "storage.read" | "storage.write" | "notification.schedule";
@@ -47,7 +48,20 @@ export async function setKsiLocalValue(key: string, value: string) {
 
 export async function getKsiLocalValue(key: string) {
   if (!/^[a-zA-Z0-9._-]{1,120}$/.test(key)) throw new Error("Chave inválida.");
-  if (isKsiNative()) return KsiNative.getValue({ key });
+  if (isKsiNative()) {
+    const current = await KsiNative.getValue({ key });
+    if (current.value !== null) return current;
+    // One-time migration from the previous Capacitor Preferences namespace.
+    const legacyKey = key === "snapshot.v1" || key === "outbox.v1" ? "ksi." + key : null;
+    if (legacyKey) {
+      const legacy = await Preferences.get({ key: legacyKey });
+      if (legacy.value !== null) {
+        await KsiNative.setValue({ key, value: legacy.value });
+        return legacy;
+      }
+    }
+    return current;
+  }
   return { value: typeof localStorage === "undefined" ? null : localStorage.getItem("ksi.core." + key) };
 }
 
