@@ -73,6 +73,29 @@ jobs:
         working-directory: android-wrapper
         run: npx cap add android
 
+      - name: Configure KSI password-recovery deep link
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
+          xml = path.read_text()
+          marker = "</activity>"
+          intent_filter = """
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="com.commandcenter.mobile" android:host="auth" android:path="/callback" />
+                  </intent-filter>
+          """
+          if 'android:scheme="com.commandcenter.mobile"' not in xml:
+              if marker not in xml:
+                  raise SystemExit("Não foi possível localizar a Activity principal no AndroidManifest.xml")
+              xml = xml.replace(marker, intent_filter + "\\n        " + marker, 1)
+              path.write_text(xml)
+          print("Deep link de recuperação KSI configurado.")
+          PY
+
       - name: Apply KSI launcher icon and app branding
         run: |
           sudo apt-get update
