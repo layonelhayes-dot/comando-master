@@ -12,6 +12,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import "../lib/ksi-c/bootstrap";
+import { bootKsiCRuntime } from "../lib/ksi-c";
 
 function NotFoundComponent() {
   return (
@@ -120,6 +122,16 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    let active = true;
+    void bootKsiCRuntime().then((info) => {
+      if (active) console.info("[KSIC] Runtime initialized", info);
+    }).catch((error) => {
+      if (active) console.error("[KSIC] Runtime entered degraded startup", error);
+    });
+    return () => { active = false; };
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
