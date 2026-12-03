@@ -4,6 +4,7 @@ import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, conver
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
+import { extractSupabaseCredentials, saveProjectSupabaseIntegration } from "@/lib/ksi-integrations";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
   Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
@@ -152,7 +153,10 @@ export function KsiApp() {
   const send = async () => {
     const value = draft.trim();
     if (!value && !attachments.length) return;
-    const request = value || "Anexos enviados: " + attachments.join(", ");
+    const rawRequest = value || "Anexos enviados: " + attachments.join(", ");
+    // Credential intake is intercepted before chat history is constructed: raw secrets never enter local chat persistence or model context.
+    const integrationInput = extractSupabaseCredentials(rawRequest);
+    const request = integrationInput?.sanitizedMessage ?? rawRequest;
     const conversationContext = [...messages.slice(-24), { role: "user" as const, text: request }].map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
     setMessages((m) => [...m, { role: "user", text: request }]);
     setPendingRequest(request);
@@ -161,6 +165,18 @@ export function KsiApp() {
     setIsThinking(true);
     setPlanReady(false);
     setApproved(false);
+
+    if (integrationInput) {
+      try {
+        const result = await saveProjectSupabaseIntegration(project, integrationInput.credentials);
+        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO SUPABASE REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note }]);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Falha ao proteger as credenciais.";
+        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "NÃO FOI POSSÍVEL SALVAR A INTEGRAÇÃO. " + message + " As credenciais foram removidas da conversa e não foram enviadas aos modelos de IA." }]);
+        setIsThinking(false);
+        return;
+      }
+    }
 
     if (mode === "Criar" || mode === "Analisar") {
       const isAnalysisMode = mode === "Analisar";
