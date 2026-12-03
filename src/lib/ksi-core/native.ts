@@ -82,3 +82,9 @@ export async function scheduleKsiNotification(title: string, body: string, at = 
   if (granted.display !== "granted") throw new Error("Permissão de notificações não concedida.");
   return KsiNative.scheduleNotification({ id, title: title.slice(0, 100), body: body.slice(0, 500), at: at.getTime() });
 }
+
+/** Opens the Android camera app and returns a base64 JPEG thumbnail. */
+export async function captureKsiPhoto() {
+  if (!isKsiNative()) throw new Error("A captura de foto KSIC requer o aplicativo Android.");
+  return KsiNative.capturePhoto();
+}
