@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { extractSupabaseCredentials } from "../lib/ksi-integrations";
+
+describe("KSI chat credential intake", () => {
+  it("extracts labeled Supabase credentials and redacts them before chat history", () => {
+    const message = [
+      "Integre o Supabase deste cliente:",
+      "SUPABASE_URL=https://cliente-123.supabase.co",
+      "SUPABASE_PUBLISHABLE_KEY=sb_publishable_public123",
+      "SUPABASE_SECRET_KEY=sb_secret_private456",
+    ].join("\n");
+    const parsed = extractSupabaseCredentials(message);
+    expect(parsed?.provider).toBe("supabase");
+    expect(parsed?.credentials.url).toBe("https://cliente-123.supabase.co");
+    expect(parsed?.credentials.publishableKey).toBe("sb_publishable_public123");
+    expect(parsed?.credentials.secretKey).toBe("sb_secret_private456");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_publishable_public123");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_secret_private456");
+    expect(parsed?.sanitizedMessage).toContain("[CREDENCIAL RECEBIDA E PROTEGIDA]");
+  });
+
+  it("does not accept a URL outside Supabase", () => {
+    expect(extractSupabaseCredentials(
+      "SUPABASE_URL=https://attacker.example\nSUPABASE_PUBLISHABLE_KEY=sb_publishable_test",
+    )).toBeNull();
+  });
+
+  it("does not intercept ordinary chat messages", () => {
+    expect(extractSupabaseCredentials("Crie um app com login e painel administrativo.")).toBeNull();
+  });
+});
