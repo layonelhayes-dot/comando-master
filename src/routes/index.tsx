@@ -285,7 +285,7 @@ export function KsiApp() {
           try {
             const result = await executeProjectChanges({ data: { project, request: pendingRequest } });
             setApproved(true);
-            setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "PROPOSTA CRIADA. " + result.summary + "\n\nArquivos propostos:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nPull Request: " + result.commitUrl + "\n" + result.note }]);
+            setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "PROPOSTA CRIADA. " + result.summary + "\n\nArquivos propostos:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nPull Request: " + result.pullRequestUrl + "\n" + result.note }]);
           } catch (error) {
             const message = error instanceof Error ? error.message : "Falha inesperada na execução.";
             setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL APLICAR AS ALTERAÇÕES. " + message }]);
