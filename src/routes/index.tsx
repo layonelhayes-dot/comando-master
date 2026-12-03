@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -16,20 +16,49 @@ export const Route = createFileRoute("/")({ component: Index });
 type Mode = "Criar" | "Conversar" | "Analisar";
 type Message = { role: "user" | "assistant"; text: string; agent?: string };
 
-const projects = [
-  "comando-master", "Controle", "molde-master", "pdv-loja-paqueta",
-];
-
 export function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
   const [projectOpen, setProjectOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
   const [project, setProject] = useState("comando-master");
+  const [githubRepos, setGithubRepos] = useState<GitHubRepository[]>([]);
+  const [githubReposError, setGithubReposError] = useState("");
+  const [explorerOpen, setExplorerOpen] = useState(false);
+  const [githubFiles, setGithubFiles] = useState<GitHubFile[]>([]);
+  const [githubFileContent, setGithubFileContent] = useState<{path:string;content:string;truncated:boolean}|null>(null);
+  const [githubExplorerError, setGithubExplorerError] = useState("");
+  const [githubBusy, setGithubBusy] = useState(false);
   const [chatVisible, setChatVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void listGitHubRepositories().then(result => {
+      if (!active) return;
+      setGithubRepos(result.repositories);
+      setGithubReposError("");
+      if (result.repositories.length && !result.repositories.some(r => r.name === project)) setProject(result.repositories[0].name);
+    }).catch(error => {
+      if (active) setGithubReposError(error instanceof Error ? error.message : "Não foi possível carregar os repositórios.");
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!explorerOpen) return;
+    let active = true;
+    setGithubBusy(true);
+    setGithubExplorerError("");
+    void listGitHubTree(project).then(result => {
+      if (active) setGithubFiles(result.files);
+    }).catch(error => {
+      if (active) setGithubExplorerError(error instanceof Error ? error.message : "Falha ao carregar arquivos.");
+    }).finally(() => { if (active) setGithubBusy(false); });
+    return () => { active = false; };
+  }, [explorerOpen, project]);
 
   useEffect(() => {
     let mounted = true;
@@ -283,8 +312,11 @@ export function KsiApp() {
             </button>
             {projectOpen && <div className="floating-menu project-menu">
               <div className="menu-heading">REPOSITÓRIOS CONECTADOS</div>
-              {projects.map((p) => <button key={p} onClick={() => { setProject(p); setProjectOpen(false); }}><Github size={16}/><span>{p}</span>{project === p && <Check size={16}/>}</button>)}
-              <p className="menu-note">Lista demonstrativa. A busca real de repositórios requer autenticação GitHub no servidor.</p>
+              {githubReposError && <p className="menu-note">{githubReposError}</p>}
+              {githubRepos.map((r) => <button key={r.name} onClick={() => { setProject(r.name); setProjectOpen(false); }}><Github size={16}/><span>{r.name}{r.private ? " · privado" : ""}</span>{project === r.name && <Check size={16}/>}</button>)}
+              {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando repositórios...</p>}
+              <button onClick={() => { setExplorerOpen(true); setProjectOpen(false); }}><Folder size={16}/><span>Explorar arquivos do projeto</span><ChevronRight size={15}/></button>
+              <p className="menu-note">Repositórios obtidos diretamente da conta GitHub conectada ao servidor.</p>
             </div>}
           </div>
           <div className="relative mode-picker">
@@ -310,6 +342,30 @@ export function KsiApp() {
         <div className="dock-caption"><span><LockKeyhole size={11}/> PROJETO: {project}</span><span><Activity size={11}/> AMBIENTE DE ORQUESTRAÇÃO</span></div>
       </section>
 
+      {explorerOpen && <div className="modal-backdrop" onClick={() => { setExplorerOpen(false); setGithubFileContent(null); }}>
+        <div className="settings-modal github-explorer-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-title"><div><Github size={19}/> GITHUB EXPLORER · {project}</div><button onClick={() => { setExplorerOpen(false); setGithubFileContent(null); }}><X/></button></div>
+          <p className="settings-copy">Arquivos da branch principal. Selecione um arquivo para o STINGER ler o conteúdo diretamente do GitHub.</p>
+          {githubExplorerError && <p className="audit-alert-empty">{githubExplorerError}</p>}
+          {githubBusy && <p className="menu-note">Carregando árvore do repositório...</p>}
+          {!githubBusy && !githubExplorerError && <div className="github-file-list">
+            {githubFiles.slice(0,250).map(file => <button key={file.path} onClick={async () => {
+              setGithubBusy(true); setGithubExplorerError("");
+              try { setGithubFileContent(await readGitHubFile(project,file.path)); }
+              catch(error) { setGithubExplorerError(error instanceof Error ? error.message : "Falha ao ler arquivo."); }
+              finally { setGithubBusy(false); }
+            }}><Code2 size={14}/><span>{file.path}</span></button>)}
+            {githubFiles.length > 250 && <p className="menu-note">Mostrando os primeiros 250 arquivos de {githubFiles.length}.</p>}
+          </div>}
+          {githubFileContent && <div className="github-file-preview">
+            <div className="github-file-title"><strong>{githubFileContent.path}</strong><button onClick={() => setGithubFileContent(null)}>Voltar à lista</button></div>
+            <pre>{githubFileContent.content}</pre>
+            {githubFileContent.truncated && <small>Conteúdo limitado aos primeiros 50 mil caracteres.</small>}
+          </div>}
+          <button className="save-settings" onClick={() => { setExplorerOpen(false); setGithubFileContent(null); }}>FECHAR EXPLORADOR</button>
+        </div>
+      </div>}
+
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
         <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
           <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
@@ -323,6 +379,7 @@ export function KsiApp() {
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap');
         *{box-sizing:border-box} .command-shell{background:#050a07;font-family:Inter,system-ui,sans-serif;color:#f2fff6}
+        .github-explorer-modal{max-height:82vh;overflow:auto}.github-file-list{display:flex;flex-direction:column;gap:4px;max-height:42vh;overflow:auto;margin:12px 0}.github-file-list button{display:flex;align-items:center;gap:9px;text-align:left;padding:9px 10px;border:1px solid #00ff6625;border-radius:8px;background:#06100b;color:#dfffea;font-size:11px}.github-file-list button span{overflow-wrap:anywhere}.github-file-preview{margin:12px 0;border:1px solid #00ff6644;border-radius:9px;padding:10px}.github-file-title{display:flex;justify-content:space-between;gap:8px;font-size:11px}.github-file-title button{color:#00ff66}.github-file-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;font:10px/1.5 monospace;color:#d7ffe3;margin-top:10px}
         .header-brand-group{display:flex;align-items:center;gap:18px;min-width:0}
         .brand-lockup{display:flex;flex-direction:column;gap:1px;min-width:0}
         .brand-wordmark{font-family:Rajdhani,Inter,sans-serif;font-size:clamp(31px,4.2vw,43px);font-weight:700;line-height:.82;letter-spacing:.19em;padding-left:.13em;color:#fff;text-shadow:0 0 10px rgba(255,255,255,.16);white-space:nowrap}
