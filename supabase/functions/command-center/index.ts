@@ -71,6 +71,27 @@ async function runGemini(apiKey: string, project: string, request: string, paths
   return data.candidates?.[0]?.content?.parts?.map((part: {text?: string}) => part.text ?? "").join("\n") ?? "";
 }
 
+async function runOpenAIChat(apiKey: string, message: string) {
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "gpt-4.1",
+      temperature: 0.7,
+      max_tokens: 1800,
+      messages: [
+        { role: "system", content: "Você é o agente conversacional ChatGPT do KSI. Responda em português brasileiro, com clareza. Nunca afirme que executou ações que não foram realizadas." },
+        { role: "user", content: message },
+      ],
+    }),
+  });
+  if (!response.ok) throw new Error(`OpenAI (${response.status}): ${(await response.text()).slice(0, 400)}`);
+  const data = await response.json();
+  const answer = data.choices?.[0]?.message?.content?.trim();
+  if (!answer) throw new Error("OpenAI retornou uma resposta vazia.");
+  return answer;
+}
+
 async function runGeminiChat(apiKey: string, message: string) {
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
@@ -227,6 +248,14 @@ Deno.serve(async (req) => {
     }
     const body = await req.json();
     const action = body.action;
+    if (action === "chat-openai") {
+      if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
+        return json({error: "Mensagem inválida."}, 400);
+      }
+      const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
+      if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
+      return json({reply: await runOpenAIChat(openai, body.message)});
+    }
     if (action === "chat") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
         return json({error: "Mensagem inválida."}, 400);
