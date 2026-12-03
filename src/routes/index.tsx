@@ -231,7 +231,6 @@ function Index() {
         @keyframes blink{50%{opacity:.35}}@keyframes pulse{50%{filter:drop-shadow(0 0 19px #00ff66);transform:translate(-50%,-50%) scale(1.035)}}
         @media(max-width:700px){.network{width:100%;left:0;opacity:.8;transform:scale(1.15);transform-origin:50% 50%}.agent-layer{transform:scale(1.15);transform-origin:50% 50%}.agent-hit{transform:translate(-50%,-50%) scale(.92)}.agent-gemini{left:50%;top:calc(50% - min(30.5vw, 37.195vh))}.agent-lovable{left:19%;top:calc(50% - min(10vw, 12.195vh))}.agent-chatgpt{left:81%;top:calc(50% - min(10vw, 12.195vh))}.agent-supabase{left:30%;top:calc(50% + min(28vw, 34.146vh))}.agent-github{left:70%;top:calc(50% + min(28vw, 34.146vh))}.confirm-hex{top:48%;width:132px;height:118px;font-size:14px}.confirm-hex svg{width:29px}.chat-layer{inset:78px 12px 180px}.message-stack{width:90%}.message{font-size:12px;max-width:94%}.command-dock{left:3%;right:3%;bottom:12px}.project-pill{min-width:0;height:39px;padding:0 12px;font-size:13px}.mode-pill{height:39px;min-width:118px;padding:0 11px;font-size:13px}.composer{height:60px;gap:5px;padding:0 7px}.attach-button{width:38px}.attach-button svg{width:29px}.composer textarea{font-size:14px}.mic-button{width:36px}.send-button{width:36px;height:36px}.dock-caption{font-size:8px;padding:0 8px}.topbar{left:12px;right:12px;top:12px}.icon-button{width:34px;height:34px}}
         @media(max-height:700px) and (min-width:701px){.agent-hit{transform:translate(-50%,-50%) scale(.7)}.agent-gemini{top:15%}.agent-supabase,.agent-github{top:77%}.confirm-hex{top:49%;transform:translate(-50%,-50%) scale(.8)}.command-dock{bottom:10px}.chat-layer{bottom:160px}}
-      `}
         /* Floating chat text: no message cards or speech bubbles */
         .chat-layer{inset:75px 18px 190px;align-items:center;justify-content:center;overflow-y:auto}
         .message-stack{width:min(820px,88%);align-items:center;gap:22px;padding:18px 0 28px}
@@ -248,7 +247,7 @@ function Index() {
         .mode-pill.is-selected{border-color:#00ff66;background:radial-gradient(ellipse at center,rgba(0,255,102,.28),rgba(2,12,6,.96) 72%);box-shadow:0 0 12px #00ff66,0 0 28px rgba(16,185,129,.55),inset 0 0 12px rgba(0,255,102,.2);}
         .confirm-hex.approved{filter:drop-shadow(0 0 16px #00ff66) drop-shadow(0 0 30px rgba(16,185,129,.9));}
         .execution-status{color:#baffd0;}
-</style>
+      `}</style>
     </main>
   );
 }
