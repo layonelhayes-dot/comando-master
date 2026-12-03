@@ -168,10 +168,31 @@ function Index() {
       <header className="topbar">
         <div className="online"><span className="online-dot"/><span>SISTEMA ONLINE</span></div>
         <div className="flex items-center gap-2">
+          <button className="icon-button alert-bell" onClick={() => setAlertsOpen(!alertsOpen)} title="Alertas da auditoria automática" aria-label="Alertas da auditoria automática">
+            <Bell />
+            {auditAlerts.length > 0 && <span className="alert-count">{auditAlerts.length}</span>}
+          </button>
           <button className="icon-button" onClick={() => setChatVisible(!chatVisible)} title="Ocultar chat / Ver estrela">{chatVisible ? <EyeOff/> : <Eye/>}</button>
           <button className="icon-button" onClick={() => setSettingsOpen(true)} title="Configurações"><Settings/></button>
         </div>
       </header>
+
+      {alertsOpen && <section className="audit-alert-panel">
+        <div className="audit-alert-heading">
+          <div><Bell size={16} /> ALERTAS DE ERROS</div>
+          <button onClick={() => setAlertsOpen(false)} aria-label="Fechar alertas"><X size={17} /></button>
+        </div>
+        <p className="audit-alert-subtitle">Verificação diária às 00:00 · horário de Brasília</p>
+        {alertsError && <p className="audit-alert-empty">{alertsError}</p>}
+        {!alertsError && auditAlerts.length === 0 && <p className="audit-alert-empty">Nenhum erro pendente encontrado.</p>}
+        {auditAlerts.map(alert => <a key={alert.number} className="audit-alert-item" href={alert.url} target="_blank" rel="noreferrer">
+          <strong>{alert.title}</strong>
+          <span>{alert.body.split("\n").filter(Boolean).slice(0, 3).join(" · ").slice(0, 220)}</span>
+          <small>#{alert.number} · {new Date(alert.updatedAt).toLocaleString("pt-BR")}</small>
+        </a>)}
+        <p className="audit-alert-footer">Os detalhes completos e o histórico ficam no GitHub.</p>
+      </section>}
+
 
       <section className="agent-layer" aria-label="Rede de agentes">
         {nodes.map((n) => <button key={n.id} className={`agent-hit agent-${n.id.toLowerCase()} ${activeAgents.includes(n.id) ? "is-active" : ""}`} aria-label={n.label}>{nodeIcon(n.id)}</button>)}
@@ -257,6 +278,11 @@ function Index() {
         .network{z-index:1;opacity:.9}.link{stroke:#00ff66;stroke-width:2;opacity:.62;filter:drop-shadow(0 0 5px #00ff66)}.link.active{stroke-width:3.8;opacity:1}.energy{fill:#d6ffe4;filter:drop-shadow(0 0 7px #00ff66)}
         .svg-node circle:first-child{stroke:#00ff66;filter:drop-shadow(0 0 10px rgba(0,255,102,.7))}.node-halo{fill:none;stroke:#00ff66;stroke-width:1;opacity:.35}.svg-node.active circle{stroke-width:4;filter:drop-shadow(0 0 18px #00ff66)}.node-label{fill:white;font:600 20px Rajdhani,sans-serif;letter-spacing:1px}
         .topbar{position:absolute;z-index:30;top:18px;left:22px;right:22px;display:flex;align-items:center;justify-content:space-between}.online{display:flex;align-items:center;gap:9px;color:#9bffbd;font:600 11px Rajdhani;letter-spacing:1.8px}.online-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#00ff66;box-shadow:0 0 10px #00ff66;animation:blink 1.8s infinite}.icon-button{display:grid;place-items:center;width:38px;height:38px;border:1px solid #00ff6655;border-radius:12px;background:#06100bd9;color:#baffd0}.icon-button svg{width:18px}
+        .alert-bell{position:relative}.alert-count{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#e04444;color:white;font:700 10px Inter;display:grid;place-items:center;border:1px solid #050a07}
+        .audit-alert-panel{position:absolute;z-index:70;top:64px;right:22px;width:min(390px,calc(100vw - 28px));max-height:min(65vh,560px);overflow-y:auto;padding:14px;border:1px solid #00ff6680;border-radius:16px;background:rgba(3,13,7,.98);box-shadow:0 0 28px #00ff6630;backdrop-filter:blur(16px)}
+        .audit-alert-heading{display:flex;align-items:center;justify-content:space-between;color:#aaffc0;font:700 13px Rajdhani;letter-spacing:1.3px}.audit-alert-heading div{display:flex;align-items:center;gap:8px}.audit-alert-heading button{border:0;background:transparent;color:#baffd0}
+        .audit-alert-subtitle,.audit-alert-footer{color:#789382;font-size:10px;line-height:1.5}.audit-alert-empty{padding:16px 8px;color:#c5d8ca;font-size:12px;text-align:center}
+        .audit-alert-item{display:flex;flex-direction:column;gap:6px;padding:12px 9px;border-top:1px solid #00ff6625;text-decoration:none;color:#eaffef}.audit-alert-item strong{font-size:12px;line-height:1.4}.audit-alert-item span{font-size:10px;color:#a5b9aa;line-height:1.5}.audit-alert-item small{font-size:9px;color:#79a487}
         .agent-layer{position:absolute;inset:0;z-index:4;pointer-events:none}.agent-hit{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;flex-direction:column;width:100px;height:100px;border-radius:50%;background:transparent;color:white;border:0;transform:translate(-50%,-50%);transition:filter .2s}.agent-hit:hover,.agent-hit.is-active{filter:drop-shadow(0 0 14px #00ff66)}.brand-logo{transform:translateY(-8px)!important;width:42px!important;height:42px!important;max-width:42px!important;max-height:42px!important;min-width:42px!important;min-height:42px!important;object-fit:contain!important;object-position:center!important;display:block!important;flex:0 0 42px!important;margin:0 auto!important}.agent-gemini{left:50%;top:calc(50% - min(30.5vw, 37.195vh))}.agent-lovable{left:19%;top:calc(50% - min(10vw, 12.195vh))}.agent-chatgpt{left:81%;top:calc(50% - min(10vw, 12.195vh))}.agent-supabase{left:30%;top:calc(50% + min(28vw, 34.146vh))}.agent-github{left:70%;top:calc(50% + min(28vw, 34.146vh))}
         .confirm-button{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:170px;height:150px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:linear-gradient(145deg,#00ff6650,#04130a);border:0;outline:1px solid #00ff66;color:#00ff66;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;font:700 18px Rajdhani;filter:drop-shadow(0 0 10px #00ff66);pointer-events:auto;z-index:5}.confirm-button:disabled{opacity:.65;filter:drop-shadow(0 0 4px #00ff6655);cursor:not-allowed}.confirm-button.ready{opacity:1;animation:pulse 1.4s infinite;cursor:pointer;background:#063018}.confirm-button.approved{color:#c7ffda}
         .chat-layer{position:absolute;z-index:10;inset:75px 22px 190px;overflow-y:auto;pointer-events:none;display:flex;justify-content:center}.message-stack{width:min(680px,72%);display:flex;flex-direction:column;gap:12px;padding:12px 0 24px}.message{pointer-events:auto;max-width:88%;padding:13px 16px;border:1px solid #00ff6645;border-radius:15px;background:rgba(5,10,7,.10);backdrop-filter:blur(4px);box-shadow:0 0 15px rgba(0,255,102,.08);font-size:13px;line-height:1.65;white-space:pre-wrap}.message p{margin:0}.message-user{align-self:flex-end;border-color:#00ff6680}.message-ai{align-self:flex-start}.message-agent{font:700 10px Rajdhani;letter-spacing:1.8px;color:#78ffa6;margin-bottom:6px;display:flex;align-items:center;gap:7px}.agent-dot{width:6px;height:6px;background:#00ff66;border-radius:50%;box-shadow:0 0 7px #00ff66}.thinking{color:#7dffa4;font:600 11px Rajdhani;letter-spacing:1px}
