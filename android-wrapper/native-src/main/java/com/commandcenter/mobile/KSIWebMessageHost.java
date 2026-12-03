@@ -42,7 +42,7 @@ public final class KSIWebMessageHost implements WebMessageListener {
         WebViewCompat.addWebMessageListener(
             webView,
             OBJECT_NAME,
-            Set.of(ALLOWED_ORIGIN),
+            java.util.Collections.singleton(ALLOWED_ORIGIN),
             new KSIWebMessageHost(context)
         );
         return true;
