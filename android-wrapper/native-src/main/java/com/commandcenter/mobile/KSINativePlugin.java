@@ -6,8 +6,6 @@ import android.content.Intent;
 import android.provider.MediaStore;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
-import android.content.Intent;
-import android.os.SystemClock;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
