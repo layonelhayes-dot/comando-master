@@ -54,7 +54,7 @@ function Index() {
     if (mode === "Criar") {
       setMessages((m) => [...m, { role: "assistant", agent: "GEMINI + CHATGPT", text: "IDEIA RECEBIDA. Gemini fará a primeira análise; em seguida, ChatGPT vai revisar criticamente os pontos e consolidar um único parecer. Nenhum arquivo será alterado nesta etapa." }]);
       try {
-        const result = await analyzeProjectIdea({ data: { project, request } });
+        const result = await analyzeProjectIdea({ data: { project, request, accessKey: executionKey } });
         setMessages((m) => [...m, { role: "assistant", agent: "PARECER CONJUNTO — GEMINI + CHATGPT", text: result.report }]);
         setPlanReady(true);
       } catch (error) {
