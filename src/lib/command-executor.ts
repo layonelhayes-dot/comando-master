@@ -27,6 +27,11 @@ export async function converseWithGemini({ data }: { data: { message: string; ac
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
 }
 
+/** Conversa com o agente ChatGPT por meio da Edge Function autenticada. */
+export async function converseWithChatGPT({ data }: { data: { message: string; accessKey?: string } }): Promise<{reply: string}> {
+  return invokeCommandCenter<{reply: string}>({ action: "chat-openai", ...data });
+}
+
 /** As operações sensíveis são executadas no Supabase, nunca dentro do APK. */
 export async function analyzeProjectIdea({ data }: { data: RequestData }): Promise<{report: string}> {
   return invokeCommandCenter<{report: string}>({ action: "analyze", ...data });
