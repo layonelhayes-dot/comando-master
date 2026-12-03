@@ -218,7 +218,7 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
       item.type === "blob" &&
       (item.path === "package.json" || item.path.startsWith("src/")) &&
       /\.(tsx?|jsx?|json|css|html)$/.test(item.path) &&
-      !/(node_modules|dist|build|\\.lock|\\.min\\.)/.test(item.path)
+      !/(node_modules|dist|build|\.lock|\.min\.)/.test(item.path)
     ).slice(0, 12);
     const context: Array<{ path: string; content: string }> = [];
     let used = 0;
