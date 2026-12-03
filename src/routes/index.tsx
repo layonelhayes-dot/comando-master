@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
@@ -84,6 +84,7 @@ export function KsiApp() {
     };
   }, []);
   const [draft, setDraft] = useState("");
+  const chatScrollRef = useRef<HTMLElement | null>(null);
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", agent: "STINGER", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
   ]);
@@ -116,6 +117,17 @@ export function KsiApp() {
     });
     return () => { active = false; };
   }, []);
+
+  // Mantém a conversa na mensagem mais recente, inclusive ao reabrir o app.
+  useEffect(() => {
+    if (!persistenceReady || !chatVisible) return;
+    const container = chatScrollRef.current;
+    if (!container) return;
+    const frame = window.requestAnimationFrame(() => {
+      container.scrollTo({ top: container.scrollHeight, behavior: "auto" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [persistenceReady, chatVisible, messages, isThinking, isExecuting]);
 
   useEffect(() => {
     if (!persistenceReady) return;
@@ -297,7 +309,7 @@ export function KsiApp() {
         </button>
       </section>
 
-      {chatVisible && <section className="chat-layer">
+      {chatVisible && <section className="chat-layer" ref={chatScrollRef}>
         <div className="message-stack">
           {messages.map((m, i) => <article key={i} className={`message ${m.role === "user" ? "message-user" : "message-ai"}`}>
             {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "STINGER"}</div>}
