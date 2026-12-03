@@ -6,11 +6,11 @@ KSIC is the platform-owned runtime layer inside the existing KSI Android applica
 
 - Own runtime identity, version and capability contracts.
 - Startup health handshake when the Android app launches.
-- First-party Java plugin registered by the generated Android host.
+- First-party Java plugin registered by the generated Android host, with native device, network, camera permission, app-private file/key-value storage and scheduled notifications.
 - Native device metadata through `KSINative.getDeviceInfo`.
 - Native Android connectivity detection through `KSINative.getNetworkStatus`.
 - Native app-private key/value storage through Android `SharedPreferences`.
-- Migration of the previous KSI snapshot and sync-outbox values from Capacitor Preferences into KSIC storage.
+- Native app-private file read/write and scheduled notifications through an Android receiver.\n- Migration of the previous KSI snapshot and sync-outbox values from Capacitor Preferences into KSIC storage.
 - Supabase remains the cloud synchronization layer; KSIC local storage is the offline source of truth.
 
 ## Still using Capacitor during migration
@@ -20,7 +20,7 @@ Capacitor currently provides the WebView/JavaScript transport and the not-yet-mi
 ## Migration sequence
 
 1. Move every app feature behind the `src/lib/ksi-c` and `src/lib/ksi-core/native.ts` facades.
-2. Replace camera permission/capture, file APIs and notification scheduling with tested first-party Android implementations.
+2. Replace actual camera capture (permission is now native), then validate file and notification behavior on physical Android devices.
 3. Build and test a KSI-owned WebView bridge and lifecycle layer.
 4. Only after feature parity and device tests, remove Capacitor dependencies and its generated Android runtime.
 
