@@ -141,7 +141,6 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     try {
       const targetEmail = email.trim().toLowerCase();
       if (!targetEmail) throw new Error("Informe um e-mail válido.");
-      if (password.length < 8) throw new Error("A senha precisa ter pelo menos 8 caracteres.");
       const emailRedirectTo = Capacitor.isNativePlatform()
         ? KSI_RECOVERY_REDIRECT
         : `${window.location.origin}/`;
@@ -189,7 +188,6 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     setError("");
     setNotice("");
     try {
-      if (newPassword.length < 8) throw new Error("A nova senha precisa ter pelo menos 8 caracteres.");
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) throw updateError;
       setPassword("");
@@ -213,7 +211,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
         <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 104, height: 104, objectFit: "contain" }} /></div>
         <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> NOVA SENHA KSI</div>
         <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>Defina uma nova senha para sua conta KSI.</p>
-        <label style={labelStyle}>NOVA SENHA<input style={fieldStyle} type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} minLength={8} required /></label>
+        <label style={labelStyle}>NOVA SENHA<input style={fieldStyle} type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} required /></label>
         {error && <p style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }} role="alert">{error}</p>}
         {notice && <p style={{ color: "#9dffb8", fontSize: 12, lineHeight: 1.6 }} role="status">{notice}</p>}
         <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "SALVANDO..." : "SALVAR NOVA SENHA"}</button>
@@ -227,7 +225,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
         <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> {signupMode ? "CRIAR CONTA KSI" : "ACESSO AO KSI"}</div>
         <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>{signupMode ? "Crie sua conta para acessar o KSI." : "Entre com sua conta KSI."}</p>
         <label style={labelStyle}>E-MAIL<input style={fieldStyle} type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
-        {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete={signupMode ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} minLength={signupMode ? 8 : undefined} required /></label>}
+        {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete={signupMode ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} required /></label>}
         {error && <p style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }} role="alert">{error}</p>}
         {notice && <p style={{ color: "#9dffb8", fontSize: 12, lineHeight: 1.6 }} role="status">{notice}</p>}
         {signupMode ? (
