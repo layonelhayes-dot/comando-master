@@ -65,7 +65,7 @@ jobs:
           VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          node --input-type=module -e 'const url = process.env.VITE_SUPABASE_URL; const expected = "yhesbpspjprmeuehxwyp.supabase.co"; if (!url || new URL(url).hostname !== expected) { console.error("VITE_SUPABASE_URL não aponta para o projeto Supabase KSI correto."); process.exit(1); } console.log("Supabase URL validada para o projeto KSI correto.");'
+          node --input-type=module -e 'const url = process.env.VITE_SUPABASE_URL; const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY; const expected = "yhesbpspjprmeuehxwyp.supabase.co"; if (!url || new URL(url).hostname !== expected) throw new Error("URL do Supabase não aponta para o projeto KSI correto."); if (!key) throw new Error("VITE_SUPABASE_PUBLISHABLE_KEY ausente."); const response = await fetch(url + "/auth/v1/settings", {headers: {apikey: key}}); if (!response.ok) throw new Error("A chave pública do Supabase não foi aceita pelo projeto KSI (HTTP " + response.status + "). Confira o Secret VITE_SUPABASE_PUBLISHABLE_KEY."); console.log("URL e chave pública aceitas pelo projeto Supabase KSI.");'
           npm run android:bundle
 
       - name: Generate Android project
