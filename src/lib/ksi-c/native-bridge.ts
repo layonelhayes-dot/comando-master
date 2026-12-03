@@ -7,5 +7,5 @@ export interface KsiNativePlugin {
   getValue(options: { key: string }): Promise<{ value: string | null }>;
 }
 
-/** Native Kotlin implementation registered by the Android host application. */
+/** First-party Java implementation registered by the generated Android host. */
 export const KsiNative = registerPlugin<KsiNativePlugin>("KSINative");
