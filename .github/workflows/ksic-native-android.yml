@@ -1,6 +1,12 @@
 name: KSIC Native Android Builder
 
 on:
+  push:
+    branches:
+      - android/local-native-app
+    paths:
+      - "ksic/templates/native-android/**"
+      - ".github/workflows/ksic-native-android.yml"
   workflow_dispatch:
     inputs:
       app_name:
