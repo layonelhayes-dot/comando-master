@@ -1,0 +1,14 @@
+# KSIC Native Android template
+
+This is a real Android application template built with Kotlin and Android Views.
+It does not embed a WebView and does not use Capacitor.
+
+Build locally with Android SDK + JDK 17:
+```sh
+gradle assembleDebug
+```
+
+The KSIC native builder workflow builds this template in CI and publishes a debug APK.
+Generated applications must replace the starter Activity and declare only the Android
+permissions they actually use. Release signing must be supplied through protected CI
+secrets; never commit keystores or passwords.
