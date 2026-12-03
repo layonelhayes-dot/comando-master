@@ -78,8 +78,8 @@ public class KSINativePlugin extends Plugin {
     public void scheduleNotification(PluginCall call) {
         String title = call.getString("title");
         String body = call.getString("body");
-        long at = call.getLong("at", System.currentTimeMillis());
-        int notificationId = call.getInt("id", (int) (System.currentTimeMillis() & 0x7fffffff));
+        long at = call.getData().optLong("at", System.currentTimeMillis());
+        int notificationId = call.getData().optInt("id", (int) (System.currentTimeMillis() & 0x7fffffff));
         if (title == null || title.trim().isEmpty() || title.length() > 100 || body == null || body.trim().isEmpty() || body.length() > 500) {
             call.reject("Invalid KSIC notification title or body.");
             return;
