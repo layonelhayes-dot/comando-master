@@ -2,8 +2,8 @@ import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { KsiNative, callKsiHost, isKsiHostAvailable } from "../ksi-c/native-bridge";
 
-export type KsiCapability = "device.read" | "network.read" | "camera.permission" | "storage.read" | "storage.write" | "notification.schedule";
-export const KSI_CAPABILITIES: readonly KsiCapability[] = ["device.read", "network.read", "camera.permission", "storage.read", "storage.write", "notification.schedule"] as const;
+export type KsiCapability = "device.read" | "network.read" | "camera.permission" | "camera.capture" | "storage.read" | "storage.write" | "file.read" | "file.write" | "notification.schedule";
+export const KSI_CAPABILITIES: readonly KsiCapability[] = ["device.read", "network.read", "camera.permission", "camera.capture", "storage.read", "storage.write", "file.read", "file.write", "notification.schedule"] as const;
 
 export function isKsiNative(): boolean { return isKsiHostAvailable() || Capacitor.isNativePlatform(); }
 
