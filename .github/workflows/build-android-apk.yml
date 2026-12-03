@@ -77,9 +77,8 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
           source = Path("android-wrapper/native-src/main/java/com/commandcenter/mobile/KSINativePlugin.java")
-          target = Path("android-wrapper/android/app/src/main/java/com/commandcenter/mobile/KSINativePlugin.kt")
+          target = Path("android-wrapper/android/app/src/main/java/com/commandcenter/mobile/KSINativePlugin.java")
           target.parent.mkdir(parents=True, exist_ok=True)
           target.write_text(source.read_text())
           java = next(Path("android-wrapper/android/app/src/main/java").rglob("MainActivity.java"), None)
