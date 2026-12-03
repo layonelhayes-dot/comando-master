@@ -28,7 +28,11 @@ function Index() {
     { role: "assistant", agent: "CHATGPT", text: "Command Center iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
   ]);
   const [planReady, setPlanReady] = useState(false);
-  const [activeAgent, setActiveAgent] = useState<string | null>(null);
+  const [isThinking, setIsThinking] = useState(false);
+  const [isExecuting, setIsExecuting] = useState(false);
+  const modeAgents = mode === "Conversar" ? ["GEMINI"] : mode === "Analisar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
+  const nodesIds = ["GEMINI", "LOVABLE", "CHATGPT", "SUPABASE", "GITHUB"];
+  const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [apiKey, setApiKey] = useState("");
@@ -39,20 +43,20 @@ function Index() {
     setMessages((m) => [...m, { role: "user", text: value || "Anexos enviados: " + attachments.join(", ") }]);
     setDraft("");
     setAttachments([]);
-    setActiveAgent(mode === "Analisar" ? "GEMINI" : "CHATGPT");
+    setIsThinking(true);
     setPlanReady(mode === "Criar");
     setApproved(false);
     window.setTimeout(() => {
       setMessages((m) => [...m, {
         role: "assistant",
-        agent: mode === "Analisar" ? "GEMINI" : "CHATGPT",
+        agent: mode === "Conversar" ? "GEMINI" : "CHATGPT",
         text: mode === "Criar"
           ? "Entendi sua solicitação. Preparei um plano inicial para o projeto " + project + ". Revise a solicitação e use CONFIRMAR para autorizar a próxima etapa.\n\n• Analisar a estrutura atual\n• Identificar os arquivos necessários\n• Implementar a alteração preservando o restante do projeto"
           : mode === "Analisar"
           ? "Análise concluída. Posso aprofundar os pontos técnicos ou transformar as recomendações em um plano de implementação."
           : "Entendido. Vamos explorar essa ideia sem modificar os arquivos do projeto."
       }]);
-      setActiveAgent(null);
+      setIsThinking(false);
     }, 650);
   };
 
@@ -98,10 +102,10 @@ function Index() {
           <radialGradient id="nodeFill"><stop offset="0%" stopColor="#06190d"/><stop offset="100%" stopColor="#020604"/></radialGradient>
         </defs>
         <g filter="url(#neon)" className="network-lines">
-          {lines.map(({a,b,i}) => <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={(activeAgent === a.id || activeAgent === b.id) ? "link active" : "link"}/>)}
-          {activeAgent && lines.filter(({a,b}) => a.id === activeAgent || b.id === activeAgent).map(({a,b,i}) => <circle key={i} r="4" className="energy"><animateMotion dur="1.7s" repeatCount="indefinite" path={`M${a.x} ${a.y} L500 410`}/></circle>)}
+          {lines.map(({a,b,i}) => <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={(activeAgents.includes(a.id) || activeAgents.includes(b.id)) ? "link active" : "link"}/>)}
+          {activeAgents.length > 0 && lines.filter(({a,b}) => activeAgents.includes(a.id) || activeAgents.includes(b.id)).map(({a,b,i}) => <circle key={i} r="4" className="energy"><animateMotion dur="1.7s" repeatCount="indefinite" path={`M${a.x} ${a.y} L500 410`}/></circle>)}
         </g>
-        {nodes.map((n) => <g key={n.id} className={activeAgent === n.id ? "svg-node active" : "svg-node"}>
+        {nodes.map((n) => <g key={n.id} className={activeAgents.includes(n.id) ? "svg-node active" : "svg-node"}>
           <circle cx={n.x} cy={n.y} r="91" fill="url(#nodeFill)" stroke="#00ff66" strokeWidth="2.5"/>
           <circle cx={n.x} cy={n.y} r="97" className="node-halo"/>
           <text x={n.x} y={n.y+55} textAnchor="middle" className="node-label">{n.label}</text>
@@ -117,8 +121,8 @@ function Index() {
       </header>
 
       <section className="agent-layer" aria-label="Rede de agentes">
-        {nodes.map((n) => <button key={n.id} className={`agent-hit agent-${n.id.toLowerCase()} ${activeAgent === n.id ? "is-active" : ""}`} onClick={() => setActiveAgent(activeAgent === n.id ? null : n.id)} aria-label={n.label}>{nodeIcon(n.id)}</button>)}
-        <button className={`confirm-hex ${planReady ? "ready" : ""} ${approved ? "approved" : ""}`} disabled={!planReady} onClick={() => { setApproved(true); setPlanReady(false); setMessages((m) => [...m, { role: "assistant", agent: "CHATGPT", text: "Plano confirmado. A autorização foi registrada nesta sessão. A execução real depende da integração de escrita e das credenciais configuradas." }]); }}>
+        {nodes.map((n) => <button key={n.id} className={`agent-hit agent-${n.id.toLowerCase()} ${activeAgents.includes(n.id) ? "is-active" : ""}`} aria-label={n.label}>{nodeIcon(n.id)}</button>)}
+        <button className={`confirm-hex ${planReady ? "ready" : ""} ${approved ? "approved" : ""}`} disabled={!planReady} onClick={() => { setApproved(true); setPlanReady(false); setIsExecuting(true); setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "Confirmação recebida. Todos os agentes e módulos foram ativados visualmente para esta etapa. A execução real ainda depende das integrações de IA, GitHub e ambiente de build configuradas." }]); window.setTimeout(() => setIsExecuting(false), 4500); }}>
           <ShieldCheck size={38}/><span>{approved ? "CONFIRMADO" : "CONFIRMAR"}</span>
         </button>
       </section>
@@ -129,24 +133,24 @@ function Index() {
             {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "CHATGPT"}</div>}
             <p>{m.text}</p>
           </article>)}
-          {activeAgent && <div className="thinking"><span className="online-dot"/> {activeAgent} PROCESSANDO...</div>}
+          {isThinking && <div className="thinking"><span className="online-dot"/> {modeAgents.join(" + ")} PROCESSANDO...</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
         </div>
       </section>}
 
       <section className="command-dock">
         <div className="dock-top">
           <div className="relative">
-            <button className="project-pill" onClick={() => { setProjectOpen(!projectOpen); setActiveAgent("GITHUB"); }}>
+            <button className="project-pill" onClick={() => setProjectOpen(!projectOpen)}>
               <Folder size={21}/><span>{project === "comando-master" ? "Selecionar projeto" : project}</span><ChevronRight size={21}/>
             </button>
             {projectOpen && <div className="floating-menu project-menu">
               <div className="menu-heading">REPOSITÓRIOS CONECTADOS</div>
-              {projects.map((p) => <button key={p} onClick={() => { setProject(p); setProjectOpen(false); setActiveAgent(null); }}><Github size={16}/><span>{p}</span>{project === p && <Check size={16}/>}</button>)}
+              {projects.map((p) => <button key={p} onClick={() => { setProject(p); setProjectOpen(false); }}><Github size={16}/><span>{p}</span>{project === p && <Check size={16}/>}</button>)}
               <p className="menu-note">Lista demonstrativa. A busca real de repositórios requer autenticação GitHub no servidor.</p>
             </div>}
           </div>
           <div className="relative">
-            <button className="mode-pill" onClick={() => setModeOpen(!modeOpen)}><Sparkles size={20}/>{mode}<ChevronDown size={17}/></button>
+            <button className="mode-pill is-selected" onClick={() => setModeOpen(!modeOpen)}><Sparkles size={20}/>{mode}<ChevronDown size={17}/></button>
             {modeOpen && <div className="floating-menu mode-menu">
               {(["Criar","Conversar","Analisar"] as Mode[]).map((m) => <button key={m} onClick={() => { setMode(m); setModeOpen(false); }}>{m === "Criar" ? <Sparkles/> : m === "Conversar" ? <MessageCircle/> : <BarChart3/>}<span>{m}</span>{mode === m && <Check size={16}/>}</button>)}
             </div>}
@@ -203,6 +207,13 @@ function Index() {
         .thinking{text-align:center;text-shadow:0 0 10px rgba(0,255,102,.65)}
         .network{transform:scale(1.22);transform-origin:50% 50%}
         .agent-layer{transform:scale(1.22);transform-origin:50% 50%}
+        .agent-hit.is-active{filter:drop-shadow(0 0 10px #00ff66) drop-shadow(0 0 22px rgba(16,185,129,.85));}
+        .agent-hit.is-active::before{content:"";position:absolute;inset:12px;border-radius:50%;background:radial-gradient(circle,rgba(0,255,102,.38) 0%,rgba(16,185,129,.20) 42%,rgba(0,255,102,0) 74%);filter:blur(9px);z-index:-1;pointer-events:none;}
+        .svg-node.active circle:first-child{fill:rgba(0,255,102,.20);filter:drop-shadow(0 0 16px #00ff66) drop-shadow(0 0 30px rgba(16,185,129,.85));}
+        .svg-node.active .node-halo{opacity:1;stroke-width:3;filter:drop-shadow(0 0 14px #00ff66);}
+        .mode-pill.is-selected{border-color:#00ff66;background:radial-gradient(ellipse at center,rgba(0,255,102,.28),rgba(2,12,6,.96) 72%);box-shadow:0 0 12px #00ff66,0 0 28px rgba(16,185,129,.55),inset 0 0 12px rgba(0,255,102,.2);}
+        .confirm-hex.approved{filter:drop-shadow(0 0 16px #00ff66) drop-shadow(0 0 30px rgba(16,185,129,.9));}
+        .execution-status{color:#baffd0;}
 </style>
     </main>
   );
