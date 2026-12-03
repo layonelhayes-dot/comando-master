@@ -1,31 +1,35 @@
-# KSIC — KSI Runtime
+# KSIC — KSI Core Runtime
 
-KSIC is the platform-owned runtime layer inside the existing KSI Android application.
+KSIC is the KSI-owned, Capacitor-compatible application runtime. Its long-term role is to replace the third-party Capacitor runtime, not merely rename or wrap it.
 
-## Implemented foundation
+## Runtime architecture
+- **KSIC Runtime:** boot, health, module lifecycle and runtime state.
+- **KSIC Bridge:** JavaScript-to-Android transport. Current transport is temporarily hosted by Capacitor's bridge.
+- **KSIC Native Host:** first-party Android Java services for device/network metadata, camera handoff, app-private files and key/value storage, and scheduled notifications.
+- **KSIC Modules:** versioned, capability-declaring modules registered before boot and initialized/health-checked by KSIC.
+- **KSIC Storage:** app-private Android storage with web fallback and legacy Preferences migration.
+- **KSIC Cloud:** Supabase authentication and synchronization; cloud does not replace local persistence.
 
-- Own runtime identity, version and capability contracts.
-- Startup health handshake when the Android app launches.
-- First-party Java plugin registered by the generated Android host, with native device, network, camera permission/capture, app-private file/key-value storage and scheduled notifications.
-- Native device metadata through `KSINative.getDeviceInfo`.
-- Native Android connectivity detection through `KSINative.getNetworkStatus`.\n- Camera handoff/capture through the Android camera app, returned as a JPEG thumbnail.
-- Native app-private key/value storage through Android `SharedPreferences`.
-- Native app-private file read/write and scheduled notifications through an Android receiver.\n- Migration of the previous KSI snapshot and sync-outbox values from Capacitor Preferences into KSIC storage.
-- Supabase remains the cloud synchronization layer; KSIC local storage is the offline source of truth.
+## Current implementation
+- Runtime lifecycle states: cold, starting, ready, degraded, stopped.
+- Module registry with ID/version validation, duplicate protection, capability inventory, initialization, health checks and reverse-order shutdown.
+- First-party Android Java bridge registered by the generated host.
+- Native device/network, app-private key/value and file storage, camera permission/capture handoff, and scheduled notifications.
+- Local snapshot/outbox persistence with Supabase sync.
 
-## Still using Capacitor during migration
+## Migration boundary
+The APK still uses Capacitor 7 for Android project generation, WebView hosting, JavaScript bridge transport, plugin registration and legacy Preferences migration. KSIC owns public app-facing contracts and first-party native services, but is not yet an independent replacement.
 
-Capacitor currently provides the WebView/JavaScript transport and the not-yet-migrated camera, file and local-notification capabilities. This is intentional: removing the transport or plugins before their replacements exist would break the APK and risk user data.
+## Replacement roadmap
+1. Complete KSIC runtime/module contracts and lifecycle.
+2. Move every app capability behind KSIC module APIs and audit direct Capacitor imports.
+3. Implement a KSIC-owned Android host and hardened JavaScript bridge with origin validation, allowlisted methods, bounded payloads, async request IDs and lifecycle handling.
+4. Port native features and validate parity on physical Android devices.
+5. Migrate local data without loss and test offline/restart/upgrade scenarios.
+6. Remove Capacitor dependencies and generated runtime only after parity, regression tests and APK validation.
 
-## Migration sequence
-
-1. Move every app feature behind the `src/lib/ksi-c` and `src/lib/ksi-core/native.ts` facades.
-2. Replace actual camera capture (permission is now native), then validate file and notification behavior on physical Android devices.
-3. Build and test a KSI-owned WebView bridge and lifecycle layer.
-4. Only after feature parity and device tests, remove Capacitor dependencies and its generated Android runtime.
-
-## Rules
-
-- New app features must not import Capacitor plugins directly.
-- All native capabilities require explicit validation, bounded input and app-private storage.
-- Never remove a legacy implementation until its replacement passes Android build and on-device tests.
+## Compatibility rules
+- App features import KSIC APIs, not third-party Capacitor plugins directly.
+- Keep the existing Android host until the KSIC host passes device tests.
+- Never delete legacy storage or remove Capacitor before verified migration.
+- Every capability must be permission-gated, input-validated and tested on-device.
