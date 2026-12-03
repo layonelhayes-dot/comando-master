@@ -1,0 +1,215 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const OWNER = "layonelhayes-dot";
+const ALLOWED_PROJECTS = new Set(["comando-master", "Controle", "molde-master", "pdv-loja-paqueta"]);
+const MAX_CHANGED_FILES = 8;
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+async function github<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
+  });
+  if (!response.ok) throw new Error(`GitHub (${response.status}): ${(await response.text()).slice(0, 400)}`);
+  return response.json() as Promise<T>;
+}
+
+async function askOpenAI(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false): Promise<string> {
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "gpt-4.1",
+      temperature: 0.15,
+      max_tokens: maxTokens,
+      ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    }),
+  });
+  if (!response.ok) throw new Error(`OpenAI (${response.status}): ${(await response.text()).slice(0, 400)}`);
+  const data = await response.json();
+  const text = data.choices?.[0]?.message?.content?.trim();
+  if (!text) throw new Error("OpenAI retornou uma resposta vazia.");
+  return text;
+}
+
+async function runGemini(apiKey: string, project: string, request: string, paths: string[]) {
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text:
+          `Você é o agente de análise do Command Center. Analise o pedido para ${OWNER}/${project}. Não altere arquivos. Liste riscos, arquivos envolvidos e critérios de conclusão.\nArquivos:\n${paths.slice(0, 150).join("\n")}\nPedido:\n${request}`
+        }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
+      }),
+    },
+  );
+  if (!response.ok) throw new Error(`Gemini (${response.status}): ${(await response.text()).slice(0, 400)}`);
+  const data = await response.json();
+  return data.candidates?.[0]?.content?.parts?.map((part: {text?: string}) => part.text ?? "").join("\n") ?? "";
+}
+
+async function getRepository(token: string, project: string) {
+  if (!ALLOWED_PROJECTS.has(project)) throw new Error("Repositório não permitido.");
+  const repository = `${OWNER}/${project}`;
+  const repo = await github<{default_branch: string}>(token, `/repos/${repository}`);
+  const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${encodeURIComponent(repo.default_branch)}`);
+  const commit = await github<{tree: {sha: string}}>(token, `/repos/${repository}/git/commits/${ref.object.sha}`);
+  const tree = await github<{tree: Array<{path: string; type: string; sha: string}>; truncated?: boolean}>(token, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
+  if (tree.truncated) throw new Error("O GitHub truncou a árvore do repositório; não é seguro continuar.");
+  return { repository, branch: repo.default_branch, headSha: ref.object.sha, treeSha: commit.tree.sha, tree: tree.tree };
+}
+
+async function readBlob(token: string, repository: string, sha: string) {
+  const blob = await github<{content: string; encoding: string}>(token, `/repos/${repository}/git/blobs/${sha}`);
+  if (blob.encoding !== "base64") return blob.content;
+  const binary = atob(blob.content.replace(/\n/g, ""));
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+async function analyze(project: string, request: string, keys: {github: string; openai: string}) {
+  const repo = await getRepository(keys.github, project);
+  const ext = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
+  const excluded = /(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i;
+  const candidates = repo.tree.filter(x => x.type === "blob" &&
+    (x.path.startsWith("src/") || x.path.startsWith("supabase/") ||
+     /^(package\.json|README\.md|vite\.config\.[^/]+|tsconfig[^/]*\.json|\.github\/workflows\/[^/]+)$/i.test(x.path)) &&
+    ext.test(x.path) && !excluded.test(x.path)).sort((a,b) => a.path.localeCompare(b.path));
+
+  const units: Array<{path: string; content: string}> = [];
+  const unreadable: string[] = [];
+  for (const item of candidates) {
+    try {
+      const text = await readBlob(keys.github, repo.repository, item.sha);
+      for (let offset = 0; offset < text.length; offset += 14000) {
+        units.push({ path: item.path, content: text.slice(offset, offset + 14000) });
+      }
+    } catch (e) {
+      unreadable.push(`${item.path}: ${e instanceof Error ? e.message : "erro de leitura"}`);
+    }
+  }
+  if (!units.length) throw new Error("Nenhum arquivo pôde ser lido.");
+  const reports: string[] = [];
+  for (let i = 0; i < units.length; i += 3) {
+    const batch = units.slice(i, i + 3);
+    const payload = batch.map(x => `===== ${x.path} =====\n${x.content}`).join("\n\n");
+    reports.push(await askOpenAI(keys.openai,
+      "Você é analista sênior de software. Analise os arquivos reais enviados, explique o funcionamento e identifique bugs, riscos de segurança, desempenho, UX, acessibilidade, manutenção e testes. Dê evidências concretas por caminho/símbolo, gravidade, impacto e correção. Separe fatos de hipóteses. Não invente testes. Responda em português brasileiro.",
+      `Repositório ${repo.repository}. Pedido: ${request}. Lote ${Math.floor(i/3)+1}.\n\n${payload}`, 3000));
+  }
+  const report = await askOpenAI(keys.openai,
+    "Consolide os achados sem descartar problemas distintos. Faça um relatório técnico em português brasileiro com resumo, arquivos lidos, funcionamento, pontos positivos, erros e riscos com gravidade/evidências, melhorias priorizadas e parecer final. Não diga que executou testes.",
+    `Repositório: ${repo.repository}\nPedido: ${request}\nArquivos lidos: ${[...new Set(units.map(x=>x.path))].join(", ")}\nArquivos inacessíveis: ${unreadable.join("; ") || "nenhum"}\n\n${reports.join("\n\n")}`, 6500);
+  return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
+}
+
+async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string}) {
+  const repo = await getRepository(keys.github, project);
+  const paths = repo.tree.map(x => x.path);
+  const geminiAnalysis = await runGemini(keys.gemini, project, request, paths);
+  const candidates = repo.tree.filter(x => x.type === "blob" &&
+    (x.path === "package.json" || x.path.startsWith("src/")) &&
+    /\.(tsx?|jsx?|json|css|html)$/.test(x.path) &&
+    !/(node_modules|dist|build|\.lock|\.min\.)/.test(x.path)).slice(0, 18);
+  const currentFiles: Array<{path: string; content: string}> = [];
+  let used = 0;
+  for (const item of candidates) {
+    if (used >= 18000) break;
+    const content = (await readBlob(keys.github, repo.repository, item.sha)).slice(0, Math.min(7000, 18000-used));
+    currentFiles.push({path: item.path, content});
+    used += content.length;
+  }
+  const raw = await askOpenAI(keys.openai,
+    'Você é implementador de software. Retorne somente JSON: {"summary":"...","files":[{"path":"...","content":"conteúdo completo"}]}. Edite apenas arquivos necessários já existentes. Nunca inclua segredos, arquivos .env, lockfiles, dependências ou arquivos gerados. Se não puder implementar com segurança, retorne files vazio.',
+    JSON.stringify({repository: repo.repository, request, geminiAnalysis, currentFiles,
+      constraints: ["Não crie arquivos novos.", "Não altere .env, lockfiles ou dependências.", "Retorne o conteúdo completo de cada arquivo modificado."]}), 7000, true);
+  const result = JSON.parse(raw) as {summary?: string; files?: Array<{path: string; content: string}>};
+  if (!Array.isArray(result.files) || result.files.length === 0) throw new Error(result.summary || "Nenhuma alteração foi proposta.");
+  if (result.files.length > MAX_CHANGED_FILES) throw new Error("Limite de 8 arquivos por execução excedido.");
+  const existing = new Set(paths);
+  const blobs: Array<{path: string; mode: "100644"; type: "blob"; sha: string}> = [];
+  for (const file of result.files) {
+    if (!file.path || !existing.has(file.path) || file.path.startsWith("/") || file.path.split("/").includes("..") ||
+      /(^|\/)(\.env[^/]*|node_modules|dist|\.git)(\/|$)/i.test(file.path) ||
+      /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(file.path) ||
+      typeof file.content !== "string" || file.content.length > 100000) {
+      throw new Error(`Caminho ou conteúdo não permitido: ${file.path || "(vazio)"}`);
+    }
+    const blob = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/blobs`, {
+      method: "POST", body: JSON.stringify({content: file.content, encoding: "utf-8"}),
+    });
+    blobs.push({path: file.path, mode: "100644", type: "blob", sha: blob.sha});
+  }
+  const nextTree = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/trees`, {
+    method: "POST", body: JSON.stringify({base_tree: repo.treeSha, tree: blobs}),
+  });
+  const nextCommit = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/commits`, {
+    method: "POST", body: JSON.stringify({message: `Command Center: ${(result.summary || "alterações").slice(0,60)}`, tree: nextTree.sha, parents: [repo.headSha]}),
+  });
+  await github(keys.github, `/repos/${repo.repository}/git/refs/heads/${encodeURIComponent(repo.branch)}`, {
+    method: "PATCH", body: JSON.stringify({sha: nextCommit.sha, force: false}),
+  });
+  return {success: true, summary: result.summary || "Alterações aplicadas.", analysis: geminiAnalysis,
+    changedFiles: result.files.map(x=>x.path), commitSha: nextCommit.sha,
+    commitUrl: `https://github.com/${repo.repository}/commit/${nextCommit.sha}`,
+    note: "Commit enviado ao GitHub. Build e deploy dependem dos workflows do repositório."};
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", {headers: corsHeaders});
+  if (req.method !== "POST") return json({error: "Método não permitido."}, 405);
+  try {
+    const body = await req.json();
+    const action = body.action;
+    const githubToken = Deno.env.get("GITHUB_TOKEN") ?? "";
+    if (!githubToken) throw new Error("GITHUB_TOKEN não configurado nos segredos do Supabase.");
+    if (action === "alerts") {
+      const issues = await github<Array<{number:number;title:string;body?:string|null;html_url:string;created_at:string;updated_at:string;state:"open"|"closed";pull_request?:unknown}>>(
+        githubToken, `/repos/${OWNER}/comando-master/issues?state=all&labels=daily-audit&per_page=100`);
+      return json({alerts: issues.filter(x=>!x.pull_request).map(({number,title,body,html_url,created_at,updated_at,state})=>({
+        number,title,body:body??"",url:html_url,createdAt:created_at,updatedAt:updated_at,state}))});
+    }
+    const expected = Deno.env.get("COMMAND_CENTER_EXECUTION_KEY") ?? "";
+    if (!expected || typeof body.accessKey !== "string" || body.accessKey !== expected) {
+      return json({error: "Acesso negado. Confira a chave de autorização nas configurações."}, 401);
+    }
+    if (typeof body.project !== "string" || !ALLOWED_PROJECTS.has(body.project) ||
+        typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 8000) {
+      return json({error: "Dados da solicitação inválidos."}, 400);
+    }
+    const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
+    if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
+    if (action === "analyze") return json(await analyze(body.project, body.request, {github: githubToken, openai}));
+    if (action === "execute") {
+      const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
+      if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
+      return json(await execute(body.project, body.request, {github: githubToken, gemini, openai}));
+    }
+    return json({error: "Ação desconhecida."}, 400);
+  } catch (error) {
+    console.error("[command-center]", error);
+    return json({error: error instanceof Error ? error.message : "Erro interno."}, 500);
+  }
+});
