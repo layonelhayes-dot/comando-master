@@ -15,9 +15,9 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.util.Set;
 
 /**
  * First-party KSI host transport.
@@ -62,6 +62,7 @@ public final class KSIWebMessageHost implements WebViewCompat.WebMessageListener
         try {
             request = new JSONObject(raw);
             id = request.optString("id", "");
+            if (!id.matches("[A-Za-z0-9_-]{1,100}")) throw new IllegalArgumentException("Invalid KSI request ID.");
             String method = request.optString("method", "");
             JSONObject args = request.optJSONObject("args");
             if (args == null) args = new JSONObject();
@@ -155,8 +156,14 @@ public final class KSIWebMessageHost implements WebViewCompat.WebMessageListener
         validateFileName(name);
         File target = new File(new File(context.getFilesDir(), "ksi"), name);
         if (!target.isFile() || target.length() > 150_000) throw new IllegalArgumentException("KSI file not found or exceeds size limit.");
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        try (FileInputStream input = new FileInputStream(target)) {
+            byte[] chunk = new byte[8192];
+            int count;
+            while ((count = input.read(chunk)) != -1) buffer.write(chunk, 0, count);
+        }
         JSONObject result = new JSONObject();
-        result.put("data", new String(Files.readAllBytes(target.toPath()), StandardCharsets.UTF_8));
+        result.put("data", new String(buffer.toByteArray(), StandardCharsets.UTF_8));
         return result;
     }
 
@@ -183,6 +190,6 @@ public final class KSIWebMessageHost implements WebViewCompat.WebMessageListener
     }
 
     private static void validateFileName(String name) {
-        if (name == null || !name.matches("[a-zA-Z0-9._-]{1,100}")) throw new IllegalArgumentException("Invalid KSI file name.");
+        if (name == null || name.equals(".") || name.equals("..") || !name.matches("[a-zA-Z0-9._-]{1,100}")) throw new IllegalArgumentException("Invalid KSI file name.");
     }
 }
