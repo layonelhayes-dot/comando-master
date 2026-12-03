@@ -5,6 +5,7 @@ type Project = string;
 type RequestData = {
   project: Project;
   request: string;
+  context?: string;
   accessKey?: string;
 };
 
@@ -61,7 +62,7 @@ export async function listGitHubRuns(project:string): Promise<{runs:Array<{id:nu
 }
 
 /** Conversa direta com o agente Gemini, sem executar alterações no repositório. */
-export async function converseWithGemini({ data }: { data: { message: string; accessKey?: string } }): Promise<{reply: string}> {
+export async function converseWithGemini({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
 }
 
