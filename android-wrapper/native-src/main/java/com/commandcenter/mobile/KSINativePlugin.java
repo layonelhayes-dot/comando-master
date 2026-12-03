@@ -58,6 +58,55 @@ public class KSINativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void writeFile(PluginCall call) {
+        String name = call.getString("name");
+        String data = call.getString("data");
+        if (name == null || !name.matches("[a-zA-Z0-9._-]{1,100}") || data == null || data.length() > 150000) {
+            call.reject("Invalid KSIC file name or content.");
+            return;
+        }
+        try {
+            java.io.File directory = new java.io.File(getContext().getFilesDir(), "ksi");
+            if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create KSIC directory");
+            java.io.File target = new java.io.File(directory, name);
+            java.io.File temporary = new java.io.File(directory, name + ".tmp");
+            try (java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
+                output.write(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            if (target.exists() && !target.delete()) throw new java.io.IOException("Cannot replace KSIC file");
+            if (!temporary.renameTo(target)) throw new java.io.IOException("Cannot commit KSIC file");
+            JSObject result = new JSObject();
+            result.put("uri", target.getAbsolutePath());
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("KSIC file write failed.", error);
+        }
+    }
+
+    @PluginMethod
+    public void readFile(PluginCall call) {
+        String name = call.getString("name");
+        if (name == null || !name.matches("[a-zA-Z0-9._-]{1,100}")) {
+            call.reject("Invalid KSIC file name.");
+            return;
+        }
+        try {
+            java.io.File target = new java.io.File(new java.io.File(getContext().getFilesDir(), "ksi"), name);
+            if (!target.isFile() || target.length() > 150000) {
+                call.reject("KSIC file not found or exceeds size limit.");
+                return;
+            }
+            byte[] bytes = java.nio.file.Files.readAllBytes(target.toPath());
+            JSObject result = new JSObject();
+            result.put("data", new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("KSIC file read failed.", error);
+        }
+    }
+
+    @PluginMethod
     public void getValue(PluginCall call) {
         String key = call.getString("key");
         if (key == null || !key.matches("[a-zA-Z0-9._-]{1,120}")) {
