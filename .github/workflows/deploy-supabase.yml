@@ -60,7 +60,7 @@ jobs:
             supabase db push --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD" --yes
           else
             migration_sql="$(cat supabase/migrations/20261203000100_ksi_integration_vault.sql)"
-            migration_payload="$(jq -n --arg query "$migration_sql" '{query: $query}')"
+            migration_payload="$(jq -n --arg query "$migration_sql" '{query: $query, read_only: false}')"
             migration_status="$(curl -sS -o /tmp/ksi-migration-response.json -w "%{http_code}" \
               --request POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/database/query" \
               --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
