@@ -289,7 +289,7 @@ Deno.serve(async (req) => {
         return json({path:item.path, content:content.slice(0,50000), truncated:content.length>50000, sha:item.sha});
       }
       if (action === "github-workflows") {
-        const data = await github<{workflows:Array<{id:number;name:string;path:string;state:string;html_url:string} }>(
+        const data = await github<{workflows:Array<{id:number;name:string;path:string;state:string;html_url:string}>(
           githubToken, `/repos/${repo.repository}/actions/workflows?per_page=100`);
         return json({workflows:data.workflows});
       }
