@@ -1,4 +1,5 @@
 name: Build Command Center Android APK
+# Includes KSI native bridge, offline persistence, and dual-provider AI updates.
 
 on:
   workflow_dispatch:
