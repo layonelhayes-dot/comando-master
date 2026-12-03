@@ -11,10 +11,26 @@ type RequestData = {
 async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke("command-center", { body });
   if (error) {
-    const detail = data && typeof data === "object" && "error" in data
+    let detail = data && typeof data === "object" && "error" in data
       ? String((data as {error: unknown}).error)
-      : error.message;
-    throw new Error(detail || "Não foi possível acessar a Edge Function do Supabase.");
+      : "";
+    // Supabase FunctionsHttpError stores the server response in error.context.
+    // Read its JSON body so the UI shows the actual Gemini/API failure instead
+    // of only "Edge Function returned a non-2xx status code".
+    const context = (error as typeof error & { context?: Response }).context;
+    if (!detail && context && typeof context.clone === "function") {
+      try {
+        const payload = await context.clone().json() as { error?: unknown; message?: unknown };
+        detail = String(payload?.error ?? payload?.message ?? "");
+      } catch {
+        try {
+          detail = (await context.clone().text()).slice(0, 600);
+        } catch {
+          // Keep the SDK message if the response body cannot be read.
+        }
+      }
+    }
+    throw new Error(detail || error.message || "Não foi possível acessar a Edge Function do Supabase.");
   }
   if (data && typeof data === "object" && "error" in data) {
     throw new Error(String((data as {error: unknown}).error));
