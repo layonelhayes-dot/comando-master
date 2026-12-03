@@ -5,6 +5,8 @@ export interface KsiNativePlugin {
   getNetworkStatus(): Promise<{ connected: boolean; connectionType: string }>;
   setValue(options: { key: string; value: string }): Promise<void>;
   getValue(options: { key: string }): Promise<{ value: string | null }>;
+  writeFile(options: { name: string; data: string }): Promise<{ uri: string }>;
+  readFile(options: { name: string }): Promise<{ data: string }>;
 }
 
 /** First-party Java implementation registered by the generated Android host. */
