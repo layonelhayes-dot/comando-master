@@ -92,7 +92,7 @@ export function KsiApp() {
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const modeAgents = mode === "Conversar" ? ["GEMINI"] : mode === "Analisar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
-  const nodesIds = ["GEMINI", "LOVABLE", "CHATGPT", "SUPABASE", "GITHUB"];
+  const nodesIds = ["GEMINI", "KSIC", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
@@ -204,7 +204,7 @@ export function KsiApp() {
 
   const nodes = [
     { id: "GEMINI", x: 500, y: 105, label: "GEMINI" },
-    { id: "LOVABLE", x: 190, y: 310, label: "LOVABLE" },
+    { id: "KSIC", x: 190, y: 310, label: "K S I C" },
     { id: "CHATGPT", x: 810, y: 310, label: "CHATGPT" },
     { id: "SUPABASE", x: 300, y: 690, label: "SUPABASE" },
     { id: "GITHUB", x: 700, y: 690, label: "GITHUB" },
@@ -216,7 +216,7 @@ export function KsiApp() {
 
   const brandLogos: Record<string, { src: string; alt: string; className?: string }> = {
     GEMINI: { src: "https://cdn.simpleicons.org/googlegemini/8AB4F8", alt: "Google Gemini", className: "logo-gemini" },
-    LOVABLE: { src: "https://lovable.dev/favicon.svg", alt: "Lovable", className: "logo-lovable" },
+    KSIC: { src: ksiLogo, alt: "KSIC — KSI Runtime", className: "logo-ksic" },
     CHATGPT: { src: "https://upload.wikimedia.org/wikipedia/commons/0/04/ChatGPT_logo.svg", alt: "OpenAI / ChatGPT", className: "logo-chatgpt" },
     SUPABASE: { src: "https://cdn.simpleicons.org/supabase/3ECF8E", alt: "Supabase", className: "logo-supabase" },
     GITHUB: { src: "https://cdn.simpleicons.org/github/FFFFFF", alt: "GitHub", className: "logo-github" },
@@ -268,7 +268,7 @@ export function KsiApp() {
             <Bell />
             {auditAlerts.filter(alert => alert.state === "open").length > 0 && <span className="alert-count">{auditAlerts.filter(alert => alert.state === "open").length}</span>}
           </button>
-          <button className="icon-button" onClick={() => setChatVisible(!chatVisible)} title="Ocultar chat / Ver estrela">{chatVisible ? <EyeOff/> : <Eye/>}</button>
+          <button className="icon-button" onClick={() => setChatVisible(!chatVisible)} title="Ocultar chat / Ver núcleo KSI">{chatVisible ? <EyeOff/> : <Eye/>}</button>
           <button className="icon-button" onClick={() => setSettingsOpen(true)} title="Configurações"><Settings/></button>
         </div>
       </header>
