@@ -1,0 +1,33 @@
+name: Auditoria diária dos repositórios
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # 00:00 em Brasília (UTC-3)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: daily-repository-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Baixar o Command Center
+        uses: actions/checkout@v4
+
+      - name: Executar auditoria somente leitura
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Analisar todos os repositórios e publicar alertas
+        env:
+          AUDIT_GITHUB_TOKEN: ${{ secrets.AUDIT_GITHUB_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: node scripts/daily-audit.mjs
