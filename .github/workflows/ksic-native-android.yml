@@ -36,11 +36,20 @@ jobs:
 
       - name: Validate Android application metadata
         shell: bash
+        env:
+          APP_ID_INPUT: ${{ inputs.application_id || 'com.ksi.generated' }}
+          APP_NAME_INPUT: ${{ inputs.app_name || 'KSI Native App' }}
         run: |
-          APP_ID="${{ inputs.application_id }}"
-          APP_NAME="${{ inputs.app_name }}"
-          [[ "$APP_ID" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]
-          [[ -n "$APP_NAME" && ${#APP_NAME} -le  fifty ]] || [[ -n "$APP_NAME" && ${#APP_NAME} -le 50 ]]
+          APP_ID="$APP_ID_INPUT"
+          APP_NAME="$APP_NAME_INPUT"
+          if [[ ! "$APP_ID" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]; then
+            echo "Invalid Android application ID."
+            exit 1
+          fi
+          if [[ -z "$APP_NAME" || ${#APP_NAME} -gt 50 ]]; then
+            echo "App name must contain 1-50 characters."
+            exit 1
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -61,7 +70,10 @@ jobs:
 
       - name: Build standalone native Android APK
         working-directory: ksic/templates/native-android
-        run: gradle --no-daemon assembleDebug -PappName="${{ inputs.app_name }}" -PapplicationId="${{ inputs.application_id }}"
+        env:
+          APP_NAME_INPUT: ${{ inputs.app_name || 'KSI Native App' }}
+          APP_ID_INPUT: ${{ inputs.application_id || 'com.ksi.generated' }}
+        run: gradle --no-daemon assembleDebug -PappName="$APP_NAME_INPUT" -PapplicationId="$APP_ID_INPUT"
 
       - name: Upload native APK
         uses: actions/upload-artifact@v4
