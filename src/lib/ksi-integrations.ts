@@ -11,6 +11,7 @@ export type ParsedIntegrationMessage = {
   provider: "supabase";
   credentials: SupabaseCredentialBundle;
   sanitizedMessage: string;
+  missingFields: string[];
 };
 
 function capture(message: string, patterns: RegExp[]): { value: string; match: string } | null {
@@ -21,37 +22,50 @@ function capture(message: string, patterns: RegExp[]): { value: string; match: s
   return null;
 }
 
-/** Detects labeled Supabase credentials before the chat transcript is sent to any model. */
+const credentialLine = /^\s*(?:SUPABASE[_\s-]*(?:URL|PUBLISHABLE[_\s-]*KEY|SECRET[_\s-]*KEY|ACCESS[_\s-]*TOKEN)|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|SECRET[_\s-]*KEY|SERVICE[_\s-]*ROLE(?:[_\s-]*KEY)?|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA|CHAVE\s+SECRETA|TOKEN\s+DE\s+GERENCIAMENTO|MANAGEMENT[_\s-]*TOKEN|PERSONAL[_\s-]*ACCESS[_\s-]*TOKEN)\s*[:=].*$/i;
+
+/** Detects and redacts labeled Supabase credentials before constructing any model context. */
 export function extractSupabaseCredentials(message: string): ParsedIntegrationMessage | null {
   const url = capture(message, [
-    /(?:SUPABASE_URL|PROJECT_URL|URL_DO_PROJETO|PROJECT\s*URL)\s*[:=]\s*(https:\/\/[a-z0-9-]+\.supabase\.(?:co|in))/i,
+    /(?:SUPABASE[_\s-]*URL|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PROJECT\s*URL|URL)\s*[:=]\s*(https?:\/\/[^\s]+)/i,
   ]);
   const publishable = capture(message, [
-    /(?:SUPABASE_PUBLISHABLE_KEY|PUBLISHABLE_KEY|ANON_KEY|PUBLIC_KEY|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA)\s*[:=]\s*(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
+    /(?:SUPABASE[_\s-]*PUBLISHABLE[_\s-]*KEY|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA)\s*[:=]\s*(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
   ]);
   const secret = capture(message, [
-    /(?:SUPABASE_SECRET_KEY|SECRET_KEY|SERVICE_ROLE_KEY|SERVICE_ROLE|CHAVE\s+SECRETA)\s*[:=]\s*(sb_secret_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
+    /(?:SUPABASE[_\s-]*SECRET[_\s-]*KEY|SECRET[_\s-]*KEY|SERVICE[_\s-]*ROLE[_\s-]*KEY|SERVICE[_\s-]*ROLE|CHAVE\s+SECRETA)\s*[:=]\s*(sb_secret_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
   ]);
   const management = capture(message, [
-    /(?:SUPABASE_ACCESS_TOKEN|MANAGEMENT_TOKEN|PERSONAL_ACCESS_TOKEN|TOKEN\s+DE\s+GERENCIAMENTO)\s*[:=]\s*(sbp_[A-Za-z0-9_-]+)/i,
+    /(?:SUPABASE[_\s-]*ACCESS[_\s-]*TOKEN|MANAGEMENT[_\s-]*TOKEN|PERSONAL[_\s-]*ACCESS[_\s-]*TOKEN|TOKEN\s+DE\s+GERENCIAMENTO)\s*[:=]\s*(sbp_[A-Za-z0-9_-]+)/i,
   ]);
 
-  if (!url || !publishable) return null;
-  let parsedUrl: URL;
-  try { parsedUrl = new URL(url.value); } catch { return null; }
-  if (parsedUrl.protocol !== "https:" || !parsedUrl.hostname.endsWith(".supabase.co") && !parsedUrl.hostname.endsWith(".supabase.in")) return null;
+  const hasCredentialLine = message.split("\n").some(line => credentialLine.test(line));
+  if (!hasCredentialLine) return null;
+
+  const rawUrl = url?.value ?? "";
+  let validUrl = "";
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "https:" && (parsed.hostname.endsWith(".supabase.co") || parsed.hostname.endsWith(".supabase.in"))) {
+      validUrl = parsed.origin;
+    }
+  } catch { /* The line remains redacted; validation is reported below. */ }
+
+  const missingFields: string[] = [];
+  if (!validUrl) missingFields.push("URL HTTPS válida do projeto Supabase");
+  if (!publishable) missingFields.push("chave pública (publishable/anon)");
+  if (!secret && !management) missingFields.push("chave secreta ou token de gerenciamento");
 
   const credentials: SupabaseCredentialBundle = {
-    url: parsedUrl.origin,
-    publishableKey: publishable.value,
+    url: validUrl,
+    publishableKey: publishable?.value ?? "",
     ...(secret ? { secretKey: secret.value } : {}),
     ...(management ? { managementToken: management.value } : {}),
   };
-  let sanitizedMessage = message;
-  for (const item of [url, publishable, secret, management]) {
-    if (item) sanitizedMessage = sanitizedMessage.replace(item.match, item.match.replace(item.value, "[CREDENCIAL RECEBIDA E PROTEGIDA]"));
-  }
-  return { provider: "supabase", credentials, sanitizedMessage };
+  const sanitizedMessage = message.split("\n").map(line =>
+    credentialLine.test(line) ? "[CREDENCIAL SUPABASE RECEBIDA E OCULTADA]" : line
+  ).join("\n");
+  return { provider: "supabase", credentials, sanitizedMessage, missingFields };
 }
 
 export async function saveProjectSupabaseIntegration(project: string, credentials: SupabaseCredentialBundle) {
