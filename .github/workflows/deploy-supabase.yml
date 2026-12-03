@@ -22,14 +22,14 @@ jobs:
       - name: Validate required secrets
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          SUPABASE_PROJECT_ID: aspolxkuiqniaaivagta
           GITHUB_TOKEN: ${{ secrets.COMMAND_CENTER_GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           COMMAND_CENTER_EXECUTION_KEY: ${{ secrets.COMMAND_CENTER_EXECUTION_KEY }}
         run: |
           set -e
-          for name in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_ID GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY COMMAND_CENTER_EXECUTION_KEY; do
+          for name in SUPABASE_ACCESS_TOKEN GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY COMMAND_CENTER_EXECUTION_KEY; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing GitHub Actions secret: $name"
               exit 1
@@ -44,7 +44,7 @@ jobs:
       - name: Deploy Edge Function and configure server secrets
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          SUPABASE_PROJECT_ID: aspolxkuiqniaaivagta
           COMMAND_CENTER_GITHUB_TOKEN: ${{ secrets.COMMAND_CENTER_GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
