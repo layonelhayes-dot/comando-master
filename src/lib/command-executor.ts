@@ -5,7 +5,6 @@ type Project = "comando-master" | "Controle" | "molde-master" | "pdv-loja-paquet
 type RequestData = {
   project: Project;
   request: string;
-  accessKey: string;
 };
 
 async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T> {
@@ -23,7 +22,7 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
 }
 
 /** Conversa direta com o agente Gemini, sem executar alterações no repositório. */
-export async function converseWithGemini({ data }: { data: { message: string; accessKey: string } }): Promise<{reply: string}> {
+export async function converseWithGemini({ data }: { data: { message: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
 }
 
@@ -44,7 +43,7 @@ export async function executeProjectChanges({ data }: { data: RequestData }): Pr
   return invokeCommandCenter({ action: "execute", ...data });
 }
 
-export async function listDailyAuditAlerts(accessKey: string): Promise<{alerts: Array<{
+export async function listDailyAuditAlerts(): Promise<{alerts: Array<{
   number: number;
   title: string;
   body: string;
@@ -53,5 +52,5 @@ export async function listDailyAuditAlerts(accessKey: string): Promise<{alerts: 
   updatedAt: string;
   state: "open" | "closed";
 }>}> {
-  return invokeCommandCenter({ action: "alerts", accessKey });
+  return invokeCommandCenter({ action: "alerts" });
 }
