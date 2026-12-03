@@ -22,15 +22,15 @@ function capture(message: string, patterns: RegExp[]): { value: string; match: s
   return null;
 }
 
-const credentialLine = /^\s*(?:SUPABASE[_\s-]*(?:URL|PUBLISHABLE[_\s-]*KEY|SECRET[_\s-]*KEY|ACCESS[_\s-]*TOKEN)|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|SECRET[_\s-]*KEY|SERVICE[_\s-]*ROLE(?:[_\s-]*KEY)?|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA|CHAVE\s+SECRETA|TOKEN\s+DE\s+GERENCIAMENTO|MANAGEMENT[_\s-]*TOKEN|PERSONAL[_\s-]*ACCESS[_\s-]*TOKEN)\s*[:=].*$/i;
+const credentialLine = /^\s*(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\s-]*(?:URL|PUBLISHABLE[_\s-]*KEY|SECRET[_\s-]*KEY|ACCESS[_\s-]*TOKEN)|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|SECRET[_\s-]*KEY|SERVICE[_\s-]*ROLE(?:[_\s-]*KEY)?|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA|CHAVE\s+SECRETA|TOKEN\s+DE\s+GERENCIAMENTO|MANAGEMENT[_\s-]*TOKEN|PERSONAL[_\s-]*ACCESS[_\s-]*TOKEN)\s*[:=].*$/i;
 
 /** Detects and redacts labeled Supabase credentials before constructing any model context. */
 export function extractSupabaseCredentials(message: string): ParsedIntegrationMessage | null {
   const url = capture(message, [
-    /(?:SUPABASE[_\s-]*URL|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PROJECT\s*URL|URL)\s*[:=]\s*(https?:\/\/[^\s]+)/i,
+    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\s-]*URL|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PROJECT\s*URL|URL)\s*[:=]\s*(https?:\/\/[^\s]+)/i,
   ]);
   const publishable = capture(message, [
-    /(?:SUPABASE[_\s-]*PUBLISHABLE[_\s-]*KEY|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA)\s*[:=]\s*(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
+    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\s-]*(?:PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY)|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA)\s*[:=]\s*(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
   ]);
   const secret = capture(message, [
     /(?:SUPABASE[_\s-]*SECRET[_\s-]*KEY|SECRET[_\s-]*KEY|SERVICE[_\s-]*ROLE[_\s-]*KEY|SERVICE[_\s-]*ROLE|CHAVE\s+SECRETA)\s*[:=]\s*(sb_secret_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
