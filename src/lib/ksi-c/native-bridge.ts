@@ -5,6 +5,9 @@ export interface KsiNativePlugin {
   getNetworkStatus(): Promise<{ connected: boolean; connectionType: string }>;
   checkCameraPermission(): Promise<{ camera: string }>;
   requestCameraPermission(): Promise<{ camera: string }>;
+  checkNotificationPermission(): Promise<{ display: string }>;
+  requestNotificationPermission(): Promise<{ display: string }>;
+  scheduleNotification(options: { id: number; title: string; body: string; at: number }): Promise<{ id: number }>;
   setValue(options: { key: string; value: string }): Promise<void>;
   getValue(options: { key: string }): Promise<{ value: string | null }>;
   writeFile(options: { name: string; data: string }): Promise<{ uri: string }>;
