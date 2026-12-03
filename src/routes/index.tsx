@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import {
@@ -21,6 +21,7 @@ const projects = [
 
 export function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
+  const [chatProvider, setChatProvider] = useState<"Gemini" | "ChatGPT">("Gemini");
   const [modeOpen, setModeOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
   const [project, setProject] = useState("comando-master");
@@ -57,7 +58,7 @@ export function KsiApp() {
   const [planReady, setPlanReady] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
-  const modeAgents = mode === "Conversar" ? ["GEMINI"] : mode === "Analisar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
+  const modeAgents = mode === "Conversar" ? [chatProvider.toUpperCase()] : mode === "Analisar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
   const nodesIds = ["GEMINI", "LOVABLE", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
@@ -143,11 +144,13 @@ export function KsiApp() {
     }
 
     try {
-      const result = await converseWithGemini({ data: { message: request } });
-      setMessages((m) => [...m, { role: "assistant", agent: "GEMINI", text: result.reply }]);
+      const result = chatProvider === "Gemini"
+        ? await converseWithGemini({ data: { message: request } })
+        : await converseWithChatGPT({ data: { message: request } });
+      setMessages((m) => [...m, { role: "assistant", agent: chatProvider.toUpperCase(), text: result.reply }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
-      setMessages((m) => [...m, { role: "assistant", agent: "GEMINI", text: "NÃO FOI POSSÍVEL CONECTAR AO GEMINI. " + message }]);
+      setMessages((m) => [...m, { role: "assistant", agent: chatProvider.toUpperCase(), text: "NÃO FOI POSSÍVEL CONECTAR AO " + chatProvider.toUpperCase() + ". " + message }]);
     } finally {
       setIsThinking(false);
     }
@@ -285,11 +288,16 @@ export function KsiApp() {
               <p className="menu-note">Lista demonstrativa. A busca real de repositórios requer autenticação GitHub no servidor.</p>
             </div>}
           </div>
-          <div className="relative">
+          <div className="flex items-center gap-1">
+            {mode === "Conversar" && <div className="flex items-center gap-1" aria-label="Escolher agente de conversa">
+              {(["Gemini", "ChatGPT"] as const).map((provider) => <button key={provider} type="button" className={`mode-pill ${chatProvider === provider ? "is-selected" : ""}`} onClick={() => setChatProvider(provider)}>{provider}</button>)}
+            </div>}
+            <div className="relative">
             <button className="mode-pill is-selected" onClick={() => setModeOpen(!modeOpen)}><Sparkles size={20}/>{mode}<ChevronDown size={17}/></button>
             {modeOpen && <div className="floating-menu mode-menu">
               {(["Criar","Conversar","Analisar"] as Mode[]).map((m) => <button key={m} onClick={() => { setMode(m); setModeOpen(false); }}>{m === "Criar" ? <Sparkles/> : m === "Conversar" ? <MessageCircle/> : <BarChart3/>}<span>{m}</span>{mode === m && <Check size={16}/>}</button>)}
             </div>}
+            </div>
           </div>
         </div>
         <div className="composer">
