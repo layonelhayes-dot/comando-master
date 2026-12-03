@@ -9,6 +9,7 @@ const corsHeaders = {
 const OWNER = "layonelhayes-dot";
 const ALLOWED_PROJECTS = new Set(["comando-master", "Controle", "molde-master", "pdv-loja-paqueta"]);
 const MAX_CHANGED_FILES = 8;
+const ALLOWED_EMAIL = (Deno.env.get("KSI_ALLOWED_EMAIL") ?? "").trim().toLowerCase();
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -189,25 +190,43 @@ async function execute(project: string, request: string, keys: {github: string; 
   const nextCommit = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/commits`, {
     method: "POST", body: JSON.stringify({message: `Command Center: ${(result.summary || "alterações").slice(0,60)}`, tree: nextTree.sha, parents: [repo.headSha]}),
   });
-  await github(keys.github, `/repos/${repo.repository}/git/refs/heads/${encodeURIComponent(repo.branch)}`, {
+  const branchName = `ksi/agent-${Date.now()}`;
+  await github(keys.github, `/repos/${repo.repository}/git/refs`, {
+    method: "POST", body: JSON.stringify({ref: `refs/heads/${branchName}`, sha: repo.headSha}),
+  });
+  await github(keys.github, `/repos/${repo.repository}/git/refs/heads/${encodeURIComponent(branchName)}`, {
     method: "PATCH", body: JSON.stringify({sha: nextCommit.sha, force: false}),
   });
-  return {success: true, summary: result.summary || "Alterações aplicadas.", analysis: geminiAnalysis,
+  const pull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
+    method: "POST",
+    body: JSON.stringify({
+      title: `KSI: ${(result.summary || "proposta de alterações").slice(0, 65)}`,
+      head: branchName, base: repo.branch,
+      body: `## Proposta gerada pelo KSI\n\n${result.summary || "Alterações propostas."}\n\nArquivos: ${result.files.map(x => x.path).join(", ")}\n\nAnálise Gemini:\n${geminiAnalysis}\n\nA branch principal não será alterada até revisão e merge.`,
+    }),
+  });
+  return {success: true, summary: result.summary || "Proposta criada.", analysis: geminiAnalysis,
     changedFiles: result.files.map(x=>x.path), commitSha: nextCommit.sha,
-    commitUrl: `https://github.com/${repo.repository}/commit/${nextCommit.sha}`,
-    note: "Commit enviado ao GitHub. Build e deploy dependem dos workflows do repositório."};
+    commitUrl: pull.html_url, pullRequestUrl: pull.html_url, pullRequestNumber: pull.number,
+    note: "Pull Request criado. A branch principal não foi alterada; revise e mescle a proposta no GitHub."};
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", {headers: corsHeaders});
   if (req.method !== "POST") return json({error: "Método não permitido."}, 405);
   try {
+    const authorization = req.headers.get("Authorization") ?? "";
+    const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    if (!token || !ALLOWED_EMAIL) return json({error: "Acesso não autorizado."}, 401);
+    const authClient = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_ANON_KEY") ?? "", {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: { user }, error: authError } = await authClient.auth.getUser(token);
+    if (authError || !user?.email || user.email.trim().toLowerCase() !== ALLOWED_EMAIL) {
+      return json({error: "Esta conta não tem permissão para usar o KSI."}, 403);
+    }
     const body = await req.json();
     const action = body.action;
-    const expected = Deno.env.get("COMMAND_CENTER_EXECUTION_KEY") ?? "";
-    if (!expected || typeof body.accessKey !== "string" || body.accessKey !== expected) {
-      return json({error: "Acesso negado. Confira a chave de autorização nas configurações."}, 401);
-    }
     if (action === "chat") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
         return json({error: "Mensagem inválida."}, 400);
