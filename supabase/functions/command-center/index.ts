@@ -185,15 +185,15 @@ Deno.serve(async (req) => {
     const action = body.action;
     const githubToken = Deno.env.get("GITHUB_TOKEN") ?? "";
     if (!githubToken) throw new Error("GITHUB_TOKEN não configurado nos segredos do Supabase.");
+    const expected = Deno.env.get("COMMAND_CENTER_EXECUTION_KEY") ?? "";
+    if (!expected || typeof body.accessKey !== "string" || body.accessKey !== expected) {
+      return json({error: "Acesso negado. Confira a chave de autorização nas configurações."}, 401);
+    }
     if (action === "alerts") {
       const issues = await github<Array<{number:number;title:string;body?:string|null;html_url:string;created_at:string;updated_at:string;state:"open"|"closed";pull_request?:unknown}>>(
         githubToken, `/repos/${OWNER}/comando-master/issues?state=all&labels=daily-audit&per_page=100`);
       return json({alerts: issues.filter(x=>!x.pull_request).map(({number,title,body,html_url,created_at,updated_at,state})=>({
         number,title,body:body??"",url:html_url,createdAt:created_at,updatedAt:updated_at,state}))});
-    }
-    const expected = Deno.env.get("COMMAND_CENTER_EXECUTION_KEY") ?? "";
-    if (!expected || typeof body.accessKey !== "string" || body.accessKey !== expected) {
-      return json({error: "Acesso negado. Confira a chave de autorização nas configurações."}, 401);
     }
     if (typeof body.project !== "string" || !ALLOWED_PROJECTS.has(body.project) ||
         typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 8000) {
