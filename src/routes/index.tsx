@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
-import { analyzeProjectIdea, executeProjectChanges } from "@/lib/command-executor";
+import { useEffect, useMemo, useState } from "react";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  Activity, AlertCircle, Check, CheckCircle2, ChevronDown, ChevronRight,
+  Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
   Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
   Mic, Paperclip, Plus, Send, Settings, ShieldCheck, Sparkles, Terminal,
   X, BarChart3, Zap, Bot, LockKeyhole
@@ -24,6 +24,30 @@ function Index() {
   const [project, setProject] = useState("comando-master");
   const [chatVisible, setChatVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string }>>([]);
+  const [alertsError, setAlertsError] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+    const loadAlerts = async () => {
+      try {
+        const result = await listDailyAuditAlerts();
+        if (mounted) {
+          setAuditAlerts(result.alerts);
+          setAlertsError("");
+        }
+      } catch (error) {
+        if (mounted) setAlertsError(error instanceof Error ? error.message : "Não foi possível carregar os alertas.");
+      }
+    };
+    void loadAlerts();
+    const timer = window.setInterval(() => void loadAlerts(), 60_000);
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+    };
+  }, []);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", agent: "CHATGPT", text: "Command Center iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
