@@ -81,7 +81,8 @@ export async function executeProjectChanges({ data }: { data: RequestData }): Pr
   analysis: string;
   changedFiles: string[];
   commitSha: string;
-  commitUrl: string;
+  pullRequestUrl: string;
+  pullRequestNumber: number;
   note: string;
 }> {
   return invokeCommandCenter({ action: "execute", ...data });
