@@ -257,9 +257,9 @@ export function KsiApp() {
       <header className="topbar">
         <div className="header-brand-group">
           <img src={ksiLogo} alt="Logo oficial KSI" style={{ width: 54, height: 54, objectFit: "contain", flex: "0 0 54px", filter: "drop-shadow(0 0 9px rgba(0,255,102,.28))" }} />
-          <div className="brand-lockup" aria-label="KSI — Kinetic Synthesis Interface">
+          <div className="brand-lockup" aria-label="KSI — Kinetic Solutions Interface">
             <div className="brand-wordmark">KS<span>I</span></div>
-            <div className="brand-subtitle">KINETIC SYNTHESIS INTERFACE <span>//</span> MULTI-AGENT ORCHESTRATOR</div>
+            <div className="brand-subtitle">KINETIC SOLUTIONS INTERFACE <span>//</span> MULTI-AGENT ORCHESTRATOR</div>
           </div>
           <div className="online"><span className="online-dot"/><span>SISTEMA ONLINE</span></div>
         </div>
