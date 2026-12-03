@@ -13,6 +13,9 @@ export type KsiSnapshot = {
 };
 
 const STORAGE_KEY = "ksi.snapshot.v1";
+const OUTBOX_KEY = "ksi.outbox.v1";
+const MAX_OUTBOX_ITEMS = 20;
+let syncInFlight: Promise<boolean> | null = null;
 const MAX_MESSAGES = 60;
 const MAX_MESSAGE_LENGTH = 8_000;
 const MAX_SNAPSHOT_BYTES = 150_000;
@@ -91,24 +94,73 @@ export async function saveKsiSnapshot(input: Omit<KsiSnapshot, "version" | "upda
   const snapshot = normalizeSnapshot({ ...input, version: 1, updatedAt: new Date().toISOString() });
   if (!snapshot) throw new Error("Os dados locais excederam o limite de segurança de 150 KB.");
   await writeLocal(snapshot);
+  await enqueueSnapshot(snapshot);
   await syncKsiSnapshot(snapshot);
 }
 
-export async function syncKsiSnapshot(snapshot: KsiSnapshot): Promise<boolean> {
-  if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+type OutboxItem = { id: string; createdAt: string; snapshot: KsiSnapshot };
+
+async function readOutbox(): Promise<OutboxItem[]> {
   try {
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) return false;
-    const { error: updateError } = await supabase.auth.updateUser({
-      data: { ksi_snapshot: snapshot },
-    });
-    if (updateError) {
-      console.warn("[KSI sync] Dados salvos no aparelho; sincronização na nuvem pendente.", updateError.message);
+    const { value } = await Preferences.get({ key: OUTBOX_KEY });
+    if (!value) return [];
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is OutboxItem =>
+      !!item && typeof item === "object" &&
+      typeof (item as OutboxItem).id === "string" &&
+      !!normalizeSnapshot((item as OutboxItem).snapshot),
+    ).slice(-MAX_OUTBOX_ITEMS);
+  } catch {
+    return [];
+  }
+}
+
+async function writeOutbox(items: OutboxItem[]) {
+  await Preferences.set({ key: OUTBOX_KEY, value: JSON.stringify(items.slice(-MAX_OUTBOX_ITEMS)) });
+}
+
+async function enqueueSnapshot(snapshot: KsiSnapshot) {
+  const items = await readOutbox();
+  const latest = items.filter(item => item.id !== "latest");
+  latest.push({ id: "latest", createdAt: new Date().toISOString(), snapshot });
+  await writeOutbox(latest);
+}
+
+/** Flushes the durable local outbox to the signed-in Supabase account. */
+export async function flushKsiOutbox(): Promise<boolean> {
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = (async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+    const items = await readOutbox();
+    if (!items.length) return true;
+    try {
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) return false;
+      const newest = items[items.length - 1]?.snapshot;
+      if (!newest) return false;
+      const { error: updateError } = await supabase.auth.updateUser({
+        data: { ksi_snapshot: newest },
+      });
+      if (updateError) {
+        console.warn("[KSI sync] Fila local mantida para nova tentativa.", updateError.message);
+        return false;
+      }
+      await writeOutbox([]);
+      return true;
+    } catch (error) {
+      console.warn("[KSI sync] Fila local mantida para nova tentativa.", error);
       return false;
     }
-    return true;
-  } catch (error) {
-    console.warn("[KSI sync] Dados salvos no aparelho; sincronização na nuvem pendente.", error);
-    return false;
-  }
+  })().finally(() => { syncInFlight = null; });
+  return syncInFlight;
+}
+
+export async function getKsiPendingSyncCount(): Promise<number> {
+  return (await readOutbox()).length;
+}
+
+export async function syncKsiSnapshot(snapshot: KsiSnapshot): Promise<boolean> {
+  await enqueueSnapshot(snapshot);
+  return flushKsiOutbox();
 }
