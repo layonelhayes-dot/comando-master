@@ -67,7 +67,7 @@ export async function converseWithGemini({ data }: { data: { message: string; co
 }
 
 /** Conversa com o agente ChatGPT por meio da Edge Function autenticada. */
-export async function converseWithChatGPT({ data }: { data: { message: string; accessKey?: string } }): Promise<{reply: string}> {
+export async function converseWithChatGPT({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat-openai", ...data });
 }
 
