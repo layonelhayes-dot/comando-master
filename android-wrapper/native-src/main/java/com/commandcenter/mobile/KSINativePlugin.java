@@ -1,5 +1,6 @@
 package com.commandcenter.mobile;
 
+import android.Manifest;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -10,11 +11,39 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.Permission;
+import com.getcapacitor.PermissionCallback;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /** First-party KSIC bridge for device, network and app-private key/value storage. */
-@CapacitorPlugin(name = "KSINative")
+@CapacitorPlugin(name = "KSINative", permissions = { @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }) })
 public class KSINativePlugin extends Plugin {
+    @PluginMethod
+    public void checkCameraPermission(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("camera", getPermissionState("camera").toString().toLowerCase());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestCameraPermission(PluginCall call) {
+        if (getPermissionState("camera") == PermissionState.GRANTED) {
+            JSObject result = new JSObject();
+            result.put("camera", "granted");
+            call.resolve(result);
+            return;
+        }
+        requestPermissionForAlias("camera", call, "cameraPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void cameraPermissionCallback(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("camera", getPermissionState("camera").toString().toLowerCase());
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void getDeviceInfo(PluginCall call) {
         JSObject result = new JSObject();
