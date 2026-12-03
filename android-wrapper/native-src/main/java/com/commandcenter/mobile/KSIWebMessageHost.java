@@ -8,7 +8,6 @@ import android.os.Build;
 import android.webkit.WebView;
 
 import androidx.webkit.WebMessageCompat;
-import androidx.webkit.WebMessageListener;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
@@ -27,7 +26,7 @@ import java.util.Set;
  * allowlist is intentionally small; new native capabilities must be added
  * explicitly with validation and tests.
  */
-public final class KSIWebMessageHost implements WebMessageListener {
+public final class KSIWebMessageHost implements WebViewCompat.WebMessageListener {
     private static final String OBJECT_NAME = "KSIHost";
     private static final String ALLOWED_ORIGIN = "https://localhost";
     private static final int MAX_MESSAGE_CHARS = 200_000;
