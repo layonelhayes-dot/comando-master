@@ -6,7 +6,7 @@ KSIC is the platform-owned runtime layer inside the existing KSI Android applica
 
 - Own runtime identity, version and capability contracts.
 - Startup health handshake when the Android app launches.
-- First-party Kotlin plugin registered by the generated Android host.
+- First-party Java plugin registered by the generated Android host.
 - Native device metadata through `KSINative.getDeviceInfo`.
 - Native Android connectivity detection through `KSINative.getNetworkStatus`.
 - Native app-private key/value storage through Android `SharedPreferences`.
