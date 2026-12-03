@@ -15,5 +15,67 @@ export interface KsiNativePlugin {
   readFile(options: { name: string }): Promise<{ data: string }>;
 }
 
-/** First-party Java implementation registered by the generated Android host. */
+type KsiHostRequest = { id: string; method: string; args: Record<string, unknown> };
+type KsiHostResponse = { id: string; ok: boolean; result?: unknown; error?: string };
+type KsiHostObject = {
+  postMessage(message: string): void;
+  onmessage: ((event: MessageEvent) => void) | null;
+};
+
+declare global {
+  interface Window { KSIHost?: KsiHostObject }
+}
+
+const pendingHostCalls = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+let hostSequence = 0;
+let listenerInstalled = false;
+
+function installHostListener(): void {
+  if (typeof window === "undefined" || !window.KSIHost || listenerInstalled) return;
+  window.KSIHost.onmessage = (event: MessageEvent) => {
+    let response: KsiHostResponse;
+    try {
+      response = typeof event.data === "string" ? JSON.parse(event.data) as KsiHostResponse : event.data as KsiHostResponse;
+    } catch {
+      return;
+    }
+    const pending = pendingHostCalls.get(response.id);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingHostCalls.delete(response.id);
+    if (response.ok) pending.resolve(response.result);
+    else pending.reject(new Error(response.error || "KSI Android host request failed."));
+  };
+  listenerInstalled = true;
+}
+
+/** True only when the first-party Android WebMessage transport is injected. */
+export function isKsiHostAvailable(): boolean {
+  return typeof window !== "undefined" && typeof window.KSIHost?.postMessage === "function";
+}
+
+/** Sends a typed request over the independent KSI Android host transport. */
+export function callKsiHost<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
+  installHostListener();
+  const host = typeof window === "undefined" ? undefined : window.KSIHost;
+  if (!host) return Promise.reject(new Error("KSI Android host bridge is unavailable."));
+  const id = "ksi-" + Date.now().toString(36) + "-" + (++hostSequence).toString(36);
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pendingHostCalls.delete(id);
+      reject(new Error("KSI Android host request timed out."));
+    }, 15_000);
+    pendingHostCalls.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
+    try {
+      const request: KsiHostRequest = { id, method, args };
+      host.postMessage(JSON.stringify(request));
+    } catch (error) {
+      clearTimeout(timer);
+      pendingHostCalls.delete(id);
+      reject(error instanceof Error ? error : new Error("Could not send request to KSI Android host."));
+    }
+  });
+}
+
+/** Capacitor remains a compatibility adapter for capabilities not migrated yet. */
 export const KsiNative = registerPlugin<KsiNativePlugin>("KSINative");
