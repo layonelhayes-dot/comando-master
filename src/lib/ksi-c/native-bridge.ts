@@ -17,9 +17,11 @@ export interface KsiNativePlugin {
 
 type KsiHostRequest = { id: string; method: string; args: Record<string, unknown> };
 type KsiHostResponse = { id: string; ok: boolean; result?: unknown; error?: string };
+type KsiHostMessageEvent = { data: unknown };
 type KsiHostObject = {
   postMessage(message: string): void;
-  onmessage: ((event: MessageEvent) => void) | null;
+  addEventListener(type: "message", listener: (event: KsiHostMessageEvent) => void): void;
+  removeEventListener?(type: "message", listener: (event: KsiHostMessageEvent) => void): void;
 };
 
 declare global {
@@ -30,35 +32,40 @@ const pendingHostCalls = new Map<string, { resolve: (value: unknown) => void; re
 let hostSequence = 0;
 let listenerInstalled = false;
 
+function handleHostMessage(event: KsiHostMessageEvent): void {
+  let response: KsiHostResponse;
+  try {
+    response = typeof event.data === "string" ? JSON.parse(event.data) as KsiHostResponse : event.data as KsiHostResponse;
+  } catch {
+    return;
+  }
+  if (!response || typeof response.id !== "string") return;
+  const pending = pendingHostCalls.get(response.id);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingHostCalls.delete(response.id);
+  if (response.ok) pending.resolve(response.result);
+  else pending.reject(new Error(response.error || "KSI Android host request failed."));
+}
+
 function installHostListener(): void {
   if (typeof window === "undefined" || !window.KSIHost || listenerInstalled) return;
-  window.KSIHost.onmessage = (event: MessageEvent) => {
-    let response: KsiHostResponse;
-    try {
-      response = typeof event.data === "string" ? JSON.parse(event.data) as KsiHostResponse : event.data as KsiHostResponse;
-    } catch {
-      return;
-    }
-    const pending = pendingHostCalls.get(response.id);
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    pendingHostCalls.delete(response.id);
-    if (response.ok) pending.resolve(response.result);
-    else pending.reject(new Error(response.error || "KSI Android host request failed."));
-  };
+  window.KSIHost.addEventListener("message", handleHostMessage);
   listenerInstalled = true;
 }
 
 /** True only when the first-party Android WebMessage transport is injected. */
 export function isKsiHostAvailable(): boolean {
-  return typeof window !== "undefined" && typeof window.KSIHost?.postMessage === "function";
+  return typeof window !== "undefined"
+    && typeof window.KSIHost?.postMessage === "function"
+    && typeof window.KSIHost?.addEventListener === "function";
 }
 
 /** Sends a typed request over the independent KSI Android host transport. */
 export function callKsiHost<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
   installHostListener();
   const host = typeof window === "undefined" ? undefined : window.KSIHost;
-  if (!host) return Promise.reject(new Error("KSI Android host bridge is unavailable."));
+  if (!host || !isKsiHostAvailable()) return Promise.reject(new Error("KSI Android host bridge is unavailable."));
   const id = "ksi-" + Date.now().toString(36) + "-" + (++hostSequence).toString(36);
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
