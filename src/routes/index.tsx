@@ -153,6 +153,7 @@ export function KsiApp() {
     const value = draft.trim();
     if (!value && !attachments.length) return;
     const request = value || "Anexos enviados: " + attachments.join(", ");
+    const conversationContext = [...messages.slice(-24), { role: "user" as const, text: request }].map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
     setMessages((m) => [...m, { role: "user", text: request }]);
     setPendingRequest(request);
     setDraft("");
@@ -171,7 +172,10 @@ export function KsiApp() {
           : "IDEIA RECEBIDA. STINGER fará a análise, revisão crítica e consolidação de um único parecer. Nenhum arquivo será alterado nesta etapa."
       }]);
       try {
-        const result = await analyzeProjectIdea({ data: { project, request } });
+        const conversationalQuestion = isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
+        const result = conversationalQuestion
+          ? await converseWithChatGPT({ data: { message: request, context: conversationContext, project } }).then((reply) => ({ report: reply.reply }))
+          : await analyzeProjectIdea({ data: { project, request, context: conversationContext } });
         setMessages((m) => [...m, {
           role: "assistant",
           agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : "STINGER — PARECER CONSOLIDADO",
@@ -188,7 +192,7 @@ export function KsiApp() {
     }
 
     try {
-      const result = await converseWithGemini({ data: { message: request } });
+      const result = await converseWithGemini({ data: { message: request, context: conversationContext, project } });
       setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: result.reply }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
@@ -295,7 +299,8 @@ export function KsiApp() {
           setIsExecuting(true);
           setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. STINGER está analisando e preparando as alterações; o GitHub aplicará um commit no repositório " + project + "..." }]);
           try {
-            const result = await executeProjectChanges({ data: { project, request: pendingRequest } });
+            const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
+            const result = await executeProjectChanges({ data: { project, request: pendingRequest, context: executionContext } });
             setApproved(true);
             setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "PROPOSTA CRIADA. " + result.summary + "\n\nArquivos propostos:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nPull Request: " + result.pullRequestUrl + "\n" + result.note }]);
           } catch (error) {
