@@ -53,7 +53,7 @@ export function KsiApp() {
   }, []);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([
-    { role: "assistant", agent: "CHATGPT", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
+    { role: "assistant", agent: "STINGER", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
   ]);
   const [planReady, setPlanReady] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
@@ -121,16 +121,16 @@ export function KsiApp() {
       const isAnalysisMode = mode === "Analisar";
       setMessages((m) => [...m, {
         role: "assistant",
-        agent: isAnalysisMode ? "CHATGPT — LEITURA REAL DO REPOSITÓRIO" : "GEMINI + CHATGPT",
+        agent: isAnalysisMode ? "STINGER — ANÁLISE DO REPOSITÓRIO" : "STINGER",
         text: isAnalysisMode
           ? "ANÁLISE INICIADA. Vou consultar o repositório no GitHub, ler os arquivos relevantes e avaliar o conteúdo antes de responder. Nenhum arquivo será alterado."
-          : "IDEIA RECEBIDA. Gemini fará a primeira análise; em seguida, ChatGPT vai revisar criticamente os pontos e consolidar um único parecer. Nenhum arquivo será alterado nesta etapa."
+          : "IDEIA RECEBIDA. STINGER fará a análise, revisão crítica e consolidação de um único parecer. Nenhum arquivo será alterado nesta etapa."
       }]);
       try {
         const result = await analyzeProjectIdea({ data: { project, request } });
         setMessages((m) => [...m, {
           role: "assistant",
-          agent: isAnalysisMode ? "RELATÓRIO DE ANÁLISE — ARQUIVOS LIDOS" : "PARECER CONJUNTO — GEMINI + CHATGPT",
+          agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : "STINGER — PARECER CONSOLIDADO",
           text: result.report
         }]);
         setPlanReady(!isAnalysisMode);
@@ -145,10 +145,10 @@ export function KsiApp() {
 
     try {
       const result = await converseWithGemini({ data: { message: request } });
-      setMessages((m) => [...m, { role: "assistant", agent: "GEMINI", text: result.reply }]);
+      setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: result.reply }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
-      setMessages((m) => [...m, { role: "assistant", agent: "GEMINI", text: "NÃO FOI POSSÍVEL CONECTAR AO GEMINI. " + message }]);
+      setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: "NÃO FOI POSSÍVEL CONCLUIR A RESPOSTA. " + message }]);
     } finally {
       setIsThinking(false);
     }
@@ -249,7 +249,7 @@ export function KsiApp() {
           setApproved(false);
           setPlanReady(false);
           setIsExecuting(true);
-          setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. Gemini está analisando, ChatGPT está preparando as alterações e o GitHub aplicará um commit no repositório " + project + "..." }]);
+          setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. STINGER está analisando e preparando as alterações; o GitHub aplicará um commit no repositório " + project + "..." }]);
           try {
             const result = await executeProjectChanges({ data: { project, request: pendingRequest } });
             setApproved(true);
@@ -268,10 +268,10 @@ export function KsiApp() {
       {chatVisible && <section className="chat-layer">
         <div className="message-stack">
           {messages.map((m, i) => <article key={i} className={`message ${m.role === "user" ? "message-user" : "message-ai"}`}>
-            {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "CHATGPT"}</div>}
+            {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "STINGER"}</div>}
             <p>{m.text}</p>
           </article>)}
-          {isThinking && <div className="thinking"><span className="online-dot"/> {mode === "Criar" ? "GEMINI + CHATGPT ANALISANDO..." : modeAgents.join(" + ") + " PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
+          {isThinking && <div className="thinking"><span className="online-dot"/> {"STINGER PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
         </div>
       </section>}
 
@@ -293,9 +293,9 @@ export function KsiApp() {
             </button>
             {modeOpen && <div className="floating-menu mode-menu" role="listbox" aria-label="Modos de operação">
               {([
-                { mode: "Conversar" as Mode, agent: "GEMINI", icon: <MessageCircle size={15}/> },
-                { mode: "Analisar" as Mode, agent: "CHATGPT", icon: <BarChart3 size={15}/> },
-                { mode: "Criar" as Mode, agent: "GEMINI + CHATGPT", icon: <Sparkles size={15}/> },
+                { mode: "Conversar" as Mode, agent: "STINGER", icon: <MessageCircle size={15}/> },
+                { mode: "Analisar" as Mode, agent: "STINGER", icon: <BarChart3 size={15}/> },
+                { mode: "Criar" as Mode, agent: "STINGER", icon: <Sparkles size={15}/> },
               ]).map((item) => <button key={item.mode} type="button" role="option" aria-selected={mode === item.mode} onClick={() => { setMode(item.mode); setModeOpen(false); }}>{item.icon}<span>{item.mode}</span><small>{item.agent}</small>{mode === item.mode && <Check size={14}/>}</button>)}
             </div>}
           </div>
@@ -304,7 +304,7 @@ export function KsiApp() {
           <label className="attach-button" title="Anexar arquivos"><Plus size={34}/><input type="file" multiple accept=".json,.sql,.ts,.tsx,.js,.jsx,.png,.jpg,.jpeg,.webp,.pdf" onChange={(e) => setAttachments(Array.from(e.target.files || []).map(f => f.name))}/></label>
           <textarea value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Escrever..." rows={1}/>
           {attachments.length > 0 && <span className="attachment-count"><Paperclip size={13}/>{attachments.length}</span>}
-          <button className="mic-button" title="Entrada por voz (em breve)" onClick={() => setMessages(m => [...m, {role:"assistant",agent:"CHATGPT",text:"A entrada por voz ainda precisa de integração com o serviço de reconhecimento de fala."}])}><Mic size={25}/></button>
+          <button className="mic-button" title="Entrada por voz (em breve)" onClick={() => setMessages(m => [...m, {role:"assistant",agent:"STINGER",text:"A entrada por voz ainda precisa de integração com o serviço de reconhecimento de fala."}])}><Mic size={25}/></button>
           <button className="send-button" onClick={send} aria-label="Enviar"><Send size={21}/></button>
         </div>
         <div className="dock-caption"><span><LockKeyhole size={11}/> PROJETO: {project}</span><span><Activity size={11}/> AMBIENTE DE ORQUESTRAÇÃO</span></div>
