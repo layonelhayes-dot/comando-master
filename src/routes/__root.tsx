@@ -83,11 +83,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "KSIC — KSI Runtime" },
-      { name: "description", content: "KSIC — runtime nativo da plataforma KSI" },
+      { title: "KSI — Kinetic Solutions Interface" },
+      { name: "description", content: "KSI — Kinetic Solutions Interface" },
       { name: "author", content: "KSI" },
-      { property: "og:title", content: "KSIC — KSI Runtime" },
-      { property: "og:description", content: "Runtime nativo da plataforma KSI" },
+      { property: "og:title", content: "KSI — Kinetic Solutions Interface" },
+      { property: "og:description", content: "Plataforma de soluções e criação de aplicativos" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       
