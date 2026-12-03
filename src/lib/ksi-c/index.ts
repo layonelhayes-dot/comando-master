@@ -7,3 +7,5 @@ export { validateKsiBuildRequest } from "./builds";
 export type { KsiBuildRequest, KsiBuildTarget, KsiBuildVariant, KsiBuildValidation } from "./builds";
 export { runKsiDiagnostics } from "./diagnostics";
 export type { KsiDiagnosticCheck, KsiDiagnosticReport } from "./diagnostics";
+export { validateKsiAppManifest, isKsiCapabilityGranted } from "./app-manifest";
+export type { KsiAppManifest } from "./app-manifest";
