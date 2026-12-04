@@ -5,6 +5,9 @@ plugins {
 
 val generatedAppId = providers.gradleProperty("applicationId").orElse("com.ksi.generated").get()
 val generatedAppName = providers.gradleProperty("appName").orElse("KSI Native App").get()
+val generatedScreenTitle = providers.gradleProperty("screenTitle").orElse("Bem-vindo").get()
+val generatedWelcomeMessage = providers.gradleProperty("welcomeMessage").orElse("Criado com KSIC").get()
+val generatedAccentColor = providers.gradleProperty("accentColor").orElse("#00FF66").get()
 
 android {
     namespace = "com.ksi.generated"
@@ -17,6 +20,9 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         resValue("string", "app_name", generatedAppName)
+        resValue("string", "screen_title", generatedScreenTitle)
+        resValue("string", "welcome_message", generatedWelcomeMessage)
+        resValue("string", "accent_color", generatedAccentColor)
     }
 
     compileOptions {
