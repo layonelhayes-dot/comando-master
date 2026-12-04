@@ -29,6 +29,10 @@ def find_node(root: ET.Element, text: str) -> ET.Element | None:
     return next((node for node in root.iter() if node_text(node) == text), None)
 
 
+def find_node_containing(root: ET.Element, text: str) -> ET.Element | None:
+    return next((node for node in root.iter() if text in node_text(node)), None)
+
+
 def center(node: ET.Element) -> tuple[int, int]:
     value = node.attrib.get("bounds", "")
     left_top, right_bottom = value.strip("[]").split("][")
@@ -60,7 +64,7 @@ def main() -> None:
         tap(save_button)
 
         root = hierarchy(directory)
-        if find_node(root, "KSIC_SMOKE_ITEM") is None:
+        if find_node_containing(root, "KSIC_SMOKE_ITEM") is None:
             raise RuntimeError("Falha ao criar/ler registro local no APK nativo.")
 
         delete_button = find_node(root, "EXCLUIR")
@@ -69,7 +73,7 @@ def main() -> None:
         tap(delete_button)
 
         root = hierarchy(directory)
-        if find_node(root, "KSIC_SMOKE_ITEM") is not None:
+        if find_node_containing(root, "KSIC_SMOKE_ITEM") is not None:
             raise RuntimeError("O registro continuou visível após a exclusão.")
         if find_node(root, "Nenhum registro salvo ainda.") is None:
             raise RuntimeError("A lista não confirmou que os registros foram removidos.")
