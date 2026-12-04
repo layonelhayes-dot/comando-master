@@ -3,7 +3,6 @@ import { validateKsiNativeSpec } from "./ksic-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
 import { normalizePullRequestChecks } from "./pr-checks.ts";
 import { githubBranchRefPath } from "./github-ref.ts";
-import { getKsiOwnerAccessError } from "./authorization.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 
 const corsHeaders = {
@@ -767,11 +766,24 @@ Deno.serve(async (req) => {
     }
     const body = await req.json();
     const action = body.action;
-    // KSI is a private, single-identity environment. Apply the same server-side
-    // identity check to every action; there are no user roles or permission tiers.
-    // Client metadata is never trusted as proof of identity.
-    const accessError = getKsiOwnerAccessError(user, Deno.env.get("KSI_OWNER_USER_ID"));
-    if (accessError) return json({ error: accessError.error }, accessError.status);
+    // All KSI capabilities are equal for every approved member. The membership
+    // check is server-side and uses the service role; client metadata is never trusted.
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    if (!serviceKey) return json({ error: "A autorização de membros não está configurada no servidor." }, 503);
+    const membershipClient = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: membership, error: membershipError } = await membershipClient
+      .from("ksi_members").select("status").eq("user_id", user.id).maybeSingle();
+    if (membershipError) {
+      console.error("[command-center] Falha ao verificar associação KSI.", membershipError);
+      return json({ error: "Não foi possível verificar a autorização desta conta." }, 503);
+    }
+    if (membership?.status !== "approved") {
+      return json({ error: membership?.status === "rejected"
+        ? "A solicitação de acesso ao KSI foi rejeitada."
+        : "Sua conta ainda aguarda aprovação para acessar o KSI." }, 403);
+    }
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
     }
