@@ -554,7 +554,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
 }
 
 async function testIntegration(userId: string, projectValue: unknown) {
-  const project = validateIntegrationProject(projectValue);
+  const project = await validateIntegrationProject(projectValue);
   const serviceKey = getServiceRoleKey();
   if (!serviceKey) throw new Error("Cofre ainda não configurado no servidor.");
   const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -587,7 +587,7 @@ async function testIntegration(userId: string, projectValue: unknown) {
 }
 
 async function listIntegrations(userId: string, projectValue: unknown) {
-  const project = validateIntegrationProject(projectValue);
+  const project = await validateIntegrationProject(projectValue);
   const serviceKey = getServiceRoleKey();
   if (!serviceKey) throw new Error("Cofre ainda não configurado no servidor.");
   const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
