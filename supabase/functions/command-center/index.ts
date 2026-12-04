@@ -720,14 +720,19 @@ Deno.serve(async (req) => {
       if (checksResult.status === "rejected" && runsResult.status === "rejected") {
         throw new Error("O token GitHub não conseguiu ler Checks nem Actions para esta PR. Verifique as permissões Checks: read e Actions: read.");
       }
-      const checkRuns = checksResult.status === "fulfilled"
-        ? checksResult.value.check_runs.map(x=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url}))
-        : (runsResult.status === "fulfilled" ? runsResult.value.workflow_runs.map(x=>({
-            name:x.name + " — " + x.display_title,status:x.status,conclusion:x.conclusion,url:x.html_url
-          })) : []);
-      const failedChecks = checksResult.status === "fulfilled"
-        ? checksResult.value.check_runs.filter(x=>x.status==="completed" && ["failure","timed_out","action_required"].includes(x.conclusion ?? ""))
-        : [];
+      const actionRuns = runsResult.status === "fulfilled" ? runsResult.value.workflow_runs : [];
+      const commitStatuses = statusResult.status === "fulfilled" ? statusResult.value.statuses : [];
+      const apiCheckRuns = checksResult.status === "fulfilled" ? checksResult.value.check_runs : [];
+      const useActionsFallback = apiCheckRuns.length === 0 && actionRuns.length > 0;
+      const checkRuns = apiCheckRuns.length > 0
+        ? apiCheckRuns.map(x=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url}))
+        : actionRuns.length > 0
+          ? actionRuns.map(x=>({name:x.name + " — " + x.display_title,status:x.status,conclusion:x.conclusion,url:x.html_url}))
+          : commitStatuses.map(x=>({name:x.context,status:x.state==="pending"?"in_progress":"completed",conclusion:x.state==="success"?"success":x.state==="failure"||x.state==="error"?"failure":null,url:x.target_url ?? ""}));
+      if (!checkRuns.length && statusResult.status === "fulfilled" && ["failure","error"].includes(statusResult.value.state)) {
+        checkRuns.push({name:"Commit status",status:"completed",conclusion:"failure",url:""});
+      }
+      const failedChecks = apiCheckRuns.filter(x=>x.status==="completed" && ["failure","timed_out","action_required"].includes(x.conclusion ?? ""));
       const annotations:Array<{check:string;path:string;line:number|null;level:string;message:string}> = [];
       for (const check of failedChecks.slice(0,5)) {
         try {
@@ -738,7 +743,7 @@ Deno.serve(async (req) => {
           }
         } catch { /* Checks without annotations remain visible in the workflow fallback. */ }
       }
-      const fallbackRuns = runsResult.status === "fulfilled" ? runsResult.value.workflow_runs : [];
+      const fallbackRuns = actionRuns;
       const diagnostics:Array<{check:string;job:string;message:string}> = [];
       for (const run of fallbackRuns.filter(item=>item.status==="completed" && ["failure","timed_out"].includes(item.conclusion ?? "")).slice(0,3)) {
         try {
@@ -752,13 +757,17 @@ Deno.serve(async (req) => {
           }
         } catch { /* Actions read may be restricted for this repository. */ }
       }
-      const aggregateStatus = statusResult.status === "fulfilled" ? statusResult.value.state :
+      const hasFailedCheck = checkRuns.some(check=>check.status==="completed" && ["failure","timed_out","action_required"].includes(check.conclusion ?? ""));
+      const hasPendingCheck = checkRuns.some(check=>check.status!=="completed");
+      const aggregateStatus = hasFailedCheck || (statusResult.status==="fulfilled" && ["failure","error"].includes(statusResult.value.state)) ||
         fallbackRuns.some(run=>run.conclusion==="failure" || run.conclusion==="timed_out") ? "failure" :
-        fallbackRuns.length && fallbackRuns.every(run=>run.status==="completed" && run.conclusion==="success") ? "success" : "pending";
-      const statuses = statusResult.status === "fulfilled" ? statusResult.value.statuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description})) : [];
+        hasPendingCheck || !checkRuns.length ? "pending" :
+        statusResult.status==="fulfilled" && statusResult.value.state==="success" ||
+        checkRuns.every(check=>check.status==="completed" && check.conclusion==="success") ? "success" : "pending";
+      const statuses = commitStatuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description}));
       return json({pullRequestNumber:pull.number,url:pull.html_url,state:pull.state,branch:pull.head.ref,base:pull.base.ref,headSha:pull.head.sha,mergeable:pull.mergeable,
         checkRuns,annotations,diagnostics,status:aggregateStatus,statuses,
-        source:checksResult.status==="fulfilled"?"checks":"actions"});
+        source:apiCheckRuns.length>0?"checks":useActionsFallback?"actions":"statuses"});
     }
     if (action === "ksic-generate-spec") {
       if (typeof body.request !== "string" || body.request.trim().length < 10 || body.request.length > 6000) {
