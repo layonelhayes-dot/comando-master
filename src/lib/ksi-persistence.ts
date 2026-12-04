@@ -47,7 +47,16 @@ async function writeLocal(snapshot: KsiSnapshot): Promise<void> { await setKsiLo
 async function readCloud(): Promise<KsiSnapshot | null> {
   if (typeof navigator !== "undefined" && !navigator.onLine) return null;
   try {
-    const result = await Promise.race([supabase.auth.getUser(), new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("timeout")), 4_000))]);
+    const result = await new Promise<Awaited<ReturnType<typeof supabase.auth.getUser>>>((resolve, reject) => {
+      const timeout = window.setTimeout(() => reject(new Error("timeout")), 4_000);
+      void supabase.auth.getUser().then(value => {
+        window.clearTimeout(timeout);
+        resolve(value);
+      }, error => {
+        window.clearTimeout(timeout);
+        reject(error);
+      });
+    });
     if (result.error || !result.data.user) return null;
     return normalizeSnapshot(result.data.user.user_metadata?.ksi_snapshot);
   } catch { return null; }
