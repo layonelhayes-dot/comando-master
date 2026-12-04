@@ -88,7 +88,7 @@ describe("KSI snapshot persistence and offline outbox", () => {
     const persistence = await loadPersistence();
     await expect(persistence.saveKsiSnapshot({
       ...snapshot,
-      messages: [{ role: "user", text: "x".repeat(8000) }],
+      messages: Array.from({ length: 60 }, () => ({ role: "user" as const, text: "x".repeat(8000) })),
       pendingRequest: "y".repeat(8000),
     })).rejects.toThrow("150 KB");
   });
