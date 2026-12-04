@@ -644,13 +644,26 @@ Deno.serve(async (req) => {
       if (!Number.isInteger(body.pullRequestNumber) || body.pullRequestNumber <= 0) return json({error:"Número de Pull Request inválido."},400);
       const pull = await github<{number:number;state:string;html_url:string;head:{sha:string;ref:string};base:{ref:string};mergeable:boolean|null}>(
         githubToken, `/repos/${prRepo.repository}/pulls/${body.pullRequestNumber}`);
-      const [checks, statuses] = await Promise.all([
-        github<{total_count:number;check_runs:Array<{id:number;name:string;status:string;conclusion:string|null;html_url:string;started_at?:string;completed_at?:string}>}>(
-          githubToken, `/repos/${prRepo.repository}/commits/${pull.head.sha}/check-runs?per_page=100`),
-        github<{state:string;statuses:Array<{context:string;state:string;target_url:string|null;description:string|null} >}>(
-          githubToken, `/repos/${prRepo.repository}/commits/${pull.head.sha}/status`)
+      type CheckRun = {id:number;name:string;status:string;conclusion:string|null;html_url:string};
+      type WorkflowRun = {id:number;name:string;display_title:string;status:string;conclusion:string|null;html_url:string;head_branch:string};
+      const [checksResult,statusResult,runsResult] = await Promise.allSettled([
+        github<{check_runs:CheckRun[]}>(githubToken,`/repos/${prRepo.repository}/commits/${pull.head.sha}/check-runs?per_page=100`),
+        github<{state:string;statuses:Array<{context:string;state:string;target_url:string|null;description:string|null}>}>(githubToken,
+          `/repos/${prRepo.repository}/commits/${pull.head.sha}/status`),
+        github<{workflow_runs:WorkflowRun[]}>(githubToken,
+          `/repos/${prRepo.repository}/actions/runs?head_sha=${pull.head.sha}&per_page=30`)
       ]);
-      const failedChecks = checks.check_runs.filter(x=>x.status==="completed" && ["failure","timed_out","action_required"].includes(x.conclusion ?? ""));
+      if (checksResult.status === "rejected" && runsResult.status === "rejected") {
+        throw new Error("O token GitHub não conseguiu ler Checks nem Actions para esta PR. Verifique as permissões Checks: read e Actions: read.");
+      }
+      const checkRuns = checksResult.status === "fulfilled"
+        ? checksResult.value.check_runs.map(x=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url}))
+        : (runsResult.status === "fulfilled" ? runsResult.value.workflow_runs.map(x=>({
+            name:x.name + " — " + x.display_title,status:x.status,conclusion:x.conclusion,url:x.html_url
+          })) : []);
+      const failedChecks = checksResult.status === "fulfilled"
+        ? checksResult.value.check_runs.filter(x=>x.status==="completed" && ["failure","timed_out","action_required"].includes(x.conclusion ?? ""))
+        : [];
       const annotations:Array<{check:string;path:string;line:number|null;level:string;message:string}> = [];
       for (const check of failedChecks.slice(0,5)) {
         try {
@@ -659,11 +672,16 @@ Deno.serve(async (req) => {
           for (const item of items.slice(0,15)) {
             if (item.message) annotations.push({check:check.name,path:item.path ?? "workflow",line:item.start_line ?? null,level:item.annotation_level ?? "failure",message:item.message.slice(0,700)});
           }
-        } catch { /* Check runs without annotations remain visible in checkRuns. */ }
+        } catch { /* Checks without annotations remain visible in the workflow fallback. */ }
       }
+      const fallbackRuns = runsResult.status === "fulfilled" ? runsResult.value.workflow_runs : [];
+      const aggregateStatus = statusResult.status === "fulfilled" ? statusResult.value.state :
+        fallbackRuns.some(run=>run.conclusion==="failure" || run.conclusion==="timed_out") ? "failure" :
+        fallbackRuns.length && fallbackRuns.every(run=>run.status==="completed" && run.conclusion==="success") ? "success" : "pending";
+      const statuses = statusResult.status === "fulfilled" ? statusResult.value.statuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description})) : [];
       return json({pullRequestNumber:pull.number,url:pull.html_url,state:pull.state,branch:pull.head.ref,base:pull.base.ref,headSha:pull.head.sha,mergeable:pull.mergeable,
-        checkRuns:checks.check_runs.map(x=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url})),
-        annotations,status:statuses.state,statuses:statuses.statuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description}))});
+        checkRuns,annotations,status:aggregateStatus,statuses,
+        source:checksResult.status==="fulfilled"?"checks":"actions"});
     }
     if (action === "ksic-generate-spec") {
       if (typeof body.request !== "string" || body.request.trim().length < 10 || body.request.length > 6000) {
