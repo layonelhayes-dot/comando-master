@@ -2,6 +2,7 @@
  * Public KSIC application API.
  * KSI-created applications should depend on this surface, never Capacitor plugins.
  */
+import { onKsiEvent, emitKsiEvent } from "./events";
 import {
   captureKsiPhoto,
   getKsiDeviceInfo,
@@ -14,7 +15,11 @@ import {
   setKsiLocalValue,
 } from "../ksi-core/native";
 
-export const ksi = Object.freeze({\n  events: Object.freeze({\n    on: onKsiEvent,\n    emit: emitKsiEvent,\n  }),
+export const ksi = Object.freeze({
+  events: Object.freeze({
+    on: onKsiEvent,
+    emit: emitKsiEvent,
+  }),
   device: Object.freeze({
     getInfo: getKsiDeviceInfo,
   }),
