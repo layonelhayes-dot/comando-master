@@ -70,20 +70,44 @@ def main() -> None:
         tap(save_button)
 
         root = hierarchy(directory)
-        if find_node_containing(root, "KSIC_SMOKE_ITEM") is None:
+        record_node = find_node_containing(root, "KSIC_SMOKE_ITEM")
+        if record_node is None:
             raise RuntimeError("Falha ao criar/ler registro local no APK nativo.")
 
+        # Selecting a saved row loads it into the form; saving again must update
+        # the same record instead of creating a duplicate.
+        tap(record_node)
+        root = hierarchy(directory)
+        edit_field = next((node for node in root.iter()
+                           if "EditText" in node.attrib.get("class", "")), None)
+        if edit_field is None:
+            raise RuntimeError("Não foi possível reabrir o registro para edição.")
+        tap(edit_field)
+        adb("shell", "input", "keyevent", "123")
+        adb("shell", "input", "keyevent", *(["67"] * 80))
+        adb("shell", "input", "text", "KSIC_SMOKE_UPDATED")
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(0.5)
+        root = hierarchy(directory)
+        save_button = find_node(root, "SALVAR REGISTRO")
+        if save_button is None:
+            raise RuntimeError("Ação de atualização não está acessível.")
+        tap(save_button)
+
+        root = hierarchy(directory)
+        if find_node_containing(root, "KSIC_SMOKE_UPDATED") is None:
+            raise RuntimeError("Falha ao atualizar o registro existente.")
         delete_button = find_node(root, "EXCLUIR")
         if delete_button is None:
             raise RuntimeError("Registro foi salvo, mas a ação de exclusão não apareceu.")
         tap(delete_button)
 
         root = hierarchy(directory)
-        if find_node_containing(root, "KSIC_SMOKE_ITEM") is not None:
+        if find_node_containing(root, "KSIC_SMOKE_UPDATED") is not None:
             raise RuntimeError("O registro continuou visível após a exclusão.")
         if find_node(root, "Nenhum registro salvo ainda.") is None:
             raise RuntimeError("A lista não confirmou que os registros foram removidos.")
-        print("KSIC native CRUD smoke test passed: create, read, delete.")
+        print("KSIC native CRUD smoke test passed: create, read, update, delete.")
 
 
 if __name__ == "__main__":
