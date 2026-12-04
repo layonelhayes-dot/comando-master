@@ -45,10 +45,12 @@ def validate_spec(spec: Any) -> dict[str, Any]:
         if not isinstance(sid, str) or not SCREEN_ID.fullmatch(sid) or sid in ids:
             raise SpecValidationError("IDs de tela inválidos ou duplicados.")
         ids.add(sid)
-        for field, limit in (("title", 60), ("message", 240)):
-            value = screen.get(field, "")
-            if not isinstance(value, str) or len(value) > limit:
-                raise SpecValidationError(f"Campo {field} inválido na tela {sid}.")
+        title = screen.get("title")
+        if not isinstance(title, str) or not 1 <= len(title) <= 60:
+            raise SpecValidationError(f"Título inválido na tela {sid}.")
+        message = screen.get("message", "")
+        if not isinstance(message, str) or len(message) > 240:
+            raise SpecValidationError(f"Mensagem inválida na tela {sid}.")
         if not isinstance(screen.get("showCounter", False), bool):
             raise SpecValidationError(f"showCounter inválido na tela {sid}.")
         if not isinstance(screen.get("showRecords", False), bool):
