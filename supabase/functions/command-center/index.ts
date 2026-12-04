@@ -550,6 +550,78 @@ async function integrationVaultKey(): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
+const INTEGRATION_BUCKET = "ksi-integration-vault";
+
+function integrationStorageConfig() {
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  const serviceKey = getServiceRoleKey();
+  if (!url || !serviceKey) throw new Error("Configure SUPABASE_URL e service_role_key nos segredos da Edge Function.");
+  return { url: url.replace(/\/$/, ""), serviceKey };
+}
+
+function integrationStorageHeaders(serviceKey: string, extra: Record<string,string> = {}) {
+  return {
+    Authorization: `Bearer ${serviceKey}`,
+    apikey: serviceKey,
+    ...extra,
+  };
+}
+
+/** Creates a private bucket lazily; credentials never pass through the public Data API. */
+async function ensureIntegrationBucket(url: string, serviceKey: string) {
+  const headers = integrationStorageHeaders(serviceKey);
+  const current = await fetch(`${url}/storage/v1/bucket/${INTEGRATION_BUCKET}`, { headers });
+  if (current.ok) return;
+  if (current.status !== 404) throw new Error(`Não foi possível verificar o cofre privado (${current.status}).`);
+  const created = await fetch(`${url}/storage/v1/bucket`, {
+    method: "POST",
+    headers: integrationStorageHeaders(serviceKey, { "Content-Type":"application/json" }),
+    body: JSON.stringify({ id:INTEGRATION_BUCKET,name:INTEGRATION_BUCKET,public:false,file_size_limit:20000,allowed_mime_types:["application/json"] }),
+  });
+  if (!created.ok && created.status !== 409) {
+    throw new Error(`Não foi possível criar o bucket privado do cofre (${created.status}): ${(await created.text()).slice(0,300)}`);
+  }
+}
+
+type IntegrationVaultObject = {
+  version:number;
+  provider:"supabase";
+  encrypted_payload:string;
+  encryption_iv:string;
+  metadata:Record<string,unknown>;
+  updated_at:string;
+};
+
+async function readIntegrationVaultObject(userId:string, projectKey:string):Promise<IntegrationVaultObject|null> {
+  const {url,serviceKey} = integrationStorageConfig();
+  await ensureIntegrationBucket(url,serviceKey);
+  const path = `${userId}/${projectKey}.json`;
+  const response = await fetch(`${url}/storage/v1/object/${INTEGRATION_BUCKET}/${path}`, {
+    headers:integrationStorageHeaders(serviceKey),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Não foi possível ler o cofre privado (${response.status}).`);
+  const value = await response.json() as Partial<IntegrationVaultObject>;
+  if (value.version !== 1 || value.provider !== "supabase" ||
+      typeof value.encrypted_payload !== "string" || typeof value.encryption_iv !== "string" ||
+      !value.metadata || typeof value.metadata !== "object" || typeof value.updated_at !== "string") {
+    throw new Error("O registro criptografado do cofre está inválido.");
+  }
+  return value as IntegrationVaultObject;
+}
+
+async function writeIntegrationVaultObject(userId:string, projectKey:string, value:IntegrationVaultObject) {
+  const {url,serviceKey} = integrationStorageConfig();
+  await ensureIntegrationBucket(url,serviceKey);
+  const path = `${userId}/${projectKey}.json`;
+  const response = await fetch(`${url}/storage/v1/object/${INTEGRATION_BUCKET}/${path}`, {
+    method:"POST",
+    headers:integrationStorageHeaders(serviceKey, { "Content-Type":"application/json","x-upsert":"true" }),
+    body:JSON.stringify(value),
+  });
+  if (!response.ok) throw new Error(`Não foi possível persistir a integração no cofre privado (${response.status}): ${(await response.text()).slice(0,300)}`);
+}
+
 async function saveIntegration(userId: string, projectValue: unknown, provider: unknown, rawCredentials: unknown) {
   const project = await validateIntegrationProject(projectValue);
   if (provider !== "supabase" || !rawCredentials || typeof rawCredentials !== "object") {
@@ -582,9 +654,6 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await integrationVaultKey();
   const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(credentials)));
-  const serviceKey = getServiceRoleKey();
-  if (!serviceKey) throw new Error("Configure o secret service_role_key nos segredos da Edge Function para habilitar o cofre.");
-  const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const metadata = {
     projectRef: parsed.hostname.split(".")[0],
     projectName: project.display,
@@ -592,34 +661,26 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
     hasSecretKey: Boolean(secretKey),
     hasManagementToken: Boolean(managementToken),
   };
-  const { error } = await service.from("ksi_integrations").upsert({
-    user_id: userId,
-    project_slug: project.key,
-    provider: "supabase",
-    encrypted_payload: encodeBase64(new Uint8Array(encrypted)),
-    encryption_iv: encodeBase64(iv),
+  await writeIntegrationVaultObject(userId,project.key,{
+    version:1,
+    provider:"supabase",
+    encrypted_payload:encodeBase64(new Uint8Array(encrypted)),
+    encryption_iv:encodeBase64(iv),
     metadata,
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "user_id,project_slug,provider" });
-  if (error) throw new Error("Não foi possível persistir a integração no cofre seguro: " + error.message);
-  return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas no servidor e vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
+    updated_at:new Date().toISOString(),
+  });
+  return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
 async function testIntegration(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
-  const serviceKey = getServiceRoleKey();
-  if (!serviceKey) throw new Error("Cofre ainda não configurado no servidor.");
-  const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await service.from("ksi_integrations")
-    .select("encrypted_payload,encryption_iv,provider")
-    .eq("user_id", userId).eq("project_slug", project.key).eq("provider", "supabase").maybeSingle();
-  if (error) throw new Error("Não foi possível acessar a integração armazenada.");
-  if (!data) throw new Error("Nenhuma integração Supabase foi cadastrada para este projeto.");
+  const stored = await readIntegrationVaultObject(userId,project.key);
+  if (!stored) throw new Error("Nenhuma integração Supabase foi cadastrada para este projeto.");
   const key = await integrationVaultKey();
   const decrypted = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: decodeBase64(data.encryption_iv) },
+    { name: "AES-GCM", iv: decodeBase64(stored.encryption_iv) },
     key,
-    decodeBase64(data.encrypted_payload),
+    decodeBase64(stored.encrypted_payload),
   );
   const credentials = JSON.parse(new TextDecoder().decode(decrypted)) as { url: string; publishableKey: string };
   const parsed = new URL(credentials.url);
@@ -635,23 +696,20 @@ async function testIntegration(userId: string, projectValue: unknown) {
       message: "O projeto respondeu, mas a chave pública foi recusada ou o serviço Auth não está acessível." };
   }
   return { success: true, project: project.display, provider: "supabase", status: response.status,
-    message: "Conexão Supabase validada. As credenciais permaneceram no cofre do servidor." };
+    message: "Conexão Supabase validada. As credenciais permaneceram criptografadas no cofre privado do servidor." };
 }
 
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
-  const serviceKey = getServiceRoleKey();
-  if (!serviceKey) throw new Error("Cofre ainda não configurado no servidor.");
-  const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await service.from("ksi_integrations")
-    .select("provider,project_slug,metadata,updated_at")
-    .eq("user_id", userId).eq("project_slug", project.key);
-  if (error) throw new Error("Não foi possível consultar o cofre: " + error.message);
-  return { integrations: (data ?? []).map((item: {provider:string;project_slug:string;metadata:Record<string,unknown>;updated_at:string}) => ({
-    provider: item.provider, project: typeof item.metadata.projectName === "string" ? item.metadata.projectName : project.display, configured: true,
-    updatedAt: item.updated_at,
-    fields: ["URL", ...(item.metadata.hasPublishableKey ? ["chave pública"] : []), ...(item.metadata.hasSecretKey ? ["chave secreta"] : []), ...(item.metadata.hasManagementToken ? ["token de gerenciamento"] : [])],
-  })) };
+  const item = await readIntegrationVaultObject(userId,project.key);
+  if (!item) return { integrations: [] };
+  return { integrations: [{
+    provider:"supabase",
+    project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display,
+    configured:true,
+    updatedAt:item.updated_at,
+    fields:["URL",...(item.metadata.hasPublishableKey?["chave pública"]:[]),...(item.metadata.hasSecretKey?["chave secreta"]:[]),...(item.metadata.hasManagementToken?["token de gerenciamento"]:[])],
+  }] };
 }
 
 Deno.serve(async (req) => {
