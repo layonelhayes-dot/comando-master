@@ -83,6 +83,29 @@ describe("KSI snapshot persistence and offline outbox", () => {
     await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(0);
   });
 
+  it("round-trips independent histories, drafts and attachment names for other projects", async () => {
+    const persistence = await loadPersistence();
+    const otherProject = "layonelhayes-dot/molde-master";
+    const isolated = {
+      ...snapshot,
+      projectSessions: {
+        [otherProject]: {
+          messages: [{ role: "user" as const, text: "Contexto exclusivo do molde" }],
+          pendingRequest: "Não misturar com o KSI",
+          attachments: ["schema.sql"],
+        },
+      },
+    };
+    await persistence.saveKsiSnapshot(isolated);
+    const loaded = await persistence.loadKsiSnapshot();
+    expect(loaded?.projectSessions[otherProject]).toMatchObject({
+      messages: [{ role: "user", text: "Contexto exclusivo do molde" }],
+      pendingRequest: "Não misturar com o KSI",
+      attachments: ["schema.sql"],
+    });
+    expect(loaded?.messages).toEqual(snapshot.messages);
+  });
+
   it("keeps an offline snapshot queued and flushes it after connectivity returns", async () => {
     Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
     const persistence = await loadPersistence();
