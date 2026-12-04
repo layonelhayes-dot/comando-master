@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
+import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
@@ -161,18 +162,18 @@ export function KsiApp() {
     if (!persistenceReady) return;
     if (activeProjectRef.current !== project) {
       const previousProject = activeProjectRef.current;
-      const nextSession = projectSessionsRef.current[project] ?? {
+      const transition = switchKsiProjectSession(
+        projectSessionsRef.current,
+        previousProject,
+        project,
+        { messages: messagesRef.current, pendingRequest: pendingRequestRef.current, attachments: attachmentsRef.current },
+      );
+      projectSessionsRef.current = transition.sessions;
+      const nextSession = transition.activeSession ?? {
         messages: initialProjectMessages.map(message => ({ ...message })),
         pendingRequest: "",
         attachments: [],
       };
-      const remaining = Object.entries(projectSessionsRef.current).filter(([key]) => key !== previousProject && key !== project);
-      remaining.push([previousProject, {
-        messages: messagesRef.current.slice(-8).map(message => ({ ...message, text: message.text.slice(0, 1_000) })),
-        pendingRequest: pendingRequestRef.current.slice(0, 1_000),
-        attachments: attachmentsRef.current.slice(0, 10).map(item => item.slice(0, 200)),
-      }]);
-      projectSessionsRef.current = Object.fromEntries(remaining.slice(-5));
       activeProjectRef.current = project;
       messagesRef.current = nextSession.messages;
       pendingRequestRef.current = nextSession.pendingRequest;
