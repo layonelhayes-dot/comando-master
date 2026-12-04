@@ -50,7 +50,11 @@ export function KsiApp() {
       if (!active) return;
       setGithubRepos(result.repositories);
       setGithubReposError("");
-      if (result.repositories.length && !result.repositories.some(r => r.fullName === project)) setProject(result.repositories.find(r => r.fullName === "layonelhayes-dot/comando-master")?.fullName ?? result.repositories[0].fullName);
+      if (result.repositories.length) {
+        setProject(current => result.repositories.some(r => r.fullName === current)
+          ? current
+          : result.repositories.find(r => r.fullName === "layonelhayes-dot/comando-master")?.fullName ?? result.repositories[0].fullName);
+      }
     }).catch(error => {
       if (active) setGithubReposError(error instanceof Error ? error.message : "Não foi possível carregar os repositórios.");
     });
