@@ -49,4 +49,21 @@ describe("KSIC module registry", () => {
       capabilities: [],
     })).toThrow("Invalid KSIC module version");
   });
+  it("rejects capabilities outside the KSI contract", () => {
+    expect(() => registerKsiCModule({
+      id: "test.invalid-capability",
+      version: "1.0.0",
+      capabilities: ["root.access" as never],
+    })).toThrow("Invalid KSIC module capability");
+  });
+
+  it("rejects duplicate dependencies", () => {
+    expect(() => registerKsiCModule({
+      id: "test.duplicate-dependency",
+      version: "1.0.0",
+      capabilities: [],
+      dependencies: ["test.registry", "test.registry"],
+    })).toThrow("Duplicate KSIC module dependency");
+  });
+
 });
