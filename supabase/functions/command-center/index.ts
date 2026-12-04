@@ -23,19 +23,49 @@ function json(data: unknown, status = 200) {
 }
 
 async function github<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`https://api.github.com${path}`, {
-    ...init,
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...init.headers,
-    },
-  });
-  if (!response.ok) throw new Error(`GitHub (${response.status}): ${(await response.text()).slice(0, 400)}`);
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  const method = (init.method ?? "GET").toUpperCase();
+  const retryRead = method === "GET";
+  const maxAttempts = retryRead ? 3 : 1;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(`https://api.github.com${path}`, {
+        ...init,
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${token}`,
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(init.body ? { "Content-Type": "application/json" } : {}),
+          ...init.headers,
+        },
+      });
+    } catch (error) {
+      lastError = error;
+      if (!retryRead || attempt === maxAttempts - 1) throw error;
+      await new Promise(resolve => setTimeout(resolve, 400 * (2 ** attempt)));
+      continue;
+    }
+    if (response.ok) {
+      if (response.status === 204) return undefined as T;
+      return response.json() as Promise<T>;
+    }
+    const rateLimited = response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0";
+    const transient = response.status === 429 || response.status === 500 ||
+      response.status === 502 || response.status === 503 || response.status === 504 || rateLimited;
+    if (retryRead && transient && attempt < maxAttempts - 1) {
+      const retryAfter = Number(response.headers.get("retry-after") ?? "");
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 10_000)
+        : 400 * (2 ** attempt);
+      await response.text();
+      await new Promise(resolve => setTimeout(resolve, delay));
+      continue;
+    }
+    const detail = (await response.text()).slice(0, 400);
+    throw new Error(`GitHub (${response.status}): ${detail}`);
+  }
+  throw lastError instanceof Error ? lastError : new Error("Falha temporária ao consultar a API do GitHub.");
 }
 
 async function readGitHubJobLog(token: string, repository: string, jobId: number): Promise<string> {
