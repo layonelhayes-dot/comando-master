@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { validateKsiNativeSpec } from "./ksic-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
+import { normalizePullRequestChecks } from "./pr-checks.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 
 const corsHeaders = {
@@ -723,15 +724,13 @@ Deno.serve(async (req) => {
       const actionRuns = runsResult.status === "fulfilled" ? runsResult.value.workflow_runs : [];
       const commitStatuses = statusResult.status === "fulfilled" ? statusResult.value.statuses : [];
       const apiCheckRuns = checksResult.status === "fulfilled" ? checksResult.value.check_runs : [];
-      const useActionsFallback = apiCheckRuns.length === 0 && actionRuns.length > 0;
-      const checkRuns = apiCheckRuns.length > 0
-        ? apiCheckRuns.map(x=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url}))
-        : actionRuns.length > 0
-          ? actionRuns.map(x=>({name:x.name + " — " + x.display_title,status:x.status,conclusion:x.conclusion,url:x.html_url}))
-          : commitStatuses.map(x=>({name:x.context,status:x.state==="pending"?"in_progress":"completed",conclusion:x.state==="success"?"success":x.state==="failure"||x.state==="error"?"failure":null,url:x.target_url ?? ""}));
-      if (!checkRuns.length && statusResult.status === "fulfilled" && ["failure","error"].includes(statusResult.value.state)) {
-        checkRuns.push({name:"Commit status",status:"completed",conclusion:"failure",url:""});
-      }
+      const normalized = normalizePullRequestChecks({
+        checks:apiCheckRuns,
+        workflows:actionRuns,
+        commitState:statusResult.status === "fulfilled" ? statusResult.value.state : null,
+        statuses:commitStatuses,
+      });
+      const checkRuns = normalized.checkRuns;
       const failedChecks = apiCheckRuns.filter(x=>x.status==="completed" && ["failure","timed_out","action_required"].includes(x.conclusion ?? ""));
       const annotations:Array<{check:string;path:string;line:number|null;level:string;message:string}> = [];
       for (const check of failedChecks.slice(0,5)) {
@@ -753,21 +752,14 @@ Deno.serve(async (req) => {
             try {
               const message = await readGitHubJobLog(githubToken,prRepo.repository,job.id);
               if (message) diagnostics.push({check:run.name,job:job.name,message:message.slice(-2_500)});
-            } catch { /* The check status remains visible even when logs are unavailable. */ }
+            } catch { /* The check status remains visible when logs are unavailable. */ }
           }
         } catch { /* Actions read may be restricted for this repository. */ }
       }
-      const hasFailedCheck = checkRuns.some(check=>check.status==="completed" && ["failure","timed_out","action_required"].includes(check.conclusion ?? ""));
-      const hasPendingCheck = checkRuns.some(check=>check.status!=="completed");
-      const aggregateStatus = hasFailedCheck || (statusResult.status==="fulfilled" && ["failure","error"].includes(statusResult.value.state)) ||
-        fallbackRuns.some(run=>run.conclusion==="failure" || run.conclusion==="timed_out") ? "failure" :
-        hasPendingCheck || !checkRuns.length ? "pending" :
-        statusResult.status==="fulfilled" && statusResult.value.state==="success" ||
-        checkRuns.every(check=>check.status==="completed" && check.conclusion==="success") ? "success" : "pending";
       const statuses = commitStatuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description}));
       return json({pullRequestNumber:pull.number,url:pull.html_url,state:pull.state,branch:pull.head.ref,base:pull.base.ref,headSha:pull.head.sha,mergeable:pull.mergeable,
-        checkRuns,annotations,diagnostics,status:aggregateStatus,statuses,
-        source:apiCheckRuns.length>0?"checks":useActionsFallback?"actions":"statuses"});
+        checkRuns,annotations,diagnostics,status:normalized.status,statuses,
+        source:normalized.source});
     }
     if (action === "ksic-generate-spec") {
       if (typeof body.request !== "string" || body.request.trim().length < 10 || body.request.length > 6000) {
