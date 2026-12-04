@@ -129,6 +129,26 @@ jobs:
                   value = screen.get(field, "")
                   if not isinstance(value, str) or len(value) > limit:
                       raise SystemExit(f"Campo {field} inválido na tela {sid}.")
+              fields = screen.get("fields", [])
+              if not isinstance(fields, list) or len(fields) > 12:
+                  raise SystemExit(f"A tela {sid} pode ter no máximo 12 campos.")
+              field_ids = set()
+              for form_field in fields:
+                  if not isinstance(form_field, dict):
+                      raise SystemExit(f"Campo inválido na tela {sid}.")
+                  fid = form_field.get("id")
+                  if not isinstance(fid, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", fid) or fid in field_ids:
+                      raise SystemExit(f"ID de campo inválido ou duplicado na tela {sid}.")
+                  field_ids.add(fid)
+                  if not isinstance(form_field.get("label"), str) or not 1 <= len(form_field["label"]) <= 40:
+                      raise SystemExit(f"Rótulo inválido no campo {fid}.")
+                  if not isinstance(form_field.get("placeholder", ""), str) or len(form_field.get("placeholder", "")) > 60:
+                      raise SystemExit(f"Placeholder inválido no campo {fid}.")
+                  if not isinstance(form_field.get("required", False), bool):
+                      raise SystemExit(f"required inválido no campo {fid}.")
+                  max_length = form_field.get("maxLength", 120)
+                  if not isinstance(max_length, int) or not 1 <= max_length <= 200:
+                      raise SystemExit(f"maxLength inválido no campo {fid}.")
               if not isinstance(screen.get("actions", []), list) or len(screen.get("actions", [])) > 8:
                   raise SystemExit(f"A tela {sid} pode ter no máximo 8 ações.")
               if not isinstance(screen.get("showCounter", False), bool):
@@ -146,6 +166,9 @@ jobs:
                   if kind == "navigate":
                       if action.get("target") not in ids:
                           raise SystemExit("Ação de navegação aponta para tela inexistente.")
+                  elif kind in ("save_form", "reset_form"):
+                      if not screen.get("fields"):
+                          raise SystemExit(f"Ação {kind} exige campos na tela.")
                   elif kind not in ("increment_counter", "reset_counter"):
                       raise SystemExit(f"Tipo de ação não permitido: {kind}")
           os.makedirs("ksic/templates/native-android/app/src/main/assets", exist_ok=True)
