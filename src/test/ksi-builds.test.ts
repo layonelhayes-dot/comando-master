@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateKsiBuildRequest } from "../lib/ksi-c/builds";
+import { createKsiScopedApi } from "../lib/ksi-c/api";
 import { isKsiCapabilityGranted, validateKsiAppManifest } from "../lib/ksi-c/app-manifest";
 
 describe("KSIC build request validation", () => {
@@ -55,6 +56,13 @@ describe("KSIC app manifest and capability policy", () => {
       requestedCapabilities: [null],
     })).toBe(false);
     expect(validateKsiAppManifest(null)).toBe(false);
+  });
+
+  it("blocks native APIs not granted to a generated app", async () => {
+    const app = createKsiScopedApi(["storage.read"]);
+    await expect(app.storage.get("profile")).rejects.toBeDefined();
+    expect(() => app.storage.set("profile", "value")).toThrow("KSI capability not granted: storage.write");
+    expect(() => app.device.getInfo()).toThrow("KSI capability not granted: device.read");
   });
 
   it("uses deny-by-default capability grants", () => {
