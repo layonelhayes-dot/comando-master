@@ -196,6 +196,7 @@ async function execute(project: string, request: string, keys: {github: string; 
   const existing = new Set(paths);
   const seen = new Set<string>();
   const blobs: Array<{path: string; mode: "100644"; type: "blob"; sha: string}> = [];
+  let totalGeneratedBytes = 0;
   for (const file of result.files) {
     const safeRoot = file.path?.startsWith("src/") || (existing.has(file.path) && file.path.startsWith("supabase/functions/"));
     const safeExtension = /\.(tsx?|jsx?|json|css|html|sql)$/.test(file.path || "");
@@ -205,6 +206,11 @@ async function execute(project: string, request: string, keys: {github: string; 
       /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(file.path) ||
       typeof file.content !== "string" || file.content.length > 100000) {
       throw new Error(`Caminho ou conteúdo não permitido: ${file.path || "(vazio)"}`);
+    }
+    totalGeneratedBytes += new TextEncoder().encode(file.content).byteLength;
+    if (totalGeneratedBytes > 300000) throw new Error("Limite total de 300 KB por execução do STINGER excedido.");
+    if (/(?:sb_secret_[A-Za-z0-9_-]{16,}|sbp_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(file.content)) {
+      throw new Error(`Conteúdo com aparência de credencial ou chave privada bloqueado: ${file.path}`);
     }
     seen.add(file.path);
     const blob = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/blobs`, {
