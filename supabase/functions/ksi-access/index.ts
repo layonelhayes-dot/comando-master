@@ -7,7 +7,10 @@ async function digest(value: string) {
   const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(value));
   return [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
-function escapeHtml(value: string) { return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\\\"", "&quot;").replaceAll("\\'", "&#39;"); }\nfunction html(message: string, form = "") {
+function escapeHtml(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+function html(message: string, form = "") {
   return new Response(`<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width"><title>KSI — Controle de acesso</title><body style="margin:0;background:#050a07;color:#eaffef;font:16px system-ui;display:grid;min-height:100vh;place-items:center"><main style="max-width:520px;margin:24px;padding:28px;border:1px solid #00ff6680;border-radius:18px;background:#06100b"><h2 style="color:#9dffb8">KSI — Controle de acesso</h2><p>${message}</p>${form}</main></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
 async function sendEmail(apiKey: string, to: string, subject: string, htmlBody: string) {
