@@ -14,7 +14,7 @@
 **Estado:** device, rede, armazenamento e arquivos já têm caminho KSI; câmera e notificações ainda dependem de compatibilidade Capacitor em fluxos importantes. Próximos itens: câmera nativa robusta, notificações, localização, sensores, áudio, vibração, compartilhamento e permissões em tempo de execução.
 
 ## 4. Motores de APK
-**Estado:** pipeline híbrido do KSI e template Kotlin/Android Views independente de WebView. O KSIC App Builder agora configura duas telas nativas, textos, cor, botão de ação e navegação de ida/volta. O template mantém contador funcional em SharedPreferences, sem WebView ou Capacitor. O workflow valida entradas e compila APK debug. Ainda faltam especificações arbitrárias com quantidade dinâmica de telas/fluxos, formulários e modelos de dados, integração Supabase por app gerado, módulos e permissões declarativas completas, assinatura release, testes instrumentados e orquestração completa pelo STINGER.
+**Estado:** pipeline híbrido do KSI e template Kotlin/Android Views independente de WebView. O KSIC App Builder agora aceita especificação JSON declarativa de 1 a 12 telas, com IDs únicos, tela inicial, títulos, mensagens, até 8 ações por tela e navegação entre telas. O runtime Kotlin renderiza as telas com Android Views e mantém contador local em SharedPreferences; ações disponíveis: navegação, incrementar e zerar contador. O workflow valida o JSON (tamanho, limites, IDs, destinos e tipos de ação) antes de gerar asset e compilar APK debug. Ainda faltam formulários e modelos de dados arbitrários, integração Supabase por app gerado, módulos e permissões declarativas completas, assinatura release, testes instrumentados e orquestração completa pelo STINGER.
 
 ## 5. Módulos instaláveis
 **Estado:** registry em memória. Próximos itens: manifesto, catálogo, pacote versionado, hash/assinatura, resolução de dependências, instalação, atualização, remoção, rollback e migrações. Código executável deve ser assinado e limitado por capabilities; extensões nativas exigem novo APK.
@@ -34,8 +34,10 @@
 - O módulo frontend `testProjectSupabaseIntegration` chama essa verificação sem expor as credenciais.
 - O deploy configura `KSI_ALLOWED_EMAIL` como segredo da Edge Function para que a autorização administrativa fail-closed funcione após a implantação.
 - O KSIC Builder apresenta histórico de compilações, estados e links para as execuções/artefatos no GitHub Actions.
-- O gerador nativo foi expandido de uma tela para duas telas Android Views configuráveis, com navegação, botão de ação configurável e contador local persistido.
-- O workflow do APK valida os limites e formatos dos novos campos antes de compilar.
+- O gerador nativo passou de duas telas fixas para um renderer Kotlin baseado em especificação JSON, aceitando 1–12 telas e navegação declarativa.
+- O KSIC Builder agora inclui editor JSON, validação no cliente e envio da especificação ao workflow de build.
+- O workflow valida a estrutura e os limites da especificação no servidor de CI antes de escrever o asset Android e compilar o APK.
+- Ações locais suportadas nesta etapa: navegar, incrementar contador e zerar contador; os dados do contador permanecem em SharedPreferences.
 
 ## Controles de acesso e validação CI
 
@@ -45,13 +47,13 @@
 - O deploy falha se a chave de serviço do Supabase estiver ausente, pois o cofre criptografado depende dessa credencial server-side. O workflow aceita os aliases de secret já suportados pela Edge Function.
 - A validação anterior passou na execução `47245838904` para o commit `9a70406862e2836521864bd2dcf94e46167d77ea`, incluindo testes/build web e compilação do template Android anterior.
 - O deploy da Edge Function Command Center passou na execução `47245838774` para o mesmo commit.
-- A nova implementação de duas telas está em validação CI nas execuções `47246614224` (APK nativo) e `47246614236` (testes/build web e compilação Android). Ainda não deve ser considerada aprovada até ambas concluírem.
+- A implementação declarativa multi-telas está aguardando validação CI após o commit `d69dcd09f856249007d1044e86f5564cb8ff4897`; conferir as execuções mais recentes antes de considerar aprovada.
 - CI e deploy não comprovam instalação/execução em aparelho físico, uso real de hardware ou assinatura de release.
 - O PR #5 continua aberto para revisão; não foi mesclado nesta etapa.
 
 ## Próximas entregas prioritárias
 
-1. Evoluir de duas telas fixas para especificação declarativa com quantidade dinâmica de telas, navegação, ações, formulários e modelos de dados.
+1. Expandir a especificação declarativa com formulários, campos, validações, modelos de dados locais e operações CRUD.
 2. Criar testes automatizados/instrumentados do template e executar testes em emulador e aparelho real.
 3. Implementar persistência isolada por aplicativo gerado e sincronização Supabase com credenciais server-side.
 4. Completar APIs nativas e permissões em tempo de execução (câmera, notificações, localização, sensores, áudio, vibração e compartilhamento).
