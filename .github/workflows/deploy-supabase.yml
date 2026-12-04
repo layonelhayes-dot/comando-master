@@ -28,9 +28,10 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          KSI_ALLOWED_EMAIL: ${{ secrets.KSI_ALLOWED_EMAIL }}
         run: |
           set -e
-          for name in SUPABASE_ACCESS_TOKEN GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY; do
+          for name in SUPABASE_ACCESS_TOKEN GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_ALLOWED_EMAIL; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing GitHub Actions secret: $name"
               exit 1
@@ -51,12 +52,13 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           KSI_INTEGRATION_ENCRYPTION_KEY: ${{ secrets.KSI_INTEGRATION_ENCRYPTION_KEY }}
+          KSI_ALLOWED_EMAIL: ${{ secrets.KSI_ALLOWED_EMAIL }}
         run: |
           set -e
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
           existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
           missing=()
-          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_INTEGRATION_ENCRYPTION_KEY; do
+          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_INTEGRATION_ENCRYPTION_KEY KSI_ALLOWED_EMAIL; do
             if ! printf '%s' "$existing_secrets" | jq -e --arg name "$name" '.[] | select(.name == $name)' >/dev/null; then
               missing+=("$name")
             fi
@@ -80,6 +82,7 @@ jobs:
                 GEMINI_API_KEY) [ -n "$GEMINI_API_KEY" ] && args+=("GEMINI_API_KEY=$GEMINI_API_KEY") ;;
                 OPENAI_API_KEY) [ -n "$OPENAI_API_KEY" ] && args+=("OPENAI_API_KEY=$OPENAI_API_KEY") ;;
                 SUPABASE_SERVICE_ROLE_KEY) [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] && args+=("SUPABASE_SERVICE_ROLE_KEY=$SUPABASE_SERVICE_ROLE_KEY") ;;
+                KSI_ALLOWED_EMAIL) [ -n "$KSI_ALLOWED_EMAIL" ] && args+=("KSI_ALLOWED_EMAIL=$KSI_ALLOWED_EMAIL") ;;
                 KSI_INTEGRATION_ENCRYPTION_KEY)
                   if [ -z "$KSI_INTEGRATION_ENCRYPTION_KEY" ]; then
                     KSI_INTEGRATION_ENCRYPTION_KEY="$(openssl rand -hex 32)"
