@@ -30,7 +30,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           set -e
-          for name in SUPABASE_ACCESS_TOKEN GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY SUPABASE_SERVICE_ROLE_KEY; do
+          for name in SUPABASE_ACCESS_TOKEN GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing GitHub Actions secret: $name"
               exit 1
@@ -75,11 +75,20 @@ jobs:
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
           existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
           missing=()
-          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY SUPABASE_SERVICE_ROLE_KEY KSI_INTEGRATION_ENCRYPTION_KEY KSI_ALLOWED_EMAIL; do
+          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_INTEGRATION_ENCRYPTION_KEY KSI_ALLOWED_EMAIL; do
             if ! printf '%s' "$existing_secrets" | jq -e --arg name "$name" '.[] | select(.name == $name)' >/dev/null; then
               missing+=("$name")
             fi
           done
+          # Accept the user-created lowercase alias: Supabase reserves SUPABASE_* names.
+          if ! printf '%s' "$existing_secrets" | jq -e '.[] | select(.name == "SUPABASE_SERVICE_ROLE_KEY" or .name == "service_role_key" or .name == "SERVICE_ROLE_KEY")' >/dev/null; then
+            if [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+              missing+=("SUPABASE_SERVICE_ROLE_KEY")
+            else
+              echo "::error::Missing Supabase Edge Function secret: service_role_key (or SUPABASE_SERVICE_ROLE_KEY)."
+              exit 1
+            fi
+          fi
           if [ "${#missing[@]}" -eq 0 ]; then
             echo "All required Command Center secrets already exist in the Supabase project; leaving their values unchanged."
           else
