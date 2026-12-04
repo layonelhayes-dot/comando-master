@@ -15,7 +15,7 @@ KSIC is the KSI-owned, Capacitor-compatible application runtime. Its long-term r
 
 ## Current implementation
 - Runtime lifecycle states: cold, starting, ready, degraded, stopped.
-- Module registry with ID/version validation, duplicate protection, capability inventory, initialization, health checks and reverse-order shutdown.
+- Module registry with ID/version validation, duplicate protection, capability inventory, initialization, health checks and reverse-order shutdown.\n- In-process event bus with validated names, unsubscribe handles, listener limits and fault isolation.
 - First-party Android Java bridge registered by the generated host.
 - Native device/network, app-private key/value and file storage, camera permission/capture handoff, and scheduled notifications.
 - Local snapshot/outbox persistence with Supabase sync.
@@ -81,7 +81,7 @@ const saved = await ksi.storage.get("example");
 await ksi.files.write("notes.txt", "Hello from a KSI app");
 ```
 
-The current SDK surface is an initial version, not a claim of complete native
+The current SDK surface includes process-local `ksi.events.on/emit` for module communication. Event delivery is synchronous and in-memory; it is not a durable queue.\n\nThe current SDK surface is an initial version, not a claim of complete native
 parity. Camera and notifications still rely on the temporary Capacitor adapter
 until their first-party host implementations and device tests are complete.
 
