@@ -36,6 +36,21 @@ on:
         required: true
         default: Criado com KSIC
         type: string
+      second_screen_title:
+        description: Título da segunda tela
+        required: true
+        default: Mais recursos
+        type: string
+      second_screen_message:
+        description: Conteúdo da segunda tela
+        required: true
+        default: Esta é a segunda tela nativa do seu aplicativo.
+        type: string
+      action_button_label:
+        description: Texto do botão de ação local
+        required: true
+        default: TESTAR AÇÃO NATIVA
+        type: string
       accent_color:
         description: Cor principal hexadecimal
         required: true
@@ -63,15 +78,21 @@ jobs:
           APP_NAME: ${{ inputs.app_name || 'KSI Native App' }}
           SCREEN_TITLE: ${{ inputs.screen_title || 'Bem-vindo' }}
           WELCOME_MESSAGE: ${{ inputs.welcome_message || 'Criado com KSIC' }}
+          SECOND_SCREEN_TITLE: ${{ inputs.second_screen_title || 'Mais recursos' }}
+          SECOND_SCREEN_MESSAGE: ${{ inputs.second_screen_message || 'Esta é a segunda tela nativa do seu aplicativo.' }}
+          ACTION_BUTTON_LABEL: ${{ inputs.action_button_label || 'TESTAR AÇÃO NATIVA' }}
           ACCENT_COLOR: ${{ inputs.accent_color || '#00FF66' }}
         run: |
           python3 - <<'PY'
           import os, re
           checks = {
-            "APP_ID": (r"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$", 150),
+            "APP_ID": (r"^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$", 150),
             "APP_NAME": (r"^.{1,50}$", 50),
             "SCREEN_TITLE": (r"^.{1,60}$", 60),
             "WELCOME_MESSAGE": (r"^.{1,240}$", 240),
+            "SECOND_SCREEN_TITLE": (r"^.{1,60}$", 60),
+            "SECOND_SCREEN_MESSAGE": (r"^.{1,240}$", 240),
+            "ACTION_BUTTON_LABEL": (r"^.{1,32}$", 32),
             "ACCENT_COLOR": (r"^#[0-9A-Fa-f]{6}$", 7),
           }
           for key, (pattern, limit) in checks.items():
@@ -113,6 +134,9 @@ jobs:
           APP_ID: ${{ inputs.application_id || 'com.ksi.generated' }}
           SCREEN_TITLE: ${{ inputs.screen_title || 'Bem-vindo' }}
           WELCOME_MESSAGE: ${{ inputs.welcome_message || 'Criado com KSIC' }}
+          SECOND_SCREEN_TITLE: ${{ inputs.second_screen_title || 'Mais recursos' }}
+          SECOND_SCREEN_MESSAGE: ${{ inputs.second_screen_message || 'Esta é a segunda tela nativa do seu aplicativo.' }}
+          ACTION_BUTTON_LABEL: ${{ inputs.action_button_label || 'TESTAR AÇÃO NATIVA' }}
           ACCENT_COLOR: ${{ inputs.accent_color || '#00FF66' }}
         run: |
           gradle --no-daemon assembleDebug \
@@ -120,6 +144,9 @@ jobs:
             -PapplicationId="$APP_ID" \
             -PscreenTitle="$SCREEN_TITLE" \
             -PwelcomeMessage="$WELCOME_MESSAGE" \
+            -PsecondScreenTitle="$SECOND_SCREEN_TITLE" \
+            -PsecondScreenMessage="$SECOND_SCREEN_MESSAGE" \
+            -PactionButtonLabel="$ACTION_BUTTON_LABEL" \
             -PaccentColor="$ACCENT_COLOR"
 
       - name: Verify APK output
