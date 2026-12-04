@@ -387,7 +387,8 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   const candidates = tree.tree.filter(item => item.type === "blob" &&
     (item.path.startsWith("src/") || item.path.startsWith("supabase/functions/") || item.path.startsWith("ksic/")) &&
     /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|sql|md|ya?ml|toml|java|kt|py|go|rs|sh)$/i.test(item.path) &&
-    !/(^|\/)(node_modules|dist|build|coverage|\.git|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i.test(item.path));
+    !/(^|\/)(node_modules|dist|build|coverage|\.git|vendor|target|__tests__|test|tests)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i.test(item.path) &&
+    !/\.(test|spec)\.[^.]+$/i.test(item.path));
   const planner = await askOpenAI(keys.openai,
     'Você é o planejador de correção do STINGER. Retorne apenas JSON {"paths":["caminho"]}. Selecione até 20 arquivos existentes que correspondam diretamente aos diagnósticos do CI. Nunca invente caminhos.',
     JSON.stringify({repository:repo.repository,pullRequest:pullRequestNumber,failedEvidence:evidence,availablePaths:candidates.map(item=>item.path)}), 1800, true);
@@ -424,6 +425,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
     if (!allowed || !supplied.has(file.path) || seen.has(file.path) ||
         !/\.(tsx?|jsx?|json|css|html|sql|java|kt|py)$/i.test(file.path) ||
         file.path.startsWith("/") || file.path.split("/").some(part=>!part || part==="." || part==="..") ||
+        /(^|\/)(__tests__|test|tests)(\/|$)|\.(test|spec)\.[^.]+$/i.test(file.path) ||
         typeof file.content !== "string" || !file.content.trim() || file.content.length > 100000 ||
         file.content.includes("\0") ||
         /(?:sb_secret_[A-Za-z0-9_-]{16,}|sbp_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(file.content)) {
