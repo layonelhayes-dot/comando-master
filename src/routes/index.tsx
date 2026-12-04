@@ -21,7 +21,7 @@ export function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
   const [projectOpen, setProjectOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
-  const [project, setProject] = useState("comando-master");
+  const [project, setProject] = useState("layonelhayes-dot/comando-master");
   const [githubRepos, setGithubRepos] = useState<GitHubRepository[]>([]);
   const [githubReposError, setGithubReposError] = useState("");
   const [explorerOpen, setExplorerOpen] = useState(false);
@@ -47,7 +47,7 @@ export function KsiApp() {
       if (!active) return;
       setGithubRepos(result.repositories);
       setGithubReposError("");
-      if (result.repositories.length && !result.repositories.some(r => r.name === project)) setProject(result.repositories[0].name);
+      if (result.repositories.length && !result.repositories.some(r => r.fullName === project)) setProject(result.repositories.find(r => r.fullName === "layonelhayes-dot/comando-master")?.fullName ?? result.repositories[0].fullName);
     }).catch(error => {
       if (active) setGithubReposError(error instanceof Error ? error.message : "Não foi possível carregar os repositórios.");
     });
@@ -124,7 +124,7 @@ export function KsiApp() {
         setMode(snapshot.mode);
         // Restore the exact project selected in the previous session.
         // "molde-master" is a separate repository/project and must never be rewritten.
-        setProject(snapshot.project);
+        setProject(snapshot.project.includes("/") ? snapshot.project : `layonelhayes-dot/${snapshot.project}`);
         setChatVisible(snapshot.chatVisible);
         if (snapshot.messages.length) setMessages(snapshot.messages);
         setPendingRequest(snapshot.pendingRequest);
@@ -369,12 +369,12 @@ export function KsiApp() {
         <div className="dock-top">
           <div className="relative">
             <button className="project-pill" onClick={() => setProjectOpen(!projectOpen)}>
-              <Folder size={21}/><span>{project === "comando-master" ? "Selecionar projeto" : project}</span><ChevronRight size={21}/>
+              <Folder size={21}/><span>{project === "layonelhayes-dot/comando-master" ? "Selecionar projeto" : project}</span><ChevronRight size={21}/>
             </button>
             {projectOpen && <div className="floating-menu project-menu">
               <div className="menu-heading">REPOSITÓRIOS CONECTADOS</div>
               {githubReposError && <p className="menu-note">{githubReposError}</p>}
-              {githubRepos.map((r) => <button key={r.name} onClick={() => { setProject(r.name); setProjectOpen(false); }}><Github size={16}/><span>{r.name}{r.private ? " · privado" : ""}</span>{project === r.name && <Check size={16}/>}</button>)}
+              {githubRepos.map((r) => <button key={r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}><Github size={16}/><span>{r.fullName}{r.private ? " · privado" : ""}</span>{project === r.fullName && <Check size={16}/></button>)}
               {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando repositórios...</p>}
               <button onClick={() => { setExplorerOpen(true); setProjectOpen(false); }}><Folder size={16}/><span>Explorar arquivos do projeto</span><ChevronRight size={15}/></button>
               <p className="menu-note">Repositórios obtidos diretamente da conta GitHub conectada ao servidor.</p>
@@ -434,7 +434,7 @@ export function KsiApp() {
             {githubWorkflows.map(wf => <div className="github-workflow-row" key={wf.id}>
               <span><strong>{wf.name}</strong><small>{wf.state} · {wf.path}</small></span>
               <button disabled={githubBusy || wf.state !== "active"} onClick={async () => {
-                if (!window.confirm("Executar o workflow " + wf.name + " na branch principal " + (githubRepos.find(r=>r.name===project)?.defaultBranch || "padrão") + "?")) return;
+                if (!window.confirm("Executar o workflow " + wf.name + " na branch principal " + (githubRepos.find(r=>r.fullName===project)?.defaultBranch || "padrão") + "?")) return;
                 setGithubBusy(true); setGithubWorkflowMessage("");
                 try {
                   const result = await dispatchGitHubWorkflow(project,wf.id);
