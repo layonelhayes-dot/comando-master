@@ -38,7 +38,9 @@
 
 ## Controles de acesso e validação CI
 
-- As ações privilegiadas do Command Center (leitura/dispatch GitHub, análise e execução de alterações) exigem o e-mail configurado em `KSI_ALLOWED_EMAIL`; contas autenticadas comuns não podem disparar builds nem modificar o repositório central.
+- As ações privilegiadas do Command Center (leitura/dispatch GitHub, análise e execução de alterações) exigem o e-mail configurado em `KSI_ALLOWED_EMAIL` e e-mail confirmado na sessão Supabase; contas comuns ou não verificadas não podem disparar builds nem modificar o repositório central.
+- As chamadas Gemini usam o cabeçalho `x-goog-api-key`; a chave não é mais colocada na URL da requisição, reduzindo exposição em logs e rastreamento HTTP.
+- O workflow de validação também é disparado automaticamente em pushes da branch `android/local-native-app`, além de PRs e execução manual.
 - O deploy falha se `SUPABASE_SERVICE_ROLE_KEY` estiver ausente, pois o cofre criptografado depende dessa credencial server-side.
 - O workflow `.github/workflows/ksi-pr-validation.yml` valida testes, build web e compilação do template Android em pull requests para `main`.
 
