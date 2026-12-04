@@ -374,7 +374,7 @@ export function KsiApp() {
             {projectOpen && <div className="floating-menu project-menu">
               <div className="menu-heading">REPOSITÓRIOS CONECTADOS</div>
               {githubReposError && <p className="menu-note">{githubReposError}</p>}
-              {githubRepos.map((r) => <button key={r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}><Github size={16}/><span>{r.fullName}{r.private ? " · privado" : ""}</span>{project === r.fullName && <Check size={16}/></button>)}
+              {githubRepos.map((r) => <button key={r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}><Github size={16}/><span>{r.fullName}{r.private ? " · privado" : ""}</span>{project === r.fullName && <Check size={16}/>}</button>)}
               {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando repositórios...</p>}
               <button onClick={() => { setExplorerOpen(true); setProjectOpen(false); }}><Folder size={16}/><span>Explorar arquivos do projeto</span><ChevronRight size={15}/></button>
               <p className="menu-note">Repositórios obtidos diretamente da conta GitHub conectada ao servidor.</p>
