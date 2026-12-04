@@ -8,7 +8,19 @@ const STORAGE_KEY = "snapshot.v1";
 const OUTBOX_KEY = "outbox.v1";
 const MAX_OUTBOX_ITEMS = 20;
 let syncInFlight: Promise<boolean> | null = null;
+let syncListenersInstalled = false;
 const MAX_MESSAGES = 60;
+
+function installKsiSyncListeners(): void {
+  if (syncListenersInstalled || typeof window === "undefined") return;
+  syncListenersInstalled = true;
+  // A failed offline sync is retried when connectivity returns or the app
+  // becomes visible again; no polling loop and no duplicate listeners.
+  window.addEventListener("online", () => { void flushKsiOutbox(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void flushKsiOutbox();
+  });
+}
 const MAX_MESSAGE_LENGTH = 8_000;
 const MAX_SNAPSHOT_BYTES = 150_000;
 
@@ -40,6 +52,8 @@ async function readCloud(): Promise<KsiSnapshot | null> {
 }
 
 export async function loadKsiSnapshot(): Promise<KsiSnapshot | null> {
+  installKsiSyncListeners();
+  void flushKsiOutbox();
   const [local, cloud] = await Promise.all([readLocal(), readCloud()]);
   const newest = !local ? cloud : !cloud ? local : Date.parse(cloud.updatedAt) > Date.parse(local.updatedAt) ? cloud : local;
   if (newest) {
@@ -50,6 +64,7 @@ export async function loadKsiSnapshot(): Promise<KsiSnapshot | null> {
 }
 
 export async function saveKsiSnapshot(input: Omit<KsiSnapshot, "version" | "updatedAt">): Promise<void> {
+  installKsiSyncListeners();
   const snapshot = normalizeSnapshot({ ...input, version: 1, updatedAt: new Date().toISOString() });
   if (!snapshot) throw new Error("Os dados locais excederam o limite de segurança de 150 KB.");
   await writeLocal(snapshot); await enqueueSnapshot(snapshot); await syncKsiSnapshot(snapshot);
