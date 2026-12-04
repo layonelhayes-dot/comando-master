@@ -1,6 +1,7 @@
 import { getKsiCRuntimeInfo } from "./runtime";
 import { isKsiHostAvailable } from "./native-bridge";
 import { getKsiNetworkStatus } from "../ksi-core/native";
+import { getKsiCModuleDefinitions } from "./modules";
 
 export interface KsiDiagnosticCheck {
   id: string;
@@ -34,6 +35,27 @@ export async function runKsiDiagnostics(): Promise<KsiDiagnosticReport> {
       detail: isKsiHostAvailable() ? "Host KSI disponível." : "Host próprio indisponível; pode estar em ambiente web ou usando compatibilidade.",
     },
   ];
+
+  try {
+    const definitions = getKsiCModuleDefinitions();
+    const moduleStates = runtime?.modules ?? [];
+    const degraded = moduleStates.filter(module => module.state === "degraded");
+    checks.push({
+      id: "module-registry",
+      label: "Registro e dependências dos módulos",
+      status: degraded.length ? "warning" : "passed",
+      detail: degraded.length
+        ? `${definitions.length} módulos registrados; ${degraded.length} degradado(s): ${degraded.map(module => module.id).join(", ")}.`
+        : `${definitions.length} módulos registrados; dependências sem ciclos ou referências ausentes.`,
+    });
+  } catch (error) {
+    checks.push({
+      id: "module-registry",
+      label: "Registro e dependências dos módulos",
+      status: "failed",
+      detail: error instanceof Error ? error.message : "Falha ao validar o registro de módulos.",
+    });
+  }
 
   try {
     const network = await getKsiNetworkStatus();
