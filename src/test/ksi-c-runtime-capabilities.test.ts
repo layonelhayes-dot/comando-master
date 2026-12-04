@@ -18,5 +18,10 @@ describe("KSIC runtime capability reporting", () => {
     expect(runtime.capabilities).toContain("storage.write");
     expect(runtime.capabilities).toContain("file.read");
     expect(runtime.capabilities).not.toContain("cloud.sync");
+    if (!runtime.native) {
+      expect(runtime.capabilities).not.toContain("camera.permission");
+      expect(runtime.capabilities).not.toContain("camera.capture");
+      expect(runtime.capabilities).not.toContain("notification.schedule");
+    }
   });
 });
