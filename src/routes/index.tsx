@@ -463,6 +463,7 @@ export function KsiApp() {
           <div className="connection-row"><span><span className="online-dot"/> Gemini</span><span className="connection-status">Requer GEMINI_API_KEY no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> ChatGPT</span><span className="connection-status">Requer OPENAI_API_KEY no servidor</span></div>
           <a className="save-settings block text-center" href="/ksic-diagnostics" onClick={() => setSettingsOpen(false)}>ABRIR DIAGNÓSTICOS KSIC</a>
+          <a className="save-settings block text-center mt-2" href="/ksic-builder" onClick={() => setSettingsOpen(false)}>ABRIR CONSTRUTOR DE APPS KSIC</a>
           <button className="save-settings" onClick={() => setSettingsOpen(false)}>FECHAR</button>
         </div>
       </div>}
