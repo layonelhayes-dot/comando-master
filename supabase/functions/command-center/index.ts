@@ -181,8 +181,13 @@ async function execute(project: string, request: string, keys: {github: string; 
   const currentFiles: Array<{path: string; content: string}> = [];
   let used = 0;
   for (const item of candidates) {
-    if (used >= 18000) break;
-    const content = (await readBlob(keys.github, repo.repository, item.sha)).slice(0, Math.min(7000, 18000-used));
+    const remaining = 18000 - used;
+    // Never provide a truncated file as an editable source: the model could otherwise
+    // replace the complete repository file with only the visible prefix.
+    if (remaining <= 0) break;
+    if (typeof item.size === "number" && item.size > Math.min(7000, remaining)) continue;
+    const content = await readBlob(keys.github, repo.repository, item.sha);
+    if (content.length > Math.min(7000, remaining)) continue;
     currentFiles.push({path: item.path, content});
     used += content.length;
   }
@@ -200,6 +205,9 @@ async function execute(project: string, request: string, keys: {github: string; 
   const blobs: Array<{path: string; mode: "100644"; type: "blob"; sha: string}> = [];
   let totalGeneratedBytes = 0;
   for (const file of result.files) {
+    if (!file || typeof file !== "object" || Array.isArray(file)) {
+      throw new Error("Formato de arquivo gerado inválido.");
+    }
     const isSourcePath = typeof file.path === "string" && file.path.startsWith("src/");
     const isExistingFunctionPath = typeof file.path === "string" && existing.has(file.path) && file.path.startsWith("supabase/functions/");
     const safeRoot = isSourcePath || isExistingFunctionPath;
