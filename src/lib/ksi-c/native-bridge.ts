@@ -31,6 +31,8 @@ declare global {
 const pendingHostCalls = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 let hostSequence = 0;
 let listenerInstalled = false;
+const ALLOWED_HOST_METHODS = new Set(["device.info", "network.status", "storage.set", "storage.get", "file.write", "file.read"]);
+const MAX_HOST_MESSAGE_BYTES = 160_000;
 
 function handleHostMessage(event: KsiHostMessageEvent): void {
   let response: KsiHostResponse;
@@ -63,10 +65,21 @@ export function isKsiHostAvailable(): boolean {
 
 /** Sends a typed request over the independent KSI Android host transport. */
 export function callKsiHost<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (!ALLOWED_HOST_METHODS.has(method)) return Promise.reject(new Error("KSI Android host method is not allowed."));
+  if (!args || typeof args !== "object" || Array.isArray(args)) return Promise.reject(new Error("KSI Android host arguments must be an object."));
   installHostListener();
   const host = typeof window === "undefined" ? undefined : window.KSIHost;
   if (!host || !isKsiHostAvailable()) return Promise.reject(new Error("KSI Android host bridge is unavailable."));
   const id = "ksi-" + Date.now().toString(36) + "-" + (++hostSequence).toString(36);
+  let payload: string;
+  try {
+    payload = JSON.stringify({ id, method, args } satisfies KsiHostRequest);
+    if (new TextEncoder().encode(payload).byteLength > MAX_HOST_MESSAGE_BYTES) {
+      return Promise.reject(new Error("KSI Android host request exceeds the message size limit."));
+    }
+  } catch {
+    return Promise.reject(new Error("KSI Android host request could not be serialized."));
+  }
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingHostCalls.delete(id);
@@ -74,8 +87,7 @@ export function callKsiHost<T>(method: string, args: Record<string, unknown> = {
     }, 15_000);
     pendingHostCalls.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
     try {
-      const request: KsiHostRequest = { id, method, args };
-      host.postMessage(JSON.stringify(request));
+      host.postMessage(payload);
     } catch (error) {
       clearTimeout(timer);
       pendingHostCalls.delete(id);
