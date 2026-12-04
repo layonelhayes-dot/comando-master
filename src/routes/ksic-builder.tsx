@@ -29,6 +29,7 @@ function KsicBuilderPage() {
   const [secondScreenMessage, setSecondScreenMessage] = useState("Esta é a segunda tela nativa do seu aplicativo.");
   const [actionButtonLabel, setActionButtonLabel] = useState("TESTAR AÇÃO NATIVA");
   const [accentColor, setAccentColor] = useState("#00FF66");
+  const [appSpec, setAppSpec] = useState(JSON.stringify({ start: "home", screens: [{ id: "home", title: "Bem-vindo", message: "Aplicativo criado com KSIC.", showCounter: true, actions: [{ label: "CONTAR AÇÃO", type: "increment_counter" }, { label: "ABRIR CONTEÚDO", type: "navigate", target: "details" }] }, { id: "details", title: "Mais recursos", message: "Esta tela foi definida pela especificação JSON.", actions: [{ label: "VOLTAR AO INÍCIO", type: "navigate", target: "home" }] }] }, null, 2));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -68,6 +69,33 @@ function KsicBuilderPage() {
       setError("Confira os textos das duas telas e do botão (limites de 32 a 240 caracteres).");
       return;
     }
+    let parsedSpec: { start?: string; screens?: Array<{ id?: string; title?: string; message?: string; actions?: Array<{ label?: string; type?: string; target?: string }> }> };
+    try {
+      parsedSpec = JSON.parse(appSpec);
+      if (!Array.isArray(parsedSpec.screens) || parsedSpec.screens.length < 1 || parsedSpec.screens.length > 12) {
+        throw new Error("A especificação precisa ter de 1 a 12 telas.");
+      }
+      const ids = parsedSpec.screens.map(screen => screen.id);
+      if (ids.some(id => !id || !/^[a-z][a-z0-9_-]{0,31}$/.test(id)) || new Set(ids).size !== ids.length || !ids.includes(parsedSpec.start)) {
+        throw new Error("Confira os IDs únicos das telas e a tela inicial.");
+      }
+      for (const screen of parsedSpec.screens) {
+        if (!screen.title || screen.title.length > 60 || (screen.message?.length ?? 0) > 240 || (screen.actions?.length ?? 0) > 8) {
+          throw new Error("Cada tela aceita título até 60, mensagem até 240 e até 8 ações.");
+        }
+        for (const action of screen.actions ?? []) {
+          if (!action.label || action.label.length > 32 ||
+              (action.type === "navigate" && !ids.includes(action.target)) ||
+              !["navigate", "increment_counter", "reset_counter"].includes(action.type ?? "")) {
+            throw new Error("Ação inválida: use navigate, increment_counter ou reset_counter e destinos existentes.");
+          }
+        }
+      }
+      if (new TextEncoder().encode(appSpec).length > 12000) throw new Error("A especificação ultrapassa 12 KB.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Especificação JSON inválida.");
+      return;
+    }
     setBusy(true);
     try {
       const { data: workflowData, error: workflowError } = await supabase.functions.invoke("command-center", {
@@ -93,6 +121,7 @@ function KsicBuilderPage() {
             second_screen_message: secondScreenMessage.trim(),
             action_button_label: actionButtonLabel.trim(),
             accent_color: accentColor,
+            app_spec: appSpec,
           },
         },
       });
@@ -118,7 +147,7 @@ function KsicBuilderPage() {
         <header className="space-y-2">
           <p className="text-xs font-semibold tracking-[0.28em] text-emerald-400">KSI · FERRAMENTA INTERNA</p>
           <h1 className="text-3xl font-bold tracking-wide">KSIC App Builder</h1>
-          <p className="text-sm text-emerald-100/65">Configure duas telas Android nativas com navegação real, persistência local e sem WebView ou Capacitor.</p>
+          <p className="text-sm text-emerald-100/65">Gere de 1 a 12 telas Android nativas a partir de uma especificação JSON, com navegação e ações locais, sem WebView ou Capacitor.</p>
         </header>
 
         <section className="space-y-5 rounded-2xl border border-emerald-500/25 bg-emerald-950/20 p-5">
@@ -166,6 +195,22 @@ function KsicBuilderPage() {
               <span className="text-emerald-100/80">Mensagem</span>
               <textarea value={secondScreenMessage} onChange={event => setSecondScreenMessage(event.target.value)} maxLength={240} rows={3} className={fieldClass} />
             </label>
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-emerald-400/20 p-4">
+            <div>
+              <h3 className="text-sm font-semibold text-emerald-300">Construtor de telas e fluxos</h3>
+              <p className="mt-1 text-xs text-emerald-100/55">Defina de 1 a 12 telas e ações em JSON. O KSIC valida IDs, destinos e tipos de ação antes de compilar o APK.</p>
+            </div>
+            <textarea
+              value={appSpec}
+              onChange={event => setAppSpec(event.target.value)}
+              rows={16}
+              spellCheck={false}
+              aria-label="Especificação JSON das telas do aplicativo"
+              className={`${fieldClass} font-mono text-xs leading-relaxed`}
+            />
+            <p className="text-[11px] text-white/45">Ações disponíveis: navigate, increment_counter e reset_counter. Tamanho máximo: 12 KB.</p>
           </div>
 
           <label className="flex items-center justify-between gap-4 text-sm">
@@ -225,7 +270,7 @@ function KsicBuilderPage() {
           </div>
         </section>
 
-        <p className="text-xs leading-relaxed text-white/40">Esta versão já gera duas telas nativas com navegação de ida e volta, botão funcional e contador persistido localmente. Ainda faltam fluxos arbitrários a partir de especificação, integração Supabase por app, assinatura release e validação em aparelhos reais.</p>
+        <p className="text-xs leading-relaxed text-white/40">O gerador aceita até 12 telas declarativas, navegação validada e ações locais com contador persistido. Ainda faltam fluxos arbitrários a partir de especificação, integração Supabase por app, assinatura release e validação em aparelhos reais.</p>
       </div>
     </main>
   );
