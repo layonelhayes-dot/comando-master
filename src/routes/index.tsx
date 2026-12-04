@@ -473,7 +473,7 @@ export function KsiApp() {
                 if (isNativeBuilder) {
                   const appName = window.prompt("Nome do aplicativo:", "Meu Aplicativo KSI");
                   if (appName === null) return;
-                  if (!appName.trim() || appName.length > 50 || /[\\r\\n]/.test(appName)) {
+                  if (!appName.trim() || appName.length > 50 || /[\r\n]/.test(appName)) {
                     setGithubWorkflowMessage("O nome do aplicativo deve ter de 1 a 50 caracteres, sem quebras de linha.");
                     return;
                   }
