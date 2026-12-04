@@ -112,7 +112,7 @@ async function runGeminiChat(apiKey: string, message: string, context = "", proj
 }
 
 async function getRepository(token: string, project: string) {
-  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(project) || project === "." || project === "..") throw new Error("Nome de repositório inválido.");
+  if (typeof project !== "string" || project.length > 205) throw new Error("Nome de repositório inválido.");
   const parts = project.includes("/") ? project.split("/") : [OWNER, project];
   if (parts.length !== 2 || !parts.every(part => /^[A-Za-z0-9_.-]{1,100}$/.test(part) && part !== "." && part !== "..")) {
     throw new Error("Informe o repositório no formato proprietário/nome.");
