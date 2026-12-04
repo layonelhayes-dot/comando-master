@@ -25,6 +25,9 @@ function KsicBuilderPage() {
   const [applicationId, setApplicationId] = useState("com.ksi.meuapp");
   const [screenTitle, setScreenTitle] = useState("Bem-vindo");
   const [welcomeMessage, setWelcomeMessage] = useState("Seu aplicativo foi criado com o KSIC.");
+  const [secondScreenTitle, setSecondScreenTitle] = useState("Mais recursos");
+  const [secondScreenMessage, setSecondScreenMessage] = useState("Esta é a segunda tela nativa do seu aplicativo.");
+  const [actionButtonLabel, setActionButtonLabel] = useState("TESTAR AÇÃO NATIVA");
   const [accentColor, setAccentColor] = useState("#00FF66");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -59,8 +62,10 @@ function KsicBuilderPage() {
       setError("Use um identificador Android como com.empresa.aplicativo.");
       return;
     }
-    if (!screenTitle.trim() || screenTitle.length > 60 || !welcomeMessage.trim() || welcomeMessage.length > 240) {
-      setError("Confira o título (até 60 caracteres) e a mensagem (até 240 caracteres).");
+    if (!screenTitle.trim() || screenTitle.length > 60 || !welcomeMessage.trim() || welcomeMessage.length > 240 ||
+        !secondScreenTitle.trim() || secondScreenTitle.length > 60 || !secondScreenMessage.trim() || secondScreenMessage.length > 240 ||
+        !actionButtonLabel.trim() || actionButtonLabel.length > 32) {
+      setError("Confira os textos das duas telas e do botão (limites de 32 a 240 caracteres).");
       return;
     }
     setBusy(true);
@@ -79,7 +84,16 @@ function KsicBuilderPage() {
           project: REPOSITORY,
           workflowId: workflow.id,
           ref: BUILD_BRANCH,
-          inputs: { app_name: appName.trim(), application_id: applicationId.trim(), screen_title: screenTitle.trim(), welcome_message: welcomeMessage.trim(), accent_color: accentColor },
+          inputs: {
+            app_name: appName.trim(),
+            application_id: applicationId.trim(),
+            screen_title: screenTitle.trim(),
+            welcome_message: welcomeMessage.trim(),
+            second_screen_title: secondScreenTitle.trim(),
+            second_screen_message: secondScreenMessage.trim(),
+            action_button_label: actionButtonLabel.trim(),
+            accent_color: accentColor,
+          },
         },
       });
       if (dispatchError) throw dispatchError;
@@ -93,6 +107,8 @@ function KsicBuilderPage() {
     }
   };
 
+  const fieldClass = "w-full rounded-lg border border-emerald-900 bg-black/40 px-3 py-3 text-white outline-none focus:border-emerald-400";
+
   return (
     <main className="min-h-screen bg-[#050a07] px-4 py-8 text-white">
       <div className="mx-auto max-w-2xl space-y-6">
@@ -102,7 +118,7 @@ function KsicBuilderPage() {
         <header className="space-y-2">
           <p className="text-xs font-semibold tracking-[0.28em] text-emerald-400">KSI · FERRAMENTA INTERNA</p>
           <h1 className="text-3xl font-bold tracking-wide">KSIC App Builder</h1>
-          <p className="text-sm text-emerald-100/65">Configure um aplicativo Android nativo. O KSIC compila Kotlin e Android Views em um APK independente de WebView e Capacitor.</p>
+          <p className="text-sm text-emerald-100/65">Configure duas telas Android nativas com navegação real, persistência local e sem WebView ou Capacitor.</p>
         </header>
 
         <section className="space-y-5 rounded-2xl border border-emerald-500/25 bg-emerald-950/20 p-5">
@@ -110,29 +126,47 @@ function KsicBuilderPage() {
             <Smartphone className="text-emerald-300" />
             <div>
               <h2 className="font-semibold">Identidade do aplicativo</h2>
-              <p className="text-xs text-emerald-100/55">Os campos serão usados para personalizar o APK gerado.</p>
+              <p className="text-xs text-emerald-100/55">Nome e identificador usados na compilação do APK.</p>
             </div>
           </div>
 
           <label className="block space-y-2 text-sm">
             <span className="text-emerald-100/80">Nome do aplicativo</span>
-            <input value={appName} onChange={event => setAppName(event.target.value)} maxLength={50} className="w-full rounded-lg border border-emerald-900 bg-black/40 px-3 py-3 text-white outline-none focus:border-emerald-400" />
+            <input value={appName} onChange={event => setAppName(event.target.value)} maxLength={50} className={fieldClass} />
           </label>
 
           <label className="block space-y-2 text-sm">
             <span className="text-emerald-100/80">Identificador Android</span>
-            <input value={applicationId} onChange={event => setApplicationId(event.target.value)} maxLength={150} autoCapitalize="none" className="w-full rounded-lg border border-emerald-900 bg-black/40 px-3 py-3 font-mono text-white outline-none focus:border-emerald-400" />
+            <input value={applicationId} onChange={event => setApplicationId(event.target.value)} maxLength={150} autoCapitalize="none" className={`${fieldClass} font-mono`} />
           </label>
 
-          <label className="block space-y-2 text-sm">
-            <span className="text-emerald-100/80">Título da tela inicial</span>
-            <input value={screenTitle} onChange={event => setScreenTitle(event.target.value)} maxLength={60} className="w-full rounded-lg border border-emerald-900 bg-black/40 px-3 py-3 text-white outline-none focus:border-emerald-400" />
-          </label>
+          <div className="space-y-3 rounded-xl border border-white/10 p-4">
+            <h3 className="text-sm font-semibold text-emerald-300">Tela 1 · Início</h3>
+            <label className="block space-y-2 text-sm">
+              <span className="text-emerald-100/80">Título</span>
+              <input value={screenTitle} onChange={event => setScreenTitle(event.target.value)} maxLength={60} className={fieldClass} />
+            </label>
+            <label className="block space-y-2 text-sm">
+              <span className="text-emerald-100/80">Mensagem</span>
+              <textarea value={welcomeMessage} onChange={event => setWelcomeMessage(event.target.value)} maxLength={240} rows={3} className={fieldClass} />
+            </label>
+            <label className="block space-y-2 text-sm">
+              <span className="text-emerald-100/80">Texto do botão de ação</span>
+              <input value={actionButtonLabel} onChange={event => setActionButtonLabel(event.target.value)} maxLength={32} className={fieldClass} />
+            </label>
+          </div>
 
-          <label className="block space-y-2 text-sm">
-            <span className="text-emerald-100/80">Mensagem de boas-vindas</span>
-            <textarea value={welcomeMessage} onChange={event => setWelcomeMessage(event.target.value)} maxLength={240} rows={3} className="w-full resize-y rounded-lg border border-emerald-900 bg-black/40 px-3 py-3 text-white outline-none focus:border-emerald-400" />
-          </label>
+          <div className="space-y-3 rounded-xl border border-white/10 p-4">
+            <h3 className="text-sm font-semibold text-emerald-300">Tela 2 · Conteúdo</h3>
+            <label className="block space-y-2 text-sm">
+              <span className="text-emerald-100/80">Título</span>
+              <input value={secondScreenTitle} onChange={event => setSecondScreenTitle(event.target.value)} maxLength={60} className={fieldClass} />
+            </label>
+            <label className="block space-y-2 text-sm">
+              <span className="text-emerald-100/80">Mensagem</span>
+              <textarea value={secondScreenMessage} onChange={event => setSecondScreenMessage(event.target.value)} maxLength={240} rows={3} className={fieldClass} />
+            </label>
+          </div>
 
           <label className="flex items-center justify-between gap-4 text-sm">
             <span className="text-emerald-100/80">Cor principal</span>
@@ -143,12 +177,19 @@ function KsicBuilderPage() {
           </label>
 
           <div className="rounded-xl border border-white/10 bg-black/30 p-4">
-            <p className="mb-3 text-[10px] font-semibold tracking-[0.2em] text-emerald-400">PRÉVIA</p>
-            <div className="rounded-lg p-4 text-center" style={{ backgroundColor: "#070e0a" }}>
-              <p className="text-xs font-bold tracking-widest" style={{ color: accentColor }}>{appName.toUpperCase()}</p>
-              <p className="mt-4 text-2xl font-semibold">{screenTitle}</p>
-              <p className="mt-2 text-sm text-white/60">{welcomeMessage}</p>
-              <div className="mt-4 rounded-md py-2 text-xs font-bold text-black" style={{ backgroundColor: accentColor }}>TESTAR AÇÃO NATIVA</div>
+            <p className="mb-3 text-[10px] font-semibold tracking-[0.2em] text-emerald-400">PRÉVIA · DUAS TELAS</p>
+            <div className="space-y-3 rounded-lg p-4 text-center" style={{ backgroundColor: "#070e0a" }}>
+              <div>
+                <p className="text-xs font-bold tracking-widest" style={{ color: accentColor }}>{appName.toUpperCase()}</p>
+                <p className="mt-3 text-xl font-semibold">{screenTitle}</p>
+                <p className="mt-1 text-sm text-white/60">{welcomeMessage}</p>
+                <div className="mt-3 rounded-md py-2 text-xs font-bold text-black" style={{ backgroundColor: accentColor }}>{actionButtonLabel}</div>
+              </div>
+              <div className="border-t border-white/10 pt-3">
+                <p className="text-xl font-semibold">{secondScreenTitle}</p>
+                <p className="mt-1 text-sm text-white/60">{secondScreenMessage}</p>
+                <p className="mt-3 text-xs text-emerald-300">← Voltar ao início</p>
+              </div>
             </div>
           </div>
 
@@ -184,7 +225,7 @@ function KsicBuilderPage() {
           </div>
         </section>
 
-        <p className="text-xs leading-relaxed text-white/40">Esta versão gera uma tela inicial nativa personalizável e demonstra persistência local. Integrações Supabase por aplicativo, telas funcionais adicionais, assinatura de release e validação em aparelhos reais ainda exigem etapas específicas; não são simuladas por este gerador.</p>
+        <p className="text-xs leading-relaxed text-white/40">Esta versão já gera duas telas nativas com navegação de ida e volta, botão funcional e contador persistido localmente. Ainda faltam fluxos arbitrários a partir de especificação, integração Supabase por app, assinatura release e validação em aparelhos reais.</p>
       </div>
     </main>
   );
