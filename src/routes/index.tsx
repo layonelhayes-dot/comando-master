@@ -16,6 +16,9 @@ export const Route = createFileRoute("/")({ component: Index });
 
 type Mode = "Criar" | "Conversar" | "Analisar";
 type Message = { role: "user" | "assistant"; text: string; agent?: string };
+const initialProjectMessages: Message[] = [
+  { role: "assistant", agent: "STINGER", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
+];
 
 export function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
@@ -102,9 +105,7 @@ export function KsiApp() {
   }, []);
   const [draft, setDraft] = useState("");
   const chatScrollRef = useRef<HTMLElement | null>(null);
-  const [messages, setMessages] = useState<Message[]>([
-    { role: "assistant", agent: "STINGER", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
-  ]);
+  const [messages, setMessages] = useState<Message[]>(initialProjectMessages.map(message => ({ ...message })));
   const [planReady, setPlanReady] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
@@ -115,6 +116,10 @@ export function KsiApp() {
   const [attachments, setAttachments] = useState<string[]>([]);
   const [pendingRequest, setPendingRequest] = useState("");
   const [persistenceReady, setPersistenceReady] = useState(false);
+  const projectSessionsRef = useRef<KsiSnapshot["projectSessions"]>({});
+  const activeProjectRef = useRef(project);
+  const messagesRef = useRef(messages);
+  const pendingRequestRef = useRef(pendingRequest);
 
   useEffect(() => {
     let active = true;
@@ -122,11 +127,17 @@ export function KsiApp() {
       if (!active) return;
       if (snapshot) {
         setMode(snapshot.mode);
-        // Restore the exact project selected in the previous session.
-        // "molde-master" is a separate repository/project and must never be rewritten.
-        setProject(snapshot.project.includes("/") ? snapshot.project : `layonelhayes-dot/${snapshot.project}`);
+        // Restore each project's isolated history and draft; never mix messages
+        // from molde-master, KSI or another repository into the active context.
+        const restoredProject = snapshot.project.includes("/") ? snapshot.project : `layonelhayes-dot/${snapshot.project}`;
+        projectSessionsRef.current = { ...snapshot.projectSessions };
+        delete projectSessionsRef.current[restoredProject];
+        activeProjectRef.current = restoredProject;
+        messagesRef.current = snapshot.messages.length ? snapshot.messages : initialProjectMessages.map(message => ({ ...message }));
+        pendingRequestRef.current = snapshot.pendingRequest;
+        setProject(restoredProject);
         setChatVisible(snapshot.chatVisible);
-        if (snapshot.messages.length) setMessages(snapshot.messages);
+        setMessages(messagesRef.current);
         setPendingRequest(snapshot.pendingRequest);
       }
       setPersistenceReady(true);
@@ -136,6 +147,34 @@ export function KsiApp() {
     });
     return () => { active = false; };
   }, []);
+
+  // Troca histórico e rascunho atomicamente ao alternar o repositório ativo.
+  // Somente o histórico do projeto anterior é arquivado; o próximo projeto nunca
+  // recebe mensagens ou solicitações pendentes de outro repositório.
+  useEffect(() => {
+    if (!persistenceReady) return;
+    if (activeProjectRef.current !== project) {
+      const previousProject = activeProjectRef.current;
+      const nextSession = projectSessionsRef.current[project] ?? {
+        messages: initialProjectMessages.map(message => ({ ...message })),
+        pendingRequest: "",
+      };
+      const remaining = Object.entries(projectSessionsRef.current).filter(([key]) => key !== previousProject && key !== project);
+      remaining.push([previousProject, {
+        messages: messagesRef.current.slice(-8).map(message => ({ ...message, text: message.text.slice(0, 1_000) })),
+        pendingRequest: pendingRequestRef.current.slice(0, 1_000),
+      }]);
+      projectSessionsRef.current = Object.fromEntries(remaining.slice(-5));
+      activeProjectRef.current = project;
+      messagesRef.current = nextSession.messages;
+      pendingRequestRef.current = nextSession.pendingRequest;
+      setMessages(nextSession.messages);
+      setPendingRequest(nextSession.pendingRequest);
+      return;
+    }
+    messagesRef.current = messages;
+    pendingRequestRef.current = pendingRequest;
+  }, [persistenceReady, project, messages, pendingRequest]);
 
   // Mantém a conversa na mensagem mais recente, inclusive ao reabrir o app.
   useEffect(() => {
@@ -149,9 +188,9 @@ export function KsiApp() {
   }, [persistenceReady, chatVisible, messages, isThinking, isExecuting]);
 
   useEffect(() => {
-    if (!persistenceReady) return;
+    if (!persistenceReady || messagesRef.current !== messages || pendingRequestRef.current !== pendingRequest) return;
     const timer = window.setTimeout(() => {
-      void saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest }).catch((error) => {
+      void saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current }).catch((error) => {
         console.warn("[KSI storage] Não foi possível salvar a sessão.", error);
       });
     }, 700);
@@ -160,8 +199,8 @@ export function KsiApp() {
 
   useEffect(() => {
     const retrySync = () => {
-      if (!persistenceReady) return;
-      const snapshot: KsiSnapshot = { version: 1, updatedAt: new Date().toISOString(), mode, project, chatVisible, messages, pendingRequest };
+      if (!persistenceReady || messagesRef.current !== messages || pendingRequestRef.current !== pendingRequest) return;
+      const snapshot: KsiSnapshot = { version: 2, updatedAt: new Date().toISOString(), mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current };
       void syncKsiSnapshot(snapshot);
     };
     window.addEventListener("online", retrySync);
