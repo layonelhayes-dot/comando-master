@@ -37,6 +37,16 @@ describe("KSI chat credential intake", () => {
     expect(parsed?.sanitizedMessage).not.toContain("sb_publishable_test");
   });
 
+  it("redacts credentials embedded inside ordinary sentences", () => {
+    const parsed = extractSupabaseCredentials(
+      "Por favor, conecte usando SUPABASE_SECRET_KEY=sb_secret_inline123 e mantenha essa chave privada.",
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.credentials.secretKey).toBe("sb_secret_inline123");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_secret_inline123");
+    expect(parsed?.sanitizedMessage).toContain("[CREDENCIAL SUPABASE RECEBIDA E OCULTADA]");
+  });
+
   it("does not intercept ordinary chat messages", () => {
     expect(extractSupabaseCredentials("Crie um app com login e painel administrativo.")).toBeNull();
   });
