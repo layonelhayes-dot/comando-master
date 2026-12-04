@@ -5,7 +5,7 @@
 **Princípio arquitetural:** KSIC é uma ferramenta interna do KSI. Não é um segundo aplicativo nem o host que executa o próprio KSI.
 
 ## 1. Runtime e módulos
-**Estado:** fundação existente. Runtime com boot/stop, registry, dependências, capacidades e health checks. Próximos itens: eventos, permissões por capacidade, erros estruturados, isolamento e testes de ciclo de vida.
+**Estado:** runtime com boot/stop, registry, dependências, capacidades, health checks e barramento de eventos em memória. O SDK expõe `ksi.events.on/emit`; eventos de ciclo de vida incluem `runtime.starting/ready/degraded/stopped` e `module.starting/ready/degraded`. O barramento valida nomes, limita 100 listeners por evento, permite unsubscribe e isola exceções de listeners. Próximos itens: permissões por capacidade, erros estruturados, isolamento e testes de ciclo de vida.
 
 ## 2. Host Android independente
 **Estado:** ponte KSI de primeira parte existe, mas está instalada no projeto Android gerado pelo Capacitor. Próximos itens: projeto Android host próprio, Activity, WebView lifecycle, navegação, intents, deep links, file chooser, back handling, bridge e migração segura de dados. Não remover Capacitor antes de paridade validada.
@@ -26,7 +26,7 @@
 **Estado:** API inicial `ksi` exportada. Próximos itens: pacote SDK versionado, documentação, tipos estáveis, eventos, permissões, erros, scaffolding e exemplos híbridos/nativos.
 
 ## 8. Diagnósticos
-**Estado:** serviço inicial read-only em `runKsiDiagnostics`. Próximos itens: tela no KSI, logs, status por módulo/API, Supabase/outbox, testes sob demanda de hardware, exportação de relatório e diagnóstico de build.
+**Estado:** serviço read-only em `runKsiDiagnostics` verifica runtime, ponte nativa, integridade do registry/dependências e conectividade. Próximos itens: tela no KSI, logs, status detalhado por API, Supabase/outbox, testes sob demanda de hardware, exportação de relatório e diagnóstico de build.
 
 ## Incrementos implementados nesta etapa
 
@@ -43,11 +43,14 @@
 
 - As ações privilegiadas do Command Center (leitura/dispatch GitHub, análise e execução de alterações) exigem o e-mail configurado em `KSI_ALLOWED_EMAIL` e e-mail confirmado na sessão Supabase; contas comuns ou não verificadas não podem disparar builds nem modificar o repositório central.
 - As chamadas Gemini usam o cabeçalho `x-goog-api-key`; a chave não é mais colocada na URL da requisição, reduzindo exposição em logs e rastreamento HTTP.
+- O executor STINGER limita cada arquivo gerado a 100 KB e o patch completo a 300 KB, bloqueia caminhos fora das raízes permitidas e rejeita conteúdo com padrões conhecidos de credenciais e chaves privadas antes de criar blobs/PR.
+- O barramento de eventos KSIC possui testes automatizados para entrega, unsubscribe, limite de listeners, validação de nomes e isolamento de falhas.
 - O workflow de validação é disparado automaticamente em pushes da branch `android/local-native-app`, além de PRs e execução manual.
 - O deploy falha se a chave de serviço do Supabase estiver ausente, pois o cofre criptografado depende dessa credencial server-side. O workflow aceita os aliases de secret já suportados pela Edge Function.
 - A validação anterior passou na execução `47245838904` para o commit `9a70406862e2836521864bd2dcf94e46167d77ea`, incluindo testes/build web e compilação do template Android anterior.
 - O deploy da Edge Function Command Center passou na execução `47245838774` para o mesmo commit.
-- A implementação declarativa multi-telas está aguardando validação CI após o commit `d69dcd09f856249007d1044e86f5564cb8ff4897`; conferir as execuções mais recentes antes de considerar aprovada.
+- O template Kotlin teve removida uma declaração duplicada de `onBackPressed`, causa identificada da falha de compilação anterior.
+- As novas alterações de runtime, SDK, diagnósticos e guardrails do STINGER estão aguardando a conclusão dos workflows disparados no commit mais recente; não considerar aprovadas até CI verde.
 - CI e deploy não comprovam instalação/execução em aparelho físico, uso real de hardware ou assinatura de release.
 - O PR #5 continua aberto para revisão; não foi mesclado nesta etapa.
 
