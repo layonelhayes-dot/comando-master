@@ -7,7 +7,7 @@ async function digest(value: string) {
   const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(value));
   return [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
-function html(message: string, form = "") {
+function escapeHtml(value: string) { return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\\\"", "&quot;").replaceAll("\\'", "&#39;"); }\nfunction html(message: string, form = "") {
   return new Response(`<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width"><title>KSI — Controle de acesso</title><body style="margin:0;background:#050a07;color:#eaffef;font:16px system-ui;display:grid;min-height:100vh;place-items:center"><main style="max-width:520px;margin:24px;padding:28px;border:1px solid #00ff6680;border-radius:18px;background:#06100b"><h2 style="color:#9dffb8">KSI — Controle de acesso</h2><p>${message}</p>${form}</main></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
 async function sendEmail(apiKey: string, to: string, subject: string, htmlBody: string) {
@@ -67,11 +67,11 @@ Deno.serve(async req => {
     const { error: requestError } = await admin.from("ksi_access_requests").insert({ user_id: userId, token_hash: await digest(token) });
     if (requestError) { await admin.auth.admin.deleteUser(userId); throw requestError; }
     const base = `${supabaseUrl}/functions/v1/ksi-access`;
-    const approve = `${base}?token=${encodeURIComponent(token)}&decision=approve`;
+    const safeEmail = escapeHtml(email);\n    const approve = `${base}?token=${encodeURIComponent(token)}&decision=approve`;
     const reject = `${base}?token=${encodeURIComponent(token)}&decision=reject`;
     const adminEmail = Deno.env.get("KSI_ACCESS_ADMIN_EMAIL") ?? "layonelff10@gmail.com";
     try {
-      await sendEmail(resend, adminEmail, "Nova solicitação de acesso ao KSI", `<div style="font-family:Arial;color:#17251b"><h2>Nova solicitação de acesso ao KSI</h2><p><b>E-mail:</b> ${email}</p><p>Analise a solicitação e escolha uma ação:</p><p><a href="${approve}" style="display:inline-block;padding:12px 18px;background:#087b36;color:white;text-decoration:none;border-radius:8px">Aprovar acesso</a> <a href="${reject}" style="display:inline-block;padding:12px 18px;background:#a32121;color:white;text-decoration:none;border-radius:8px">Rejeitar acesso</a></p><p>Os links expiram em 48 horas e só podem ser usados uma vez.</p></div>`);
+      await sendEmail(resend, adminEmail, "Nova solicitação de acesso ao KSI", `<div style="font-family:Arial;color:#17251b"><h2>Nova solicitação de acesso ao KSI</h2><p><b>E-mail:</b> ${safeEmail}</p><p>Analise a solicitação e escolha uma ação:</p><p><a href="${approve}" style="display:inline-block;padding:12px 18px;background:#087b36;color:white;text-decoration:none;border-radius:8px">Aprovar acesso</a> <a href="${reject}" style="display:inline-block;padding:12px 18px;background:#a32121;color:white;text-decoration:none;border-radius:8px">Rejeitar acesso</a></p><p>Os links expiram em 48 horas e só podem ser usados uma vez.</p></div>`);
     } catch (error) {
       await admin.from("ksi_access_requests").delete().eq("user_id", userId);
       await admin.from("ksi_members").delete().eq("user_id", userId);
