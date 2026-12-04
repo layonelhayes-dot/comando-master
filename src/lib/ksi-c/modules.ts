@@ -3,7 +3,7 @@ import type { KsiCCapability, KsiCModule, KsiCModuleInfo, KsiCModuleState } from
 const ALLOWED_CAPABILITIES = new Set<KsiCCapability>([
   "device.read", "network.read", "camera.permission", "camera.capture",
   "storage.read", "storage.write", "file.read", "file.write",
-  "notification.schedule", "cloud.sync",
+  "notification.schedule",
 ]);
 
 const modules = new Map<string, KsiCModule>();
