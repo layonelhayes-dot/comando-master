@@ -768,7 +768,7 @@ Deno.serve(async (req) => {
     const action = body.action;
     // All KSI capabilities are equal for every approved member. The membership
     // check is server-side and uses the service role; client metadata is never trusted.
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
     if (!serviceKey) return json({ error: "A autorização de membros não está configurada no servidor." }, 503);
     const membershipClient = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
