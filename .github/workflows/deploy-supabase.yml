@@ -42,80 +42,17 @@ jobs:
         with:
           version: 2.67.1
 
-      - name: Deploy Edge Function and configure server secrets
+      - name: Deploy Command Center Edge Function and verify server secrets
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_ID: yhesbpspjprmeuehxwyp
           COMMAND_CENTER_GITHUB_TOKEN: ${{ secrets.COMMAND_CENTER_GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           KSI_INTEGRATION_ENCRYPTION_KEY: ${{ secrets.KSI_INTEGRATION_ENCRYPTION_KEY }}
         run: |
           set -e
-          migration_pending=false
-          if [ -n "$SUPABASE_DB_PASSWORD" ]; then
-            supabase db push --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD" --yes
-          else
-            migration_sql="$(cat supabase/migrations/20261203000100_ksi_integration_vault.sql)"
-            migration_payload="$(jq -n --arg query "$migration_sql" --arg name "20261203000100_ksi_integration_vault" '{query: $query, name: $name}')"
-            migration_status="$(curl -sS -o /tmp/ksi-migration-response.json -w "%{http_code}" \
-              --request POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/database/migrations" \
-              --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-              --header "Content-Type: application/json" \
-              --data "$migration_payload")"
-            if [ "$migration_status" = "200" ] || [ "$migration_status" = "201" ]; then
-              echo "KSI integration vault database migration applied through the Supabase Management API."
-            else
-              echo "Migration endpoint returned HTTP $migration_status; attempting the SQL query endpoint with database_write permission."
-              cat /tmp/ksi-migration-response.json
-              # First check whether the migration was already applied manually or in an earlier run.
-              health_sql="SELECT to_regclass('public.ksi_integrations') IS NOT NULL AS table_exists, COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.ksi_integrations')), false) AS rls_enabled, CASE WHEN to_regclass('public.ksi_integrations') IS NULL THEN false ELSE has_table_privilege('anon', 'public.ksi_integrations', 'SELECT') END AS anon_can_select, CASE WHEN to_regclass('public.ksi_integrations') IS NULL THEN false ELSE has_table_privilege('authenticated', 'public.ksi_integrations', 'SELECT') END AS authenticated_can_select, CASE WHEN to_regclass('public.ksi_integrations') IS NULL THEN false ELSE has_table_privilege('service_role', 'public.ksi_integrations', 'SELECT') AND has_table_privilege('service_role', 'public.ksi_integrations', 'INSERT') AND has_table_privilege('service_role', 'public.ksi_integrations', 'UPDATE') AND has_table_privilege('service_role', 'public.ksi_integrations', 'DELETE') END AS service_role_can_manage"
-              health_payload="$(jq -n --arg query "$health_sql" '{query: $query, read_only: true}')"
-              health_status="$(curl -sS -o /tmp/ksi-vault-health.json -w "%{http_code}" \
-                --request POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/database/query" \
-                --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-                --header "Content-Type: application/json" \
-                --data "$health_payload")"
-              if [ "$health_status" = "201" ] && jq -e '((if type == "array" then .[0] else . end) | .table_exists == true and .rls_enabled == true and .anon_can_select == false and .authenticated_can_select == false and .service_role_can_manage == true)' /tmp/ksi-vault-health.json >/dev/null; then
-                echo "KSI integration vault schema, RLS and service-role privileges are already configured."
-              else
-                # The query endpoint requires database_write rather than database_migrations_write.
-                # The migration contains simple idempotent statements; execute each statement separately.
-                statement=""
-              statement_number=0
-              while IFS= read -r line || [ -n "$line" ]; do
-                case "$line" in ""|--*) continue ;; esac
-                statement="$statement $line"
-                if [[ "$line" == *";" ]]; then
-                  sql="${statement%;}"
-                  payload="$(jq -n --arg query "$sql" '{query: $query, read_only: false}')"
-                  status="$(curl -sS -o /tmp/ksi-query-response.json -w "%{http_code}" \
-                    --request POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/database/query" \
-                    --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-                    --header "Content-Type: application/json" \
-                    --data "$payload")"
-                  if [ "$status" != "200" ] && [ "$status" != "201" ]; then
-                    echo "::warning::Could not apply KSI vault SQL statement $((statement_number + 1)) (HTTP $status). Grant database_write or database_migrations_write to SUPABASE_ACCESS_TOKEN, or configure SUPABASE_DB_PASSWORD."
-                    cat /tmp/ksi-query-response.json
-                    migration_pending=true
-                    break
-                  fi
-                  statement_number=$((statement_number + 1))
-                  statement=""
-                fi
-              done < supabase/migrations/20261203000100_ksi_integration_vault.sql
-              if [ "$migration_pending" = false ] && [ -n "$statement" ]; then
-                echo "::error::Unterminated SQL statement in KSI integration vault migration."
-                exit 1
-              fi
-              if [ "$migration_pending" = false ]; then
-                echo "KSI integration vault database migration applied through the SQL query endpoint ($statement_number statements)."
-              fi
-              fi
-            fi
-          fi
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
           existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
           missing=()
@@ -124,7 +61,6 @@ jobs:
               missing+=("$name")
             fi
           done
-          # Accept the user-created lowercase alias: Supabase reserves SUPABASE_* names.
           if ! printf '%s' "$existing_secrets" | jq -e '.[] | select(.name == "SUPABASE_SERVICE_ROLE_KEY" or .name == "service_role_key" or .name == "SERVICE_ROLE_KEY")' >/dev/null; then
             if [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
               missing+=("SUPABASE_SERVICE_ROLE_KEY")
@@ -157,8 +93,4 @@ jobs:
             else
               echo "::warning::Nenhum segredo novo disponível para configurar no Supabase."
             fi
-          fi
-          if [ "$migration_pending" = true ]; then
-            echo "::error::Command Center deployed, but the KSI integration vault migration is still pending. Add database_write or database_migrations_write to SUPABASE_ACCESS_TOKEN, or set SUPABASE_DB_PASSWORD, then rerun this workflow."
-            exit 1
           fi
