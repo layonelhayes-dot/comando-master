@@ -3,16 +3,21 @@
 This is a standalone Android application template built with Kotlin and Android Views.
 It does not embed a WebView and does not use React or Capacitor.
 
-The GitHub Actions workflow `.github/workflows/ksic-native-android.yml` accepts:
+The KSIC App Builder and workflow `.github/workflows/ksic-native-android.yml` accept:
 - app display name and Android application ID
-- initial screen title and welcome message
-- primary accent color
+- first-screen title and welcome message
+- second-screen title and message
+- primary action button label and accent color
 
-It validates those values, compiles a native APK and uploads it as the
-`ksic-native-debug-apk` artifact. The starter demonstrates native UI and local
-persistence through Android SharedPreferences. It is a generator foundation:
-product-specific screens, backend integration, hardware capabilities, automated
-release signing and on-device tests still need to be added for each app's spec.
+The generated APK contains two native screens with forward/back navigation, a working
+local action counter, and persistence through Android SharedPreferences. The workflow
+validates all input values, compiles a debug APK and uploads it as the
+`ksic-native-debug-apk` artifact.
+
+This is a reusable native starter, not yet an arbitrary natural-language app generator.
+Dynamic screen counts, custom forms and data models, per-app Supabase integration,
+hardware capabilities, automated release signing and on-device tests still need to be
+implemented and validated for each app specification.
 
 Build locally with Android SDK + JDK 17:
 ```sh
