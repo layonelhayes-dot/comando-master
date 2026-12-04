@@ -28,6 +28,14 @@
 ## 8. Diagnósticos
 **Estado:** serviço inicial read-only em `runKsiDiagnostics`. Próximos itens: tela no KSI, logs, status por módulo/API, Supabase/outbox, testes sob demanda de hardware, exportação de relatório e diagnóstico de build.
 
+## Incrementos implementados nesta etapa
+
+- O cofre Supabase agora possui a ação `integration-test`: a Edge Function recupera e descriptografa as credenciais somente no servidor, valida o endpoint Auth do projeto e devolve apenas o resultado/status, nunca os valores secretos.
+- O módulo frontend `testProjectSupabaseIntegration` chama essa verificação sem expor as credenciais.
+- O deploy verifica e configura `KSI_ALLOWED_EMAIL` como segredo da Edge Function, para que a autorização administrativa fail-closed não bloqueie todos os administradores após a implantação.
+- O KSIC Builder apresenta histórico de compilações, estados e links para as execuções/artefatos no GitHub Actions.
+- A branch de implementação foi atualizada com o workflow de validação existente em `main`; o PR está sem divergência de base, mas os checks ainda não foram iniciados/registrados.
+
 ## Controles de acesso e validação CI
 
 - As ações privilegiadas do Command Center (leitura/dispatch GitHub, análise e execução de alterações) exigem o e-mail configurado em `KSI_ALLOWED_EMAIL`; contas autenticadas comuns não podem disparar builds nem modificar o repositório central.
