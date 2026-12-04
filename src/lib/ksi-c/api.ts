@@ -14,7 +14,7 @@ import {
   setKsiLocalValue,
 } from "../ksi-core/native";
 
-export const ksi = Object.freeze({
+export const ksi = Object.freeze({\n  events: Object.freeze({\n    on: onKsiEvent,\n    emit: emitKsiEvent,\n  }),
   device: Object.freeze({
     getInfo: getKsiDeviceInfo,
   }),
