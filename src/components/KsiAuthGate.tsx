@@ -21,7 +21,6 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
-  const [signupMode, setSignupMode] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
 
   useEffect(() => {
@@ -133,35 +132,6 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     }
   };
 
-  const signUp = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const targetEmail = email.trim().toLowerCase();
-      if (!targetEmail) throw new Error("Informe um e-mail válido.");
-      const emailRedirectTo = Capacitor.isNativePlatform()
-        ? KSI_RECOVERY_REDIRECT
-        : `${window.location.origin}/`;
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email: targetEmail,
-        password,
-        options: { emailRedirectTo, data: { full_name: "Usuário KSI" } },
-      });
-      if (signUpError) throw signUpError;
-      if (data.session) {
-        setNotice("Conta criada e sessão iniciada. O KSI está pronto.");
-      } else {
-        setNotice("Cadastro enviado! Confirme o endereço pelo link enviado por e-mail. Depois volte ao KSI e faça login.");
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível criar a conta.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const requestPasswordReset = async () => {
     setBusy(true);
     setError("");
@@ -220,20 +190,15 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
   );
   if (!session) return (
     <main style={gateStyle}>
-      <form onSubmit={signupMode ? signUp : signIn} style={cardStyle}>
+      <form onSubmit={signIn} style={cardStyle}>
         <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 112, height: 112, objectFit: "contain" }} /></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> {signupMode ? "CRIAR CONTA KSI" : "ACESSO AO KSI"}</div>
-        <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>{signupMode ? "Crie sua conta para acessar o KSI." : "Entre com sua conta KSI."}</p>
+        <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> ACESSO PRIVADO AO KSI</div>
+        <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>"Acesso exclusivo. Entre com suas credenciais autorizadas."</p>
         <label style={labelStyle}>E-MAIL<input style={fieldStyle} type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
-        {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete={signupMode ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} required /></label>}
+        {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>}
         {error && <p style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }} role="alert">{error}</p>}
         {notice && <p style={{ color: "#9dffb8", fontSize: 12, lineHeight: 1.6 }} role="status">{notice}</p>}
-        {signupMode ? (
-          <>
-            <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "CRIANDO CONTA..." : "CRIAR CONTA"}</button>
-            <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setSignupMode(false); setPassword(""); setError(""); setNotice(""); }}>VOLTAR AO LOGIN</button>
-          </>
-        ) : forgotMode ? (
+        {forgotMode ? (
           <>
             <button style={buttonStyle} type="button" disabled={busy} onClick={() => void requestPasswordReset()}>{busy ? "ENVIANDO..." : "ENVIAR LINK DE RECUPERAÇÃO"}</button>
             <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setForgotMode(false); setError(""); setNotice(""); }}><ArrowLeft size={14} style={{ verticalAlign: "middle", marginRight: 7 }}/> VOLTAR AO LOGIN</button>
@@ -242,7 +207,6 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
           <>
             <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "ENTRANDO..." : "ENTRAR"}</button>
             <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40", color: "#9dffb8" }} type="button" onClick={() => { setForgotMode(true); setError(""); setNotice(""); }}>ESQUECI MINHA SENHA</button>
-            <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40", color: "#9dffb8" }} type="button" onClick={() => { setSignupMode(true); setForgotMode(false); setError(""); setNotice(""); }}>CRIAR CONTA</button>
           </>
         )}
       </form>
