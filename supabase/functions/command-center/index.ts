@@ -380,15 +380,25 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   if (!pull.head.repo || pull.head.repo.full_name.toLowerCase() !== repo.repository.toLowerCase()) {
     throw new Error("Por segurança, o STINGER só corrige PRs cuja branch está no mesmo repositório.");
   }
-  const [checks, statuses] = await Promise.all([
-    github<{check_runs:Array<{id:number;name:string;conclusion:string|null;status:string;html_url:string}>}>(keys.github,
-      `/repos/${repo.repository}/commits/${pull.head.sha}/check-runs?per_page=100`),
+  type CheckRun = {id:number;name:string;conclusion:string|null;status:string;html_url:string};
+  type WorkflowRun = {id:number;name:string;status:string;conclusion:string|null;html_url:string};
+  const [checksResult,statusResult,runsResult] = await Promise.allSettled([
+    github<{check_runs:CheckRun[]}>(keys.github,`/repos/${repo.repository}/commits/${pull.head.sha}/check-runs?per_page=100`),
     github<{state:string;statuses:Array<{context:string;state:string;description:string|null;target_url:string|null}>}>(keys.github,
-      `/repos/${repo.repository}/commits/${pull.head.sha}/status`)
+      `/repos/${repo.repository}/commits/${pull.head.sha}/status`),
+    github<{workflow_runs:WorkflowRun[]}>(keys.github,
+      `/repos/${repo.repository}/actions/runs?head_sha=${pull.head.sha}&per_page=30`)
   ]);
-  const failed = (checks.check_runs ?? []).filter(check =>
+  if (checksResult.status === "rejected" && runsResult.status === "rejected" && statusResult.status === "rejected") {
+    throw new Error("Não foi possível consultar Checks, Actions ou status desta PR.");
+  }
+  const checks = checksResult.status === "fulfilled" ? checksResult.value.check_runs : [];
+  const statuses = statusResult.status === "fulfilled" ? statusResult.value : {state:"pending",statuses:[]};
+  const runs = runsResult.status === "fulfilled" ? runsResult.value.workflow_runs : [];
+  const failed = checks.filter(check =>
     check.status === "completed" && ["failure","timed_out","action_required"].includes(check.conclusion ?? ""));
-  if (!failed.length && statuses.state !== "failure" && statuses.state !== "error") {
+  const failedRuns = runs.filter(run => run.status === "completed" && ["failure","timed_out"].includes(run.conclusion ?? ""));
+  if (!failed.length && !failedRuns.length && statuses.state !== "failure" && statuses.state !== "error") {
     throw new Error("Não há checks com falha confirmada nesta Pull Request. Nenhuma alteração foi feita.");
   }
   const evidence: string[] = [];
@@ -398,17 +408,36 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
       const annotations = await github<Array<{path?:string;start_line?:number;end_line?:number;message?:string;annotation_level?:string}>>(keys.github,
         `/repos/${repo.repository}/check-runs/${check.id}/annotations?per_page=50`);
       for (const item of annotations.slice(0, 15)) {
-        evidence.push(`DIAGNÓSTICO [${item.annotation_level ?? "failure"}] ${item.path ?? "workflow"}:${item.start_line ?? "?"}-${item.end_line ?? item.start_line ?? "?"}: ${(item.message ?? "").replace(/[\r\n]+/g," ").slice(0,700)}`);
+        evidence.push(`DIAGNÓSTICO [${item.annotation_level ?? "failure"}] ${item.path ?? "workflow"}:${item.start_line ?? "?"}-${item.end_line ?? item.start_line ?? "?"}: ${(item.message ?? "").replace(/[\\r\\n]+/g," ").slice(0,700)}`);
       }
-    } catch { /* Not every check exposes annotations. */ }
+    } catch { /* Actions logs below are the fallback when Checks: read is unavailable. */ }
+  }
+  for (const run of failedRuns.slice(0, 3)) {
+    evidence.push(`WORKFLOW: ${run.name} | ${run.conclusion} | ${run.html_url}`);
+    try {
+      const jobs = await github<{jobs:Array<{id:number;name:string;conclusion:string|null;steps?:Array<{name:string;conclusion:string|null}>}>}>(keys.github,
+        `/repos/${repo.repository}/actions/runs/${run.id}/jobs?per_page=50`);
+      for (const job of jobs.jobs.filter(item=>item.conclusion==="failure" || item.conclusion==="timed_out").slice(0,2)) {
+        const steps = (job.steps ?? []).filter(step=>step.conclusion==="failure" || step.conclusion==="timed_out").map(step=>step.name);
+        evidence.push(`JOB: ${job.name} | etapas: ${steps.join(", ")}`);
+        try {
+          const log = await readGitHubJobLog(keys.github,repo.repository,job.id);
+          if (log) evidence.push(`LOG DO JOB ${job.name}:\n${log}`);
+        } catch (logError) {
+          evidence.push(`LOG INDISPONÍVEL: ${logError instanceof Error ? logError.message : "erro"}`);
+        }
+      }
+    } catch (jobError) {
+      evidence.push(`JOBS INDISPONÍVEIS: ${jobError instanceof Error ? jobError.message : "erro"}`);
+    }
   }
   for (const status of statuses.statuses ?? []) {
     if (status.state === "failure" || status.state === "error") {
       evidence.push(`STATUS: ${status.context} | ${status.state} | ${status.description ?? ""} | ${status.target_url ?? ""}`);
     }
   }
-  if (!evidence.some(line => line.startsWith("DIAGNÓSTICO") || line.startsWith("STATUS:"))) {
-    throw new Error("O GitHub confirmou falha, mas não forneceu diagnóstico de código suficiente para uma correção automática segura. Nenhum arquivo foi alterado.");
+  if (!evidence.some(line => line.startsWith("DIAGNÓSTICO") || line.startsWith("LOG DO JOB") || line.startsWith("STATUS:"))) {
+    throw new Error("O GitHub confirmou falha, mas não forneceu logs ou diagnósticos suficientes para uma correção automática segura. Nenhum arquivo foi alterado.");
   }
 
   const headRef = await github<{object:{sha:string}}>(keys.github,
