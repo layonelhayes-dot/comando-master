@@ -368,16 +368,13 @@ export function KsiApp() {
       <section className="command-dock">
         <div className="dock-top">
           <div className="relative">
-            <button className="project-pill" onClick={() => setProjectOpen(!projectOpen)}>
-              <Folder size={21}/><span>{project === "layonelhayes-dot/comando-master" ? "Selecionar projeto" : project}</span><ChevronRight size={21}/>
+            <button className="project-pill" onClick={() => setProjectOpen(!projectOpen)} aria-label="Selecionar repositório" aria-expanded={projectOpen}>
+              <span>{project.split("/").pop()}</span><ChevronDown size={18}/>
             </button>
-            {projectOpen && <div className="floating-menu project-menu">
-              <div className="menu-heading">REPOSITÓRIOS CONECTADOS</div>
+            {projectOpen && <div className="floating-menu project-menu" role="listbox" aria-label="Repositórios disponíveis">
               {githubReposError && <p className="menu-note">{githubReposError}</p>}
-              {githubRepos.map((r) => <button key={r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}><Github size={16}/><span>{r.fullName}{r.private ? " · privado" : ""}</span>{project === r.fullName && <Check size={16}/>}</button>)}
-              {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando repositórios...</p>}
-              <button onClick={() => { setExplorerOpen(true); setProjectOpen(false); }}><Folder size={16}/><span>Explorar arquivos do projeto</span><ChevronRight size={15}/></button>
-              <p className="menu-note">Repositórios obtidos diretamente da conta GitHub conectada ao servidor.</p>
+              {githubRepos.map((r) => <button key={r.fullName} role="option" aria-selected={project === r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}>{r.name}</button>)}
+              {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando...</p>}
             </div>}
           </div>
           <div className="relative mode-picker">
@@ -400,7 +397,7 @@ export function KsiApp() {
           <button className="mic-button" title="Entrada por voz (em breve)" onClick={() => setMessages(m => [...m, {role:"assistant",agent:"STINGER",text:"A entrada por voz ainda precisa de integração com o serviço de reconhecimento de fala."}])}><Mic size={25}/></button>
           <button className="send-button" onClick={send} aria-label="Enviar"><Send size={21}/></button>
         </div>
-        <div className="dock-caption"><span><LockKeyhole size={11}/> PROJETO: {project}</span><span><Activity size={11}/> AMBIENTE DE ORQUESTRAÇÃO</span></div>
+        <div className="dock-caption"><span><Activity size={11}/> AMBIENTE DE ORQUESTRAÇÃO</span></div>
       </section>
 
       {explorerOpen && <div className="modal-backdrop" onClick={() => { setExplorerOpen(false); setGithubFileContent(null); }}>
