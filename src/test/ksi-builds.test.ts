@@ -3,6 +3,14 @@ import { validateKsiBuildRequest } from "../lib/ksi-c/builds";
 import { isKsiCapabilityGranted, validateKsiAppManifest } from "../lib/ksi-c/app-manifest";
 
 describe("KSIC build request validation", () => {
+  it("rejects null and malformed build requests without throwing", () => {
+    expect(validateKsiBuildRequest(null as never)).toEqual({
+      valid: false,
+      errors: ["Solicitação de compilação inválida."],
+    });
+    expect(validateKsiBuildRequest({ appName: 42, applicationId: null, target: "hybrid" } as never).valid).toBe(false);
+  });
+
   it("accepts hybrid and native Android build targets", () => {
     for (const target of ["hybrid", "native-android"] as const) {
       expect(validateKsiBuildRequest({
