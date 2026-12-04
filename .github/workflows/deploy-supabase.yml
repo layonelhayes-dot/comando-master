@@ -64,11 +64,40 @@ jobs:
               --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
               --header "Content-Type: application/json" \
               --data "$migration_payload")"
-            if [ "$migration_status" = "200" ]; then
+            if [ "$migration_status" = "200" ] || [ "$migration_status" = "201" ]; then
               echo "KSI integration vault database migration applied through the Supabase Management API."
             else
-              echo "::warning::Migration not applied through Management API (HTTP $migration_status). Configure SUPABASE_DB_PASSWORD or grant database_migrations_write to SUPABASE_ACCESS_TOKEN."
+              echo "Migration endpoint returned HTTP $migration_status; attempting the SQL query endpoint with database_write permission."
               cat /tmp/ksi-migration-response.json
+              # The query endpoint requires database_write rather than database_migrations_write.
+              # The migration contains simple idempotent statements; execute each statement separately.
+              statement=""
+              statement_number=0
+              while IFS= read -r line || [ -n "$line" ]; do
+                case "$line" in ""|--*) continue ;; esac
+                statement="$statement $line"
+                if [[ "$line" == *";" ]]; then
+                  sql="${statement%;}"
+                  payload="$(jq -n --arg query "$sql" '{query: $query, read_only: false}')"
+                  status="$(curl -sS -o /tmp/ksi-query-response.json -w "%{http_code}" \
+                    --request POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/database/query" \
+                    --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                    --header "Content-Type: application/json" \
+                    --data "$payload")"
+                  if [ "$status" != "201" ]; then
+                    echo "::error::Could not apply KSI vault SQL statement $((statement_number + 1)) (HTTP $status). Grant database_write to SUPABASE_ACCESS_TOKEN or configure SUPABASE_DB_PASSWORD."
+                    cat /tmp/ksi-query-response.json
+                    exit 1
+                  fi
+                  statement_number=$((statement_number + 1))
+                  statement=""
+                fi
+              done < supabase/migrations/20261203000100_ksi_integration_vault.sql
+              if [ -n "$statement" ]; then
+                echo "::error::Unterminated SQL statement in KSI integration vault migration."
+                exit 1
+              fi
+              echo "KSI integration vault database migration applied through the SQL query endpoint ($statement_number statements)."
             fi
           fi
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
