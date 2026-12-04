@@ -762,8 +762,10 @@ Deno.serve(async (req) => {
       return json(await repairPullRequest(body.project,body.pullRequestNumber,{github:githubToken,openai,gemini}));
     }
     if (action === "alerts") {
+      if (typeof body.project !== "string") return json({error:"Repositório inválido para consulta de alertas."},400);
+      const alertRepo = await getRepository(githubToken, body.project);
       const issues = await github<Array<{number:number;title:string;body?:string|null;html_url:string;created_at:string;updated_at:string;state:"open"|"closed";pull_request?:unknown}>>(
-        githubToken, `/repos/${OWNER}/comando-master/issues?state=all&labels=daily-audit&per_page=100`);
+        githubToken, `/repos/${alertRepo.repository}/issues?state=all&labels=daily-audit&per_page=100`);
       return json({alerts: issues.filter(x=>!x.pull_request).map(({number,title,body,html_url,created_at,updated_at,state})=>({
         number,title,body:body??"",url:html_url,createdAt:created_at,updatedAt:updated_at,state}))});
     }
