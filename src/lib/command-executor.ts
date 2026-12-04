@@ -66,6 +66,7 @@ export type GitHubPullRequestChecks = {
   checkRuns:Array<{name:string;status:string;conclusion:string|null;url:string}>;
   status:string; statuses:Array<{name:string;state:string;url:string|null;description:string|null}>;
   annotations:Array<{check:string;path:string;line:number|null;level:string;message:string}>;
+  diagnostics:Array<{check:string;job:string;message:string}>;
 };
 export async function getGitHubPullRequestChecks(project:string,pullRequestNumber:number):Promise<GitHubPullRequestChecks> {
   return invokeCommandCenter({action:"github-pr-checks",project,pullRequestNumber});
