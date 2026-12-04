@@ -480,7 +480,8 @@ Deno.serve(async (req) => {
         if (!inputs || typeof inputs !== "object" || Array.isArray(inputs) ||
             Object.keys(inputs).length > 10 ||
             Object.entries(inputs).some(([key, value]) =>
-              !/^[a-z][a-z0-9_]{0,49}$/.test(key) || typeof value !== "string" || value.length > 1000
+              !/^[a-z][a-z0-9_]{0,49}$/.test(key) || typeof value !== "string" ||
+              value.length > (key === "app_spec" ? 12000 : 1000)
             )) {
           return json({error:"Parâmetros de build inválidos."},400);
         }
