@@ -2,7 +2,8 @@ import { getKsiLocalValue, setKsiLocalValue } from "@/lib/ksi-core/native";
 import { supabase } from "@/integrations/supabase/client";
 
 export type KsiMessage = { role: "user" | "assistant"; text: string; agent?: string };
-export type KsiSnapshot = { version: 1; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string };
+export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string };
+export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession> };
 
 const STORAGE_KEY = "snapshot.v1";
 const OUTBOX_KEY = "outbox.v1";
@@ -12,6 +13,9 @@ let syncRequestedWhileBusy = false;
 let outboxMutation: Promise<void> = Promise.resolve();
 let syncListenersInstalled = false;
 const MAX_MESSAGES = 60;
+const MAX_HISTORY_PROJECTS = 5;
+const MAX_HISTORY_MESSAGES = 8;
+const MAX_HISTORY_MESSAGE_LENGTH = 1_000;
 
 function installKsiSyncListeners(): void {
   if (syncListenersInstalled || typeof window === "undefined") return;
@@ -26,15 +30,51 @@ function installKsiSyncListeners(): void {
 const MAX_MESSAGE_LENGTH = 8_000;
 const MAX_SNAPSHOT_BYTES = 150_000;
 
+function normalizeMessages(value: unknown, maxMessages: number, maxLength: number): KsiMessage[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(-maxMessages).filter((item): item is KsiMessage =>
+    !!item && typeof item === "object" &&
+    ((item as KsiMessage).role === "user" || (item as KsiMessage).role === "assistant") &&
+    typeof (item as KsiMessage).text === "string",
+  ).map(item => ({
+    role: item.role,
+    text: item.text.slice(0, maxLength),
+    ...(typeof item.agent === "string" ? { agent: item.agent.slice(0, 100) } : {}),
+  }));
+}
+
 function normalizeSnapshot(value: unknown): KsiSnapshot | null {
-  if (!value || typeof value !== "object") return null;
-  const raw = value as Partial<KsiSnapshot>;
-  if (raw.version !== 1 || typeof raw.updatedAt !== "string" || !Number.isFinite(Date.parse(raw.updatedAt))) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  if ((raw.version !== 1 && raw.version !== 2) || typeof raw.updatedAt !== "string" ||
+      !Number.isFinite(Date.parse(raw.updatedAt))) return null;
   const mode = raw.mode === "Conversar" || raw.mode === "Analisar" ? raw.mode : "Criar";
-  const messages = Array.isArray(raw.messages) ? raw.messages.slice(-MAX_MESSAGES).filter((item): item is KsiMessage =>
-    !!item && typeof item === "object" && ((item as KsiMessage).role === "user" || (item as KsiMessage).role === "assistant") && typeof (item as KsiMessage).text === "string",
-  ).map(item => ({ role: item.role, text: item.text.slice(0, MAX_MESSAGE_LENGTH), ...(typeof item.agent === "string" ? { agent: item.agent.slice(0, 100) } : {}) })) : [];
-  const snapshot: KsiSnapshot = { version: 1, updatedAt: raw.updatedAt, mode, project: typeof raw.project === "string" ? raw.project.slice(0, 120) : "comando-master", chatVisible: raw.chatVisible !== false, messages, pendingRequest: typeof raw.pendingRequest === "string" ? raw.pendingRequest.slice(0, MAX_MESSAGE_LENGTH) : "" };
+  const project = typeof raw.project === "string" ? raw.project.slice(0, 205) : "layonelhayes-dot/comando-master";
+  const messages = normalizeMessages(raw.messages, MAX_MESSAGES, MAX_MESSAGE_LENGTH);
+  const projectSessions: Record<string, KsiProjectSession> = {};
+  if (raw.projectSessions && typeof raw.projectSessions === "object" && !Array.isArray(raw.projectSessions)) {
+    const entries = Object.entries(raw.projectSessions as Record<string, unknown>)
+      .filter(([key]) => key.length <= 205 && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(key))
+      .slice(-MAX_HISTORY_PROJECTS);
+    for (const [key, sessionValue] of entries) {
+      if (!sessionValue || typeof sessionValue !== "object" || Array.isArray(sessionValue)) continue;
+      const session = sessionValue as Record<string, unknown>;
+      projectSessions[key] = {
+        messages: normalizeMessages(session.messages, MAX_HISTORY_MESSAGES, MAX_HISTORY_MESSAGE_LENGTH),
+        pendingRequest: typeof session.pendingRequest === "string" ? session.pendingRequest.slice(0, MAX_HISTORY_MESSAGE_LENGTH) : "",
+      };
+    }
+  }
+  const snapshot: KsiSnapshot = {
+    version: 2,
+    updatedAt: raw.updatedAt,
+    mode,
+    project,
+    chatVisible: raw.chatVisible !== false,
+    messages,
+    pendingRequest: typeof raw.pendingRequest === "string" ? raw.pendingRequest.slice(0, MAX_MESSAGE_LENGTH) : "",
+    projectSessions,
+  };
   return new TextEncoder().encode(JSON.stringify(snapshot)).length <= MAX_SNAPSHOT_BYTES ? snapshot : null;
 }
 
@@ -76,7 +116,7 @@ export async function loadKsiSnapshot(): Promise<KsiSnapshot | null> {
 
 export async function saveKsiSnapshot(input: Omit<KsiSnapshot, "version" | "updatedAt">): Promise<void> {
   installKsiSyncListeners();
-  const snapshot = normalizeSnapshot({ ...input, version: 1, updatedAt: new Date().toISOString() });
+  const snapshot = normalizeSnapshot({ ...input, version: 2, updatedAt: new Date().toISOString() });
   if (!snapshot) throw new Error("Os dados locais excederam o limite de segurança de 150 KB.");
   await writeLocal(snapshot); await syncKsiSnapshot(snapshot);
 }
