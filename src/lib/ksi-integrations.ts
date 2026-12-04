@@ -85,3 +85,13 @@ export async function listProjectIntegrations(project: string) {
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao consultar integrações."));
   return data as { integrations: Array<{ provider: string; project: string; configured: boolean; updatedAt: string; fields: string[] }> };
 }
+
+/** Checks a stored project connection without returning its credentials to the client. */
+export async function testProjectSupabaseIntegration(project: string) {
+  const { data, error } = await supabase.functions.invoke("command-center", {
+    body: { action: "integration-test", project },
+  });
+  if (error) throw new Error("Não foi possível testar a integração Supabase.");
+  if (!data || data.error) throw new Error(String(data?.error || "Falha ao testar a integração."));
+  return data as { success: boolean; project: string; provider: string; status: number; message: string };
+}
