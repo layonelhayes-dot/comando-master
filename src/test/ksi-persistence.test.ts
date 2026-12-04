@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  storage: new Map<string, string>(),
+  user: { id: "ksi-test-user", user_metadata: {} as Record<string, unknown> },
+  getUser: vi.fn(),
+  updateUser: vi.fn(),
+}));
+
+vi.mock("../lib/ksi-core/native", () => ({
+  getKsiLocalValue: vi.fn(async (key: string) => ({ value: mocks.storage.get(key) ?? null })),
+  setKsiLocalValue: vi.fn(async (key: string, value: string) => { mocks.storage.set(key, value); }),
+}));
+
+vi.mock("../integrations/supabase/client", () => ({
+  supabase: {
+    auth: {
+      getUser: mocks.getUser,
+      updateUser: mocks.updateUser,
+    },
+  },
+}));
+
+describe("KSI snapshot persistence and offline outbox", () => {
+  beforeEach(() => {
+    mocks.storage.clear();
+    mocks.user.user_metadata = {};
+    mocks.getUser.mockResolvedValue({ data: { user: mocks.user }, error: null });
+    mocks.updateUser.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      mocks.user.user_metadata = { ...mocks.user.user_metadata, ...data };
+      return { data: { user: mocks.user }, error: null };
+    });
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function loadPersistence() {
+    vi.resetModules();
+    return import("../lib/ksi-persistence");
+  }
+
+  const snapshot = {
+    mode: "Criar" as const,
+    project: "layonelhayes-dot/comando-master",
+    chatVisible: true,
+    messages: [{ role: "user" as const, text: "Criar um catálogo" }],
+    pendingRequest: "Criar catálogo de produtos",
+  };
+
+  it("persists locally and syncs the newest snapshot to the authenticated cloud profile", async () => {
+    const persistence = await loadPersistence();
+    await persistence.saveKsiSnapshot(snapshot);
+    expect(JSON.parse(mocks.storage.get("snapshot.v1") ?? "null")).toMatchObject({
+      version: 1,
+      project: snapshot.project,
+      pendingRequest: snapshot.pendingRequest,
+    });
+    expect(mocks.updateUser).toHaveBeenCalledTimes(1);
+    expect(mocks.user.user_metadata.ksi_snapshot).toMatchObject({ project: snapshot.project });
+    await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(0);
+  });
+
+  it("keeps an offline snapshot queued and flushes it after connectivity returns", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    const persistence = await loadPersistence();
+    await persistence.saveKsiSnapshot(snapshot);
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+    await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(1);
+
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+    await expect(persistence.flushKsiOutbox()).resolves.toBe(true);
+    expect(mocks.updateUser).toHaveBeenCalledTimes(1);
+    await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(0);
+  });
+
+  it("does not overwrite cloud data when the user session is unavailable", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    const persistence = await loadPersistence();
+    await persistence.saveKsiSnapshot(snapshot);
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+    await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(1);
+  });
+
+  it("rejects snapshots that exceed the storage safety limit", async () => {
+    const persistence = await loadPersistence();
+    await expect(persistence.saveKsiSnapshot({
+      ...snapshot,
+      messages: [{ role: "user", text: "x".repeat(8000) }],
+      pendingRequest: "y".repeat(8000),
+    })).rejects.toThrow("150 KB");
+  });
+});
