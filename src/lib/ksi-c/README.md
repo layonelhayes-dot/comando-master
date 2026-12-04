@@ -110,8 +110,9 @@ required-field validation, local form persistence, a local record list, record c
 record editing by selecting a saved row, per-record deletion, and clearing records.
 Records are isolated by screen and stored in app-private SharedPreferences, with a
 500-record per-screen limit. The JSON specification is independently validated in
-Python and covered by unit tests; the Android CI pipeline compiles the APK and performs
-an emulator install/launch smoke test.
+Python and covered by unit tests; the Android CI pipeline compiles the APK, installs and
+launches it in an emulator, then exercises local record creation, display and deletion
+when the supplied specification exposes the CRUD controls.
 
 This still does not provide arbitrary generated Kotlin code, relational/cloud CRUD,
 authentication flows inside generated apps, external API connectors, camera/notification
