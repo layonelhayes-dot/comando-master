@@ -105,13 +105,15 @@ async function readCloud(): Promise<KsiSnapshot | null> {
 
 export async function loadKsiSnapshot(): Promise<KsiSnapshot | null> {
   installKsiSyncListeners();
-  void flushKsiOutbox();
   const [local, cloud] = await Promise.all([readLocal(), readCloud()]);
   const newest = !local ? cloud : !cloud ? local : Date.parse(cloud.updatedAt) > Date.parse(local.updatedAt) ? cloud : local;
   if (newest) {
     await writeLocal(newest).catch(error => console.warn("[KSI storage] Falha ao atualizar cópia local.", error));
     if (local && newest === local && (!cloud || Date.parse(local.updatedAt) > Date.parse(cloud.updatedAt))) void syncKsiSnapshot(local);
   }
+  // Compare local and cloud before flushing queued writes; an older offline
+  // device must never overwrite a newer session from another device.
+  void flushKsiOutbox();
   return newest;
 }
 
@@ -170,6 +172,14 @@ export async function flushKsiOutbox(): Promise<boolean> {
         if (!newest) return true;
         const { data, error } = await supabase.auth.getUser();
         if (error || !data.user) return false;
+        const cloudSnapshot = normalizeSnapshot(data.user.user_metadata?.ksi_snapshot);
+        if (cloudSnapshot && Date.parse(cloudSnapshot.updatedAt) > Date.parse(newest.snapshot.updatedAt)) {
+          // Cloud wins when it is demonstrably newer; retain it locally and
+          // discard only the stale queued write rather than clobbering another device.
+          await writeLocal(cloudSnapshot);
+          await mutateOutbox(current => current.filter(item => item.id !== newest.id));
+          continue;
+        }
         const { error: updateError } = await supabase.auth.updateUser({ data: { ksi_snapshot: newest.snapshot } });
         if (updateError) {
           console.warn("[KSI sync] Fila local mantida para nova tentativa.", updateError.message);
