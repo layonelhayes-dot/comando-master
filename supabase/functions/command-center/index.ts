@@ -44,9 +44,11 @@ async function readGitHubJobLog(token: string, repository: string, jobId: number
     },
   });
   if (!response.ok) throw new Error(`GitHub job log (${response.status})`);
-  const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  const compressed = new Uint8Array(await response.arrayBuffer());
+  if (compressed.byteLength > 10_000_000) throw new Error("Log do job excede o limite de leitura.");
+  const archive = unzipSync(compressed);
   const lines = Object.entries(archive)
-    .filter(([name]) => !name.endsWith("/"))
+    .filter(([name, bytes]) => !name.endsWith("/") && bytes.byteLength <= 1_000_000)
     .flatMap(([, bytes]) => strFromU8(bytes).split(/\r?\n/))
     .map(line => line
       .replace(/gh[pousr]_[A-Za-z0-9]{20,}/g, "[REDACTED_GITHUB_TOKEN]")
@@ -167,7 +169,7 @@ async function getCiContext(token: string, repository: string) {
   const data = await github<{workflow_runs:Run[]}>(token, `/repos/${repository}/actions/runs?per_page=8`);
   const runs = data.workflow_runs ?? [];
   const details: string[] = [];
-  for (const run of runs.slice(0, 5)) {
+  for (const run of runs.slice(0, 3)) {
     let failedJobs: string[] = [];
     if (run.status === "completed" && run.conclusion !== "success") {
       try {
