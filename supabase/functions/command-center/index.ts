@@ -251,13 +251,20 @@ async function execute(project: string, request: string, keys: {github: string; 
     });
     blobs.push({path: file.path, mode: "100644", type: "blob", sha: blob.sha});
   }
+  // Confere se a branch-base não avançou durante a análise/geração.
+  // Evita abrir uma PR baseada em código desatualizado e perder alterações recentes.
+  const latestRef = await github<{object: {sha: string}}>(keys.github,
+    `/repos/${repo.repository}/git/ref/heads/${encodeURIComponent(repo.branch)}`);
+  if (latestRef.object.sha !== repo.headSha) {
+    throw new Error("A branch principal mudou durante a execução do STINGER. Nenhuma branch ou Pull Request foi criada; execute novamente para analisar a versão mais recente.");
+  }
   const nextTree = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/trees`, {
     method: "POST", body: JSON.stringify({base_tree: repo.treeSha, tree: blobs}),
   });
   const nextCommit = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/commits`, {
     method: "POST", body: JSON.stringify({message: `Command Center: ${(result.summary || "alterações").slice(0,60)}`, tree: nextTree.sha, parents: [repo.headSha]}),
   });
-  const branchName = `ksi/agent-${Date.now()}`;
+  const branchName = `ksi/agent-${crypto.randomUUID()}`;
   await github(keys.github, `/repos/${repo.repository}/git/refs`, {
     method: "POST", body: JSON.stringify({ref: `refs/heads/${branchName}`, sha: repo.headSha}),
   });
@@ -269,7 +276,7 @@ async function execute(project: string, request: string, keys: {github: string; 
     body: JSON.stringify({
       title: `KSI: ${(result.summary || "proposta de alterações").slice(0, 65)}`,
       head: branchName, base: repo.branch,
-      body: `## Proposta gerada pelo KSI\n\n${result.summary || "Alterações propostas."}\n\nArquivos: ${result.files.map(x => x.path).join(", ")}\n\nAnálise Gemini:\n${geminiAnalysis}\n\nA branch principal não será alterada até revisão e merge.`,
+      body: `## Proposta gerada pelo STINGER\n\n${result.summary || "Alterações propostas."}\n\nArquivos: ${result.files.map(x => x.path).join(", ")}\n\nAnálise auxiliar:\n${geminiAnalysis}\n\n### Validação\nEsta Pull Request aciona as verificações configuradas para PRs: testes automatizados, build web e compilação do template Android quando aplicável. Confira os checks desta PR antes do merge.\n\nA branch principal não será alterada até revisão e merge.`,
     }),
   });
   return {success: true, summary: result.summary || "Proposta criada.", analysis: geminiAnalysis,
