@@ -390,7 +390,8 @@ Deno.serve(async (req) => {
     ]);
     const allowedAdminEmail = (Deno.env.get("KSI_ALLOWED_EMAIL") ?? "").trim().toLowerCase();
     if (privilegedActions.has(action) &&
-        (!allowedAdminEmail || (user.email ?? "").trim().toLowerCase() !== allowedAdminEmail)) {
+        (!allowedAdminEmail || !user.email_confirmed_at ||
+         (user.email ?? "").trim().toLowerCase() !== allowedAdminEmail)) {
       return json({ error: "Esta operação exige a conta administradora autorizada do KSI." }, 403);
     }
     if (action === "integration-save") {
