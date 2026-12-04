@@ -122,7 +122,8 @@ export function KsiApp() {
       if (!active) return;
       if (snapshot) {
         setMode(snapshot.mode);
-        setProject(snapshot.project);
+        // Discard the obsolete project name saved by older KSI sessions.
+        setProject(snapshot.project === "molde-master" ? "comando-master" : snapshot.project);
         setChatVisible(snapshot.chatVisible);
         if (snapshot.messages.length) setMessages(snapshot.messages);
         setPendingRequest(snapshot.pendingRequest);
@@ -199,8 +200,10 @@ export function KsiApp() {
       }
     }
 
-    if (mode === "Criar" || mode === "Analisar") {
-      const isAnalysisMode = mode === "Analisar";
+    const isSystemDiagnosisRequest = /diagn[oó]stic[oa]|estado atual (do|da) (sistema|ksi|integra[cç][oõ]es)|quais m[oó]dulos|integra[cç][oõ]es (do|da) ksi|sa[uú]de do sistema|auditoria geral/i.test(request);
+    if (mode === "Criar" || mode === "Analisar" || isSystemDiagnosisRequest) {
+      // System diagnostics always use the repository-reading path, never a free-form chat answer.
+      const isAnalysisMode = mode === "Analisar" || isSystemDiagnosisRequest;
       setMessages((m) => [...m, {
         role: "assistant",
         agent: isAnalysisMode ? "STINGER — ANÁLISE DO REPOSITÓRIO" : "STINGER",
