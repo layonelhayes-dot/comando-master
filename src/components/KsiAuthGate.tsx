@@ -81,7 +81,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
         .catch(cause => console.error("[KSI auth] Falha ao ler link de inicialização.", cause));
     }
     const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (active) void checkAccess(next);
+      if (active) void Promise.resolve().then(() => checkAccess(next));
       setReady(true);
     });
     unsubscribe = () => listener.subscription.unsubscribe();
@@ -113,10 +113,9 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     try {
       const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (signInError) throw signInError;
-      const allowed = await checkAccess(data.session);
-      if (!allowed) throw new Error("A conta ainda não tem autorização para entrar.");
+      await checkAccess(data.session);
     } catch (cause) {
-      if (!notice) setError(cause instanceof Error ? cause.message : "Não foi possível entrar.");
+      setError(cause instanceof Error ? cause.message : "Não foi possível entrar.");
     } finally { setBusy(false); }
   };
 
