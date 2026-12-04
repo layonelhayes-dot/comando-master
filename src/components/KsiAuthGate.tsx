@@ -27,6 +27,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     let active = true;
     let unsubscribe = () => {};
     let appUrlListener: { remove: () => Promise<void> } | undefined;
+    let authInitializationTimer: number | undefined;
 
     const processRecoveryUrl = async (rawUrl: string) => {
       try {
@@ -95,11 +96,21 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
       setReady(true);
     }
 
+    // Never leave the native app on an endless authentication splash if
+    // local session restoration stalls (for example, a damaged WebView store).
+    // The auth listener remains active and can still restore a late session.
+    authInitializationTimer = window.setTimeout(() => {
+      if (!active) return;
+      setError("A verificação inicial demorou mais que o esperado. Você pode tentar entrar novamente.");
+      setReady(true);
+    }, 10_000);
+
     void supabase.auth.getSession().then(({ data, error: sessionError }) => {
       if (!active) return;
       if (sessionError) throw sessionError;
       const current = data.session;
       setSession(current);
+      setError("");
     }).catch((cause: unknown) => {
       if (!active) return;
       const message = cause instanceof Error ? cause.message : String(cause);
@@ -107,11 +118,13 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
       setSession(null);
       setError("Não foi possível verificar a sessão no Supabase: " + message);
     }).finally(() => {
+      if (authInitializationTimer !== undefined) window.clearTimeout(authInitializationTimer);
       if (active) setReady(true);
     });
 
     return () => {
       active = false;
+      if (authInitializationTimer !== undefined) window.clearTimeout(authInitializationTimer);
       unsubscribe();
       void appUrlListener?.remove();
     };
