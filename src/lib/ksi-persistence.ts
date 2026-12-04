@@ -2,7 +2,7 @@ import { getKsiLocalValue, setKsiLocalValue } from "@/lib/ksi-core/native";
 import { supabase } from "@/integrations/supabase/client";
 
 export type KsiMessage = { role: "user" | "assistant"; text: string; agent?: string };
-export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string };
+export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string; attachments: string[] };
 export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession> };
 
 const STORAGE_KEY = "snapshot.v1";
@@ -62,6 +62,7 @@ function normalizeSnapshot(value: unknown): KsiSnapshot | null {
       projectSessions[key] = {
         messages: normalizeMessages(session.messages, MAX_HISTORY_MESSAGES, MAX_HISTORY_MESSAGE_LENGTH),
         pendingRequest: typeof session.pendingRequest === "string" ? session.pendingRequest.slice(0, MAX_HISTORY_MESSAGE_LENGTH) : "",
+        attachments: Array.isArray(session.attachments) ? session.attachments.filter((item): item is string => typeof item === "string").slice(0, 10).map(item => item.slice(0, 200)) : [],
       };
     }
   }
