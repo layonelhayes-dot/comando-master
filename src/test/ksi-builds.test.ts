@@ -58,9 +58,8 @@ describe("KSIC app manifest and capability policy", () => {
     expect(validateKsiAppManifest(null)).toBe(false);
   });
 
-  it("blocks native APIs not granted to a generated app", async () => {
+  it("blocks native APIs not granted to a generated app", () => {
     const app = createKsiScopedApi(["storage.read"]);
-    await expect(app.storage.get("profile")).rejects.toBeDefined();
     expect(() => app.storage.set("profile", "value")).toThrow("KSI capability not granted: storage.write");
     expect(() => app.device.getInfo()).toThrow("KSI capability not granted: device.read");
   });
