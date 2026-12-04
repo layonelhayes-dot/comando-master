@@ -1,11 +1,19 @@
 import { registerKsiCModule } from "./modules";
+import type { KsiCCapability } from "./contracts";
 import { getKsiDeviceInfo, getKsiNetworkStatus, getKsiLocalValue, isKsiNative } from "../ksi-core/native";
+
+// Native-only APIs are not advertised in a browser build. The runtime exposes
+// only capabilities that the current host can actually provide.
+const platformCapabilities: KsiCCapability[] = ["device.read", "network.read"];
+if (isKsiNative()) {
+  platformCapabilities.push("camera.permission", "camera.capture", "notification.schedule");
+}
 
 /** Built-in KSIC modules are registered before the runtime is booted. */
 registerKsiCModule({
   id: "ksi.platform",
   version: "1.0.0",
-  capabilities: ["device.read", "network.read", "camera.permission", "camera.capture", "notification.schedule"],
+  capabilities: platformCapabilities,
   async initialize() {
     await getKsiDeviceInfo();
     await getKsiNetworkStatus();
