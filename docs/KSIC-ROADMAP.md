@@ -14,7 +14,7 @@
 **Estado:** device, rede, armazenamento e arquivos já têm caminho KSI; câmera e notificações ainda dependem de compatibilidade Capacitor em fluxos importantes. Próximos itens: câmera nativa robusta, notificações, localização, sensores, áudio, vibração, compartilhamento e permissões em tempo de execução.
 
 ## 4. Motores de APK
-**Estado:** pipeline híbrido do KSI e template Kotlin/Android Views independente de WebView. O KSIC App Builder agora aceita especificação JSON declarativa de 1 a 12 telas, com IDs únicos, tela inicial, títulos, mensagens, até 8 ações por tela e navegação entre telas. O runtime Kotlin renderiza as telas com Android Views e mantém contador local em SharedPreferences; ações disponíveis: navegação, incrementar e zerar contador. O workflow valida o JSON (tamanho, limites, IDs, destinos e tipos de ação) antes de gerar asset e compilar APK debug. Ainda faltam formulários e modelos de dados arbitrários, integração Supabase por app gerado, módulos e permissões declarativas completas, assinatura release, testes instrumentados e orquestração completa pelo STINGER.
+**Estado:** pipeline híbrido do KSI e template Kotlin/Android Views independente de WebView. O KSIC App Builder agora aceita especificação JSON declarativa de 1 a 12 telas, com IDs únicos, tela inicial, títulos, mensagens, até 8 ações por tela e navegação entre telas. O runtime Kotlin renderiza as telas com Android Views, suporta campos de formulário declarativos (até 12 por tela), validação de obrigatoriedade e limite de caracteres, persistência local em SharedPreferences e ações de salvar/limpar formulário, navegar, incrementar e zerar contador. O workflow valida o JSON (tamanho, limites, IDs, destinos e tipos de ação) antes de gerar asset e compilar APK debug. Ainda faltam formulários e modelos de dados arbitrários, integração Supabase por app gerado, módulos e permissões declarativas completas, assinatura release, testes instrumentados e orquestração completa pelo STINGER.
 
 ## 5. Módulos instaláveis
 **Estado:** registry em memória. Próximos itens: manifesto, catálogo, pacote versionado, hash/assinatura, resolução de dependências, instalação, atualização, remoção, rollback e migrações. Código executável deve ser assinado e limitado por capabilities; extensões nativas exigem novo APK.
@@ -37,7 +37,7 @@
 - O gerador nativo passou de duas telas fixas para um renderer Kotlin baseado em especificação JSON, aceitando 1–12 telas e navegação declarativa.
 - O KSIC Builder agora inclui editor JSON, validação no cliente e envio da especificação ao workflow de build.
 - O workflow valida a estrutura e os limites da especificação no servidor de CI antes de escrever o asset Android e compilar o APK.
-- Ações locais suportadas nesta etapa: navegar, incrementar contador e zerar contador; os dados do contador permanecem em SharedPreferences.
+- Ações locais suportadas nesta etapa: navegar, incrementar contador, zerar contador, salvar e limpar formulários; contador e campos ficam em SharedPreferences do aplicativo gerado.
 
 ## Controles de acesso e validação CI
 
@@ -56,7 +56,7 @@
 
 ## Próximas entregas prioritárias
 
-1. Expandir a especificação declarativa com formulários, campos, validações, modelos de dados locais e operações CRUD.
+1. Expandir a especificação declarativa com modelos de dados locais, operações CRUD e componentes visuais adicionais.
 2. Criar testes automatizados/instrumentados do template e executar testes em emulador e aparelho real.
 3. Implementar persistência isolada por aplicativo gerado e sincronização Supabase com credenciais server-side.
 4. Completar APIs nativas e permissões em tempo de execução (câmera, notificações, localização, sensores, áudio, vibração e compartilhamento).
