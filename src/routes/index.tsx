@@ -344,12 +344,20 @@ export function KsiApp() {
             const result = await executeProjectChanges({ data: { project, request: pendingRequest, context: executionContext } });
             let ciSummary = "Verificação da Pull Request ainda não consultada.";
             try {
-              const checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
+              let checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
+              // Aguarda por até 45 segundos os workflows recém-disparados e atualiza
+              // o estado real da mesma PR, sem iniciar builds duplicados.
+              for (let attempt = 0; attempt < 3; attempt++) {
+                const stillRunning = checks.checkRuns.length === 0 || checks.checkRuns.some(check => check.status !== "completed");
+                if (!stillRunning) break;
+                await new Promise(resolve => window.setTimeout(resolve, 15000));
+                checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
+              }
               const completed = checks.checkRuns.filter(check => check.status === "completed");
               const passed = completed.filter(check => check.conclusion === "success").length;
-              const failed = completed.filter(check => check.conclusion === "failure" || check.conclusion === "timed_out").length;
+              const failed = completed.filter(check => check.conclusion === "failure" || check.conclusion === "timed_out" || check.conclusion === "action_required").length;
               const pending = checks.checkRuns.length - completed.length;
-              ciSummary = `\n\nVERIFICAÇÃO AUTOMÁTICA DA PR #${checks.pullRequestNumber}: ${passed} aprovado(s), ${failed} com falha, ${pending} em andamento. Estado agregado: ${checks.status}. ${failed ? "STINGER identificou falhas; consulte os checks antes de mesclar." : pending ? "Os checks ainda estão executando; consulte novamente mais tarde." : checks.checkRuns.length ? "Checks concluídos sem falhas reportadas." : "O GitHub ainda não publicou checks para este commit."}`;
+              ciSummary = `\n\nVERIFICAÇÃO AUTOMÁTICA DA PR #${checks.pullRequestNumber}: ${passed} aprovado(s), ${failed} com falha, ${pending} em andamento. Estado agregado: ${checks.status}. ${failed ? "STINGER identificou falhas; a PR não deve ser mesclada antes da correção." : pending ? "Os checks ainda estão executando após o período de observação; consulte novamente mais tarde." : checks.checkRuns.length ? "Checks concluídos sem falhas reportadas." : "O GitHub ainda não publicou checks para este commit."}`;
             } catch (checkError) {
               ciSummary = "\n\nA PR foi criada, mas não consegui consultar os checks agora: " + (checkError instanceof Error ? checkError.message : "erro desconhecido") + ".";
             }
