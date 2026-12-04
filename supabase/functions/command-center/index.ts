@@ -484,15 +484,22 @@ async function integrationVaultKey(): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
-function validateIntegrationProject(project: unknown): string {
-  if (typeof project !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(project)) {
-    throw new Error("Identificador do projeto inválido.");
+async function validateIntegrationProject(project: unknown): Promise<{key:string;display:string}> {
+  if (typeof project !== "string" || project.length > 205) throw new Error("Identificador do projeto inválido.");
+  const parts = project.includes("/") ? project.split("/") : [project];
+  if (parts.length > 2 || !parts.every(part => /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(part))) {
+    throw new Error("Informe o projeto como proprietário/repositório.");
   }
-  return project;
+  const display = parts.map(part => part.toLowerCase()).join("/");
+  // The database key is a stable, collision-resistant slug. The readable owner/repo
+  // remains in metadata so two owners with the same repository name stay isolated.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(display));
+  const hash = Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2,"0")).join("");
+  return { key: "repo-" + hash.slice(0,40), display };
 }
 
 async function saveIntegration(userId: string, projectValue: unknown, provider: unknown, rawCredentials: unknown) {
-  const project = validateIntegrationProject(projectValue);
+  const project = await validateIntegrationProject(projectValue);
   if (provider !== "supabase" || !rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Provedor ou credenciais não suportados.");
   }
@@ -528,13 +535,14 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const metadata = {
     projectRef: parsed.hostname.split(".")[0],
+    projectName: project.display,
     hasPublishableKey: true,
     hasSecretKey: Boolean(secretKey),
     hasManagementToken: Boolean(managementToken),
   };
   const { error } = await service.from("ksi_integrations").upsert({
     user_id: userId,
-    project_slug: project,
+    project_slug: project.key,
     provider: "supabase",
     encrypted_payload: encodeBase64(new Uint8Array(encrypted)),
     encryption_iv: encodeBase64(iv),
@@ -542,7 +550,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
     updated_at: new Date().toISOString(),
   }, { onConflict: "user_id,project_slug,provider" });
   if (error) throw new Error("Não foi possível persistir a integração no cofre seguro: " + error.message);
-  return { success: true, provider: "supabase", project, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas no servidor e vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
+  return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas no servidor e vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
 async function testIntegration(userId: string, projectValue: unknown) {
@@ -552,7 +560,7 @@ async function testIntegration(userId: string, projectValue: unknown) {
   const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await service.from("ksi_integrations")
     .select("encrypted_payload,encryption_iv,provider")
-    .eq("user_id", userId).eq("project_slug", project).eq("provider", "supabase").maybeSingle();
+    .eq("user_id", userId).eq("project_slug", project.key).eq("provider", "supabase").maybeSingle();
   if (error) throw new Error("Não foi possível acessar a integração armazenada.");
   if (!data) throw new Error("Nenhuma integração Supabase foi cadastrada para este projeto.");
   const key = await integrationVaultKey();
@@ -571,10 +579,10 @@ async function testIntegration(userId: string, projectValue: unknown) {
     signal: AbortSignal.timeout(12000),
   });
   if (!response.ok) {
-    return { success: false, project, provider: "supabase", status: response.status,
+    return { success: false, project: project.display, provider: "supabase", status: response.status,
       message: "O projeto respondeu, mas a chave pública foi recusada ou o serviço Auth não está acessível." };
   }
-  return { success: true, project, provider: "supabase", status: response.status,
+  return { success: true, project: project.display, provider: "supabase", status: response.status,
     message: "Conexão Supabase validada. As credenciais permaneceram no cofre do servidor." };
 }
 
@@ -585,10 +593,10 @@ async function listIntegrations(userId: string, projectValue: unknown) {
   const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await service.from("ksi_integrations")
     .select("provider,project_slug,metadata,updated_at")
-    .eq("user_id", userId).eq("project_slug", project);
+    .eq("user_id", userId).eq("project_slug", project.key);
   if (error) throw new Error("Não foi possível consultar o cofre: " + error.message);
   return { integrations: (data ?? []).map((item: {provider:string;project_slug:string;metadata:Record<string,unknown>;updated_at:string}) => ({
-    provider: item.provider, project: item.project_slug, configured: true,
+    provider: item.provider, project: typeof item.metadata.projectName === "string" ? item.metadata.projectName : project.display, configured: true,
     updatedAt: item.updated_at,
     fields: ["URL", ...(item.metadata.hasPublishableKey ? ["chave pública"] : []), ...(item.metadata.hasSecretKey ? ["chave secreta"] : []), ...(item.metadata.hasManagementToken ? ["token de gerenciamento"] : [])],
   })) };
