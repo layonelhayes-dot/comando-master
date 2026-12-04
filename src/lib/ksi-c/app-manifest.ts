@@ -15,7 +15,7 @@ const SEMVER = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 const CAPABILITIES = new Set<KsiCCapability>([
   "device.read", "network.read", "camera.permission", "camera.capture",
   "storage.read", "storage.write", "file.read", "file.write",
-  "notification.schedule", "cloud.sync",
+  "notification.schedule",
 ]);
 
 /** Validates declarative app metadata before a package can enter the KSIC pipeline. */
