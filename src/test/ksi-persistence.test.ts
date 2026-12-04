@@ -76,6 +76,26 @@ describe("KSI snapshot persistence and offline outbox", () => {
     await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(0);
   });
 
+  it("preserves and uploads a newer snapshot saved during an in-flight cloud write", async () => {
+    let releaseFirst!: () => void;
+    const firstWrite = new Promise<void>(resolve => { releaseFirst = resolve; });
+    mocks.updateUser.mockImplementationOnce(async ({ data }: { data: Record<string, unknown> }) => {
+      await firstWrite;
+      mocks.user.user_metadata = { ...mocks.user.user_metadata, ...data };
+      return { data: { user: mocks.user }, error: null };
+    });
+    const persistence = await loadPersistence();
+    const first = persistence.saveKsiSnapshot(snapshot);
+    await vi.waitFor(() => expect(mocks.updateUser).toHaveBeenCalledTimes(1));
+    const newer = { ...snapshot, pendingRequest: "Salvar uma segunda versão" };
+    const second = persistence.saveKsiSnapshot(newer);
+    releaseFirst();
+    await Promise.all([first, second]);
+    expect(mocks.user.user_metadata.ksi_snapshot).toMatchObject({ pendingRequest: newer.pendingRequest });
+    await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(0);
+    expect(mocks.updateUser.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("does not overwrite cloud data when the user session is unavailable", async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
     const persistence = await loadPersistence();
