@@ -3,6 +3,7 @@ name: KSIC Native Android Builder
 on:
   push:
     branches:
+      - main
       - android/local-native-app
     paths:
       - "ksic/templates/native-android/**"
