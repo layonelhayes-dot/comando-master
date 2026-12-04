@@ -1,0 +1,140 @@
+import { useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft, Hammer, Loader2, Smartphone } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+
+export const Route = createFileRoute("/ksic-builder")({ component: KsicBuilderPage });
+
+const REPOSITORY = "comando-master";
+const BUILD_BRANCH = "android/local-native-app";
+const WORKFLOW_PATH = ".github/workflows/ksic-native-android.yml";
+
+function KsicBuilderPage() {
+  const [appName, setAppName] = useState("Meu Aplicativo");
+  const [applicationId, setApplicationId] = useState("com.ksi.meuapp");
+  const [screenTitle, setScreenTitle] = useState("Bem-vindo");
+  const [welcomeMessage, setWelcomeMessage] = useState("Seu aplicativo foi criado com o KSIC.");
+  const [accentColor, setAccentColor] = useState("#00FF66");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [workflowUrl] = useState("https://github.com/layonelhayes-dot/comando-master/actions/workflows/ksic-native-android.yml");
+
+  const build = async () => {
+    setError("");
+    setStatus("");
+    if (!appName.trim() || appName.length > 50) {
+      setError("O nome do aplicativo deve ter entre 1 e 50 caracteres.");
+      return;
+    }
+    if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(applicationId)) {
+      setError("Use um identificador Android como com.empresa.aplicativo.");
+      return;
+    }
+    if (!screenTitle.trim() || screenTitle.length > 60 || !welcomeMessage.trim() || welcomeMessage.length > 240) {
+      setError("Confira o título (até 60 caracteres) e a mensagem (até 240 caracteres).");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data: workflowData, error: workflowError } = await supabase.functions.invoke("command-center", {
+        body: { action: "github-workflows", project: REPOSITORY },
+      });
+      if (workflowError) throw workflowError;
+      const workflow = (workflowData?.workflows ?? []).find((item: { path: string; state: string }) =>
+        item.path === WORKFLOW_PATH && item.state === "active"
+      );
+      if (!workflow?.id) throw new Error("O workflow do KSIC não está ativo no GitHub.");
+      const { data, error: dispatchError } = await supabase.functions.invoke("command-center", {
+        body: {
+          action: "github-dispatch",
+          project: REPOSITORY,
+          workflowId: workflow.id,
+          ref: BUILD_BRANCH,
+          inputs: { app_name: appName.trim(), application_id: applicationId.trim(), screen_title: screenTitle.trim(), welcome_message: welcomeMessage.trim(), accent_color: accentColor },
+        },
+      });
+      if (dispatchError) throw dispatchError;
+      if (!data?.success) throw new Error(data?.error || "O GitHub não confirmou o início do build.");
+      setStatus("Build enviado ao GitHub Actions. O KSIC está compilando um APK Android nativo com as configurações informadas. Abra o histórico para acompanhar e baixar o artefato quando concluir.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível iniciar o build. Confira a conexão GitHub do KSI.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#050a07] px-4 py-8 text-white">
+      <div className="mx-auto max-w-2xl space-y-6">
+        <Link to="/" className="inline-flex items-center gap-2 text-sm text-emerald-300 hover:text-emerald-200">
+          <ArrowLeft size={16} /> Voltar ao KSI
+        </Link>
+        <header className="space-y-2">
+          <p className="text-xs font-semibold tracking-[0.28em] text-emerald-400">KSI · FERRAMENTA INTERNA</p>
+          <h1 className="text-3xl font-bold tracking-wide">KSIC App Builder</h1>
+          <p className="text-sm text-emerald-100/65">Configure um aplicativo Android nativo. O KSIC compila Kotlin e Android Views em um APK independente de WebView e Capacitor.</p>
+        </header>
+
+        <section className="space-y-5 rounded-2xl border border-emerald-500/25 bg-emerald-950/20 p-5">
+          <div className="flex items-center gap-3">
+            <Smartphone className="text-emerald-300" />
+            <div>
+              <h2 className="font-semibold">Identidade do aplicativo</h2>
+              <p className="text-xs text-emerald-100/55">Os campos serão usados para personalizar o APK gerado.</p>
+            </div>
+          </div>
+
+          <label className="block space-y-2 text-sm">
+            <span className="text-emerald-100/80">Nome do aplicativo</span>
+            <input value={appName} onChange={event => setAppName(event.target.value)} maxLength={50} className="w-full rounded-lg border border-emerald-900 bg-black/40 px-3 py-3 text-white outline-none focus:border-emerald-400" />
+          </label>
+
+          <label className="block space-y-2 text-sm">
+            <span className="text-emerald-100/80">Identificador Android</span>
+            <input value={applicationId} onChange={event => setApplicationId(event.target.value)} maxLength={150} autoCapitalize="none" className="w-full rounded-lg border border-emerald-900 bg-black/40 px-3 py-3 font-mono text-white outline-none focus:border-emerald-400" />
+          </label>
+
+          <label className="block space-y-2 text-sm">
+            <span className="text-emerald-100/80">Título da tela inicial</span>
+            <input value={screenTitle} onChange={event => setScreenTitle(event.target.value)} maxLength={60} className="w-full rounded-lg border border-emerald-900 bg-black/40 px-3 py-3 text-white outline-none focus:border-emerald-400" />
+          </label>
+
+          <label className="block space-y-2 text-sm">
+            <span className="text-emerald-100/80">Mensagem de boas-vindas</span>
+            <textarea value={welcomeMessage} onChange={event => setWelcomeMessage(event.target.value)} maxLength={240} rows={3} className="w-full resize-y rounded-lg border border-emerald-900 bg-black/40 px-3 py-3 text-white outline-none focus:border-emerald-400" />
+          </label>
+
+          <label className="flex items-center justify-between gap-4 text-sm">
+            <span className="text-emerald-100/80">Cor principal</span>
+            <span className="flex items-center gap-3">
+              <span className="font-mono text-xs text-emerald-100/60">{accentColor}</span>
+              <input type="color" value={accentColor} onChange={event => setAccentColor(event.target.value.toUpperCase())} className="h-10 w-14 cursor-pointer rounded border-0 bg-transparent" />
+            </span>
+          </label>
+
+          <div className="rounded-xl border border-white/10 bg-black/30 p-4">
+            <p className="mb-3 text-[10px] font-semibold tracking-[0.2em] text-emerald-400">PRÉVIA</p>
+            <div className="rounded-lg p-4 text-center" style={{ backgroundColor: "#070e0a" }}>
+              <p className="text-xs font-bold tracking-widest" style={{ color: accentColor }}>{appName.toUpperCase()}</p>
+              <p className="mt-4 text-2xl font-semibold">{screenTitle}</p>
+              <p className="mt-2 text-sm text-white/60">{welcomeMessage}</p>
+              <div className="mt-4 rounded-md py-2 text-xs font-bold text-black" style={{ backgroundColor: accentColor }}>TESTAR AÇÃO NATIVA</div>
+            </div>
+          </div>
+
+          {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-200">{error}</p>}
+          {status && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-950/40 p-3 text-sm text-emerald-100">{status}</p>}
+
+          <button onClick={() => void build()} disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-4 font-bold text-black disabled:opacity-50" style={{ backgroundColor: accentColor }}>
+            {busy ? <Loader2 size={18} className="animate-spin" /> : <Hammer size={18} />}
+            {busy ? "ENVIANDO PARA COMPILAÇÃO..." : "GERAR APK ANDROID NATIVO"}
+          </button>
+          <a href={workflowUrl} target="_blank" rel="noreferrer" className="block text-center text-xs text-emerald-300 underline underline-offset-4">Acompanhar builds e baixar APK no GitHub</a>
+        </section>
+
+        <p className="text-xs leading-relaxed text-white/40">Esta versão gera uma tela inicial nativa personalizável e demonstra persistência local. Integrações Supabase por aplicativo, telas funcionais adicionais, assinatura de release e validação em aparelhos reais ainda exigem etapas específicas; não são simuladas por este gerador.</p>
+      </div>
+    </main>
+  );
+}
