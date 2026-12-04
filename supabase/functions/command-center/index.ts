@@ -657,7 +657,7 @@ Deno.serve(async (req) => {
       for (const check of failedChecks.slice(0,5)) {
         try {
           const items = await github<Array<{path?:string;start_line?:number;annotation_level?:string;message?:string}>>(githubToken,
-            \`/repos/\${prRepo.repository}/check-runs/\${check.id}/annotations?per_page=30\`);
+            `/repos/${prRepo.repository}/check-runs/${check.id}/annotations?per_page=30`);
           for (const item of items.slice(0,15)) {
             if (item.message) annotations.push({check:check.name,path:item.path ?? "workflow",line:item.start_line ?? null,level:item.annotation_level ?? "failure",message:item.message.slice(0,700)});
           }
