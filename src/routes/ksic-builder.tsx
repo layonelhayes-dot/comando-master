@@ -36,6 +36,13 @@ function KsicBuilderPage() {
   const [workflowUrl] = useState("https://github.com/layonelhayes-dot/comando-master/actions/workflows/ksic-native-android.yml");
   const [runs, setRuns] = useState<BuildRun[]>([]);
   const [loadingRuns, setLoadingRuns] = useState(false);
+  let previewScreens: Array<{ id: string; title: string; message?: string; actions?: Array<{ label: string; type: string }> }> = [];
+  try {
+    const preview = JSON.parse(appSpec);
+    if (Array.isArray(preview.screens)) previewScreens = preview.screens.slice(0, 4);
+  } catch {
+    previewScreens = [];
+  }
 
   const refreshRuns = async () => {
     setLoadingRuns(true);
@@ -222,19 +229,27 @@ function KsicBuilderPage() {
           </label>
 
           <div className="rounded-xl border border-white/10 bg-black/30 p-4">
-            <p className="mb-3 text-[10px] font-semibold tracking-[0.2em] text-emerald-400">PRÉVIA · DUAS TELAS</p>
-            <div className="space-y-3 rounded-lg p-4 text-center" style={{ backgroundColor: "#070e0a" }}>
-              <div>
-                <p className="text-xs font-bold tracking-widest" style={{ color: accentColor }}>{appName.toUpperCase()}</p>
-                <p className="mt-3 text-xl font-semibold">{screenTitle}</p>
-                <p className="mt-1 text-sm text-white/60">{welcomeMessage}</p>
-                <div className="mt-3 rounded-md py-2 text-xs font-bold text-black" style={{ backgroundColor: accentColor }}>{actionButtonLabel}</div>
-              </div>
-              <div className="border-t border-white/10 pt-3">
-                <p className="text-xl font-semibold">{secondScreenTitle}</p>
-                <p className="mt-1 text-sm text-white/60">{secondScreenMessage}</p>
-                <p className="mt-3 text-xs text-emerald-300">← Voltar ao início</p>
-              </div>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <p className="text-[10px] font-semibold tracking-[0.2em] text-emerald-400">PRÉVIA · ESPECIFICAÇÃO</p>
+              <span className="text-[10px] text-white/45">{previewScreens.length} tela(s) detectada(s)</span>
+            </div>
+            <div className="space-y-3 rounded-lg p-4" style={{ backgroundColor: "#070e0a" }}>
+              <p className="text-center text-xs font-bold tracking-widest" style={{ color: accentColor }}>{appName.toUpperCase()}</p>
+              {previewScreens.length === 0 ? (
+                <p className="py-4 text-center text-xs text-amber-300">JSON ainda não válido para pré-visualização.</p>
+              ) : previewScreens.map((screen, index) => (
+                <div key={screen.id || index} className="rounded-lg border border-white/10 p-3">
+                  <p className="text-[10px] text-emerald-300">TELA {index + 1} · {screen.id}</p>
+                  <p className="mt-1 text-lg font-semibold">{screen.title || "Sem título"}</p>
+                  <p className="mt-1 text-xs text-white/60">{screen.message || "Sem mensagem"}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {(screen.actions ?? []).map((action, actionIndex) => (
+                      <span key={actionIndex} className="rounded px-2 py-1 text-[10px] font-semibold text-black" style={{ backgroundColor: accentColor }}>{action.label || action.type}</span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {previewScreens.length > 4 && <p className="text-center text-[10px] text-white/45">+ {previewScreens.length - 4} tela(s) adicionais na especificação</p>}
             </div>
           </div>
 
