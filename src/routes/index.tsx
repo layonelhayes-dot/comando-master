@@ -178,6 +178,17 @@ export function KsiApp() {
       setAttachments(attachmentsRef.current);
       setPlanReady(false);
       setApproved(false);
+      setDraft("");
+      setGithubFileContent(null);
+      setGithubFiles([]);
+      setGithubExplorerError("");
+      setGithubWorkflowMessage("");
+      setGithubWorkflows([]);
+      setGithubRuns([]);
+      setProjectIntegrations([]);
+      setIntegrationStatusError("");
+      setAuditAlerts([]);
+      setAlertsError("");
       return;
     }
     messagesRef.current = messages;
@@ -452,12 +463,12 @@ export function KsiApp() {
       <section className="command-dock">
         <div className="dock-top">
           <div className="relative">
-            <button className="project-pill" onClick={() => setProjectOpen(!projectOpen)} aria-label="Selecionar repositório" aria-expanded={projectOpen}>
+            <button className="project-pill" disabled={isThinking || isExecuting} onClick={() => setProjectOpen(!projectOpen)} aria-label="Selecionar repositório" aria-expanded={projectOpen}>
               <span>{project.split("/").pop()}</span><ChevronDown size={18}/>
             </button>
             {projectOpen && <div className="floating-menu project-menu" role="listbox" aria-label="Repositórios disponíveis">
               {githubReposError && <p className="menu-note">{githubReposError}</p>}
-              {githubRepos.map((r) => <button key={r.fullName} role="option" aria-selected={project === r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}>{r.name}</button>)}
+              {githubRepos.map((r) => <button key={r.fullName} role="option" disabled={isThinking || isExecuting} aria-selected={project === r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}>{r.name}</button>)}
               {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando...</p>}
             </div>}
           </div>
