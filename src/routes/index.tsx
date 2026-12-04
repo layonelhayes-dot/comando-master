@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
+import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
@@ -225,15 +225,8 @@ export function KsiApp() {
     return () => window.clearTimeout(timer);
   }, [persistenceReady, mode, project, chatVisible, messages, pendingRequest]);
 
-  useEffect(() => {
-    const retrySync = () => {
-      if (!persistenceReady || messagesRef.current !== messages || pendingRequestRef.current !== pendingRequest) return;
-      const snapshot: KsiSnapshot = { version: 2, updatedAt: new Date().toISOString(), mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current };
-      void syncKsiSnapshot(snapshot);
-    };
-    window.addEventListener("online", retrySync);
-    return () => window.removeEventListener("online", retrySync);
-  }, [persistenceReady, mode, project, chatVisible, messages, pendingRequest]);
+  // Offline retries are centralized in ksi-persistence; avoid enqueuing a
+  // second snapshot from a stale React closure when connectivity returns.
 
   const send = async () => {
     const value = draft.trim();
