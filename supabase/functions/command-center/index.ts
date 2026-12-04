@@ -118,7 +118,7 @@ async function getRepository(token: string, project: string) {
   if (repo.owner.login.toLowerCase() !== OWNER.toLowerCase() || repo.archived) throw new Error("Repositório não permitido ou arquivado.");
   const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${encodeURIComponent(repo.default_branch)}`);
   const commit = await github<{tree: {sha: string}}>(token, `/repos/${repository}/git/commits/${ref.object.sha}`);
-  const tree = await github<{tree: Array<{path: string; type: string; sha: string}>; truncated?: boolean}>(token, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
+  const tree = await github<{tree: Array<{path: string; type: string; sha: string; size?: number}>; truncated?: boolean}>(token, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
   if (tree.truncated) throw new Error("O GitHub truncou a árvore do repositório; não é seguro continuar.");
   return { repository, branch: repo.default_branch, headSha: ref.object.sha, treeSha: commit.tree.sha, tree: tree.tree };
 }
