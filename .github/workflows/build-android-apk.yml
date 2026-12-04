@@ -204,7 +204,29 @@ jobs:
 
       - name: Build debug APK
         working-directory: android-wrapper/android
-        run: ./gradlew assembleDebug
+        run: |
+          # Maven Central may throttle CI with HTTP 429. Retry transient dependency
+          # resolution failures without masking deterministic source/build errors.
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew --no-daemon --stacktrace assembleDebug 2>&1 | tee "$RUNNER_TEMP/ksi-gradle-build.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -Eq 'HTTP 429|status code 429|Too Many Requests|temporarily unavailable|Connection reset|Read timed out' "$RUNNER_TEMP/ksi-gradle-build.log"; then
+              echo "Gradle failed for a non-transient reason; not retrying."
+              exit "$status"
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Transient dependency repository failure (attempt $attempt/3); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Android APK build failed after three attempts due to transient dependency resolution errors."
+          exit 1
 
       - name: Install and launch KSI APK on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
