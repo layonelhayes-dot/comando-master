@@ -5,7 +5,7 @@ import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, conver
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
-import { extractSupabaseCredentials, listProjectIntegrations, saveProjectSupabaseIntegration } from "@/lib/ksi-integrations";
+import { extractSupabaseCredentials, listProjectIntegrations, saveProjectSupabaseIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
@@ -42,6 +42,8 @@ export function KsiApp() {
   const [projectIntegrations, setProjectIntegrations] = useState<Array<{provider:string;project:string;configured:boolean;updatedAt:string;fields:string[]}>>([]);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
   const [integrationStatusBusy, setIntegrationStatusBusy] = useState(false);
+  const [integrationTestBusy, setIntegrationTestBusy] = useState(false);
+  const [integrationTestMessage, setIntegrationTestMessage] = useState("");
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
@@ -596,6 +598,19 @@ export function KsiApp() {
           <div className="connection-row"><span><span className="online-dot"/> Integrações do projeto · {project}</span><span className="connection-status">{integrationStatusBusy ? "Consultando cofre..." : projectIntegrations.length ? "Credenciais protegidas" : "Nenhuma integração cadastrada"}</span></div>
           {integrationStatusError && <p className="settings-copy">{integrationStatusError}</p>}
           {projectIntegrations.map((item) => <div className="connection-row" key={item.provider}><span>{item.provider.toUpperCase()}</span><span className="connection-status">{item.fields.join(" · ")} · atualizado {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</span></div>)}
+          {projectIntegrations.some(item => item.provider === "supabase") && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
+            setIntegrationTestBusy(true);
+            setIntegrationTestMessage("");
+            try {
+              const result = await testProjectSupabaseIntegration(project);
+              setIntegrationTestMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · HTTP " + result.status + " · " + result.message);
+            } catch (error) {
+              setIntegrationTestMessage(error instanceof Error ? error.message : "Não foi possível testar a integração.");
+            } finally {
+              setIntegrationTestBusy(false);
+            }
+          }}>{integrationTestBusy ? "TESTANDO CONEXÃO..." : "TESTAR CONEXÃO SUPABASE"}</button>}
+          {integrationTestMessage && <p className="settings-copy">{integrationTestMessage}</p>}
           <div className="connection-row"><span><span className="online-dot"/> GitHub</span><span className="connection-status">Requer GITHUB_TOKEN no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> Gemini</span><span className="connection-status">Requer GEMINI_API_KEY no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> ChatGPT</span><span className="connection-status">Requer OPENAI_API_KEY no servidor</span></div>
