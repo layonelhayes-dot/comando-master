@@ -45,6 +45,14 @@ describe("KSI-C native specification security contract", () => {
     expect(validateKsiNativeSpec(spec)).toBe(false);
   });
 
+  it("requires a nonempty title but accepts an omitted optional message", () => {
+    const spec = validSpec();
+    delete spec.screens[0].message;
+    expect(validateKsiNativeSpec(spec)).toBe(true);
+    spec.screens[0].title = "";
+    expect(validateKsiNativeSpec(spec)).toBe(false);
+  });
+
   it("rejects duplicate and malformed screen identifiers", () => {
     const spec = validSpec();
     spec.screens[1].id = "home";
