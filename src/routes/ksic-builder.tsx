@@ -29,7 +29,7 @@ function KsicBuilderPage() {
   const [secondScreenMessage, setSecondScreenMessage] = useState("Esta é a segunda tela nativa do seu aplicativo.");
   const [actionButtonLabel, setActionButtonLabel] = useState("TESTAR AÇÃO NATIVA");
   const [accentColor, setAccentColor] = useState("#00FF66");
-  const [appSpec, setAppSpec] = useState(JSON.stringify({ start: "home", screens: [{ id: "home", title: "Bem-vindo", message: "Aplicativo criado com KSIC.", showCounter: true, actions: [{ label: "CONTAR AÇÃO", type: "increment_counter" }, { label: "ABRIR CONTEÚDO", type: "navigate", target: "details" }] }, { id: "details", title: "Mais recursos", message: "Preencha o formulário; os dados ficam salvos no dispositivo.", fields: [{ id: "name", label: "Seu nome", placeholder: "Digite seu nome", required: true, maxLength: 80 }, { id: "email", label: "E-mail", placeholder: "voce@exemplo.com", required: false, maxLength: 120 }], actions: [{ label: "SALVAR DADOS", type: "save_form" }, { label: "LIMPAR FORMULÁRIO", type: "reset_form" }, { label: "VOLTAR AO INÍCIO", type: "navigate", target: "home" }] }] }, null, 2));
+  const [appSpec, setAppSpec] = useState(JSON.stringify({ start: "cadastro", screens: [{ id: "cadastro", title: "Cadastro", message: "Crie, consulte, edite e exclua registros armazenados no dispositivo.", showRecords: true, fields: [{ id: "name", label: "Nome", placeholder: "Digite o nome", required: true, maxLength: 80 }, { id: "email", label: "E-mail", placeholder: "voce@exemplo.com", required: false, maxLength: 120 }], actions: [{ label: "SALVAR REGISTRO", type: "save_record" }, { label: "LIMPAR REGISTROS", type: "reset_records" }, { label: "INÍCIO", type: "navigate", target: "home" }] }, { id: "home", title: "Início", message: "Aplicativo nativo criado com KSI-C.", showCounter: true, actions: [{ label: "CONTAR AÇÃO", type: "increment_counter" }, { label: "ABRIR CADASTRO", type: "navigate", target: "cadastro" }] }] }, null, 2));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -76,7 +76,7 @@ function KsicBuilderPage() {
       setError("Confira os textos das duas telas e do botão (limites de 32 a 240 caracteres).");
       return;
     }
-    let parsedSpec: { start?: string; screens?: Array<{ id?: string; title?: string; message?: string; fields?: Array<{ id?: string; label?: string; placeholder?: string; required?: boolean; maxLength?: number }>; actions?: Array<{ label?: string; type?: string; target?: string }> }> };
+    let parsedSpec: { start?: string; screens?: Array<{ id?: string; title?: string; message?: string; showRecords?: boolean; fields?: Array<{ id?: string; label?: string; placeholder?: string; required?: boolean; maxLength?: number }>; actions?: Array<{ label?: string; type?: string; target?: string }> }> };
     try {
       parsedSpec = JSON.parse(appSpec);
       if (!Array.isArray(parsedSpec.screens) || parsedSpec.screens.length < 1 || parsedSpec.screens.length > 12) {
@@ -104,9 +104,10 @@ function KsicBuilderPage() {
         for (const action of screen.actions ?? []) {
           if (!action.label || action.label.length > 32 ||
               (action.type === "navigate" && !ids.includes(action.target)) ||
-              !["navigate", "increment_counter", "reset_counter", "save_form", "reset_form"].includes(action.type ?? "") ||
-              (["save_form", "reset_form"].includes(action.type ?? "") && !(screen.fields?.length))) {
-            throw new Error("Ação inválida: use navegação, contador ou save_form/reset_form em telas com campos.");
+              !["navigate", "increment_counter", "reset_counter", "save_form", "reset_form", "save_record", "reset_records"].includes(action.type ?? "") ||
+              (["save_form", "reset_form", "save_record"].includes(action.type ?? "") && !(screen.fields?.length)) ||
+              (["save_record", "reset_records"].includes(action.type ?? "") && screen.showRecords !== true)) {
+            throw new Error("Ação inválida: save_form/reset_form exigem campos; save_record/reset_records exigem campos e showRecords=true.");
           }
         }
       }
@@ -229,7 +230,7 @@ function KsicBuilderPage() {
               aria-label="Especificação JSON das telas do aplicativo"
               className={`${fieldClass} font-mono text-xs leading-relaxed`}
             />
-            <p className="text-[11px] text-white/45">Ações: navigate, increment_counter, reset_counter, save_form e reset_form. Campos de formulário são salvos localmente no Android. Tamanho máximo: 12 KB.</p>
+            <p className="text-[11px] text-white/45">Ações: navigate, increment_counter, reset_counter, save_form, reset_form, save_record e reset_records. Registros podem ser criados, listados, editados e excluídos no armazenamento local do Android. Tamanho máximo: 12 KB.</p>
           </div>
 
           <label className="flex items-center justify-between gap-4 text-sm">
