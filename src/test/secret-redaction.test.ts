@@ -6,12 +6,16 @@ describe("KSI outbound secret redaction", () => {
     const message = [
       "OPENAI_API_KEY=sk_live_12345678901234567890",
       "GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz123456",
+      "LEGACY_GITHUB_TOKEN=generic-token-value",
+      "SUPABASE_SERVICE_ROLE_KEY=legacy-service-role-secret",
       "DB_PASSWORD: super-secret-password",
       "DATABASE_URL=postgres://admin:secret@db.example.com:5432/app",
     ].join("\n");
     const redacted = redactSensitiveValues(message);
     expect(redacted).not.toContain("sk_live_12345678901234567890");
     expect(redacted).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz123456");
+    expect(redacted).not.toContain("generic-token-value");
+    expect(redacted).not.toContain("legacy-service-role-secret");
     expect(redacted).not.toContain("super-secret-password");
     expect(redacted).not.toContain("admin:secret");
     expect(redacted).toContain("[SEGREDO OCULTADO]");
