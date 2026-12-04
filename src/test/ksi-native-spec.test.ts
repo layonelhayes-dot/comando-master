@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateKsiNativeSpec } from "../../supabase/functions/command-center/ksic-spec";
 
-function validSpec() {
+function validSpec(): any {
   return {
     start: "home",
     screens: [
