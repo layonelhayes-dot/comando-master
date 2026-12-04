@@ -87,7 +87,7 @@ export function KsiApp() {
     let mounted = true;
     const loadAlerts = async () => {
       try {
-        const result = await listDailyAuditAlerts();
+        const result = await listDailyAuditAlerts(project);
         if (mounted) {
           setAuditAlerts(result.alerts);
           setAlertsError("");
@@ -102,7 +102,7 @@ export function KsiApp() {
       mounted = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [project]);
   const [draft, setDraft] = useState("");
   const chatScrollRef = useRef<HTMLElement | null>(null);
   const [messages, setMessages] = useState<Message[]>(initialProjectMessages.map(message => ({ ...message })));
