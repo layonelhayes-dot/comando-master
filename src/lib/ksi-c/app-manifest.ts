@@ -34,6 +34,11 @@ export function validateKsiAppManifest(value: unknown): value is KsiAppManifest 
     && new Set(manifest.requestedCapabilities).size === manifest.requestedCapabilities.length;
 }
 
+/** Runtime guard for capability values received from manifests or external data. */
+export function isKsiCapability(value: unknown): value is KsiCCapability {
+  return typeof value === "string" && CAPABILITIES.has(value as KsiCCapability);
+}
+
 /** Deny-by-default capability check; callers must supply explicit user/app grants. */
 export function isKsiCapabilityGranted(
   capability: KsiCCapability,
