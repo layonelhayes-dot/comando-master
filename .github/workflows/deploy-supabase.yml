@@ -30,13 +30,16 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           KSI_OWNER_USER_ID: ${{ secrets.KSI_OWNER_USER_ID }}
         run: |
-          set -e
-          for name in SUPABASE_ACCESS_TOKEN GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_OWNER_USER_ID; do
+          missing=()
+          for name in SUPABASE_ACCESS_TOKEN GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY SUPABASE_SERVICE_ROLE_KEY KSI_OWNER_USER_ID; do
             if [ -z "${!name}" ]; then
-              echo "::error::Missing GitHub Actions secret: $name"
-              exit 1
+              missing+=("$name")
             fi
           done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf '::error::Missing GitHub Actions secrets: %s\\n' "${missing[*]}"
+            exit 1
+          fi
 
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
