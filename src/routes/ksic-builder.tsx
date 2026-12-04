@@ -298,7 +298,7 @@ function KsicBuilderPage() {
           </div>
         </section>
 
-        <p className="text-xs leading-relaxed text-white/40">O gerador aceita até 12 telas declarativas, navegação validada e ações locais com contador persistido. Ainda faltam fluxos arbitrários a partir de especificação, integração Supabase por app, assinatura release e validação em aparelhos reais.</p>
+        <p className="text-xs leading-relaxed text-white/40">O gerador aceita até 12 telas declarativas, navegação validada, formulários e CRUD local persistido (criar, listar, editar e excluir registros). Ainda faltam fluxos arbitrários, integração Supabase por app, assinatura release e validação em aparelhos físicos.</p>
       </div>
     </main>
   );
