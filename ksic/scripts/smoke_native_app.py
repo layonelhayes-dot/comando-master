@@ -2,6 +2,7 @@
 """Exercise the standalone KSIC APK's local record create/read/delete flow on an emulator."""
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 import time
@@ -74,6 +75,17 @@ def main() -> None:
         if record_node is None:
             raise RuntimeError("Falha ao criar/ler registro local no APK nativo.")
 
+        # A process restart verifies that records really reached app-private
+        # device storage instead of surviving only in the current screen state.
+        application_id = os.environ.get("APP_ID", "com.ksi.generated")
+        adb("shell", "am", "force-stop", application_id)
+        adb("shell", "am", "start", "-n", f"{application_id}/com.ksi.generated.MainActivity")
+        time.sleep(2)
+        root = hierarchy(directory)
+        if find_node_containing(root, "KSIC_SMOKE_ITEM") is None:
+            raise RuntimeError("O registro não persistiu após reiniciar o processo Android.")
+
+        record_node = find_node_containing(root, "KSIC_SMOKE_ITEM")
         # Selecting a saved row loads it into the form; saving again must update
         # the same record instead of creating a duplicate.
         tap(record_node)
@@ -107,7 +119,7 @@ def main() -> None:
             raise RuntimeError("O registro continuou visível após a exclusão.")
         if find_node(root, "Nenhum registro salvo ainda.") is None:
             raise RuntimeError("A lista não confirmou que os registros foram removidos.")
-        print("KSIC native CRUD smoke test passed: create, read, update, delete.")
+        print("KSIC native persistence/CRUD smoke test passed: create, read, process restart, update, delete.")
 
 
 if __name__ == "__main__":
