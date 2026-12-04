@@ -28,6 +28,12 @@
 ## 8. Diagnósticos
 **Estado:** serviço inicial read-only em `runKsiDiagnostics`. Próximos itens: tela no KSI, logs, status por módulo/API, Supabase/outbox, testes sob demanda de hardware, exportação de relatório e diagnóstico de build.
 
+## Controles de acesso e validação CI
+
+- As ações privilegiadas do Command Center (leitura/dispatch GitHub, análise e execução de alterações) exigem o e-mail configurado em `KSI_ALLOWED_EMAIL`; contas autenticadas comuns não podem disparar builds nem modificar o repositório central.
+- O deploy falha se `SUPABASE_SERVICE_ROLE_KEY` estiver ausente, pois o cofre criptografado depende dessa credencial server-side.
+- O workflow `.github/workflows/ksi-pr-validation.yml` valida testes, build web e compilação do template Android em pull requests para `main`.
+
 ## Critérios de conclusão
 - Builds híbridos e nativos independentes reproduzíveis.
 - Instalação, atualização e assinatura verificadas.
