@@ -6,6 +6,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
+import android.widget.Toast
+import android.text.InputFilter
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -103,6 +106,33 @@ class MainActivity : Activity() {
             setPadding(dp(8), 0, dp(8), dp(24))
         }, matchWidth())
 
+        val formInputs = mutableMapOf<String, EditText>()
+        val fields = selected.optJSONArray("fields") ?: org.json.JSONArray()
+        for (index in 0 until fields.length()) {
+            val field = fields.optJSONObject(index) ?: continue
+            val fieldId = field.optString("id")
+            if (!fieldId.matches(Regex("[a-z][a-z0-9_-]{0,31}"))) continue
+            content.addView(TextView(this).apply {
+                text = field.optString("label", fieldId)
+                textSize = 13f
+                setTextColor(muted)
+                setPadding(0, dp(12), 0, dp(4))
+            }, matchWidth())
+            val maxLength = field.optInt("maxLength", 120).coerceIn(1, 200)
+            val input = EditText(this).apply {
+                hint = field.optString("placeholder", "")
+                setText(preferences.getString("form_\${currentScreen}_\$fieldId", "") ?: "")
+                setTextColor(white)
+                setHintTextColor(muted)
+                setSingleLine(true)
+                filters = arrayOf(InputFilter.LengthFilter(maxLength))
+                setBackgroundColor(panel)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            formInputs[fieldId] = input
+            content.addView(input, matchWidth())
+        }
+
         val actions = selected.optJSONArray("actions") ?: org.json.JSONArray()
         for (index in 0 until actions.length()) {
             val action = actions.optJSONObject(index) ?: continue
@@ -128,6 +158,34 @@ class MainActivity : Activity() {
                         }
                         "reset_counter" -> {
                             preferences.edit().putInt("action_count", 0).apply()
+                            renderScreen(currentScreen)
+                        }
+                        "save_form" -> {
+                            val editor = preferences.edit()
+                            var valid = true
+                            for (fieldIndex in 0 until fields.length()) {
+                                val field = fields.optJSONObject(fieldIndex) ?: continue
+                                val fieldId = field.optString("id")
+                                val value = formInputs[fieldId]?.text?.toString()?.trim().orEmpty()
+                                if (field.optBoolean("required", false) && value.isEmpty()) {
+                                    valid = false
+                                    formInputs[fieldId]?.error = "Campo obrigatório"
+                                } else {
+                                    editor.putString("form_\${currentScreen}_\$fieldId", value)
+                                }
+                            }
+                            if (valid) {
+                                editor.apply()
+                                Toast.makeText(this, "Dados salvos neste dispositivo.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        "reset_form" -> {
+                            val editor = preferences.edit()
+                            for (fieldIndex in 0 until fields.length()) {
+                                val fieldId = fields.optJSONObject(fieldIndex)?.optString("id") ?: continue
+                                editor.remove("form_\${currentScreen}_\$fieldId")
+                            }
+                            editor.apply()
                             renderScreen(currentScreen)
                         }
                     }
