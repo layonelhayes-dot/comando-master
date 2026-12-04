@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { validateKsiNativeSpec } from "./ksic-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
+import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -33,6 +34,28 @@ async function github<T>(token: string, path: string, init: RequestInit = {}): P
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
+
+async function readGitHubJobLog(token: string, repository: string, jobId: number): Promise<string> {
+  const response = await fetch(`https://api.github.com/repos/${repository}/actions/jobs/${jobId}/logs`, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+  });
+  if (!response.ok) throw new Error(`GitHub job log (${response.status})`);
+  const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  const lines = Object.entries(archive)
+    .filter(([name]) => !name.endsWith("/"))
+    .flatMap(([, bytes]) => strFromU8(bytes).split(/\r?\n/))
+    .map(line => line
+      .replace(/gh[pousr]_[A-Za-z0-9]{20,}/g, "[REDACTED_GITHUB_TOKEN]")
+      .replace(/sb_secret_[A-Za-z0-9_-]{16,}/g, "[REDACTED_SUPABASE_SECRET]")
+      .replace(/sbp_[A-Za-z0-9_-]{16,}/g, "[REDACTED_SUPABASE_TOKEN]"));
+  const errors = lines.filter(line => /error:|error |failed|failure|exception|fatal|caused by:|timed out|denied|not found/i.test(line));
+  return (errors.length ? errors.slice(-35) : lines.slice(-35)).join("\n").slice(-8_000);
+}
+
 
 async function askOpenAI(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false): Promise<string> {
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
