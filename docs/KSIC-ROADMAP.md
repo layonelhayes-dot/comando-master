@@ -46,12 +46,14 @@
 - O executor STINGER limita cada arquivo gerado a 100 KB e o patch completo a 300 KB, bloqueia caminhos fora das raízes permitidas e rejeita conteúdo com padrões conhecidos de credenciais e chaves privadas antes de criar blobs/PR.
 - O barramento de eventos KSIC possui testes automatizados para entrega, unsubscribe, limite de listeners, validação de nomes e isolamento de falhas.
 - O transporte TypeScript do host KSI agora aplica allowlist local dos seis métodos suportados, valida objeto de argumentos e limita mensagens a 160 KB antes de enviar ao Android; testes cobrem método desconhecido e payload excessivo.
+- O registro de módulos KSI valida em runtime a allowlist de capabilities e rejeita dependências duplicadas, além de validar ciclos e referências ausentes; testes automatizados cobrem os novos bloqueios.
+- O STINGER agora trata o conteúdo do repositório como entrada não confiável, só pode editar arquivos cujo conteúdo foi efetivamente fornecido ao modelo e só pode criar arquivos novos dentro de `src/`; também rejeita conteúdo vazio e bytes NUL antes de criar blobs.
 - O workflow de validação é disparado automaticamente em pushes da branch `android/local-native-app`, além de PRs e execução manual.
 - O deploy falha se a chave de serviço do Supabase estiver ausente, pois o cofre criptografado depende dessa credencial server-side. O workflow aceita os aliases de secret já suportados pela Edge Function.
 - A validação anterior passou na execução `47245838904` para o commit `9a70406862e2836521864bd2dcf94e46167d77ea`, incluindo testes/build web e compilação do template Android anterior.
 - O deploy da Edge Function Command Center passou na execução `47245838774` para o mesmo commit.
 - O template Kotlin teve removida uma declaração duplicada de `onBackPressed`, causa identificada da falha de compilação anterior.
-- As novas alterações de runtime, SDK, diagnósticos e guardrails do STINGER estão aguardando a conclusão dos workflows disparados no commit mais recente; não considerar aprovadas até CI verde.
+- As alterações de runtime, SDK, diagnósticos, allowlist de capabilities e guardrails adicionais do STINGER estão aguardando CI do commit mais recente; não considerar aprovadas até CI verde.
 - CI e deploy não comprovam instalação/execução em aparelho físico, uso real de hardware ou assinatura de release.
 - O PR #5 continua aberto para revisão; não foi mesclado nesta etapa.
 
