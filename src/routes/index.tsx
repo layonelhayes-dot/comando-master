@@ -450,10 +450,46 @@ export function KsiApp() {
             {githubWorkflows.map(wf => <div className="github-workflow-row" key={wf.id}>
               <span><strong>{wf.name}</strong><small>{wf.state} · {wf.path}</small></span>
               <button disabled={githubBusy || wf.state !== "active"} onClick={async () => {
-                if (!window.confirm("Executar o workflow " + wf.name + " na branch principal " + (githubRepos.find(r=>r.fullName===project)?.defaultBranch || "padrão") + "?")) return;
+                const isNativeBuilder = wf.path.endsWith("ksic-native-android.yml");
+                const buildInputs: Record<string,string> = {};
+                if (isNativeBuilder) {
+                  const appName = window.prompt("Nome do aplicativo:", "Meu Aplicativo KSI");
+                  if (appName === null) return;
+                  const applicationId = window.prompt("Identificador Android:", "com.exemplo.meuapp");
+                  if (applicationId === null) return;
+                  if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(applicationId)) {
+                    setGithubWorkflowMessage("Identificador inválido. Use o formato com.exemplo.meuapp.");
+                    return;
+                  }
+                  const defaultSpec = JSON.stringify({
+                    start: "home",
+                    screens: [
+                      { id: "home", title: "Meu Aplicativo", message: "Criado com KSI-C.", actions: [{ label: "ABRIR CADASTRO", type: "navigate", target: "cadastro" }] },
+                      { id: "cadastro", title: "Cadastro", message: "Registros salvos localmente neste dispositivo.", showRecords: true,
+                        fields: [{ id: "nome", label: "Nome", required: true, maxLength: 80 }, { id: "contato", label: "Contato", required: false, maxLength: 120 }],
+                        actions: [{ label: "SALVAR REGISTRO", type: "save_record" }, { label: "LIMPAR REGISTROS", type: "reset_records" }, { label: "VOLTAR", type: "navigate", target: "home" }] }
+                    ]
+                  });
+                  const rawSpec = window.prompt("Especificação JSON das telas e funções (até 12 KB):", defaultSpec);
+                  if (rawSpec === null) return;
+                  try {
+                    const normalized = JSON.stringify(JSON.parse(rawSpec));
+                    if (new TextEncoder().encode(normalized).length > 12000) throw new Error("A especificação ultrapassa 12 KB.");
+                    buildInputs.app_name = appName;
+                    buildInputs.application_id = applicationId;
+                    buildInputs.app_spec = normalized;
+                  } catch (error) {
+                    setGithubWorkflowMessage(error instanceof Error ? error.message : "JSON da aplicação inválido.");
+                    return;
+                  }
+                }
+                const targetRef = project === "layonelhayes-dot/comando-master" && isNativeBuilder
+                  ? "android/local-native-app"
+                  : (githubRepos.find(r=>r.fullName===project)?.defaultBranch || undefined);
+                if (!window.confirm("Executar o workflow " + wf.name + " na branch " + (targetRef || "padrão") + "?")) return;
                 setGithubBusy(true); setGithubWorkflowMessage("");
                 try {
-                  const result = await dispatchGitHubWorkflow(project,wf.id);
+                  const result = await dispatchGitHubWorkflow(project,wf.id,buildInputs,targetRef);
                   setGithubWorkflowMessage(result.message + " Branch: " + result.branch);
                 } catch(error) { setGithubWorkflowMessage(error instanceof Error ? error.message : "Não foi possível iniciar o workflow."); }
                 finally { setGithubBusy(false); }
