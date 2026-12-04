@@ -6,7 +6,7 @@ It does not embed a WebView and does not use React or Capacitor.
 ## Declarative app specification
 
 The KSIC Builder accepts a JSON specification with 1–12 screens. Each screen has a
-unique ID, title, message, optional local counter and up to eight actions.
+unique ID, title, message, optional local counter, up to 12 form fields and up to eight actions.
 
 Example:
 
@@ -27,10 +27,15 @@ Example:
     {
       "id": "details",
       "title": "Mais recursos",
-      "message": "Esta tela foi definida pela especificação JSON.",
+      "message": "Preencha e salve os dados localmente.",
+      "fields": [
+        { "id": "name", "label": "Seu nome", "placeholder": "Digite seu nome", "required": true, "maxLength": 80 },
+        { "id": "email", "label": "E-mail", "placeholder": "voce@exemplo.com", "required": false, "maxLength": 120 }
+      ],
       "actions": [
-        { "label": "VOLTAR AO INÍCIO", "type": "navigate", "target": "home" },
-        { "label": "ZERAR CONTADOR", "type": "reset_counter" }
+        { "label": "SALVAR DADOS", "type": "save_form" },
+        { "label": "LIMPAR FORMULÁRIO", "type": "reset_form" },
+        { "label": "VOLTAR AO INÍCIO", "type": "navigate", "target": "home" }
       ]
     }
   ]
@@ -41,9 +46,11 @@ Supported action types:
 - `navigate`: opens another screen by its ID.
 - `increment_counter`: increments the local counter in SharedPreferences.
 - `reset_counter`: resets the local counter.
+- `save_form`: validates required fields and saves values locally in SharedPreferences.
+- `reset_form`: clears the current screen's saved form values.
 
 The workflow validates the JSON before compilation: maximum 12 KB, 1–12 screens,
-unique IDs, valid start screen and navigation targets, bounded text and action counts.
+unique IDs, valid start screen and navigation targets, bounded text, fields and action counts, field IDs, required flags and maximum lengths.
 The validated JSON is written as an Android asset and rendered by the native Kotlin
 activity. The back button returns through the in-app navigation history.
 
@@ -53,7 +60,7 @@ The workflow compiles a debug APK and uploads it as the `ksic-native-debug-apk`
 artifact. It also accepts app display name, Android application ID and accent color.
 
 This is a declarative native screen/flow generator, not yet a complete arbitrary
-natural-language app generator. Native forms, arbitrary data models, per-app Supabase
+natural-language app generator. Arbitrary data models, CRUD, per-app Supabase
 integration, hardware capabilities, release signing and on-device tests remain future
 work.
 
