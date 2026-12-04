@@ -120,6 +120,7 @@ export function KsiApp() {
   const activeProjectRef = useRef(project);
   const messagesRef = useRef(messages);
   const pendingRequestRef = useRef(pendingRequest);
+  const attachmentsRef = useRef(attachments);
 
   useEffect(() => {
     let active = true;
@@ -135,6 +136,7 @@ export function KsiApp() {
         activeProjectRef.current = restoredProject;
         messagesRef.current = snapshot.messages.length ? snapshot.messages : initialProjectMessages.map(message => ({ ...message }));
         pendingRequestRef.current = snapshot.pendingRequest;
+        attachmentsRef.current = [];
         setProject(restoredProject);
         setChatVisible(snapshot.chatVisible);
         setMessages(messagesRef.current);
@@ -158,23 +160,30 @@ export function KsiApp() {
       const nextSession = projectSessionsRef.current[project] ?? {
         messages: initialProjectMessages.map(message => ({ ...message })),
         pendingRequest: "",
+        attachments: [],
       };
       const remaining = Object.entries(projectSessionsRef.current).filter(([key]) => key !== previousProject && key !== project);
       remaining.push([previousProject, {
         messages: messagesRef.current.slice(-8).map(message => ({ ...message, text: message.text.slice(0, 1_000) })),
         pendingRequest: pendingRequestRef.current.slice(0, 1_000),
+        attachments: attachmentsRef.current.slice(0, 10).map(item => item.slice(0, 200)),
       }]);
       projectSessionsRef.current = Object.fromEntries(remaining.slice(-5));
       activeProjectRef.current = project;
       messagesRef.current = nextSession.messages;
       pendingRequestRef.current = nextSession.pendingRequest;
+      attachmentsRef.current = nextSession.attachments ?? [];
       setMessages(nextSession.messages);
       setPendingRequest(nextSession.pendingRequest);
+      setAttachments(attachmentsRef.current);
+      setPlanReady(false);
+      setApproved(false);
       return;
     }
     messagesRef.current = messages;
     pendingRequestRef.current = pendingRequest;
-  }, [persistenceReady, project, messages, pendingRequest]);
+    attachmentsRef.current = attachments;
+  }, [persistenceReady, project, messages, pendingRequest, attachments]);
 
   // Mantém a conversa na mensagem mais recente, inclusive ao reabrir o app.
   useEffect(() => {
