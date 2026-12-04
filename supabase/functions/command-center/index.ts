@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { validateKsiNativeSpec } from "./ksic-spec.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -666,6 +667,21 @@ Deno.serve(async (req) => {
       return json({pullRequestNumber:pull.number,url:pull.html_url,state:pull.state,branch:pull.head.ref,base:pull.base.ref,headSha:pull.head.sha,mergeable:pull.mergeable,
         checkRuns:checks.check_runs.map(x=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url})),
         annotations,status:statuses.state,statuses:statuses.statuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description}))});
+    }
+    if (action === "ksic-generate-spec") {
+      if (typeof body.request !== "string" || body.request.trim().length < 10 || body.request.length > 6000) {
+        return json({error:"Descreva o aplicativo em pelo menos 10 e no máximo 6.000 caracteres."},400);
+      }
+      const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
+      if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
+      const generated = await askOpenAI(openai,
+        'Você é o gerador de aplicativos declarativos do KSI-C. Retorne somente JSON válido: {"summary":"...","limitations":["..."],"spec":{"start":"home","screens":[...]}}. Gere uma aplicação nativa Android útil e coerente com a descrição. O formato aceito tem no máximo 12 telas. Cada tela aceita id (a-z, números, _ e -), title (até 60), message (até 240), showCounter boolean, showRecords boolean, fields (até 12; cada campo id, label até 40, placeholder até 60, required boolean, maxLength inteiro 1-200) e actions (até 8; tipos permitidos: navigate com target existente, save_form, reset_form, save_record, reset_records, increment_counter, reset_counter). save_form/reset_form/save_record exigem fields. save_record/reset_records exigem showRecords=true. Não invente integrações cloud, login, pagamentos, APIs externas, câmera ou hardware: liste esses pedidos em limitations e entregue o melhor fluxo local suportado. Use CRUD local quando o pedido envolver cadastros, contatos, produtos, tarefas, estoque ou registros. Não inclua código, scripts, URLs, credenciais nem propriedades fora do esquema.',
+        JSON.stringify({applicationName:typeof body.appName==="string"?body.appName.slice(0,50):"Meu Aplicativo",request:body.request}),5000,true);
+      let parsed: {summary?:string;limitations?:string[];spec?:unknown};
+      try { parsed = JSON.parse(generated); } catch { throw new Error("O gerador KSI-C retornou uma especificação inválida."); }
+      if (!validateKsiNativeSpec(parsed.spec)) throw new Error("A especificação gerada não passou na validação de segurança do KSI-C. Nenhum APK foi iniciado.");
+      return json({summary:parsed.summary ?? "Especificação nativa criada.",limitations:Array.isArray(parsed.limitations)?parsed.limitations.filter(x=>typeof x==="string").slice(0,12):[],
+        appSpec:JSON.stringify(parsed.spec),screenCount:parsed.spec.screens.length});
     }
     if (action === "github-repositories") {
       // Inclui repositórios próprios, de colaboradores e de organizações
