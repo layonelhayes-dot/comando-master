@@ -260,6 +260,9 @@ export function KsiApp() {
       try {
         const result = await saveProjectSupabaseIntegration(project, integrationInput.credentials);
         setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO SUPABASE REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note }]);
+        setPendingRequest("");
+        setIsThinking(false);
+        return;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha ao proteger as credenciais.";
         setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "NÃO FOI POSSÍVEL SALVAR A INTEGRAÇÃO. " + message + " As credenciais foram removidas da conversa e não foram enviadas aos modelos de IA." }]);
