@@ -412,16 +412,10 @@ Deno.serve(async (req) => {
     }
     const body = await req.json();
     const action = body.action;
-    const privilegedActions = new Set([
-      "github-repositories", "github-tree", "github-file", "github-workflows",
-      "github-runs", "github-dispatch", "analyze", "execute",
-    ]);
-    const allowedAdminEmail = (Deno.env.get("KSI_ALLOWED_EMAIL") ?? "").trim().toLowerCase();
-    if (privilegedActions.has(action) &&
-        (!allowedAdminEmail || !user.email_confirmed_at ||
-         (user.email ?? "").trim().toLowerCase() !== allowedAdminEmail)) {
-      return json({ error: "Esta operação exige a conta administradora autorizada do KSI." }, 403);
-    }
+    // Todas as contas autenticadas do KSI podem acessar projetos e ferramentas.
+    // A identidade do usuário continua sendo validada pelo Supabase acima;
+    // o acesso aos repositórios continua limitado ao proprietário configurado
+    // e às permissões do token GitHub armazenado no servidor.
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
     }
