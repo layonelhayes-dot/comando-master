@@ -330,6 +330,130 @@ async function execute(project: string, request: string, keys: {github: string; 
 }
 
 
+/**
+ * Repairs an existing STINGER PR in place using only failed-check evidence.
+ * The branch is updated with a compare-before-write guard; the PR is never merged.
+ */
+async function repairPullRequest(project: string, pullRequestNumber: number, keys: {github:string;openai:string;gemini:string}) {
+  const repo = await getRepository(keys.github, project);
+  const pull = await github<{
+    number:number;state:string;html_url:string;
+    head:{sha:string;ref:string;repo:{full_name:string}|null};
+    base:{ref:string};
+  }>(keys.github, `/repos/${repo.repository}/pulls/${pullRequestNumber}`);
+  if (pull.state !== "open") throw new Error("A Pull Request precisa estar aberta para receber correções.");
+  if (!pull.head.repo || pull.head.repo.full_name.toLowerCase() !== repo.repository.toLowerCase()) {
+    throw new Error("Por segurança, o STINGER só corrige PRs cuja branch está no mesmo repositório.");
+  }
+  const [checks, statuses] = await Promise.all([
+    github<{check_runs:Array<{id:number;name:string;conclusion:string|null;status:string;html_url:string}>}>(keys.github,
+      `/repos/${repo.repository}/commits/${pull.head.sha}/check-runs?per_page=100`),
+    github<{state:string;statuses:Array<{context:string;state:string;description:string|null;target_url:string|null}>}>(keys.github,
+      `/repos/${repo.repository}/commits/${pull.head.sha}/status`)
+  ]);
+  const failed = (checks.check_runs ?? []).filter(check =>
+    check.status === "completed" && ["failure","timed_out","action_required"].includes(check.conclusion ?? ""));
+  if (!failed.length && statuses.state !== "failure" && statuses.state !== "error") {
+    throw new Error("Não há checks com falha confirmada nesta Pull Request. Nenhuma alteração foi feita.");
+  }
+  const evidence: string[] = [];
+  for (const check of failed.slice(0, 5)) {
+    evidence.push(`CHECK: ${check.name} | ${check.conclusion} | ${check.html_url}`);
+    try {
+      const annotations = await github<Array<{path?:string;start_line?:number;end_line?:number;message?:string;annotation_level?:string}>>(keys.github,
+        `/repos/${repo.repository}/check-runs/${check.id}/annotations?per_page=50`);
+      for (const item of annotations.slice(0, 15)) {
+        evidence.push(`DIAGNÓSTICO [${item.annotation_level ?? "failure"}] ${item.path ?? "workflow"}:${item.start_line ?? "?"}-${item.end_line ?? item.start_line ?? "?"}: ${(item.message ?? "").replace(/[\\r\\n]+/g," ").slice(0,700)}`);
+      }
+    } catch { /* Not every check exposes annotations. */ }
+  }
+  for (const status of statuses.statuses ?? []) {
+    if (status.state === "failure" || status.state === "error") {
+      evidence.push(`STATUS: ${status.context} | ${status.state} | ${status.description ?? ""} | ${status.target_url ?? ""}`);
+    }
+  }
+  if (!evidence.some(line => line.startsWith("DIAGNÓSTICO") || line.startsWith("STATUS:"))) {
+    throw new Error("O GitHub confirmou falha, mas não forneceu diagnóstico de código suficiente para uma correção automática segura. Nenhum arquivo foi alterado.");
+  }
+
+  const headRef = await github<{object:{sha:string}}>(keys.github,
+    `/repos/${repo.repository}/git/ref/heads/${encodeURIComponent(pull.head.ref)}`);
+  if (headRef.object.sha !== pull.head.sha) throw new Error("A branch da PR mudou durante a análise. Recarregue os checks antes de tentar corrigir.");
+  const commit = await github<{tree:{sha:string}}>(keys.github, `/repos/${repo.repository}/git/commits/${pull.head.sha}`);
+  const tree = await github<{tree:Array<{path:string;type:string;sha:string;size?:number}>;truncated?:boolean}>(keys.github,
+    `/repos/${repo.repository}/git/trees/${commit.tree.sha}?recursive=1`);
+  if (tree.truncated) throw new Error("A árvore da branch da PR foi truncada pelo GitHub; correção cancelada.");
+  const candidates = tree.tree.filter(item => item.type === "blob" &&
+    (item.path.startsWith("src/") || item.path.startsWith("supabase/functions/") || item.path.startsWith("ksic/")) &&
+    /\\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|sql|md|ya?ml|toml|java|kt|py|go|rs|sh)$/i.test(item.path) &&
+    !/(^|\\/)(node_modules|dist|build|coverage|\\.git|vendor|target)(\\/|$)|(^|\\/)([^/]*\\.lock|[^/]*\\.min\\.[^/]+)$/i.test(item.path));
+  const planner = await askOpenAI(keys.openai,
+    'Você é o planejador de correção do STINGER. Retorne apenas JSON {"paths":["caminho"]}. Selecione até 20 arquivos existentes que correspondam diretamente aos diagnósticos do CI. Nunca invente caminhos.',
+    JSON.stringify({repository:repo.repository,pullRequest:pullRequestNumber,failedEvidence:evidence,availablePaths:candidates.map(item=>item.path)}), 1800, true);
+  const selection = JSON.parse(planner) as {paths?:string[]};
+  const byPath = new Map(candidates.map(item=>[item.path,item]));
+  const selected = [...new Set(Array.isArray(selection.paths) ? selection.paths : [])].slice(0,20)
+    .map(path=>byPath.get(path)).filter((item):item is typeof candidates[number]=>Boolean(item));
+  if (!selected.length) throw new Error("STINGER não encontrou arquivos correspondentes aos diagnósticos da CI.");
+  const files:Array<{path:string;content:string}> = [];
+  let bytes = 0;
+  for (const item of selected) {
+    if (typeof item.size === "number" && item.size > 16000) continue;
+    const content = await readBlob(keys.github,repo.repository,item.sha);
+    if (content.length > 16000 || bytes + content.length > 60000) continue;
+    files.push({path:item.path,content}); bytes += content.length;
+  }
+  if (!files.length) throw new Error("Os arquivos relacionados às falhas não puderam ser lidos integralmente.");
+  const diagnosis = evidence.join("\\n");
+  const geminiAnalysis = await runGemini(keys.gemini,project,
+    `Corrija somente as falhas de CI desta Pull Request. Evidências:\\n${diagnosis}`,files.map(file=>file.path));
+  const raw = await askOpenAI(keys.openai,
+    'Você é engenheiro de correção do STINGER. Retorne apenas JSON {"summary":"...","files":[{"path":"...","content":"arquivo completo"}]}. Corrija somente os erros demonstrados nos diagnósticos. Edite apenas arquivos fornecidos. Não crie arquivos, não altere workflows, não remova testes, não reduza segurança, não inclua segredos. Se não houver correção comprovada, retorne files vazio.',
+    JSON.stringify({repository:repo.repository,pullRequest:pullRequestNumber,failedEvidence:evidence,geminiAnalysis,currentFiles:files}),8000,true);
+  const result = JSON.parse(raw) as {summary?:string;files?:Array<{path:string;content:string}>};
+  if (!Array.isArray(result.files) || !result.files.length) throw new Error(result.summary || "Nenhuma correção segura foi gerada.");
+  if (result.files.length > MAX_CHANGED_FILES) throw new Error("A correção excede o limite de 8 arquivos.");
+  const supplied = new Set(files.map(file=>file.path));
+  const seen = new Set<string>();
+  const blobs:Array<{path:string;mode:"100644";type:"blob";sha:string}> = [];
+  let generated = 0;
+  for (const file of result.files) {
+    const allowed = typeof file.path === "string" &&
+      (file.path.startsWith("src/") || file.path.startsWith("supabase/functions/") || file.path.startsWith("ksic/"));
+    if (!allowed || !supplied.has(file.path) || seen.has(file.path) ||
+        !/\\.(tsx?|jsx?|json|css|html|sql|java|kt|py)$/i.test(file.path) ||
+        file.path.startsWith("/") || file.path.split("/").some(part=>!part || part==="." || part==="..") ||
+        typeof file.content !== "string" || !file.content.trim() || file.content.length > 100000 ||
+        file.content.includes("\\0") ||
+        /(?:sb_secret_[A-Za-z0-9_-]{16,}|sbp_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(file.content)) {
+      throw new Error(`Arquivo de correção não permitido: ${file.path || "(vazio)"}`);
+    }
+    generated += new TextEncoder().encode(file.content).byteLength;
+    if (generated > 300000) throw new Error("Correção excede 300 KB.");
+    seen.add(file.path);
+    const blob = await github<{sha:string}>(keys.github,`/repos/${repo.repository}/git/blobs`,{
+      method:"POST",body:JSON.stringify({content:file.content,encoding:"utf-8"})
+    });
+    blobs.push({path:file.path,mode:"100644",type:"blob",sha:blob.sha});
+  }
+  const latest = await github<{object:{sha:string}}>(keys.github,
+    `/repos/${repo.repository}/git/ref/heads/${encodeURIComponent(pull.head.ref)}`);
+  if (latest.object.sha !== pull.head.sha) throw new Error("A branch da PR mudou antes da gravação. Correção cancelada para evitar sobrescrever trabalho novo.");
+  const nextTree = await github<{sha:string}>(keys.github,`/repos/${repo.repository}/git/trees`,{
+    method:"POST",body:JSON.stringify({base_tree:commit.tree.sha,tree:blobs})
+  });
+  const nextCommit = await github<{sha:string}>(keys.github,`/repos/${repo.repository}/git/commits`,{
+    method:"POST",body:JSON.stringify({message:`STINGER: corrigir checks da PR #${pullRequestNumber}`,tree:nextTree.sha,parents:[pull.head.sha]})
+  });
+  await github(keys.github,`/repos/${repo.repository}/git/refs/heads/${encodeURIComponent(pull.head.ref)}`,{
+    method:"PATCH",body:JSON.stringify({sha:nextCommit.sha,force:false})
+  });
+  return {success:true,pullRequestNumber,url:pull.html_url,branch:pull.head.ref,commitSha:nextCommit.sha,
+    summary:result.summary ?? "Correção aplicada.",changedFiles:result.files.map(file=>file.path),
+    note:"A mesma Pull Request foi atualizada. O GitHub deve executar novamente os checks; a PR não foi mesclada."};
+}
+
+
 function encodeBase64(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
