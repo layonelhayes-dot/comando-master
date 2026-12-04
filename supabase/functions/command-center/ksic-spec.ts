@@ -14,8 +14,9 @@ export function validateKsiNativeSpec(value: unknown): value is {
     if (Object.keys(screen).some(key => !["id", "title", "message", "showCounter", "showRecords", "fields", "actions"].includes(key))) return false;
     if (typeof screen.id !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(screen.id) || screenIds.has(screen.id)) return false;
     screenIds.add(screen.id);
-    if (typeof screen.title !== "string" || screen.title.length > 60 ||
-        typeof screen.message !== "string" || screen.message.length > 240) return false;
+    if (typeof screen.title !== "string" || screen.title.length < 1 || screen.title.length > 60) return false;
+    const message = screen.message ?? "";
+    if (typeof message !== "string" || message.length > 240) return false;
     if (screen.showCounter !== undefined && typeof screen.showCounter !== "boolean") return false;
     if (screen.showRecords !== undefined && typeof screen.showRecords !== "boolean") return false;
     const fields = screen.fields ?? [];
