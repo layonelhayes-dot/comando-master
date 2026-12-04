@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(24), dp(40), dp(24), dp(32))
-        setBackgroundColor(background)
+        setBackgroundColor(this@MainActivity.background)
     }
 
     private fun matchWidth() = LinearLayout.LayoutParams(
@@ -176,7 +176,7 @@ class MainActivity : Activity() {
                             }
                             if (valid) {
                                 editor.apply()
-                                Toast.makeText(this, "Dados salvos neste dispositivo.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@MainActivity, "Dados salvos neste dispositivo.", Toast.LENGTH_SHORT).show()
                             }
                         }
                         "reset_form" -> {
