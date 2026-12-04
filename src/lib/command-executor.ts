@@ -75,6 +75,11 @@ export async function repairGitHubPullRequest(project:string,pullRequestNumber:n
 }> {
   return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber});
 }
+export async function generateKsiNativeSpec(appName:string,request:string):Promise<{
+  summary:string;limitations:string[];appSpec:string;screenCount:number;
+}> {
+  return invokeCommandCenter({action:"ksic-generate-spec",appName,request});
+}
 
 /** Conversa direta com o agente Gemini, sem executar alterações no repositório. */
 export async function converseWithGemini({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
