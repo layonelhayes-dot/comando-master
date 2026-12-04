@@ -163,7 +163,7 @@ async function getCiContext(token: string, repository: string) {
             const annotations = await github<Array<{path?:string;start_line?:number;message?:string;annotation_level?:string}>>(token,
               `/repos/${repository}/check-runs/${check.id}/annotations?per_page=20`);
             for (const annotation of annotations.slice(0, 8)) {
-              const message = (annotation.message ?? "").replace(/[\\r\\n]+/g, " ").slice(0, 500);
+              const message = (annotation.message ?? "").replace(/[\r\n]+/g, " ").slice(0, 500);
               if (message) failedJobs.push(`${check.name}: ${annotation.path ?? "workflow"}:${annotation.start_line ?? "?"} ${message}`);
             }
           } catch {
