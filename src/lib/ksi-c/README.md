@@ -97,3 +97,23 @@ KSI means **Kinetic Solutions Interface**. KSIC is an internal KSI tool, not a s
 - `ksic/templates/native-android` is a Kotlin + Android Views starter project with no WebView or Capacitor.
 - `.github/workflows/ksic-native-android.yml` builds and uploads a standalone native debug APK. It is an initial native template pipeline, not yet a complete visual app generator or release-signing service.
 - The existing Android workflow remains the hybrid APK pipeline while the independent KSI host is developed.
+
+
+## Native builder: implemented capabilities and verification
+
+The KSI-C workflow now accepts a natural-language app description from the KSI interface.
+The server-side generator produces a bounded declarative specification, validates it
+against an allowlisted schema, and passes it to the native Android build workflow.
+
+The standalone Kotlin renderer supports multiple screens, navigation, bounded forms,
+required-field validation, local form persistence, a local record list, record creation,
+record editing by selecting a saved row, per-record deletion, and clearing records.
+Records are isolated by screen and stored in app-private SharedPreferences, with a
+500-record per-screen limit. The JSON specification is independently validated in
+Python and covered by unit tests; the Android CI pipeline compiles the APK and performs
+an emulator install/launch smoke test.
+
+This still does not provide arbitrary generated Kotlin code, relational/cloud CRUD,
+authentication flows inside generated apps, external API connectors, camera/notification
+features in the standalone template, release signing, or physical-device certification.
+Those capabilities must not be represented as complete until implemented and tested.
