@@ -191,7 +191,7 @@ public class KSINativePlugin extends Plugin {
     public void writeFile(PluginCall call) {
         String name = call.getString("name");
         String data = call.getString("data");
-        if (name == null || !name.matches("[a-zA-Z0-9._-]{1,100}") || data == null || data.length() > 150000) {
+        if (name == null || !name.matches("[a-zA-Z0-9._-]{1,100}") || data == null || data.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 150000) {
             call.reject("Invalid KSIC file name or content.");
             return;
         }
@@ -204,8 +204,14 @@ public class KSINativePlugin extends Plugin {
                 output.write(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 output.getFD().sync();
             }
-            if (target.exists() && !target.delete()) throw new java.io.IOException("Cannot replace KSIC file");
-            if (!temporary.renameTo(target)) throw new java.io.IOException("Cannot commit KSIC file");
+            // Atomic same-directory replacement preserves the previous file if commit fails.
+            try {
+                android.system.Os.rename(temporary.getAbsolutePath(), target.getAbsolutePath());
+            } catch (android.system.ErrnoException error) {
+                //noinspection ResultOfMethodCallIgnored
+                temporary.delete();
+                throw new java.io.IOException("Cannot commit KSIC file", error);
+            }
             JSObject result = new JSObject();
             result.put("uri", target.getAbsolutePath());
             call.resolve(result);
