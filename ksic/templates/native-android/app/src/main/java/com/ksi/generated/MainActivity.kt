@@ -121,7 +121,7 @@ class MainActivity : Activity() {
             val maxLength = field.optInt("maxLength", 120).coerceIn(1, 200)
             val input = EditText(this).apply {
                 hint = field.optString("placeholder", "")
-                setText(preferences.getString("form_\${currentScreen}_\$fieldId", "") ?: "")
+                setText(preferences.getString("form_${currentScreen}_$fieldId", "") ?: "")
                 setTextColor(white)
                 setHintTextColor(muted)
                 setSingleLine(true)
@@ -171,7 +171,7 @@ class MainActivity : Activity() {
                                     valid = false
                                     formInputs[fieldId]?.error = "Campo obrigatório"
                                 } else {
-                                    editor.putString("form_\${currentScreen}_\$fieldId", value)
+                                    editor.putString("form_${currentScreen}_$fieldId", value)
                                 }
                             }
                             if (valid) {
@@ -183,7 +183,7 @@ class MainActivity : Activity() {
                             val editor = preferences.edit()
                             for (fieldIndex in 0 until fields.length()) {
                                 val fieldId = fields.optJSONObject(fieldIndex)?.optString("id") ?: continue
-                                editor.remove("form_\${currentScreen}_\$fieldId")
+                                editor.remove("form_${currentScreen}_$fieldId")
                             }
                             editor.apply()
                             renderScreen(currentScreen)
