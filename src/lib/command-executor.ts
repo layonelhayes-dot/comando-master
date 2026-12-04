@@ -65,9 +65,15 @@ export type GitHubPullRequestChecks = {
   pullRequestNumber:number; url:string; state:string; branch:string; base:string; headSha:string; mergeable:boolean|null;
   checkRuns:Array<{name:string;status:string;conclusion:string|null;url:string}>;
   status:string; statuses:Array<{name:string;state:string;url:string|null;description:string|null}>;
+  annotations:Array<{check:string;path:string;line:number|null;level:string;message:string}>;
 };
 export async function getGitHubPullRequestChecks(project:string,pullRequestNumber:number):Promise<GitHubPullRequestChecks> {
   return invokeCommandCenter({action:"github-pr-checks",project,pullRequestNumber});
+}
+export async function repairGitHubPullRequest(project:string,pullRequestNumber:number):Promise<{
+  success:boolean;pullRequestNumber:number;url:string;branch:string;commitSha:string;summary:string;changedFiles:string[];note:string;
+}> {
+  return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber});
 }
 
 /** Conversa direta com o agente Gemini, sem executar alterações no repositório. */
