@@ -140,7 +140,7 @@ async function runGeminiChat(apiKey: string, message: string, context = "", proj
   return answer;
 }
 
-async function getRepository(token: string, project: string) {
+async function getRepository(token: string, project: string, requestedBranch?: string) {
   if (typeof project !== "string" || project.length > 205) throw new Error("Nome de repositório inválido.");
   const parts = project.includes("/") ? project.split("/") : [OWNER, project];
   if (parts.length !== 2 || !parts.every(part => /^[A-Za-z0-9_.-]{1,100}$/.test(part) && part !== "." && part !== "..")) {
@@ -151,11 +151,15 @@ async function getRepository(token: string, project: string) {
   // Não restringimos o proprietário: a permissão efetiva continua sendo a do token.
   const repo = await github<{default_branch: string; archived?: boolean}>(token, `/repos/${repository}`);
   if (repo.archived) throw new Error("Este repositório está arquivado e não aceita alterações.");
-  const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${encodeURIComponent(repo.default_branch)}`);
+  const branch = typeof requestedBranch === "string" && requestedBranch.trim() ? requestedBranch.trim() : repo.default_branch;
+  if (branch.length > 200 || !/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("/") || branch.includes("..") || branch.includes("//")) {
+    throw new Error("Nome de branch inválido.");
+  }
+  const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${encodeURIComponent(branch)}`);
   const commit = await github<{tree: {sha: string}}>(token, `/repos/${repository}/git/commits/${ref.object.sha}`);
   const tree = await github<{tree: Array<{path: string; type: string; sha: string; size?: number}>; truncated?: boolean}>(token, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
   if (tree.truncated) throw new Error("O GitHub truncou a árvore do repositório; não é seguro continuar.");
-  return { repository, branch: repo.default_branch, headSha: ref.object.sha, treeSha: commit.tree.sha, tree: tree.tree };
+  return { repository, branch, headSha: ref.object.sha, treeSha: commit.tree.sha, tree: tree.tree };
 }
 
 async function readBlob(token: string, repository: string, sha: string) {
@@ -935,12 +939,12 @@ Deno.serve(async (req) => {
     if (action === "analyze") {
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
       if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
-      return json(await analyze(body.project, body.request, {github: githubToken, openai, gemini}, typeof body.context === "string" ? body.context : ""));
+      return json(await analyze(body.project, body.request, {github: githubToken, openai, gemini}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
     }
     if (action === "execute") {
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
       if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
-      return json(await execute(body.project, body.request, {github: githubToken, gemini, openai}, typeof body.context === "string" ? body.context : ""));
+      return json(await execute(body.project, body.request, {github: githubToken, gemini, openai}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
     }
     return json({error: "Ação desconhecida."}, 400);
   } catch (error) {
