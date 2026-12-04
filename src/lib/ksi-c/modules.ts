@@ -12,11 +12,19 @@ let registryLocked = false;
 
 export function registerKsiCModule(module: KsiCModule): void {
   if (registryLocked) throw new Error("KSIC module registry is locked after runtime startup.");
-  if (!/^[a-z][a-z0-9.-]{1,63}$/.test(module.id)) throw new Error("Invalid KSIC module id.");
+  if (!module || typeof module !== "object" || Array.isArray(module)) throw new Error("Invalid KSIC module definition.");
+  if (typeof module.id !== "string" || !/^[a-z][a-z0-9.-]{1,63}$/.test(module.id)) throw new Error("Invalid KSIC module id.");
   if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(module.version)) throw new Error("Invalid KSIC module version.");
   if (modules.has(module.id)) throw new Error(`KSIC module already registered: ${module.id}`);
   if (!Array.isArray(module.capabilities) || module.capabilities.some(capability => !ALLOWED_CAPABILITIES.has(capability))) {
     throw new Error("Invalid KSIC module capability.");
+  }
+  if (new Set(module.capabilities).size !== module.capabilities.length) {
+    throw new Error("Duplicate KSIC module capability.");
+  }
+  if (module.dependencies !== undefined && (!Array.isArray(module.dependencies) ||
+      module.dependencies.some(dependency => typeof dependency !== "string"))) {
+    throw new Error("Invalid KSIC module dependencies.");
   }
   const dependencies = [...(module.dependencies ?? [])];
   if (new Set(dependencies).size !== dependencies.length) throw new Error("Duplicate KSIC module dependency.");
@@ -52,6 +60,9 @@ export function getKsiCModuleDefinitions(): readonly KsiCModule[] {
 export function getKsiCModuleState(id: string): KsiCModuleState | undefined { return states.get(id); }
 export function setKsiCModuleState(id: string, state: KsiCModuleState): void {
   if (!modules.has(id)) throw new Error(`Unknown KSIC module: ${id}`);
+  if (!["registered", "starting", "ready", "degraded", "stopped"].includes(state)) {
+    throw new Error("Invalid KSIC module state.");
+  }
   states.set(id, state);
 }
 export function getKsiCModuleInfo(): readonly KsiCModuleInfo[] {
