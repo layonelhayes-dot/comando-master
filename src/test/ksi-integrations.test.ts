@@ -16,7 +16,7 @@ describe("KSI chat credential intake", () => {
     expect(parsed?.credentials.secretKey).toBe("sb_secret_private456");
     expect(parsed?.sanitizedMessage).not.toContain("sb_publishable_public123");
     expect(parsed?.sanitizedMessage).not.toContain("sb_secret_private456");
-    expect(parsed?.sanitizedMessage).toContain("[CREDENCIAL RECEBIDA E PROTEGIDA]");
+    expect(parsed?.sanitizedMessage).toContain("[CREDENCIAL SUPABASE RECEBIDA E OCULTADA]");
   });
 
   it("redacts incomplete credential messages instead of passing secrets to an AI agent", () => {
@@ -26,10 +26,15 @@ describe("KSI chat credential intake", () => {
     expect(parsed?.sanitizedMessage).not.toContain("sb_secret_do_not_leak");
   });
 
-  it("does not accept a URL outside Supabase", () => {
-    expect(extractSupabaseCredentials(
+  it("does not accept a URL outside Supabase and still redacts supplied credentials", () => {
+    const parsed = extractSupabaseCredentials(
       "SUPABASE_URL=https://attacker.example\nSUPABASE_PUBLISHABLE_KEY=sb_publishable_test",
-    )).toBeNull();
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.credentials.url).toBe("");
+    expect(parsed?.missingFields).toContain("URL HTTPS válida do projeto Supabase");
+    expect(parsed?.sanitizedMessage).not.toContain("attacker.example");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_publishable_test");
   });
 
   it("does not intercept ordinary chat messages", () => {
