@@ -228,6 +228,14 @@ jobs:
           echo "Android APK build failed after three attempts due to transient dependency resolution errors."
           exit 1
 
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: command-center-debug-apk
+          path: android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Install and launch KSI APK on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -237,6 +245,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: |
             test -s "$GITHUB_WORKSPACE/android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk"
@@ -251,10 +261,3 @@ jobs:
             fi
             echo "KSI APK installed and launched successfully on Android emulator."
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: command-center-debug-apk
-          path: android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
