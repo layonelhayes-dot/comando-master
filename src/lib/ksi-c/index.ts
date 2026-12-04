@@ -1,4 +1,5 @@
-export * from "./contracts";\nexport { onKsiEvent, emitKsiEvent, clearKsiEvents, getKsiEventListenerCount } from "./events";
+export * from "./contracts";
+export { onKsiEvent, emitKsiEvent, clearKsiEvents, getKsiEventListenerCount } from "./events";
 export { registerKsiCModule, getKsiCModuleInfo, getKsiCRegisteredCapabilities } from "./modules";
 export { bootKsiCRuntime, getKsiCRuntimeInfo, stopKsiCRuntime } from "./runtime";
 export { ksi } from "./api";
