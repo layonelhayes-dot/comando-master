@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
 import { validateIntegrationProject } from "../../supabase/functions/command-center/integration-project";
 
 describe("KSI integration project isolation key", () => {
+  beforeEach(() => vi.stubGlobal("crypto", webcrypto));
+  afterEach(() => vi.unstubAllGlobals());
   it("creates a stable opaque key for an owner/repository pair", async () => {
     const first = await validateIntegrationProject("LayonelHayes-Dot/Comando-Master");
     const second = await validateIntegrationProject("layonelhayes-dot/comando-master");
