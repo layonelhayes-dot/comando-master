@@ -146,8 +146,9 @@ public final class KSIWebMessageHost implements WebViewCompat.WebMessageListener
         String value = args.optString("value", null);
         validateKey(key);
         if (value == null || value.length() > 150_000) throw new IllegalArgumentException("Invalid KSI storage value.");
-        context.getSharedPreferences("ksi.runtime.v1", Context.MODE_PRIVATE)
-            .edit().putString("ksi.core." + key, value).apply();
+        boolean committed = context.getSharedPreferences("ksi.runtime.v1", Context.MODE_PRIVATE)
+            .edit().putString("ksi.core." + key, value).commit();
+        if (!committed) throw new IllegalStateException("KSI storage could not commit the value to device storage.");
         return new JSONObject().put("saved", true);
     }
 
@@ -175,18 +176,17 @@ public final class KSIWebMessageHost implements WebViewCompat.WebMessageListener
         File directory = new File(context.getFilesDir(), "ksi");
         if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Cannot create KSI data directory.");
         File target = new File(directory, name);
-        File temporary = new File(directory, name + ".tmp");
-        try (FileOutputStream output = new FileOutputStream(temporary)) {
-            output.write(data.getBytes(StandardCharsets.UTF_8));
-            output.getFD().sync();
-        }
+        File temporary = File.createTempFile(name + ".", ".tmp", directory);
         try {
-            // Same-directory rename atomically replaces the old file; never delete
-            // the previous copy before the new contents are safely committed.
+            try (FileOutputStream output = new FileOutputStream(temporary)) {
+                output.write(data.getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            // Same-directory rename atomically replaces the old file; unique
+            // temporary names prevent concurrent writes from clobbering each other.
             android.system.Os.rename(temporary.getAbsolutePath(), target.getAbsolutePath());
-        } catch (android.system.ErrnoException error) {
+        } catch (Exception error) {
             // Keep the previous target intact when the atomic commit fails.
-            // Best-effort cleanup of the temporary file.
             //noinspection ResultOfMethodCallIgnored
             temporary.delete();
             throw new IllegalStateException("Cannot commit KSI file.", error);
