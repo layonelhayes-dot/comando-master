@@ -53,10 +53,10 @@ async function askOpenAI(apiKey: string, system: string, user: string, maxTokens
 
 async function runGemini(apiKey: string, project: string, request: string, paths: string[]) {
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text:
           `Você é o agente de análise do Command Center. Analise o pedido para ${OWNER}/${project}. Não altere arquivos. Liste riscos, arquivos envolvidos e critérios de conclusão.\nArquivos:\n${paths.slice(0, 150).join("\n")}\nPedido:\n${request}`
@@ -93,10 +93,10 @@ async function runOpenAIChat(apiKey: string, message: string, context = "", proj
 
 async function runGeminiChat(apiKey: string, message: string, context = "", project = "") {
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: `Você é o agente conversacional Gemini do KSI. Responda em português brasileiro, de forma clara e útil. Compartilha a memória central com ChatGPT e STINGER: use o histórico como contexto, reconheça decisões e resultados anteriores e não peça novamente informações já fornecidas. Projeto: ${project || "não especificado"}. Não afirme que alterou arquivos, acessou serviços ou executou ações que não foram realizadas.\n\nHISTÓRICO COMPARTILHADO:\n${context.slice(-24000) || "Ainda não há histórico anterior."}` }] },
         contents: [{ role: "user", parts: [{ text: message }] }],
