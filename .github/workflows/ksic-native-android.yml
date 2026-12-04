@@ -170,6 +170,14 @@ jobs:
           echo "APK_SIZE=$(stat -c%s "$APK")" >> "$GITHUB_STEP_SUMMARY"
           sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Upload native APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksic-native-debug-apk
+          path: ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Install and launch native APK on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -179,20 +187,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: |
-            export APP_ID="${{ inputs.application_id || 'com.ksi.generated' }}"
-            APK="ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk"
-            adb install -r "$APK"
-            adb shell am start -n "${{ inputs.application_id || 'com.ksi.generated' }}/com.ksi.generated.MainActivity"
-            sleep 5
-            adb shell dumpsys activity activities | grep -F "${{ inputs.application_id || 'com.ksi.generated' }}/com.ksi.generated.MainActivity"
-            python3 ksic/scripts/smoke_native_app.py
+            APK="$GITHUB_WORKSPACE/ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk"; APP_ID="${{ inputs.application_id || 'com.ksi.generated' }}"; test -s "$APK"; adb install -r "$APK"; adb shell am start -n "$APP_ID/com.ksi.generated.MainActivity"; sleep 5; adb shell dumpsys activity activities | grep -F "$APP_ID/com.ksi.generated.MainActivity"; cd "$GITHUB_WORKSPACE"; python3 ksic/scripts/smoke_native_app.py
 
-      - name: Upload native APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ksic-native-debug-apk
-          path: ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
