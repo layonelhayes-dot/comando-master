@@ -174,5 +174,10 @@ class MainActivity : Activity() {
         if (history.isNotEmpty()) renderScreen(history.removeLast()) else super.onBackPressed()
     }
 
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (history.isNotEmpty()) renderScreen(history.removeLast()) else super.onBackPressed()
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
