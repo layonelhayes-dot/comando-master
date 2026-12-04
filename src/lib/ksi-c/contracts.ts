@@ -1,6 +1,6 @@
 /** Public, versioned contracts owned by the KSI runtime (KSIC). */
 export type KsiCRuntimeState = "cold" | "starting" | "ready" | "degraded" | "stopped";
-export type KsiCCapability = "device.read" | "network.read" | "camera.permission" | "camera.capture" | "storage.read" | "storage.write" | "file.read" | "file.write" | "notification.schedule" | "cloud.sync";
+export type KsiCCapability = "device.read" | "network.read" | "camera.permission" | "camera.capture" | "storage.read" | "storage.write" | "file.read" | "file.write" | "notification.schedule";
 export type KsiCModuleState = "registered" | "starting" | "ready" | "degraded" | "stopped";
 export interface KsiCModule {
   readonly id: string;
