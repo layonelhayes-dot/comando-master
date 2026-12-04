@@ -363,7 +363,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
       const annotations = await github<Array<{path?:string;start_line?:number;end_line?:number;message?:string;annotation_level?:string}>>(keys.github,
         `/repos/${repo.repository}/check-runs/${check.id}/annotations?per_page=50`);
       for (const item of annotations.slice(0, 15)) {
-        evidence.push(`DIAGNÓSTICO [${item.annotation_level ?? "failure"}] ${item.path ?? "workflow"}:${item.start_line ?? "?"}-${item.end_line ?? item.start_line ?? "?"}: ${(item.message ?? "").replace(/[\\r\\n]+/g," ").slice(0,700)}`);
+        evidence.push(`DIAGNÓSTICO [${item.annotation_level ?? "failure"}] ${item.path ?? "workflow"}:${item.start_line ?? "?"}-${item.end_line ?? item.start_line ?? "?"}: ${(item.message ?? "").replace(/[\r\n]+/g," ").slice(0,700)}`);
       }
     } catch { /* Not every check exposes annotations. */ }
   }
@@ -385,8 +385,8 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   if (tree.truncated) throw new Error("A árvore da branch da PR foi truncada pelo GitHub; correção cancelada.");
   const candidates = tree.tree.filter(item => item.type === "blob" &&
     (item.path.startsWith("src/") || item.path.startsWith("supabase/functions/") || item.path.startsWith("ksic/")) &&
-    /\\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|sql|md|ya?ml|toml|java|kt|py|go|rs|sh)$/i.test(item.path) &&
-    !/(^|\\/)(node_modules|dist|build|coverage|\\.git|vendor|target)(\\/|$)|(^|\\/)([^/]*\\.lock|[^/]*\\.min\\.[^/]+)$/i.test(item.path));
+    /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|sql|md|ya?ml|toml|java|kt|py|go|rs|sh)$/i.test(item.path) &&
+    !/(^|\/)(node_modules|dist|build|coverage|\.git|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i.test(item.path));
   const planner = await askOpenAI(keys.openai,
     'Você é o planejador de correção do STINGER. Retorne apenas JSON {"paths":["caminho"]}. Selecione até 20 arquivos existentes que correspondam diretamente aos diagnósticos do CI. Nunca invente caminhos.',
     JSON.stringify({repository:repo.repository,pullRequest:pullRequestNumber,failedEvidence:evidence,availablePaths:candidates.map(item=>item.path)}), 1800, true);
@@ -404,7 +404,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
     files.push({path:item.path,content}); bytes += content.length;
   }
   if (!files.length) throw new Error("Os arquivos relacionados às falhas não puderam ser lidos integralmente.");
-  const diagnosis = evidence.join("\\n");
+  const diagnosis = evidence.join("\n");
   const geminiAnalysis = await runGemini(keys.gemini,project,
     `Corrija somente as falhas de CI desta Pull Request. Evidências:\\n${diagnosis}`,files.map(file=>file.path));
   const raw = await askOpenAI(keys.openai,
@@ -421,10 +421,10 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
     const allowed = typeof file.path === "string" &&
       (file.path.startsWith("src/") || file.path.startsWith("supabase/functions/") || file.path.startsWith("ksic/"));
     if (!allowed || !supplied.has(file.path) || seen.has(file.path) ||
-        !/\\.(tsx?|jsx?|json|css|html|sql|java|kt|py)$/i.test(file.path) ||
+        !/\.(tsx?|jsx?|json|css|html|sql|java|kt|py)$/i.test(file.path) ||
         file.path.startsWith("/") || file.path.split("/").some(part=>!part || part==="." || part==="..") ||
         typeof file.content !== "string" || !file.content.trim() || file.content.length > 100000 ||
-        file.content.includes("\\0") ||
+        file.content.includes("\0") ||
         /(?:sb_secret_[A-Za-z0-9_-]{16,}|sbp_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(file.content)) {
       throw new Error(`Arquivo de correção não permitido: ${file.path || "(vazio)"}`);
     }
