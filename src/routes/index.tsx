@@ -415,9 +415,9 @@ export function KsiApp() {
             let ciSummary = "Verificação da Pull Request ainda não consultada.";
             try {
               let checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
-              // Aguarda por até 45 segundos os workflows recém-disparados e atualiza
+              // Aguarda por até 2 minutos os workflows recém-disparados e atualiza
               // o estado real da mesma PR, sem iniciar builds duplicados.
-              for (let attempt = 0; attempt < 3; attempt++) {
+              for (let attempt = 0; attempt < 8; attempt++) {
                 const stillRunning = checks.checkRuns.length === 0 || checks.checkRuns.some(check => check.status !== "completed");
                 if (!stillRunning) break;
                 await new Promise(resolve => window.setTimeout(resolve, 15000));
@@ -433,7 +433,7 @@ export function KsiApp() {
                 const repair = await repairGitHubPullRequest(project, result.pullRequestNumber);
                 repairSummary += ` Tentativa ${repairAttempt + 1}: commit ${repair.commitSha.slice(0,7)} (${repair.changedFiles.join(", ")}).`;
                 checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
-                for (let attempt = 0; attempt < 3; attempt++) {
+                for (let attempt = 0; attempt < 8; attempt++) {
                   const stillRunning = checks.checkRuns.length === 0 || checks.checkRuns.some(check => check.status !== "completed");
                   if (!stillRunning) break;
                   await new Promise(resolve => window.setTimeout(resolve, 15000));
