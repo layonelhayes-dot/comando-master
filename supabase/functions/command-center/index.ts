@@ -155,7 +155,7 @@ async function getRepository(token: string, project: string, requestedBranch?: s
   if (branch.length > 200 || !/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("/") || branch.includes("..") || branch.includes("//")) {
     throw new Error("Nome de branch inválido.");
   }
-  const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${encodeURIComponent(branch)}`);
+  const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${branch.split("/").map(encodeURIComponent).join("/")}`);
   const commit = await github<{tree: {sha: string}}>(token, `/repos/${repository}/git/commits/${ref.object.sha}`);
   const tree = await github<{tree: Array<{path: string; type: string; sha: string; size?: number}>; truncated?: boolean}>(token, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
   if (tree.truncated) throw new Error("O GitHub truncou a árvore do repositório; não é seguro continuar.");
