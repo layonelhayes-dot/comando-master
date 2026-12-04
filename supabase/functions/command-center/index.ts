@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { validateKsiNativeSpec } from "./ksic-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
 import { normalizePullRequestChecks } from "./pr-checks.ts";
+import { getKsiAdminAccessError } from "./authorization.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 
 const corsHeaders = {
@@ -732,8 +733,17 @@ Deno.serve(async (req) => {
     }
     const body = await req.json();
     const action = body.action;
-    // Todas as contas autenticadas do KSI podem usar as ferramentas.
-    // O escopo de repositórios e operações é limitado pelas permissões do token GitHub server-side.
+    // Repository/code execution is administrator-only. The identity and allowlist
+    // are both resolved server-side; client metadata/accessKey is never trusted.
+    const privilegedActions = new Set([
+      "github-pr-checks", "github-repositories", "github-tree", "github-file",
+      "github-workflows", "github-runs", "github-dispatch", "repair-pr", "alerts",
+      "analyze", "execute",
+    ]);
+    if (privilegedActions.has(action)) {
+      const accessError = getKsiAdminAccessError(user, Deno.env.get("KSI_ALLOWED_EMAIL"));
+      if (accessError) return json({ error: accessError.error }, accessError.status);
+    }
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
     }
