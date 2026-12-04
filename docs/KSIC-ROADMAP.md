@@ -45,6 +45,7 @@
 - As chamadas Gemini usam o cabeçalho `x-goog-api-key`; a chave não é mais colocada na URL da requisição, reduzindo exposição em logs e rastreamento HTTP.
 - O executor STINGER limita cada arquivo gerado a 100 KB e o patch completo a 300 KB, bloqueia caminhos fora das raízes permitidas e rejeita conteúdo com padrões conhecidos de credenciais e chaves privadas antes de criar blobs/PR.
 - O barramento de eventos KSIC possui testes automatizados para entrega, unsubscribe, limite de listeners, validação de nomes e isolamento de falhas.
+- O transporte TypeScript do host KSI agora aplica allowlist local dos seis métodos suportados, valida objeto de argumentos e limita mensagens a 160 KB antes de enviar ao Android; testes cobrem método desconhecido e payload excessivo.
 - O workflow de validação é disparado automaticamente em pushes da branch `android/local-native-app`, além de PRs e execução manual.
 - O deploy falha se a chave de serviço do Supabase estiver ausente, pois o cofre criptografado depende dessa credencial server-side. O workflow aceita os aliases de secret já suportados pela Edge Function.
 - A validação anterior passou na execução `47245838904` para o commit `9a70406862e2836521864bd2dcf94e46167d77ea`, incluindo testes/build web e compilação do template Android anterior.
