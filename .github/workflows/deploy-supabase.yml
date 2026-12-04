@@ -54,6 +54,7 @@ jobs:
           KSI_INTEGRATION_ENCRYPTION_KEY: ${{ secrets.KSI_INTEGRATION_ENCRYPTION_KEY }}
         run: |
           set -e
+          migration_pending=false
           if [ -n "$SUPABASE_DB_PASSWORD" ]; then
             supabase db push --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD" --yes
           else
@@ -84,20 +85,23 @@ jobs:
                     --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
                     --header "Content-Type: application/json" \
                     --data "$payload")"
-                  if [ "$status" != "201" ]; then
-                    echo "::error::Could not apply KSI vault SQL statement $((statement_number + 1)) (HTTP $status). Grant database_write to SUPABASE_ACCESS_TOKEN or configure SUPABASE_DB_PASSWORD."
+                  if [ "$status" != "200" ] && [ "$status" != "201" ]; then
+                    echo "::warning::Could not apply KSI vault SQL statement $((statement_number + 1)) (HTTP $status). Grant database_write or database_migrations_write to SUPABASE_ACCESS_TOKEN, or configure SUPABASE_DB_PASSWORD."
                     cat /tmp/ksi-query-response.json
-                    exit 1
+                    migration_pending=true
+                    break
                   fi
                   statement_number=$((statement_number + 1))
                   statement=""
                 fi
               done < supabase/migrations/20261203000100_ksi_integration_vault.sql
-              if [ -n "$statement" ]; then
+              if [ "$migration_pending" = false ] && [ -n "$statement" ]; then
                 echo "::error::Unterminated SQL statement in KSI integration vault migration."
                 exit 1
               fi
-              echo "KSI integration vault database migration applied through the SQL query endpoint ($statement_number statements)."
+              if [ "$migration_pending" = false ]; then
+                echo "KSI integration vault database migration applied through the SQL query endpoint ($statement_number statements)."
+              fi
             fi
           fi
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
@@ -141,4 +145,8 @@ jobs:
             else
               echo "::warning::Nenhum segredo novo disponível para configurar no Supabase."
             fi
+          fi
+          if [ "$migration_pending" = true ]; then
+            echo "::error::Command Center deployed, but the KSI integration vault migration is still pending. Add database_write or database_migrations_write to SUPABASE_ACCESS_TOKEN, or set SUPABASE_DB_PASSWORD, then rerun this workflow."
+            exit 1
           fi
