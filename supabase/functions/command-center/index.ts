@@ -652,9 +652,20 @@ Deno.serve(async (req) => {
         github<{state:string;statuses:Array<{context:string;state:string;target_url:string|null;description:string|null} >}>(
           githubToken, `/repos/${prRepo.repository}/commits/${pull.head.sha}/status`)
       ]);
+      const failedChecks = checks.check_runs.filter(x=>x.status==="completed" && ["failure","timed_out","action_required"].includes(x.conclusion ?? ""));
+      const annotations:Array<{check:string;path:string;line:number|null;level:string;message:string}> = [];
+      for (const check of failedChecks.slice(0,5)) {
+        try {
+          const items = await github<Array<{path?:string;start_line?:number;annotation_level?:string;message?:string}>>(githubToken,
+            \`/repos/\${prRepo.repository}/check-runs/\${check.id}/annotations?per_page=30\`);
+          for (const item of items.slice(0,15)) {
+            if (item.message) annotations.push({check:check.name,path:item.path ?? "workflow",line:item.start_line ?? null,level:item.annotation_level ?? "failure",message:item.message.slice(0,700)});
+          }
+        } catch { /* Check runs without annotations remain visible in checkRuns. */ }
+      }
       return json({pullRequestNumber:pull.number,url:pull.html_url,state:pull.state,branch:pull.head.ref,base:pull.base.ref,headSha:pull.head.sha,mergeable:pull.mergeable,
         checkRuns:checks.check_runs.map(x=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url})),
-        status:statuses.state,statuses:statuses.statuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description}))});
+        annotations,status:statuses.state,statuses:statuses.statuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description}))});
     }
     if (action === "github-repositories") {
       // Inclui repositórios próprios, de colaboradores e de organizações
@@ -717,6 +728,15 @@ Deno.serve(async (req) => {
       const data = await github<{workflow_runs:Array<{id:number;name:string;display_title:string;status:string;conclusion:string|null;html_url:string;created_at:string;head_branch:string}>}>(
         githubToken, `/repos/${repo.repository}/actions/runs?per_page=30`);
       return json({runs:data.workflow_runs});
+    }
+    if (action === "repair-pr") {
+      if (typeof body.project !== "string" || !Number.isInteger(body.pullRequestNumber) || body.pullRequestNumber <= 0) {
+        return json({error:"Repositório ou número da Pull Request inválido."},400);
+      }
+      const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
+      const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
+      if (!openai || !gemini) throw new Error("Configure OPENAI_API_KEY e GEMINI_API_KEY nos segredos do Supabase.");
+      return json(await repairPullRequest(body.project,body.pullRequestNumber,{github:githubToken,openai,gemini}));
     }
     if (action === "alerts") {
       const issues = await github<Array<{number:number;title:string;body?:string|null;html_url:string;created_at:string;updated_at:string;state:"open"|"closed";pull_request?:unknown}>>(
