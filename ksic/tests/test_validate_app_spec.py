@@ -108,6 +108,21 @@ class NativeSpecValidationTests(unittest.TestCase):
         with self.assertRaises(SpecValidationError):
             load_and_validate("{invalid")
 
+    def test_accepts_local_record_crud_contract(self):
+        spec = valid_spec()
+        spec["screens"][1]["showRecords"] = True
+        spec["screens"][1]["actions"] = [
+            {"label": "Salvar registro", "type": "save_record"},
+            {"label": "Limpar registros", "type": "reset_records"},
+        ]
+        self.assertTrue(validate_spec(spec)["screens"][1]["showRecords"])
+
+    def test_rejects_record_actions_without_visible_record_list(self):
+        spec = valid_spec()
+        spec["screens"][1]["actions"] = [{"label": "Salvar", "type": "save_record"}]
+        with self.assertRaises(SpecValidationError):
+            validate_spec(spec)
+
     def test_rejects_unknown_root_properties(self):
         spec = valid_spec()
         spec["entrypoint"] = "anything"
