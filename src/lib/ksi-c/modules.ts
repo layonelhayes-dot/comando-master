@@ -1,5 +1,11 @@
 import type { KsiCCapability, KsiCModule, KsiCModuleInfo, KsiCModuleState } from "./contracts";
 
+const ALLOWED_CAPABILITIES = new Set<KsiCCapability>([
+  "device.read", "network.read", "camera.permission", "camera.capture",
+  "storage.read", "storage.write", "file.read", "file.write",
+  "notification.schedule", "cloud.sync",
+]);
+
 const modules = new Map<string, KsiCModule>();
 const states = new Map<string, KsiCModuleState>();
 let registryLocked = false;
@@ -9,7 +15,11 @@ export function registerKsiCModule(module: KsiCModule): void {
   if (!/^[a-z][a-z0-9.-]{1,63}$/.test(module.id)) throw new Error("Invalid KSIC module id.");
   if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(module.version)) throw new Error("Invalid KSIC module version.");
   if (modules.has(module.id)) throw new Error(`KSIC module already registered: ${module.id}`);
+  if (!Array.isArray(module.capabilities) || module.capabilities.some(capability => !ALLOWED_CAPABILITIES.has(capability))) {
+    throw new Error("Invalid KSIC module capability.");
+  }
   const dependencies = [...(module.dependencies ?? [])];
+  if (new Set(dependencies).size !== dependencies.length) throw new Error("Duplicate KSIC module dependency.");
   if (dependencies.includes(module.id) || dependencies.some(id => !/^[a-z][a-z0-9.-]{1,63}$/.test(id))) {
     throw new Error("Invalid KSIC module dependency.");
   }
