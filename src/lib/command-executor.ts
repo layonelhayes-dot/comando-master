@@ -61,6 +61,15 @@ export async function listGitHubRuns(project:string): Promise<{runs:Array<{id:nu
   return invokeCommandCenter({action:"github-runs",project});
 }
 
+export type GitHubPullRequestChecks = {
+  pullRequestNumber:number; url:string; state:string; branch:string; base:string; headSha:string; mergeable:boolean|null;
+  checkRuns:Array<{name:string;status:string;conclusion:string|null;url:string}>;
+  status:string; statuses:Array<{name:string;state:string;url:string|null;description:string|null}>;
+};
+export async function getGitHubPullRequestChecks(project:string,pullRequestNumber:number):Promise<GitHubPullRequestChecks> {
+  return invokeCommandCenter({action:"github-pr-checks",project,pullRequestNumber});
+}
+
 /** Conversa direta com o agente Gemini, sem executar alterações no repositório. */
 export async function converseWithGemini({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
