@@ -6,6 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { extractSupabaseCredentials, listProjectIntegrations, saveProjectSupabaseIntegration } from "@/lib/ksi-integrations";
+import { redactSensitiveValues } from "@/lib/secret-redaction";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
   Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
@@ -238,7 +239,7 @@ export function KsiApp() {
     const rawRequest = value || "Anexos enviados: " + attachments.join(", ");
     // Credential intake is intercepted before chat history is constructed: raw secrets never enter local chat persistence or model context.
     const integrationInput = extractSupabaseCredentials(rawRequest);
-    const request = integrationInput?.sanitizedMessage ?? rawRequest;
+    const request = redactSensitiveValues(integrationInput?.sanitizedMessage ?? rawRequest);
     const conversationContext = [...messages.slice(-24), { role: "user" as const, text: request }].map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
     setMessages((m) => [...m, { role: "user", text: request }]);
     setPendingRequest(request);
