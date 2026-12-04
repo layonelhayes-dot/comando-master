@@ -34,17 +34,31 @@
 - O módulo frontend `testProjectSupabaseIntegration` chama essa verificação sem expor as credenciais.
 - O deploy verifica e configura `KSI_ALLOWED_EMAIL` como segredo da Edge Function, para que a autorização administrativa fail-closed não bloqueie todos os administradores após a implantação.
 - O KSIC Builder apresenta histórico de compilações, estados e links para as execuções/artefatos no GitHub Actions.
-- A branch de implementação foi atualizada com o workflow de validação existente em `main`; o PR está sem divergência de base, mas os checks ainda não foram iniciados/registrados.
 
 ## Controles de acesso e validação CI
 
 - As ações privilegiadas do Command Center (leitura/dispatch GitHub, análise e execução de alterações) exigem o e-mail configurado em `KSI_ALLOWED_EMAIL` e e-mail confirmado na sessão Supabase; contas comuns ou não verificadas não podem disparar builds nem modificar o repositório central.
 - As chamadas Gemini usam o cabeçalho `x-goog-api-key`; a chave não é mais colocada na URL da requisição, reduzindo exposição em logs e rastreamento HTTP.
 - O workflow de validação também é disparado automaticamente em pushes da branch `android/local-native-app`, além de PRs e execução manual.
-- O deploy falha se `SUPABASE_SERVICE_ROLE_KEY` estiver ausente, pois o cofre criptografado depende dessa credencial server-side.
-- O workflow `.github/workflows/ksi-pr-validation.yml` valida testes, build web e compilação do template Android em pull requests para `main`.
+- O deploy falha se a chave de serviço do Supabase estiver ausente, pois o cofre criptografado depende dessa credencial server-side. O workflow aceita os aliases de secret já suportados pela Edge Function.
+- O workflow `.github/workflows/ksi-pr-validation.yml` passou na execução `47245838904` para o commit `9a70406862e2836521864bd2dcf94e46167d77ea`: testes/build web e compilação do template Android standalone concluíram com sucesso.
+- O deploy da Edge Function Command Center passou na execução `47245838774` para o mesmo commit.
+- Esses resultados comprovam validação de CI e deploy da função, não comprovam instalação/execução em aparelho físico, uso real de hardware ou assinatura de release.
+- O PR #5 continua aberto para revisão; não foi mesclado nesta etapa.
+
+## Próximas entregas prioritárias
+
+1. Expandir o gerador nativo de uma tela de demonstração para uma especificação declarativa validada de múltiplas telas, navegação e ações.
+2. Criar testes automatizados/instrumentados do template e executar testes em emulador e aparelho real.
+3. Implementar persistência isolada por aplicativo gerado e sincronização Supabase com credenciais server-side.
+4. Completar APIs nativas e permissões em tempo de execução (câmera, notificações, localização, sensores, áudio, vibração e compartilhamento).
+5. Evoluir o runtime e o registry para módulos versionados, assinados, instaláveis e auditáveis.
+6. Completar o SDK versionado e a interface de diagnósticos.
+7. Concluir a orquestração STINGER para planejar, executar, testar, corrigir e verificar builds com trilha de auditoria.
+8. Criar assinatura release com secrets protegidos e validar instalação, atualização, migração e rollback.
 
 ## Critérios de conclusão
+
 - Builds híbridos e nativos independentes reproduzíveis.
 - Instalação, atualização e assinatura verificadas.
 - Testes automatizados e instrumentados.
