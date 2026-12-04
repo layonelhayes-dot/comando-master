@@ -83,7 +83,27 @@ async function readLocal(): Promise<KsiSnapshot | null> {
   try { const { value } = await getKsiLocalValue(STORAGE_KEY); return value ? normalizeSnapshot(JSON.parse(value)) : null; }
   catch (error) { console.warn("[KSI storage] Não foi possível ler o armazenamento local.", error); return null; }
 }
-async function writeLocal(snapshot: KsiSnapshot): Promise<void> { await setKsiLocalValue(STORAGE_KEY, JSON.stringify(snapshot)); }
+
+let localMutation: Promise<void> = Promise.resolve();
+/** Serialize local writes and refuse an older snapshot that arrives after a newer one. */
+async function writeLocal(snapshot: KsiSnapshot): Promise<void> {
+  const previous = localMutation;
+  let release!: () => void;
+  localMutation = new Promise<void>(resolve => { release = resolve; });
+  await previous;
+  try {
+    const { value } = await getKsiLocalValue(STORAGE_KEY);
+    if (value) {
+      try {
+        const current = normalizeSnapshot(JSON.parse(value));
+        if (current && Date.parse(current.updatedAt) > Date.parse(snapshot.updatedAt)) return;
+      } catch { /* Replace a corrupt local snapshot with the validated value. */ }
+    }
+    await setKsiLocalValue(STORAGE_KEY, JSON.stringify(snapshot));
+  } finally {
+    release();
+  }
+}
 
 async function readCloud(): Promise<KsiSnapshot | null> {
   if (typeof navigator !== "undefined" && !navigator.onLine) return null;
