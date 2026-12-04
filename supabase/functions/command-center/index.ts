@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { validateKsiNativeSpec } from "./ksic-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
 import { normalizePullRequestChecks } from "./pr-checks.ts";
-import { getKsiAdminAccessError } from "./authorization.ts";
+import { getKsiOwnerAccessError } from "./authorization.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 
 const corsHeaders = {
@@ -741,7 +741,7 @@ Deno.serve(async (req) => {
       "analyze", "execute",
     ]);
     if (privilegedActions.has(action)) {
-      const accessError = getKsiAdminAccessError(user, Deno.env.get("KSI_ALLOWED_EMAIL"));
+      const accessError = getKsiOwnerAccessError(user, Deno.env.get("KSI_OWNER_USER_ID"));
       if (accessError) return json({ error: accessError.error }, accessError.status);
     }
     if (action === "integration-save") {
