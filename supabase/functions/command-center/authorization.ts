@@ -1,28 +1,27 @@
 export type KsiAuthUser = {
-  email?: string | null;
-  email_confirmed_at?: string | null;
+  id?: string | null;
 };
 
 /**
- * Fail-closed administrator gate for repository and code-execution operations.
- * Returns null only when a confirmed Supabase user matches the server-side allowlist.
+ * Fail-closed owner gate for repository and code-execution operations.
+ * The owner is identified by immutable Supabase Auth user ID, never by email.
  */
-export function getKsiAdminAccessError(
+export function getKsiOwnerAccessError(
   user: KsiAuthUser | null | undefined,
-  configuredEmail: string | null | undefined,
+  configuredOwnerId: string | null | undefined,
 ): { status: 403 | 503; error: string } | null {
-  const allowed = typeof configuredEmail === "string" ? configuredEmail.trim().toLowerCase() : "";
-  if (!allowed) {
+  const ownerId = typeof configuredOwnerId === "string" ? configuredOwnerId.trim() : "";
+  if (!ownerId) {
     return {
       status: 503,
-      error: "A autorização administrativa do KSI não foi configurada no servidor (KSI_ALLOWED_EMAIL).",
+      error: "A conta proprietária do KSI não foi configurada no servidor (KSI_OWNER_USER_ID).",
     };
   }
-  const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
-  if (!email || !user?.email_confirmed_at || email !== allowed) {
+  const userId = typeof user?.id === "string" ? user.id.trim() : "";
+  if (!userId || userId !== ownerId) {
     return {
       status: 403,
-      error: "Esta operação exige a conta administradora do KSI com e-mail confirmado.",
+      error: "Esta operação está disponível somente para a conta proprietária do KSI.",
     };
   }
   return null;
