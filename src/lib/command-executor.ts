@@ -54,8 +54,8 @@ export async function readGitHubFile(project:string,path:string): Promise<{path:
 export async function listGitHubWorkflows(project:string): Promise<{workflows:Array<{id:number;name:string;path:string;state:string;html_url:string}>}> {
   return invokeCommandCenter({action:"github-workflows",project});
 }
-export async function dispatchGitHubWorkflow(project:string,workflowId:number): Promise<{success:boolean;branch:string;message:string}> {
-  return invokeCommandCenter({action:"github-dispatch",project,workflowId});
+export async function dispatchGitHubWorkflow(project:string,workflowId:number,inputs:Record<string,string> = {},ref?:string): Promise<{success:boolean;branch:string;message:string;inputs?:string[]}> {
+  return invokeCommandCenter({action:"github-dispatch",project,workflowId,inputs,ref});
 }
 export async function listGitHubRuns(project:string): Promise<{runs:Array<{id:number;name:string;display_title:string;status:string;conclusion:string|null;html_url:string;created_at:string;head_branch:string}>}> {
   return invokeCommandCenter({action:"github-runs",project});
