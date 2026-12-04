@@ -209,7 +209,7 @@ async function execute(project: string, request: string, keys: {github: string; 
       file.path.split("/").some(part => !part || part === "." || part === "..") ||
       /(^|\/)(\.env[^/]*|node_modules|dist|build|coverage|\.git)(\/|$)/i.test(file.path) ||
       /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(file.path) ||
-      typeof file.content !== "string" || file.content.length > 100000 || file.content.includes("\\0") || file.content.trim().length === 0) {
+      typeof file.content !== "string" || file.content.length > 100000 || file.content.includes("\0") || file.content.trim().length === 0) {
       throw new Error(`Caminho ou conteúdo não permitido: ${file.path || "(vazio)"}`);
     }
     totalGeneratedBytes += new TextEncoder().encode(file.content).byteLength;
