@@ -54,6 +54,14 @@ class NativeSpecValidationTests(unittest.TestCase):
         with self.assertRaises(SpecValidationError):
             validate_spec(spec)
 
+    def test_requires_nonempty_screen_title_but_allows_empty_message(self):
+        spec = valid_spec()
+        spec["screens"][0].pop("message")
+        self.assertTrue(validate_spec(spec))
+        spec["screens"][0]["title"] = ""
+        with self.assertRaises(SpecValidationError):
+            validate_spec(spec)
+
     def test_rejects_unknown_screen_properties(self):
         spec = valid_spec()
         spec["screens"][0]["onClick"] = "unsafe"
