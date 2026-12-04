@@ -708,12 +708,25 @@ Deno.serve(async (req) => {
         } catch { /* Checks without annotations remain visible in the workflow fallback. */ }
       }
       const fallbackRuns = runsResult.status === "fulfilled" ? runsResult.value.workflow_runs : [];
+      const diagnostics:Array<{check:string;job:string;message:string}> = [];
+      for (const run of fallbackRuns.filter(item=>item.status==="completed" && ["failure","timed_out"].includes(item.conclusion ?? "")).slice(0,3)) {
+        try {
+          const jobs = await github<{jobs:Array<{id:number;name:string;conclusion:string|null}>}>(githubToken,
+            `/repos/${prRepo.repository}/actions/runs/${run.id}/jobs?per_page=50`);
+          for (const job of jobs.jobs.filter(item=>item.conclusion==="failure" || item.conclusion==="timed_out").slice(0,2)) {
+            try {
+              const message = await readGitHubJobLog(githubToken,prRepo.repository,job.id);
+              if (message) diagnostics.push({check:run.name,job:job.name,message});
+            } catch { /* The check status remains visible even when logs are unavailable. */ }
+          }
+        } catch { /* Actions read may be restricted for this repository. */ }
+      }
       const aggregateStatus = statusResult.status === "fulfilled" ? statusResult.value.state :
         fallbackRuns.some(run=>run.conclusion==="failure" || run.conclusion==="timed_out") ? "failure" :
         fallbackRuns.length && fallbackRuns.every(run=>run.status==="completed" && run.conclusion==="success") ? "success" : "pending";
       const statuses = statusResult.status === "fulfilled" ? statusResult.value.statuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description})) : [];
       return json({pullRequestNumber:pull.number,url:pull.html_url,state:pull.state,branch:pull.head.ref,base:pull.base.ref,headSha:pull.head.sha,mergeable:pull.mergeable,
-        checkRuns,annotations,status:aggregateStatus,statuses,
+        checkRuns,annotations,diagnostics,status:aggregateStatus,statuses,
         source:checksResult.status==="fulfilled"?"checks":"actions"});
     }
     if (action === "ksic-generate-spec") {
