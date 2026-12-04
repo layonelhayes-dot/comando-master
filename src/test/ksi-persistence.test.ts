@@ -151,6 +151,28 @@ describe("KSI snapshot persistence and offline outbox", () => {
     await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(1);
   });
 
+  it("does not let an older offline device overwrite a newer cloud snapshot", async () => {
+    const futureCloud = {
+      version: 2,
+      updatedAt: new Date(Date.now() + 60_000).toISOString(),
+      mode: "Analisar",
+      project: "layonelhayes-dot/molde-master",
+      chatVisible: true,
+      messages: [{ role: "assistant", text: "Sessão mais recente no outro dispositivo" }],
+      pendingRequest: "",
+      projectSessions: {},
+    };
+    mocks.user.user_metadata = { ksi_snapshot: futureCloud };
+    const persistence = await loadPersistence();
+    await persistence.saveKsiSnapshot(snapshot);
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+    expect(JSON.parse(mocks.storage.get("snapshot.v1") ?? "null")).toMatchObject({
+      project: futureCloud.project,
+      messages: futureCloud.messages,
+    });
+    await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(0);
+  });
+
   it("rejects snapshots that exceed the storage safety limit", async () => {
     const persistence = await loadPersistence();
     await expect(persistence.saveKsiSnapshot({
