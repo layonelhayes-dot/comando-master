@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -353,11 +353,28 @@ export function KsiApp() {
                 await new Promise(resolve => window.setTimeout(resolve, 15000));
                 checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
               }
-              const completed = checks.checkRuns.filter(check => check.status === "completed");
-              const passed = completed.filter(check => check.conclusion === "success").length;
-              const failed = completed.filter(check => check.conclusion === "failure" || check.conclusion === "timed_out" || check.conclusion === "action_required").length;
-              const pending = checks.checkRuns.length - completed.length;
-              ciSummary = `\n\nVERIFICAÇÃO AUTOMÁTICA DA PR #${checks.pullRequestNumber}: ${passed} aprovado(s), ${failed} com falha, ${pending} em andamento. Estado agregado: ${checks.status}. ${failed ? "STINGER identificou falhas; a PR não deve ser mesclada antes da correção." : pending ? "Os checks ainda estão executando após o período de observação; consulte novamente mais tarde." : checks.checkRuns.length ? "Checks concluídos sem falhas reportadas." : "O GitHub ainda não publicou checks para este commit."}`;
+              let completed = checks.checkRuns.filter(check => check.status === "completed");
+              let passed = completed.filter(check => check.conclusion === "success").length;
+              let failed = completed.filter(check => check.conclusion === "failure" || check.conclusion === "timed_out" || check.conclusion === "action_required").length;
+              let pending = checks.checkRuns.length - completed.length;
+              let repairSummary = "";
+              if (failed > 0 && checks.annotations.length > 0) {
+                setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: "Falha de CI detectada com diagnóstico técnico. Vou tentar uma correção limitada na mesma Pull Request e executar novamente as verificações." }]);
+                const repair = await repairGitHubPullRequest(project, result.pullRequestNumber);
+                repairSummary = ` STINGER aplicou correção no commit ${repair.commitSha.slice(0,7)} (${repair.changedFiles.join(", ")}). ${repair.note}`;
+                checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
+                for (let attempt = 0; attempt < 3; attempt++) {
+                  const stillRunning = checks.checkRuns.length === 0 || checks.checkRuns.some(check => check.status !== "completed");
+                  if (!stillRunning) break;
+                  await new Promise(resolve => window.setTimeout(resolve, 15000));
+                  checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
+                }
+                completed = checks.checkRuns.filter(check => check.status === "completed");
+                passed = completed.filter(check => check.conclusion === "success").length;
+                failed = completed.filter(check => check.conclusion === "failure" || check.conclusion === "timed_out" || check.conclusion === "action_required").length;
+                pending = checks.checkRuns.length - completed.length;
+              }
+              ciSummary = `\n\nVERIFICAÇÃO AUTOMÁTICA DA PR #${checks.pullRequestNumber}: ${passed} aprovado(s), ${failed} com falha, ${pending} em andamento. Estado agregado: ${checks.status}. ${failed ? "Ainda há falhas; não mescle antes de uma nova análise." : pending ? "Os checks continuam executando; o resultado final ainda não foi confirmado." : checks.checkRuns.length ? "Checks concluídos sem falhas reportadas." : "O GitHub ainda não publicou checks para este commit."}${repairSummary}`;
             } catch (checkError) {
               ciSummary = "\n\nA PR foi criada, mas não consegui consultar os checks agora: " + (checkError instanceof Error ? checkError.message : "erro desconhecido") + ".";
             }
