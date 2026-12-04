@@ -70,9 +70,20 @@ jobs:
             else
               echo "Migration endpoint returned HTTP $migration_status; attempting the SQL query endpoint with database_write permission."
               cat /tmp/ksi-migration-response.json
-              # The query endpoint requires database_write rather than database_migrations_write.
-              # The migration contains simple idempotent statements; execute each statement separately.
-              statement=""
+              # First check whether the migration was already applied manually or in an earlier run.
+              health_sql="SELECT to_regclass('public.ksi_integrations') IS NOT NULL AS table_exists, COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.ksi_integrations')), false) AS rls_enabled, CASE WHEN to_regclass('public.ksi_integrations') IS NULL THEN false ELSE has_table_privilege('anon', 'public.ksi_integrations', 'SELECT') END AS anon_can_select, CASE WHEN to_regclass('public.ksi_integrations') IS NULL THEN false ELSE has_table_privilege('authenticated', 'public.ksi_integrations', 'SELECT') END AS authenticated_can_select, CASE WHEN to_regclass('public.ksi_integrations') IS NULL THEN false ELSE has_table_privilege('service_role', 'public.ksi_integrations', 'SELECT') AND has_table_privilege('service_role', 'public.ksi_integrations', 'INSERT') AND has_table_privilege('service_role', 'public.ksi_integrations', 'UPDATE') AND has_table_privilege('service_role', 'public.ksi_integrations', 'DELETE') END AS service_role_can_manage"
+              health_payload="$(jq -n --arg query "$health_sql" '{query: $query, read_only: true}')"
+              health_status="$(curl -sS -o /tmp/ksi-vault-health.json -w "%{http_code}" \
+                --request POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/database/query" \
+                --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                --header "Content-Type: application/json" \
+                --data "$health_payload")"
+              if [ "$health_status" = "201" ] && jq -e '.[0].table_exists == true and .[0].rls_enabled == true and .[0].anon_can_select == false and .[0].authenticated_can_select == false and .[0].service_role_can_manage == true' /tmp/ksi-vault-health.json >/dev/null; then
+                echo "KSI integration vault schema, RLS and service-role privileges are already configured."
+              else
+                # The query endpoint requires database_write rather than database_migrations_write.
+                # The migration contains simple idempotent statements; execute each statement separately.
+                statement=""
               statement_number=0
               while IFS= read -r line || [ -n "$line" ]; do
                 case "$line" in ""|--*) continue ;; esac
@@ -101,6 +112,7 @@ jobs:
               fi
               if [ "$migration_pending" = false ]; then
                 echo "KSI integration vault database migration applied through the SQL query endpoint ($statement_number statements)."
+              fi
               fi
             fi
           fi
