@@ -13,7 +13,7 @@ const host: TestHost = {
   postMessage(message) {
     const request = JSON.parse(message) as { id: string; method: string; args: Record<string, unknown> };
     queueMicrotask(() => {
-      const data = JSON.stringify(request.method === "test.fail"
+      const data = JSON.stringify(request.args.fail === true
         ? { id: request.id, ok: false, error: "Expected test failure" }
         : { id: request.id, ok: true, result: { received: request.args } });
       host.listeners.forEach(listener => listener({ data }));
@@ -32,11 +32,16 @@ describe("KSI first-party Android host transport", () => {
 
   it("detects the injected host and resolves request/response messages", async () => {
     expect(isKsiHostAvailable()).toBe(true);
-    await expect(callKsiHost<{ received: { value: number } }>("test.echo", { value: 42 }))
+    await expect(callKsiHost<{ received: { value: number } }>("device.info", { value: 42 }))
       .resolves.toEqual({ received: { value: 42 } });
   });
 
   it("rejects host errors instead of silently accepting them", async () => {
-    await expect(callKsiHost("test.fail")).rejects.toThrow("Expected test failure");
+    await expect(callKsiHost("network.status", { fail: true })).rejects.toThrow("Expected test failure");
   });
+  it("blocks unknown host methods and oversized payloads before transport", async () => {
+    await expect(callKsiHost("arbitrary.method")).rejects.toThrow("method is not allowed");
+    await expect(callKsiHost("file.write", { data: "x".repeat(170_000) })).rejects.toThrow("size limit");
+  });
+
 });
