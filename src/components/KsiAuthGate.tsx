@@ -193,7 +193,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
       <form onSubmit={signIn} style={cardStyle}>
         <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 112, height: 112, objectFit: "contain" }} /></div>
         <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> ACESSO PRIVADO AO KSI</div>
-        <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>"Acesso exclusivo. Entre com suas credenciais autorizadas."</p>
+        <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>Acesso exclusivo. Entre com suas credenciais autorizadas.</p>
         <label style={labelStyle}>E-MAIL<input style={fieldStyle} type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
         {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>}
         {error && <p style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }} role="alert">{error}</p>}
