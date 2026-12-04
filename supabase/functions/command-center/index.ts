@@ -416,10 +416,23 @@ Deno.serve(async (req) => {
       if (action === "github-dispatch") {
         const workflowId = Number(body.workflowId);
         if (!Number.isInteger(workflowId) || workflowId <= 0) return json({error:"Workflow inválido."},400);
+        const dispatchRef = typeof body.ref === "string" ? body.ref : repo.branch;
+        if (!/^[A-Za-z0-9._/-]{1,200}$/.test(dispatchRef) || dispatchRef.startsWith("/") ||
+            dispatchRef.includes("..") || dispatchRef.includes("//")) {
+          return json({error:"Branch de execução inválida."},400);
+        }
+        const inputs = body.inputs == null ? {} : body.inputs;
+        if (!inputs || typeof inputs !== "object" || Array.isArray(inputs) ||
+            Object.keys(inputs).length > 10 ||
+            Object.entries(inputs).some(([key, value]) =>
+              !/^[a-z][a-z0-9_]{0,49}$/.test(key) || typeof value !== "string" || value.length > 1000
+            )) {
+          return json({error:"Parâmetros de build inválidos."},400);
+        }
         await github<void>(githubToken, `/repos/${repo.repository}/actions/workflows/${workflowId}/dispatches`, {
-          method:"POST", body:JSON.stringify({ref:repo.branch})
+          method:"POST", body:JSON.stringify({ref:dispatchRef, inputs})
         });
-        return json({success:true,branch:repo.branch,message:"Workflow iniciado no GitHub Actions."});
+        return json({success:true,branch:dispatchRef,message:"Workflow iniciado no GitHub Actions.",inputs:Object.keys(inputs)});
       }
       if (action === "github-workflows") {
         const data = await github<{workflows:Array<{id:number;name:string;path:string;state:string;html_url:string}>}>(
