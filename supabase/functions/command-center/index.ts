@@ -571,7 +571,11 @@ function integrationStorageHeaders(serviceKey: string, extra: Record<string,stri
 async function ensureIntegrationBucket(url: string, serviceKey: string) {
   const headers = integrationStorageHeaders(serviceKey);
   const current = await fetch(`${url}/storage/v1/bucket/${INTEGRATION_BUCKET}`, { headers });
-  if (current.ok) return;
+  if (current.ok) {
+    const bucket = await current.json() as {public?:boolean};
+    if (bucket.public !== false) throw new Error("O bucket do cofre não está privado. Nenhuma credencial será gravada.");
+    return;
+  }
   if (current.status !== 404) throw new Error(`Não foi possível verificar o cofre privado (${current.status}).`);
   const created = await fetch(`${url}/storage/v1/bucket`, {
     method: "POST",
