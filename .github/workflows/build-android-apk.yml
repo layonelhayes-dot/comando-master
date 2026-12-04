@@ -220,7 +220,8 @@ jobs:
             adb shell am start -n "com.commandcenter.mobile/.MainActivity"
             sleep 10
             adb shell dumpsys activity activities | grep -F "com.commandcenter.mobile/.MainActivity"
-            if adb logcat -d -t 5000 | grep -E "FATAL EXCEPTION|Process: com.commandcenter.mobile"; then
+            test -n "$(adb shell pidof com.commandcenter.mobile)"
+            if adb logcat -d -t 5000 | grep -F "Process: com.commandcenter.mobile"; then
               echo "KSI Android app crashed during emulator launch."
               exit 1
             fi
