@@ -3,7 +3,7 @@ export type KsiAuthUser = {
 };
 
 /**
- * Fail-closed owner gate for repository and code-execution operations.
+ * Fail-closed single-identity gate for every private KSI operation.
  * The owner is identified by immutable Supabase Auth user ID, never by email.
  */
 export function getKsiOwnerAccessError(
@@ -14,14 +14,14 @@ export function getKsiOwnerAccessError(
   if (!ownerId) {
     return {
       status: 503,
-      error: "A conta proprietária do KSI não foi configurada no servidor (KSI_OWNER_USER_ID).",
+      error: "A identidade autorizada do KSI não foi configurada no servidor (KSI_OWNER_USER_ID).",
     };
   }
   const userId = typeof user?.id === "string" ? user.id.trim() : "";
   if (!userId || userId !== ownerId) {
     return {
       status: 403,
-      error: "Esta operação está disponível somente para a conta proprietária do KSI.",
+      error: "Acesso negado: esta identidade não está autorizada a acessar o KSI.",
     };
   }
   return null;
