@@ -27,10 +27,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.COMMAND_CENTER_GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          KSI_EMAIL_FROM: ${{ secrets.KSI_EMAIL_FROM }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           missing=()
-          for name in SUPABASE_ACCESS_TOKEN GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY SUPABASE_SERVICE_ROLE_KEY; do
+          for name in SUPABASE_ACCESS_TOKEN GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY RESEND_API_KEY KSI_EMAIL_FROM SUPABASE_DB_PASSWORD; do
             if [ -z "${!name}" ]; then
               missing+=("$name")
             fi
@@ -54,13 +56,18 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           KSI_INTEGRATION_ENCRYPTION_KEY: ${{ secrets.KSI_INTEGRATION_ENCRYPTION_KEY }}
-          KSI_OWNER_USER_ID: ${{ secrets.KSI_OWNER_USER_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          KSI_EMAIL_FROM: ${{ secrets.KSI_EMAIL_FROM }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+
         run: |
           set -e
+          supabase db push --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD" --yes
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
+          supabase functions deploy ksi-access --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --yes
           existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
           missing=()
-          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_INTEGRATION_ENCRYPTION_KEY; do
+          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_INTEGRATION_ENCRYPTION_KEY RESEND_API_KEY KSI_EMAIL_FROM; do
             if ! printf '%s' "$existing_secrets" | jq -e --arg name "$name" '.[] | select(.name == $name)' >/dev/null; then
               missing+=("$name")
             fi
@@ -84,7 +91,9 @@ jobs:
                 GEMINI_API_KEY) [ -n "$GEMINI_API_KEY" ] && args+=("GEMINI_API_KEY=$GEMINI_API_KEY") ;;
                 OPENAI_API_KEY) [ -n "$OPENAI_API_KEY" ] && args+=("OPENAI_API_KEY=$OPENAI_API_KEY") ;;
                 SUPABASE_SERVICE_ROLE_KEY) [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] && args+=("SUPABASE_SERVICE_ROLE_KEY=$SUPABASE_SERVICE_ROLE_KEY") ;;
-                KSI_OWNER_USER_ID) [ -n "$KSI_OWNER_USER_ID" ] && args+=("KSI_OWNER_USER_ID=$KSI_OWNER_USER_ID") ;;
+
+                RESEND_API_KEY) [ -n "$RESEND_API_KEY" ] && args+=("RESEND_API_KEY=$RESEND_API_KEY") ;;
+                KSI_EMAIL_FROM) [ -n "$KSI_EMAIL_FROM" ] && args+=("KSI_EMAIL_FROM=$KSI_EMAIL_FROM") ;;
                 KSI_INTEGRATION_ENCRYPTION_KEY)
                   if [ -z "$KSI_INTEGRATION_ENCRYPTION_KEY" ]; then
                     KSI_INTEGRATION_ENCRYPTION_KEY="$(openssl rand -hex 32)"
