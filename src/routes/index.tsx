@@ -334,7 +334,7 @@ export function KsiApp() {
           setApproved(false);
           setPlanReady(false);
           setIsExecuting(true);
-          setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. STINGER está analisando e preparando as alterações; o GitHub aplicará um commit no repositório " + project + "..." }]);
+          setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. STINGER está preparando uma proposta em branch separada e abrirá um Pull Request para revisão; a branch principal não será alterada automaticamente. Projeto: " + project + "..." }]);
           try {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
             const result = await executeProjectChanges({ data: { project, request: pendingRequest, context: executionContext } });
