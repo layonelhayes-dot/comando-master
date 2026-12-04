@@ -113,9 +113,15 @@ async function runGeminiChat(apiKey: string, message: string, context = "", proj
 
 async function getRepository(token: string, project: string) {
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(project) || project === "." || project === "..") throw new Error("Nome de repositório inválido.");
-  const repository = `${OWNER}/${project}`;
-  const repo = await github<{default_branch: string; owner: {login: string}; archived?: boolean}>(token, `/repos/${repository}`);
-  if (repo.owner.login.toLowerCase() !== OWNER.toLowerCase() || repo.archived) throw new Error("Repositório não permitido ou arquivado.");
+  const parts = project.includes("/") ? project.split("/") : [OWNER, project];
+  if (parts.length !== 2 || !parts.every(part => /^[A-Za-z0-9_.-]{1,100}$/.test(part) && part !== "." && part !== "..")) {
+    throw new Error("Informe o repositório no formato proprietário/nome.");
+  }
+  const repository = parts.join("/");
+  // A API do GitHub valida se o token realmente pode acessar este repositório.
+  // Não restringimos o proprietário: a permissão efetiva continua sendo a do token.
+  const repo = await github<{default_branch: string; archived?: boolean}>(token, `/repos/${repository}`);
+  if (repo.archived) throw new Error("Este repositório está arquivado e não aceita alterações.");
   const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${encodeURIComponent(repo.default_branch)}`);
   const commit = await github<{tree: {sha: string}}>(token, `/repos/${repository}/git/commits/${ref.object.sha}`);
   const tree = await github<{tree: Array<{path: string; type: string; sha: string; size?: number}>; truncated?: boolean}>(token, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
@@ -412,10 +418,8 @@ Deno.serve(async (req) => {
     }
     const body = await req.json();
     const action = body.action;
-    // Todas as contas autenticadas do KSI podem acessar projetos e ferramentas.
-    // A identidade do usuário continua sendo validada pelo Supabase acima;
-    // o acesso aos repositórios continua limitado ao proprietário configurado
-    // e às permissões do token GitHub armazenado no servidor.
+    // Todas as contas autenticadas do KSI podem usar as ferramentas.
+    // O escopo de repositórios e operações é limitado pelas permissões do token GitHub server-side.
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
     }
@@ -448,20 +452,17 @@ Deno.serve(async (req) => {
     if (!githubToken) throw new Error("Configure COMMAND_CENTER_GITHUB_TOKEN (ou GITHUB_TOKEN) nos segredos do Supabase.");
 
     if (action === "github-repositories") {
-      // /user/repos retorna repositórios privados aos quais o token autenticado tem acesso.
-      const account = await github<{login:string}>(githubToken, "/user");
-      if (account.login.toLowerCase() !== OWNER.toLowerCase()) {
-        throw new Error(`O token do GitHub pertence a @${account.login}, mas o KSI está configurado para @${OWNER}.`);
-      }
+      // Inclui repositórios próprios, de colaboradores e de organizações
+      // aos quais o token conectado tem acesso, inclusive privados.
       type GitHubRepo = {name:string;full_name:string;private:boolean;description?:string|null;default_branch:string;updated_at:string;html_url:string;archived?:boolean};
       const repos: GitHubRepo[] = [];
-      for (let page = 1; page <= 10; page++) {
+      for (let page = 1; page <= 100; page++) {
         const batch = await github<GitHubRepo[]>(githubToken,
-          `/user/repos?visibility=all&affiliation=owner&sort=updated&per_page=100&page=${page}`);
+          `/user/repos?visibility=all&affiliation=owner,collaborator,organization_member&sort=updated&per_page=100&page=${page}`);
         repos.push(...batch);
         if (batch.length < 100) break;
       }
-      return json({repositories: repos.filter(r => !r.archived && r.full_name.split("/")[0].toLowerCase() === OWNER.toLowerCase()).map(r => ({
+      return json({repositories: repos.filter(r => !r.archived).map(r => ({
         name:r.name, fullName:r.full_name, private:r.private, description:r.description ?? "",
         defaultBranch:r.default_branch, updatedAt:r.updated_at, url:r.html_url
       }))});
