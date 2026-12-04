@@ -45,6 +45,18 @@ describe("KSIC app manifest and capability policy", () => {
     expect(validateKsiAppManifest({ ...validManifest, requestedCapabilities: ["root.access"] })).toBe(false);
   });
 
+  it("rejects duplicate capability requests and malformed manifest payloads", () => {
+    expect(validateKsiAppManifest({
+      ...validManifest,
+      requestedCapabilities: ["storage.read", "storage.read"],
+    })).toBe(false);
+    expect(validateKsiAppManifest({
+      ...validManifest,
+      requestedCapabilities: [null],
+    })).toBe(false);
+    expect(validateKsiAppManifest(null)).toBe(false);
+  });
+
   it("uses deny-by-default capability grants", () => {
     expect(isKsiCapabilityGranted("camera.capture", ["storage.read"])).toBe(false);
     expect(isKsiCapabilityGranted("storage.read", ["storage.read"])).toBe(true);
