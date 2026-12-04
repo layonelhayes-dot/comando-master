@@ -89,6 +89,10 @@ describe("KSI snapshot persistence and offline outbox", () => {
     await vi.waitFor(() => expect(mocks.updateUser).toHaveBeenCalledTimes(1));
     const newer = { ...snapshot, pendingRequest: "Salvar uma segunda versão" };
     const second = persistence.saveKsiSnapshot(newer);
+    await vi.waitFor(() => {
+      const queued = JSON.parse(mocks.storage.get("outbox.v1") ?? "[]");
+      expect(queued[0]?.snapshot.pendingRequest).toBe(newer.pendingRequest);
+    });
     releaseFirst();
     await Promise.all([first, second]);
     expect(mocks.user.user_metadata.ksi_snapshot).toMatchObject({ pendingRequest: newer.pendingRequest });
