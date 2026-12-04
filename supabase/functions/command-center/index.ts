@@ -146,13 +146,30 @@ async function getCiContext(token: string, repository: string) {
     let failedJobs: string[] = [];
     if (run.status === "completed" && run.conclusion !== "success") {
       try {
-        const jobs = await github<{jobs:Array<{name:string;conclusion:string|null;steps?:Array<{name:string;conclusion:string|null}>}>}>(token,
-          `/repos/${repository}/actions/runs/${run.id}/jobs?per_page=50`);
+        const [jobs, checks] = await Promise.all([
+          github<{jobs:Array<{name:string;conclusion:string|null;steps?:Array<{name:string;conclusion:string|null}>}>}>(token,
+            `/repos/${repository}/actions/runs/${run.id}/jobs?per_page=50`),
+          github<{check_runs:Array<{id:number;name:string;conclusion:string|null}>}>(token,
+            `/repos/${repository}/commits/${run.head_sha}/check-runs?per_page=50`)
+        ]);
         failedJobs = (jobs.jobs ?? []).filter(job => job.conclusion === "failure" || job.conclusion === "timed_out")
           .map(job => {
             const failedSteps = (job.steps ?? []).filter(step => step.conclusion === "failure" || step.conclusion === "timed_out").map(step => step.name);
             return failedSteps.length ? `${job.name} [etapas: ${failedSteps.join(", ")}]` : job.name;
           });
+        const failedChecks = (checks.check_runs ?? []).filter(check => check.conclusion === "failure" || check.conclusion === "timed_out").slice(0, 3);
+        for (const check of failedChecks) {
+          try {
+            const annotations = await github<Array<{path?:string;start_line?:number;message?:string;annotation_level?:string}>>(token,
+              `/repos/${repository}/check-runs/${check.id}/annotations?per_page=20`);
+            for (const annotation of annotations.slice(0, 8)) {
+              const message = (annotation.message ?? "").replace(/[\\r\\n]+/g, " ").slice(0, 500);
+              if (message) failedJobs.push(`${check.name}: ${annotation.path ?? "workflow"}:${annotation.start_line ?? "?"} ${message}`);
+            }
+          } catch {
+            // Some checks do not expose annotations; retain job/step evidence.
+          }
+        }
       } catch (error) {
         failedJobs = [`detalhes indisponíveis: ${error instanceof Error ? error.message : "erro"}`];
       }
