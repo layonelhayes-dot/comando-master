@@ -178,10 +178,10 @@ async function getCiContext(token: string, repository: string) {
             const failedSteps = (job.steps ?? []).filter(step => step.conclusion === "failure" || step.conclusion === "timed_out").map(step => step.name);
             return failedSteps.length ? `${job.name} [etapas: ${failedSteps.join(", ")}]` : job.name;
           });
-        for (const job of (jobs.jobs ?? []).filter(item => item.conclusion === "failure" || item.conclusion === "timed_out").slice(0,2)) {
+        for (const job of (jobs.jobs ?? []) .filter(item => item.conclusion === "failure" || item.conclusion === "timed_out").slice(0,1)) {
           try {
             const log = await readGitHubJobLog(token, repository, job.id);
-            if (log) failedJobs.push(`LOG DO JOB ${job.name}:\n${log}`);
+            if (log) failedJobs.push(`LOG DO JOB ${job.name}:\n${log.slice(-2_500)}`);
           } catch (logError) {
             failedJobs.push(`LOG INDISPONÍVEL ${job.name}: ${logError instanceof Error ? logError.message : "erro"}`);
           }
@@ -412,7 +412,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
       }
     } catch { /* Actions logs below are the fallback when Checks: read is unavailable. */ }
   }
-  for (const run of failedRuns.slice(0, 3)) {
+  for (const run of failedRuns.slice(0, 2)) {
     evidence.push(`WORKFLOW: ${run.name} | ${run.conclusion} | ${run.html_url}`);
     try {
       const jobs = await github<{jobs:Array<{id:number;name:string;conclusion:string|null;steps?:Array<{name:string;conclusion:string|null}>}>}>(keys.github,
@@ -422,7 +422,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
         evidence.push(`JOB: ${job.name} | etapas: ${steps.join(", ")}`);
         try {
           const log = await readGitHubJobLog(keys.github,repo.repository,job.id);
-          if (log) evidence.push(`LOG DO JOB ${job.name}:\n${log}`);
+          if (log) evidence.push(`LOG DO JOB ${job.name}:\n${log.slice(-5_000)}`);
         } catch (logError) {
           evidence.push(`LOG INDISPONÍVEL: ${logError instanceof Error ? logError.message : "erro"}`);
         }
@@ -745,7 +745,7 @@ Deno.serve(async (req) => {
           for (const job of jobs.jobs.filter(item=>item.conclusion==="failure" || item.conclusion==="timed_out").slice(0,2)) {
             try {
               const message = await readGitHubJobLog(githubToken,prRepo.repository,job.id);
-              if (message) diagnostics.push({check:run.name,job:job.name,message});
+              if (message) diagnostics.push({check:run.name,job:job.name,message:message.slice(-2_500)});
             } catch { /* The check status remains visible even when logs are unavailable. */ }
           }
         } catch { /* Actions read may be restricted for this repository. */ }
