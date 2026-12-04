@@ -4,7 +4,7 @@
  */
 import { onKsiEvent, emitKsiEvent } from "./events";
 import type { KsiCCapability } from "./contracts";
-import { isKsiCapabilityGranted } from "./app-manifest";
+import { isKsiCapability } from "./app-manifest";
 import {
   captureKsiPhoto,
   getKsiDeviceInfo,
@@ -55,8 +55,13 @@ export type KsiPublicApi = typeof ksi;
  * merely because another app or module has requested that capability.
  */
 export function createKsiScopedApi(grantedCapabilities: readonly KsiCCapability[]) {
+  if (!Array.isArray(grantedCapabilities) || grantedCapabilities.some(capability => !isKsiCapability(capability))) {
+    throw new Error("Invalid KSI capability grant list.");
+  }
+  // Snapshot grants so callers cannot mutate the original array to escalate access later.
+  const grants = new Set<KsiCCapability>(grantedCapabilities);
   const requireCapability = (capability: KsiCCapability) => {
-    if (!isKsiCapabilityGranted(capability, grantedCapabilities)) {
+    if (!grants.has(capability)) {
       throw new Error(`KSI capability not granted: ${capability}`);
     }
   };
