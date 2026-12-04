@@ -33,6 +33,7 @@ let hostSequence = 0;
 let listenerInstalled = false;
 const ALLOWED_HOST_METHODS = new Set(["device.info", "network.status", "storage.set", "storage.get", "file.write", "file.read"]);
 const MAX_HOST_MESSAGE_BYTES = 160_000;
+const MAX_PENDING_HOST_CALLS = 64;
 
 function handleHostMessage(event: KsiHostMessageEvent): void {
   let response: KsiHostResponse;
@@ -46,7 +47,7 @@ function handleHostMessage(event: KsiHostMessageEvent): void {
   if (!pending) return;
   clearTimeout(pending.timer);
   pendingHostCalls.delete(response.id);
-  if (response.ok) pending.resolve(response.result);
+  if (response.ok === true) pending.resolve(response.result);
   else pending.reject(new Error(response.error || "KSI Android host request failed."));
 }
 
@@ -70,6 +71,9 @@ export function callKsiHost<T>(method: string, args: Record<string, unknown> = {
   installHostListener();
   const host = typeof window === "undefined" ? undefined : window.KSIHost;
   if (!host || !isKsiHostAvailable()) return Promise.reject(new Error("KSI Android host bridge is unavailable."));
+  if (pendingHostCalls.size >= MAX_PENDING_HOST_CALLS) {
+    return Promise.reject(new Error("KSI Android host is busy; too many pending requests."));
+  }
   const id = "ksi-" + Date.now().toString(36) + "-" + (++hostSequence).toString(36);
   let payload: string;
   try {
