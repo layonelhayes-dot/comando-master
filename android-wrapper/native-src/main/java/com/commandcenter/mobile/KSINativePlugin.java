@@ -182,8 +182,12 @@ public class KSINativePlugin extends Plugin {
             call.reject("Invalid KSIC storage key or value.");
             return;
         }
-        getContext().getSharedPreferences("ksi.runtime.v1", Context.MODE_PRIVATE)
-            .edit().putString("ksi.core." + key, value).apply();
+        boolean committed = getContext().getSharedPreferences("ksi.runtime.v1", Context.MODE_PRIVATE)
+            .edit().putString("ksi.core." + key, value).commit();
+        if (!committed) {
+            call.reject("KSI storage could not commit the value to device storage.");
+            return;
+        }
         call.resolve();
     }
 
@@ -191,7 +195,7 @@ public class KSINativePlugin extends Plugin {
     public void writeFile(PluginCall call) {
         String name = call.getString("name");
         String data = call.getString("data");
-        if (name == null || !name.matches("[a-zA-Z0-9._-]{1,100}") || data == null || data.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 150000) {
+        if (name == null || name.equals(".") || name.equals("..") || !name.matches("[a-zA-Z0-9._-]{1,100}") || data == null || data.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 150000) {
             call.reject("Invalid KSIC file name or content.");
             return;
         }
@@ -199,15 +203,17 @@ public class KSINativePlugin extends Plugin {
             java.io.File directory = new java.io.File(getContext().getFilesDir(), "ksi");
             if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create KSIC directory");
             java.io.File target = new java.io.File(directory, name);
-            java.io.File temporary = new java.io.File(directory, name + ".tmp");
-            try (java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
-                output.write(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                output.getFD().sync();
-            }
-            // Atomic same-directory replacement preserves the previous file if commit fails.
+            // Each concurrent write gets its own temporary file; a shared .tmp
+            // name could let one write replace or delete another write's data.
+            java.io.File temporary = java.io.File.createTempFile("ksi-" + name + ".", ".tmp", directory);
             try {
+                try (java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
+                    output.write(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    output.getFD().sync();
+                }
                 android.system.Os.rename(temporary.getAbsolutePath(), target.getAbsolutePath());
-            } catch (android.system.ErrnoException error) {
+            } catch (Exception error) {
+                // Keep the previous target intact when the atomic commit fails.
                 //noinspection ResultOfMethodCallIgnored
                 temporary.delete();
                 throw new java.io.IOException("Cannot commit KSIC file", error);
@@ -223,7 +229,7 @@ public class KSINativePlugin extends Plugin {
     @PluginMethod
     public void readFile(PluginCall call) {
         String name = call.getString("name");
-        if (name == null || !name.matches("[a-zA-Z0-9._-]{1,100}")) {
+        if (name == null || name.equals(".") || name.equals("..") || !name.matches("[a-zA-Z0-9._-]{1,100}")) {
             call.reject("Invalid KSIC file name.");
             return;
         }
