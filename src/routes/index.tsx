@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -469,6 +469,7 @@ export function KsiApp() {
               <button disabled={githubBusy || wf.state !== "active"} onClick={async () => {
                 const isNativeBuilder = wf.path.endsWith("ksic-native-android.yml");
                 const buildInputs: Record<string,string> = {};
+                let generatedSpec: Awaited<ReturnType<typeof generateKsiNativeSpec>> | null = null;
                 if (isNativeBuilder) {
                   const appName = window.prompt("Nome do aplicativo:", "Meu Aplicativo KSI");
                   if (appName === null) return;
@@ -478,36 +479,30 @@ export function KsiApp() {
                     setGithubWorkflowMessage("Identificador inválido. Use o formato com.exemplo.meuapp.");
                     return;
                   }
-                  const defaultSpec = JSON.stringify({
-                    start: "home",
-                    screens: [
-                      { id: "home", title: "Meu Aplicativo", message: "Criado com KSI-C.", actions: [{ label: "ABRIR CADASTRO", type: "navigate", target: "cadastro" }] },
-                      { id: "cadastro", title: "Cadastro", message: "Registros salvos localmente neste dispositivo.", showRecords: true,
-                        fields: [{ id: "nome", label: "Nome", required: true, maxLength: 80 }, { id: "contato", label: "Contato", required: false, maxLength: 120 }],
-                        actions: [{ label: "SALVAR REGISTRO", type: "save_record" }, { label: "LIMPAR REGISTROS", type: "reset_records" }, { label: "VOLTAR", type: "navigate", target: "home" }] }
-                    ]
-                  });
-                  const rawSpec = window.prompt("Especificação JSON das telas e funções (até 12 KB):", defaultSpec);
-                  if (rawSpec === null) return;
+                  const description = window.prompt("Descreva em linguagem natural o que o aplicativo deve fazer:", "Um aplicativo de cadastro de clientes com nome, telefone, e-mail, lista de registros, edição e exclusão.");
+                  if (description === null || description.trim().length < 10) return;
                   try {
-                    const normalized = JSON.stringify(JSON.parse(rawSpec));
-                    if (new TextEncoder().encode(normalized).length > 12000) throw new Error("A especificação ultrapassa 12 KB.");
+                    generatedSpec = await generateKsiNativeSpec(appName,description);
                     buildInputs.app_name = appName;
                     buildInputs.application_id = applicationId;
-                    buildInputs.app_spec = normalized;
+                    buildInputs.app_spec = generatedSpec.appSpec;
                   } catch (error) {
-                    setGithubWorkflowMessage(error instanceof Error ? error.message : "JSON da aplicação inválido.");
+                    setGithubWorkflowMessage(error instanceof Error ? error.message : "Não foi possível gerar a especificação do aplicativo.");
                     return;
                   }
                 }
                 const targetRef = project === "layonelhayes-dot/comando-master" && isNativeBuilder
                   ? "android/local-native-app"
                   : (githubRepos.find(r=>r.fullName===project)?.defaultBranch || undefined);
-                if (!window.confirm("Executar o workflow " + wf.name + " na branch " + (targetRef || "padrão") + "?")) return;
+                const generationSummary = generatedSpec
+                  ? "\\nEspecificação gerada: " + generatedSpec.screenCount + " tela(s). " + generatedSpec.summary +
+                    (generatedSpec.limitations.length ? "\\nLimitações identificadas: " + generatedSpec.limitations.join("; ") : "")
+                  : "";
+                if (!window.confirm("Executar o workflow " + wf.name + " na branch " + (targetRef || "padrão") + "?" + generationSummary)) return;
                 setGithubBusy(true); setGithubWorkflowMessage("");
                 try {
                   const result = await dispatchGitHubWorkflow(project,wf.id,buildInputs,targetRef);
-                  setGithubWorkflowMessage(result.message + " Branch: " + result.branch);
+                  setGithubWorkflowMessage(result.message + " Branch: " + result.branch + generationSummary);
                 } catch(error) { setGithubWorkflowMessage(error instanceof Error ? error.message : "Não foi possível iniciar o workflow."); }
                 finally { setGithubBusy(false); }
               }}>EXECUTAR</button>
