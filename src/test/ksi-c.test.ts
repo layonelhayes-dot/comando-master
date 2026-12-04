@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { createKsiScopedApi } from "../lib/ksi-c/api";
+import type { KsiCCapability } from "../lib/ksi-c/contracts";
 import { getKsiCModuleInfo, getKsiCRegisteredCapabilities, registerKsiCModule } from "../lib/ksi-c/modules";
 
 describe("KSIC module registry", () => {
@@ -64,6 +66,15 @@ describe("KSIC module registry", () => {
       capabilities: [],
       dependencies: ["test.registry", "test.registry"],
     })).toThrow("Duplicate KSIC module dependency");
+  });
+
+  it("snapshots scoped grants and rejects malformed capability lists", () => {
+    const grants: KsiCCapability[] = ["storage.read"];
+    const api = createKsiScopedApi(grants);
+    grants.push("camera.capture");
+    expect(() => api.camera.capture()).toThrow("capability not granted: camera.capture");
+    expect(() => createKsiScopedApi(["root.access" as never])).toThrow("Invalid KSI capability grant list");
+    expect(() => createKsiScopedApi(null as never)).toThrow("Invalid KSI capability grant list");
   });
 
 });
