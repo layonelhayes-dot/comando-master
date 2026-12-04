@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, syncKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithGemini, converseWithChatGPT, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -342,8 +342,19 @@ export function KsiApp() {
           try {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
             const result = await executeProjectChanges({ data: { project, request: pendingRequest, context: executionContext } });
+            let ciSummary = "Verificação da Pull Request ainda não consultada.";
+            try {
+              const checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
+              const completed = checks.checkRuns.filter(check => check.status === "completed");
+              const passed = completed.filter(check => check.conclusion === "success").length;
+              const failed = completed.filter(check => check.conclusion === "failure" || check.conclusion === "timed_out").length;
+              const pending = checks.checkRuns.length - completed.length;
+              ciSummary = `\n\nVERIFICAÇÃO AUTOMÁTICA DA PR #${checks.pullRequestNumber}: ${passed} aprovado(s), ${failed} com falha, ${pending} em andamento. Estado agregado: ${checks.status}. ${failed ? "STINGER identificou falhas; consulte os checks antes de mesclar." : pending ? "Os checks ainda estão executando; consulte novamente mais tarde." : checks.checkRuns.length ? "Checks concluídos sem falhas reportadas." : "O GitHub ainda não publicou checks para este commit."}`;
+            } catch (checkError) {
+              ciSummary = "\n\nA PR foi criada, mas não consegui consultar os checks agora: " + (checkError instanceof Error ? checkError.message : "erro desconhecido") + ".";
+            }
             setApproved(true);
-            setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "PROPOSTA CRIADA. " + result.summary + "\n\nArquivos propostos:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nPull Request: " + result.pullRequestUrl + "\n" + result.note }]);
+            setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "PROPOSTA CRIADA. " + result.summary + "\n\nArquivos propostos:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nPull Request: " + result.pullRequestUrl + ciSummary + "\n" + result.note }]);
           } catch (error) {
             const message = error instanceof Error ? error.message : "Falha inesperada na execução.";
             setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL APLICAR AS ALTERAÇÕES. " + message }]);
