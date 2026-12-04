@@ -179,6 +179,7 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
+            export APP_ID="${{ inputs.application_id || 'com.ksi.generated' }}"
             APK="ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk"
             adb install -r "$APK"
             adb shell am start -n "${{ inputs.application_id || 'com.ksi.generated' }}/com.ksi.generated.MainActivity"
