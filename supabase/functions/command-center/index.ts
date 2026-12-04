@@ -733,17 +733,11 @@ Deno.serve(async (req) => {
     }
     const body = await req.json();
     const action = body.action;
-    // Repository/code execution is administrator-only. The identity and allowlist
-    // are both resolved server-side; client metadata/accessKey is never trusted.
-    const privilegedActions = new Set([
-      "github-pr-checks", "github-repositories", "github-tree", "github-file",
-      "github-workflows", "github-runs", "github-dispatch", "repair-pr", "alerts",
-      "analyze", "execute",
-    ]);
-    if (privilegedActions.has(action)) {
-      const accessError = getKsiOwnerAccessError(user, Deno.env.get("KSI_OWNER_USER_ID"));
-      if (accessError) return json({ error: accessError.error }, accessError.status);
-    }
+    // KSI is a private, single-identity environment. Apply the same server-side
+    // identity check to every action; there are no user roles or permission tiers.
+    // Client metadata is never trusted as proof of identity.
+    const accessError = getKsiOwnerAccessError(user, Deno.env.get("KSI_OWNER_USER_ID"));
+    if (accessError) return json({ error: accessError.error }, accessError.status);
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
     }
