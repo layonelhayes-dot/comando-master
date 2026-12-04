@@ -48,13 +48,33 @@ describe("KSI snapshot persistence and offline outbox", () => {
     chatVisible: true,
     messages: [{ role: "user" as const, text: "Criar um catálogo" }],
     pendingRequest: "Criar catálogo de produtos",
+    projectSessions: {},
   };
+
+  it("migrates version-one snapshots without inventing other project histories", async () => {
+    const persistence = await loadPersistence();
+    const legacy = {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      mode: "Criar",
+      project: "layonelhayes-dot/comando-master",
+      chatVisible: true,
+      messages: [{ role: "user", text: "Histórico antigo" }],
+      pendingRequest: "",
+    };
+    mocks.storage.set("snapshot.v1", JSON.stringify(legacy));
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    const loaded = await persistence.loadKsiSnapshot();
+    expect(loaded?.version).toBe(2);
+    expect(loaded?.messages[0]?.text).toBe("Histórico antigo");
+    expect(loaded?.projectSessions).toEqual({});
+  });
 
   it("persists locally and syncs the newest snapshot to the authenticated cloud profile", async () => {
     const persistence = await loadPersistence();
     await persistence.saveKsiSnapshot(snapshot);
     expect(JSON.parse(mocks.storage.get("snapshot.v1") ?? "null")).toMatchObject({
-      version: 1,
+      version: 2,
       project: snapshot.project,
       pendingRequest: snapshot.pendingRequest,
     });
