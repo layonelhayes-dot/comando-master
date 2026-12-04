@@ -499,6 +499,20 @@ Deno.serve(async (req) => {
     const githubToken = Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
     if (!githubToken) throw new Error("Configure COMMAND_CENTER_GITHUB_TOKEN (ou GITHUB_TOKEN) nos segredos do Supabase.");
 
+    if (action === "github-pr-checks") {
+      if (!Number.isInteger(body.pullRequestNumber) || body.pullRequestNumber <= 0) return json({error:"Número de Pull Request inválido."},400);
+      const pull = await github<{number:number;state:string;html_url:string;head:{sha:string;ref:string};base:{ref:string};mergeable:boolean|null}>(
+        githubToken, `/repos/${repo.repository}/pulls/${body.pullRequestNumber}`);
+      const [checks, statuses] = await Promise.all([
+        github<{total_count:number;check_runs:Array<{id:number;name:string;status:string;conclusion:string|null;html_url:string;started_at?:string;completed_at?:string}>}>(
+          githubToken, `/repos/${repo.repository}/commits/${pull.head.sha}/check-runs?per_page=100`),
+        github<{state:string;statuses:Array<{context:string;state:string;target_url:string|null;description:string|null} >}>(
+          githubToken, `/repos/${repo.repository}/commits/${pull.head.sha}/status`)
+      ]);
+      return json({pullRequestNumber:pull.number,url:pull.html_url,state:pull.state,branch:pull.head.ref,base:pull.base.ref,headSha:pull.head.sha,mergeable:pull.mergeable,
+        checkRuns:checks.check_runs.map(x=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url})),
+        status:statuses.state,statuses:statuses.statuses.map(x=>({name:x.context,state:x.state,url:x.target_url,description:x.description}))});
+    }
     if (action === "github-repositories") {
       // Inclui repositórios próprios, de colaboradores e de organizações
       // aos quais o token conectado tem acesso, inclusive privados.
