@@ -215,15 +215,28 @@ jobs:
           ACTION_BUTTON_LABEL: ${{ inputs.action_button_label || 'TESTAR AÇÃO NATIVA' }}
           ACCENT_COLOR: ${{ inputs.accent_color || '#00FF66' }}
         run: |
-          gradle --no-daemon assembleDebug \
-            -PappName="$APP_NAME" \
-            -PapplicationId="$APP_ID" \
-            -PscreenTitle="$SCREEN_TITLE" \
-            -PwelcomeMessage="$WELCOME_MESSAGE" \
-            -PsecondScreenTitle="$SECOND_SCREEN_TITLE" \
-            -PsecondScreenMessage="$SECOND_SCREEN_MESSAGE" \
-            -PactionButtonLabel="$ACTION_BUTTON_LABEL" \
-            -PaccentColor="$ACCENT_COLOR"
+          # Maven Central can temporarily return HTTP 429 under CI load.
+          # Retry dependency resolution with backoff; fail only after three attempts.
+          for attempt in 1 2 3; do
+            if gradle --no-daemon assembleDebug \
+              -PappName="$APP_NAME" \
+              -PapplicationId="$APP_ID" \
+              -PscreenTitle="$SCREEN_TITLE" \
+              -PwelcomeMessage="$WELCOME_MESSAGE" \
+              -PsecondScreenTitle="$SECOND_SCREEN_TITLE" \
+              -PsecondScreenMessage="$SECOND_SCREEN_MESSAGE" \
+              -PactionButtonLabel="$ACTION_BUTTON_LABEL" \
+              -PaccentColor="$ACCENT_COLOR"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed (attempt $attempt/3); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Native APK build failed after three attempts."
+          exit 1
 
       - name: Verify APK output
         run: |
