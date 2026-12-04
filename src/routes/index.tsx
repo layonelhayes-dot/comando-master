@@ -473,6 +473,10 @@ export function KsiApp() {
                 if (isNativeBuilder) {
                   const appName = window.prompt("Nome do aplicativo:", "Meu Aplicativo KSI");
                   if (appName === null) return;
+                  if (!appName.trim() || appName.length > 50 || /[\\r\\n]/.test(appName)) {
+                    setGithubWorkflowMessage("O nome do aplicativo deve ter de 1 a 50 caracteres, sem quebras de linha.");
+                    return;
+                  }
                   const applicationId = window.prompt("Identificador Android:", "com.exemplo.meuapp");
                   if (applicationId === null) return;
                   if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(applicationId)) {
@@ -495,8 +499,8 @@ export function KsiApp() {
                   ? "android/local-native-app"
                   : (githubRepos.find(r=>r.fullName===project)?.defaultBranch || undefined);
                 const generationSummary = generatedSpec
-                  ? "\\nEspecificação gerada: " + generatedSpec.screenCount + " tela(s). " + generatedSpec.summary +
-                    (generatedSpec.limitations.length ? "\\nLimitações identificadas: " + generatedSpec.limitations.join("; ") : "")
+                  ? "\nEspecificação gerada: " + generatedSpec.screenCount + " tela(s). " + generatedSpec.summary +
+                    (generatedSpec.limitations.length ? "\nLimitações identificadas: " + generatedSpec.limitations.join("; ") : "")
                   : "";
                 if (!window.confirm("Executar o workflow " + wf.name + " na branch " + (targetRef || "padrão") + "?" + generationSummary)) return;
                 setGithubBusy(true); setGithubWorkflowMessage("");
