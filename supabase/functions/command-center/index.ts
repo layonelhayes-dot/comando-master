@@ -222,8 +222,8 @@ async function getCiContext(token: string, repository: string) {
   return details.length ? details.join("\\n") : "Nenhuma execução recente encontrada ou Actions indisponível.";
 }
 
-async function analyze(project: string, request: string, keys: {github: string; openai: string; gemini: string}, context = "") {
-  const repo = await getRepository(keys.github, project);
+async function analyze(project: string, request: string, keys: {github: string; openai: string; gemini: string}, context = "", requestedBranch?: string) {
+  const repo = await getRepository(keys.github, project, requestedBranch);
   const ciContext = await getCiContext(keys.github, repo.repository);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
   const geminiAnalysis = await runGemini(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path));
@@ -261,8 +261,8 @@ async function analyze(project: string, request: string, keys: {github: string; 
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
 }
 
-async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string}, context = "") {
-  const repo = await getRepository(keys.github, project);
+async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string}, context = "", requestedBranch?: string) {
+  const repo = await getRepository(keys.github, project, requestedBranch);
   const paths = repo.tree.map(x => x.path);
   const ciContext = await getCiContext(keys.github, repo.repository);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
