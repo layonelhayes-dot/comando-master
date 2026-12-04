@@ -87,7 +87,7 @@ jobs:
           SECOND_SCREEN_MESSAGE: ${{ inputs.second_screen_message || 'Esta é a segunda tela nativa do seu aplicativo.' }}
           ACTION_BUTTON_LABEL: ${{ inputs.action_button_label || 'TESTAR AÇÃO NATIVA' }}
           ACCENT_COLOR: ${{ inputs.accent_color || '#00FF66' }}
-          APP_SPEC: ${{ inputs.app_spec || '{"start":"home","screens":[{"id":"home","title":"Bem-vindo","message":"Aplicativo criado com KSIC.","showCounter":true,"actions":[{"label":"CONTAR AÇÃO","type":"increment_counter"},{"label":"ABRIR CONTEÚDO","type":"navigate","target":"details"}]},{"id":"details","title":"Mais recursos","message":"Esta tela foi definida pela especificação JSON.","actions":[{"label":"VOLTAR AO INÍCIO","type":"navigate","target":"home"}]}]}' }}
+          APP_SPEC: ${{ inputs.app_spec || '{"start":"cadastro","screens":[{"id":"cadastro","title":"Cadastro","message":"Teste nativo de registros locais.","showRecords":true,"fields":[{"id":"nome","label":"Nome","required":true,"maxLength":80}],"actions":[{"label":"SALVAR REGISTRO","type":"save_record"},{"label":"LIMPAR REGISTROS","type":"reset_records"},{"label":"INÍCIO","type":"navigate","target":"home"}]},{"id":"home","title":"Início","message":"Aplicativo criado com KSI-C.","actions":[{"label":"ABRIR CADASTRO","type":"navigate","target":"cadastro"}]}]}' }}
         run: |
           set -euo pipefail
           for key in APP_ID APP_NAME SCREEN_TITLE WELCOME_MESSAGE SECOND_SCREEN_TITLE SECOND_SCREEN_MESSAGE ACTION_BUTTON_LABEL ACCENT_COLOR; do
@@ -184,6 +184,7 @@ jobs:
             adb shell am start -n "${{ inputs.application_id || 'com.ksi.generated' }}/com.ksi.generated.MainActivity"
             sleep 5
             adb shell dumpsys activity activities | grep -F "${{ inputs.application_id || 'com.ksi.generated' }}/com.ksi.generated.MainActivity"
+            python3 ksic/scripts/smoke_native_app.py
 
       - name: Upload native APK
         uses: actions/upload-artifact@v4
