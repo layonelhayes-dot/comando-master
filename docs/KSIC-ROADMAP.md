@@ -14,7 +14,7 @@
 **Estado:** device, rede, armazenamento e arquivos já têm caminho KSI; câmera e notificações ainda dependem de compatibilidade Capacitor em fluxos importantes. Próximos itens: câmera nativa robusta, notificações, localização, sensores, áudio, vibração, compartilhamento e permissões em tempo de execução.
 
 ## 4. Motores de APK
-**Estado:** o workflow atual gera o APK híbrido do KSI; foi criado um template Kotlin/Android Views independente de WebView e um workflow manual para compilar um APK nativo inicial. Próximos itens: gerador de projetos parametrizado, injeção de fontes/telas, dependências, testes, assinatura release e orquestração pelo KSI. O workflow nativo atual é uma prova de construção do template, não um gerador visual completo.
+**Estado:** pipeline híbrido do KSI e template Kotlin/Android Views independente de WebView. O KSIC App Builder já possui interface no KSI e despacha builds nativos parametrizados (nome, applicationId, título, mensagem e cor), gerando tela Android Views e persistência local SharedPreferences. O workflow valida entradas e publica APK debug. Ainda faltam geração de múltiplas telas e fluxos a partir de especificação, integração de Supabase por app gerado, módulos e permissões declarativas completas, assinatura release, testes instrumentados e orquestração completa pelo STINGER.
 
 ## 5. Módulos instaláveis
 **Estado:** registry em memória. Próximos itens: manifesto, catálogo, pacote versionado, hash/assinatura, resolução de dependências, instalação, atualização, remoção, rollback e migrações. Código executável deve ser assinado e limitado por capabilities; extensões nativas exigem novo APK.
