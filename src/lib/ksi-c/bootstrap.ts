@@ -1,5 +1,5 @@
 import { registerKsiCModule } from "./modules";
-import { getKsiDeviceInfo, getKsiNetworkStatus, getKsiLocalValue } from "../ksi-core/native";
+import { getKsiDeviceInfo, getKsiNetworkStatus, getKsiLocalValue, isKsiNative } from "../ksi-core/native";
 
 /** Built-in KSIC modules are registered before the runtime is booted. */
 registerKsiCModule({
@@ -27,5 +27,15 @@ registerKsiCModule({
   async healthCheck() {
     const result = await getKsiLocalValue("__ksic_runtime_health");
     return result !== null && typeof result === "object" && "value" in result;
+  },
+});
+
+registerKsiCModule({
+  id: "ksi.files",
+  version: "1.0.0",
+  capabilities: ["file.read", "file.write"],
+  dependencies: ["ksi.storage"],
+  async healthCheck() {
+    return isKsiNative() || typeof localStorage !== "undefined";
   },
 });
