@@ -3,7 +3,7 @@ import { switchKsiProjectSession } from "../lib/ksi-project-sessions";
 import type { KsiProjectSession } from "../lib/ksi-persistence";
 
 const session = (text: string, draft = ""): KsiProjectSession => ({
-  messages: [{ role: "user", text }],
+  messages: [{ role: "user" as const, text }],
   pendingRequest: draft,
   attachments: [text + ".txt"],
 });
