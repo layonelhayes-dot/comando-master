@@ -76,7 +76,7 @@ function KsicBuilderPage() {
       setError("Confira os textos das duas telas e do botão (limites de 32 a 240 caracteres).");
       return;
     }
-    let parsedSpec: { start?: string; screens?: Array<{ id?: string; title?: string; message?: string; actions?: Array<{ label?: string; type?: string; target?: string }> }> };
+    let parsedSpec: { start?: string; screens?: Array<{ id?: string; title?: string; message?: string; fields?: Array<{ id?: string; label?: string; placeholder?: string; required?: boolean; maxLength?: number }>; actions?: Array<{ label?: string; type?: string; target?: string }> }> };
     try {
       parsedSpec = JSON.parse(appSpec);
       if (!Array.isArray(parsedSpec.screens) || parsedSpec.screens.length < 1 || parsedSpec.screens.length > 12) {
@@ -87,14 +87,26 @@ function KsicBuilderPage() {
         throw new Error("Confira os IDs únicos das telas e a tela inicial.");
       }
       for (const screen of parsedSpec.screens) {
-        if (!screen.title || screen.title.length > 60 || (screen.message?.length ?? 0) > 240 || (screen.actions?.length ?? 0) > 8) {
-          throw new Error("Cada tela aceita título até 60, mensagem até 240 e até 8 ações.");
+        if (!screen.title || screen.title.length > 60 || (screen.message?.length ?? 0) > 240 || (screen.actions?.length ?? 0) > 8 || (screen.fields?.length ?? 0) > 12) {
+          throw new Error("Cada tela aceita título até 60, mensagem até 240, 12 campos e 8 ações.");
+        }
+        const fieldIds = (screen.fields ?? []).map(field => field.id);
+        if (fieldIds.some(id => !id || !/^[a-z][a-z0-9_-]{0,31}$/.test(id)) || new Set(fieldIds).size !== fieldIds.length) {
+          throw new Error("IDs dos campos devem ser únicos e usar letras minúsculas, números, hífen ou sublinhado.");
+        }
+        for (const field of screen.fields ?? []) {
+          if (!field.label || field.label.length > 40 || (field.placeholder?.length ?? 0) > 60 ||
+              (field.required != null && typeof field.required !== "boolean") ||
+              (field.maxLength != null && (!Number.isInteger(field.maxLength) || field.maxLength < 1 || field.maxLength > 200))) {
+            throw new Error("Confira rótulo, placeholder, required e maxLength dos campos.");
+          }
         }
         for (const action of screen.actions ?? []) {
           if (!action.label || action.label.length > 32 ||
               (action.type === "navigate" && !ids.includes(action.target)) ||
-              !["navigate", "increment_counter", "reset_counter"].includes(action.type ?? "")) {
-            throw new Error("Ação inválida: use navigate, increment_counter ou reset_counter e destinos existentes.");
+              !["navigate", "increment_counter", "reset_counter", "save_form", "reset_form"].includes(action.type ?? "") ||
+              (["save_form", "reset_form"].includes(action.type ?? "") && !(screen.fields?.length))) {
+            throw new Error("Ação inválida: use navegação, contador ou save_form/reset_form em telas com campos.");
           }
         }
       }
@@ -217,7 +229,7 @@ function KsicBuilderPage() {
               aria-label="Especificação JSON das telas do aplicativo"
               className={`${fieldClass} font-mono text-xs leading-relaxed`}
             />
-            <p className="text-[11px] text-white/45">Ações disponíveis: navigate, increment_counter e reset_counter. Tamanho máximo: 12 KB.</p>
+            <p className="text-[11px] text-white/45">Ações: navigate, increment_counter, reset_counter, save_form e reset_form. Campos de formulário são salvos localmente no Android. Tamanho máximo: 12 KB.</p>
           </div>
 
           <label className="flex items-center justify-between gap-4 text-sm">
