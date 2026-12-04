@@ -88,7 +88,7 @@ def validate_spec(spec: Any) -> dict[str, Any]:
             label, kind = action.get("label"), action.get("type")
             if not isinstance(label, str) or not 1 <= len(label) <= 32:
                 raise SpecValidationError("Cada ação precisa de um label de 1 a 32 caracteres.")
-            if kind not in ALLOWED_ACTIONS:
+            if not isinstance(kind, str) or kind not in ALLOWED_ACTIONS:
                 raise SpecValidationError(f"Tipo de ação não permitido: {kind}")
             if kind == "navigate":
                 if not isinstance(action.get("target"), str):
