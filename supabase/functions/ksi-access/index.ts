@@ -34,13 +34,19 @@ Deno.serve(async req => {
     const token = form.get("token") ?? "";
     const decision = form.get("decision") ?? "";
     if (token.length < 40 || !["approve", "reject"].includes(decision)) return html("Solicitação inválida.");
-    const { data: request } = await admin.from("ksi_access_requests").select("id,user_id,expires_at,decision").eq("token_hash", await digest(token)).maybeSingle();
-    if (!request || request.decision !== "pending" || new Date(request.expires_at).getTime() < Date.now()) return html("Este link já foi usado, expirou ou não é válido.");
+    const { data: request, error: claimError } = await admin.from("ksi_access_requests")
+      .update({ decision: decision === "approve" ? "approved" : "rejected", decided_at: new Date().toISOString() })
+      .eq("token_hash", await digest(token)).eq("decision", "pending").gt("expires_at", new Date().toISOString())
+      .select("id,user_id").maybeSingle();
+    if (claimError) return html("Não foi possível validar a solicitação. Tente novamente.");
+    if (!request) return html("Este link já foi usado, expirou ou não é válido.");
     const status = decision === "approve" ? "approved" : "rejected";
     const { data: member } = await admin.from("ksi_members").select("email").eq("user_id", request.user_id).maybeSingle();
     const { error: updateError } = await admin.from("ksi_members").update({ status, approved_at: status === "approved" ? new Date().toISOString() : null }).eq("user_id", request.user_id);
-    if (updateError) return html("Não foi possível atualizar o acesso. Tente novamente.");
-    await admin.from("ksi_access_requests").update({ decision: status, decided_at: new Date().toISOString() }).eq("id", request.id);
+    if (updateError) {
+      await admin.from("ksi_access_requests").update({ decision: "pending", decided_at: null }).eq("id", request.id);
+      return html("Não foi possível atualizar o acesso. Tente novamente.");
+    }
     if (resend && member?.email) await sendEmail(resend, member.email, status === "approved" ? "Acesso KSI aprovado" : "Solicitação KSI rejeitada", `<p>${status === "approved" ? "Seu acesso ao KSI foi aprovado. Você já pode entrar." : "Sua solicitação de acesso ao KSI foi rejeitada."}</p>`);
     return html(status === "approved" ? "Acesso aprovado. O usuário já pode entrar no KSI." : "Solicitação rejeitada. O usuário não poderá entrar.");
   }
