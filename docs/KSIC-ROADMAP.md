@@ -14,7 +14,7 @@
 **Estado:** device, rede, armazenamento e arquivos já têm caminho KSI; câmera e notificações ainda dependem de compatibilidade Capacitor em fluxos importantes. Próximos itens: câmera nativa robusta, notificações, localização, sensores, áudio, vibração, compartilhamento e permissões em tempo de execução.
 
 ## 4. Motores de APK
-**Estado:** pipeline híbrido do KSI e template Kotlin/Android Views independente de WebView. O KSIC App Builder já possui interface no KSI e despacha builds nativos parametrizados (nome, applicationId, título, mensagem e cor), gerando tela Android Views e persistência local SharedPreferences. O workflow valida entradas e publica APK debug. Ainda faltam geração de múltiplas telas e fluxos a partir de especificação, integração de Supabase por app gerado, módulos e permissões declarativas completas, assinatura release, testes instrumentados e orquestração completa pelo STINGER.
+**Estado:** pipeline híbrido do KSI e template Kotlin/Android Views independente de WebView. O KSIC App Builder agora configura duas telas nativas, textos, cor, botão de ação e navegação de ida/volta. O template mantém contador funcional em SharedPreferences, sem WebView ou Capacitor. O workflow valida entradas e compila APK debug. Ainda faltam especificações arbitrárias com quantidade dinâmica de telas/fluxos, formulários e modelos de dados, integração Supabase por app gerado, módulos e permissões declarativas completas, assinatura release, testes instrumentados e orquestração completa pelo STINGER.
 
 ## 5. Módulos instaláveis
 **Estado:** registry em memória. Próximos itens: manifesto, catálogo, pacote versionado, hash/assinatura, resolução de dependências, instalação, atualização, remoção, rollback e migrações. Código executável deve ser assinado e limitado por capabilities; extensões nativas exigem novo APK.
@@ -30,25 +30,28 @@
 
 ## Incrementos implementados nesta etapa
 
-- O cofre Supabase agora possui a ação `integration-test`: a Edge Function recupera e descriptografa as credenciais somente no servidor, valida o endpoint Auth do projeto e devolve apenas o resultado/status, nunca os valores secretos.
+- O cofre Supabase possui a ação `integration-test`: a Edge Function recupera e descriptografa as credenciais somente no servidor, valida o endpoint Auth do projeto e devolve apenas o resultado/status, nunca os valores secretos.
 - O módulo frontend `testProjectSupabaseIntegration` chama essa verificação sem expor as credenciais.
-- O deploy verifica e configura `KSI_ALLOWED_EMAIL` como segredo da Edge Function, para que a autorização administrativa fail-closed não bloqueie todos os administradores após a implantação.
+- O deploy configura `KSI_ALLOWED_EMAIL` como segredo da Edge Function para que a autorização administrativa fail-closed funcione após a implantação.
 - O KSIC Builder apresenta histórico de compilações, estados e links para as execuções/artefatos no GitHub Actions.
+- O gerador nativo foi expandido de uma tela para duas telas Android Views configuráveis, com navegação, botão de ação configurável e contador local persistido.
+- O workflow do APK valida os limites e formatos dos novos campos antes de compilar.
 
 ## Controles de acesso e validação CI
 
 - As ações privilegiadas do Command Center (leitura/dispatch GitHub, análise e execução de alterações) exigem o e-mail configurado em `KSI_ALLOWED_EMAIL` e e-mail confirmado na sessão Supabase; contas comuns ou não verificadas não podem disparar builds nem modificar o repositório central.
 - As chamadas Gemini usam o cabeçalho `x-goog-api-key`; a chave não é mais colocada na URL da requisição, reduzindo exposição em logs e rastreamento HTTP.
-- O workflow de validação também é disparado automaticamente em pushes da branch `android/local-native-app`, além de PRs e execução manual.
+- O workflow de validação é disparado automaticamente em pushes da branch `android/local-native-app`, além de PRs e execução manual.
 - O deploy falha se a chave de serviço do Supabase estiver ausente, pois o cofre criptografado depende dessa credencial server-side. O workflow aceita os aliases de secret já suportados pela Edge Function.
-- O workflow `.github/workflows/ksi-pr-validation.yml` passou na execução `47245838904` para o commit `9a70406862e2836521864bd2dcf94e46167d77ea`: testes/build web e compilação do template Android standalone concluíram com sucesso.
+- A validação anterior passou na execução `47245838904` para o commit `9a70406862e2836521864bd2dcf94e46167d77ea`, incluindo testes/build web e compilação do template Android anterior.
 - O deploy da Edge Function Command Center passou na execução `47245838774` para o mesmo commit.
-- Esses resultados comprovam validação de CI e deploy da função, não comprovam instalação/execução em aparelho físico, uso real de hardware ou assinatura de release.
+- A nova implementação de duas telas está em validação CI nas execuções `47246614224` (APK nativo) e `47246614236` (testes/build web e compilação Android). Ainda não deve ser considerada aprovada até ambas concluírem.
+- CI e deploy não comprovam instalação/execução em aparelho físico, uso real de hardware ou assinatura de release.
 - O PR #5 continua aberto para revisão; não foi mesclado nesta etapa.
 
 ## Próximas entregas prioritárias
 
-1. Expandir o gerador nativo de uma tela de demonstração para uma especificação declarativa validada de múltiplas telas, navegação e ações.
+1. Evoluir de duas telas fixas para especificação declarativa com quantidade dinâmica de telas, navegação, ações, formulários e modelos de dados.
 2. Criar testes automatizados/instrumentados do template e executar testes em emulador e aparelho real.
 3. Implementar persistência isolada por aplicativo gerado e sincronização Supabase com credenciais server-side.
 4. Completar APIs nativas e permissões em tempo de execução (câmera, notificações, localização, sensores, áudio, vibração e compartilhamento).
