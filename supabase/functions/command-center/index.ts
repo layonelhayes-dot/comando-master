@@ -319,6 +319,39 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   return { success: true, provider: "supabase", project, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas no servidor e vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
+async function testIntegration(userId: string, projectValue: unknown) {
+  const project = validateIntegrationProject(projectValue);
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!serviceKey) throw new Error("Cofre ainda não configurado no servidor.");
+  const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await service.from("ksi_integrations")
+    .select("encrypted_payload,encryption_iv,provider")
+    .eq("user_id", userId).eq("project_slug", project).eq("provider", "supabase").maybeSingle();
+  if (error) throw new Error("Não foi possível acessar a integração armazenada.");
+  if (!data) throw new Error("Nenhuma integração Supabase foi cadastrada para este projeto.");
+  const key = await integrationVaultKey();
+  const decrypted = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: decodeBase64(data.encryption_iv) },
+    key,
+    decodeBase64(data.encrypted_payload),
+  );
+  const credentials = JSON.parse(new TextDecoder().decode(decrypted)) as { url: string; publishableKey: string };
+  const parsed = new URL(credentials.url);
+  if (parsed.protocol !== "https:" || !(parsed.hostname.endsWith(".supabase.co") || parsed.hostname.endsWith(".supabase.in"))) {
+    throw new Error("A URL armazenada não passou na validação de segurança.");
+  }
+  const response = await fetch(new URL("/auth/v1/settings", parsed.origin), {
+    headers: { apikey: credentials.publishableKey },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) {
+    return { success: false, project, provider: "supabase", status: response.status,
+      message: "O projeto respondeu, mas a chave pública foi recusada ou o serviço Auth não está acessível." };
+  }
+  return { success: true, project, provider: "supabase", status: response.status,
+    message: "Conexão Supabase validada. As credenciais permaneceram no cofre do servidor." };
+}
+
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = validateIntegrationProject(projectValue);
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -365,6 +398,9 @@ Deno.serve(async (req) => {
     }
     if (action === "integration-list") {
       return json(await listIntegrations(user.id, body.project));
+    }
+    if (action === "integration-test") {
+      return json(await testIntegration(user.id, body.project));
     }
     if (action === "chat-openai") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
