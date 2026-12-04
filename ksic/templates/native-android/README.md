@@ -28,13 +28,14 @@ Example:
       "id": "details",
       "title": "Mais recursos",
       "message": "Preencha e salve os dados localmente.",
+      "showRecords": true,
       "fields": [
         { "id": "name", "label": "Seu nome", "placeholder": "Digite seu nome", "required": true, "maxLength": 80 },
         { "id": "email", "label": "E-mail", "placeholder": "voce@exemplo.com", "required": false, "maxLength": 120 }
       ],
       "actions": [
-        { "label": "SALVAR DADOS", "type": "save_form" },
-        { "label": "LIMPAR FORMULÁRIO", "type": "reset_form" },
+        { "label": "SALVAR REGISTRO", "type": "save_record" },
+        { "label": "LIMPAR REGISTROS", "type": "reset_records" },
         { "label": "VOLTAR AO INÍCIO", "type": "navigate", "target": "home" }
       ]
     }
@@ -48,6 +49,11 @@ Supported action types:
 - `reset_counter`: resets the local counter.
 - `save_form`: validates required fields and saves values locally in SharedPreferences.
 - `reset_form`: clears the current screen's saved form values.
+- `save_record`: creates a local record or updates the selected record.
+- `reset_records`: removes all records stored for the current screen.
+- Set `showRecords: true` to render the local record list. Tap a record to load it into the form for editing; each record has an explicit delete action.
+
+Records are stored per screen in the app's private Android SharedPreferences. This is an on-device CRUD foundation; cloud synchronization and relational database support are separate capabilities and are not implied by local CRUD.
 
 The workflow validates the JSON before compilation: maximum 12 KB, 1–12 screens,
 unique IDs, valid start screen and navigation targets, bounded text, fields and action counts, field IDs, required flags and maximum lengths.
