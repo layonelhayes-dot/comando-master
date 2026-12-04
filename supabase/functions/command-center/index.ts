@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { validateKsiNativeSpec } from "./ksic-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
 import { normalizePullRequestChecks } from "./pr-checks.ts";
+import { githubBranchRefPath } from "./github-ref.ts";
 import { getKsiOwnerAccessError } from "./authorization.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 
@@ -341,7 +342,7 @@ async function execute(project: string, request: string, keys: {github: string; 
   // Confere se a branch-base não avançou durante a análise/geração.
   // Evita abrir uma PR baseada em código desatualizado e perder alterações recentes.
   const latestRef = await github<{object: {sha: string}}>(keys.github,
-    `/repos/${repo.repository}/git/ref/heads/${encodeURIComponent(repo.branch)}`);
+    `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(repo.branch)}`);
   if (latestRef.object.sha !== repo.headSha) {
     throw new Error("A branch principal mudou durante a execução do STINGER. Nenhuma branch ou Pull Request foi criada; execute novamente para analisar a versão mais recente.");
   }
@@ -355,7 +356,7 @@ async function execute(project: string, request: string, keys: {github: string; 
   await github(keys.github, `/repos/${repo.repository}/git/refs`, {
     method: "POST", body: JSON.stringify({ref: `refs/heads/${branchName}`, sha: repo.headSha}),
   });
-  await github(keys.github, `/repos/${repo.repository}/git/refs/heads/${encodeURIComponent(branchName)}`, {
+  await github(keys.github, `/repos/${repo.repository}/git/refs/heads/${githubBranchRefPath(branchName)}`, {
     method: "PATCH", body: JSON.stringify({sha: nextCommit.sha, force: false}),
   });
   const pull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
@@ -449,7 +450,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   }
 
   const headRef = await github<{object:{sha:string}}>(keys.github,
-    `/repos/${repo.repository}/git/ref/heads/${encodeURIComponent(pull.head.ref)}`);
+    `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(pull.head.ref)}`);
   if (headRef.object.sha !== pull.head.sha) throw new Error("A branch da PR mudou durante a análise. Recarregue os checks antes de tentar corrigir.");
   const commit = await github<{tree:{sha:string}}>(keys.github, `/repos/${repo.repository}/git/commits/${pull.head.sha}`);
   const tree = await github<{tree:Array<{path:string;type:string;sha:string;size?:number}>;truncated?:boolean}>(keys.github,
@@ -511,7 +512,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
     blobs.push({path:file.path,mode:"100644",type:"blob",sha:blob.sha});
   }
   const latest = await github<{object:{sha:string}}>(keys.github,
-    `/repos/${repo.repository}/git/ref/heads/${encodeURIComponent(pull.head.ref)}`);
+    `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(pull.head.ref)}`);
   if (latest.object.sha !== pull.head.sha) throw new Error("A branch da PR mudou antes da gravação. Correção cancelada para evitar sobrescrever trabalho novo.");
   const nextTree = await github<{sha:string}>(keys.github,`/repos/${repo.repository}/git/trees`,{
     method:"POST",body:JSON.stringify({base_tree:commit.tree.sha,tree:blobs})
@@ -519,7 +520,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   const nextCommit = await github<{sha:string}>(keys.github,`/repos/${repo.repository}/git/commits`,{
     method:"POST",body:JSON.stringify({message:`STINGER: corrigir checks da PR #${pullRequestNumber}`,tree:nextTree.sha,parents:[pull.head.sha]})
   });
-  await github(keys.github,`/repos/${repo.repository}/git/refs/heads/${encodeURIComponent(pull.head.ref)}`,{
+  await github(keys.github,`/repos/${repo.repository}/git/refs/heads/${githubBranchRefPath(pull.head.ref)}`,{
     method:"PATCH",body:JSON.stringify({sha:nextCommit.sha,force:false})
   });
   return {success:true,pullRequestNumber,url:pull.html_url,branch:pull.head.ref,commitSha:nextCommit.sha,
