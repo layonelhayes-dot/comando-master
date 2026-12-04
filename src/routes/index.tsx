@@ -286,7 +286,7 @@ export function KsiApp() {
         const conversationalQuestion = isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
         const result = conversationalQuestion
           ? await converseWithChatGPT({ data: { message: request, context: conversationContext, project } }).then((reply) => ({ report: reply.reply }))
-          : await analyzeProjectIdea({ data: { project, request, context: conversationContext } });
+          : await analyzeProjectIdea({ data: { project, request, context: conversationContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
         setMessages((m) => [...m, {
           role: "assistant",
           agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : "STINGER — PARECER CONSOLIDADO",
@@ -411,7 +411,7 @@ export function KsiApp() {
           setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. STINGER está preparando uma proposta em branch separada e abrirá um Pull Request para revisão; a branch principal não será alterada automaticamente. Projeto: " + project + "..." }]);
           try {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
-            const result = await executeProjectChanges({ data: { project, request: pendingRequest, context: executionContext } });
+            const result = await executeProjectChanges({ data: { project, request: pendingRequest, context: executionContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
             let ciSummary = "Verificação da Pull Request ainda não consultada.";
             try {
               let checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
