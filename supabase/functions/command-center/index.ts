@@ -353,11 +353,10 @@ async function execute(project: string, request: string, keys: {github: string; 
     method: "POST", body: JSON.stringify({message: `Command Center: ${(result.summary || "alterações").slice(0,60)}`, tree: nextTree.sha, parents: [repo.headSha]}),
   });
   const branchName = `ksi/agent-${crypto.randomUUID()}`;
+  // Create the isolated branch directly at the completed commit. This avoids
+  // exposing an empty/intermediate branch if a second ref update fails.
   await github(keys.github, `/repos/${repo.repository}/git/refs`, {
-    method: "POST", body: JSON.stringify({ref: `refs/heads/${branchName}`, sha: repo.headSha}),
-  });
-  await github(keys.github, `/repos/${repo.repository}/git/refs/heads/${githubBranchRefPath(branchName)}`, {
-    method: "PATCH", body: JSON.stringify({sha: nextCommit.sha, force: false}),
+    method: "POST", body: JSON.stringify({ref: `refs/heads/${branchName}`, sha: nextCommit.sha}),
   });
   const pull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
     method: "POST",
