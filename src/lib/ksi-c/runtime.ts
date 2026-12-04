@@ -53,6 +53,9 @@ export function bootKsiCRuntime(): Promise<KsiCRuntimeInfo> {
       const capabilities = [...KSI_CAPABILITIES, ...info.filter(item => item.state === "ready").flatMap(item => item.capabilities)];
       runtimeInfo = snapshot(failed.length ? "degraded" : "ready", device.platform, adapter.isNative(), startedAt, [...new Set(capabilities)]);
       emitKsiEvent(failed.length ? "runtime.degraded" : "runtime.ready", runtimeInfo);
+      // Keep a healthy boot cached, but allow a later boot call to retry
+      // degraded modules after permissions, connectivity, or dependencies recover.
+      if (failed.length) bootPromise = null;
       return runtimeInfo;
     } catch (error) {
       runtimeInfo = snapshot("degraded", "unknown", adapter.isNative(), startedAt, []);
