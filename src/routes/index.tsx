@@ -122,8 +122,9 @@ export function KsiApp() {
       if (!active) return;
       if (snapshot) {
         setMode(snapshot.mode);
-        // Discard the obsolete project name saved by older KSI sessions.
-        setProject(snapshot.project === "molde-master" ? "comando-master" : snapshot.project);
+        // Restore the exact project selected in the previous session.
+        // "molde-master" is a separate repository/project and must never be rewritten.
+        setProject(snapshot.project);
         setChatVisible(snapshot.chatVisible);
         if (snapshot.messages.length) setMessages(snapshot.messages);
         setPendingRequest(snapshot.pendingRequest);
