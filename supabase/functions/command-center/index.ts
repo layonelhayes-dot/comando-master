@@ -672,6 +672,9 @@ Deno.serve(async (req) => {
       if (typeof body.request !== "string" || body.request.trim().length < 10 || body.request.length > 6000) {
         return json({error:"Descreva o aplicativo em pelo menos 10 e no máximo 6.000 caracteres."},400);
       }
+      if (typeof body.appName !== "string" || body.appName.trim().length < 1 || body.appName.length > 50) {
+        return json({error:"O nome do aplicativo deve ter entre 1 e 50 caracteres."},400);
+      }
       const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
       if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
       const generated = await askOpenAI(openai,
@@ -680,8 +683,10 @@ Deno.serve(async (req) => {
       let parsed: {summary?:string;limitations?:string[];spec?:unknown};
       try { parsed = JSON.parse(generated); } catch { throw new Error("O gerador KSI-C retornou uma especificação inválida."); }
       if (!validateKsiNativeSpec(parsed.spec)) throw new Error("A especificação gerada não passou na validação de segurança do KSI-C. Nenhum APK foi iniciado.");
+      const appSpec = JSON.stringify(parsed.spec);
+      if (new TextEncoder().encode(appSpec).byteLength > 12000) throw new Error("A especificação gerada ultrapassa o limite de 12 KB do build Android.");
       return json({summary:parsed.summary ?? "Especificação nativa criada.",limitations:Array.isArray(parsed.limitations)?parsed.limitations.filter(x=>typeof x==="string").slice(0,12):[],
-        appSpec:JSON.stringify(parsed.spec),screenCount:parsed.spec.screens.length});
+        appSpec,screenCount:parsed.spec.screens.length});
     }
     if (action === "github-repositories") {
       // Inclui repositórios próprios, de colaboradores e de organizações
