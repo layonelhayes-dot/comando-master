@@ -171,13 +171,21 @@ async function getCiContext(token: string, repository: string) {
     let failedJobs: string[] = [];
     if (run.status === "completed" && run.conclusion !== "success") {
       try {
-        const jobs = await github<{jobs:Array<{name:string;conclusion:string|null;steps?:Array<{name:string;conclusion:string|null}>}>}>(token,
+        const jobs = await github<{jobs:Array<{id:number;name:string;conclusion:string|null;steps?:Array<{name:string;conclusion:string|null}>}>}>(token,
           `/repos/${repository}/actions/runs/${run.id}/jobs?per_page=50`);
         failedJobs = (jobs.jobs ?? []).filter(job => job.conclusion === "failure" || job.conclusion === "timed_out")
           .map(job => {
             const failedSteps = (job.steps ?? []).filter(step => step.conclusion === "failure" || step.conclusion === "timed_out").map(step => step.name);
             return failedSteps.length ? `${job.name} [etapas: ${failedSteps.join(", ")}]` : job.name;
           });
+        for (const job of (jobs.jobs ?? []).filter(item => item.conclusion === "failure" || item.conclusion === "timed_out").slice(0,2)) {
+          try {
+            const log = await readGitHubJobLog(token, repository, job.id);
+            if (log) failedJobs.push(`LOG DO JOB ${job.name}:\n${log}`);
+          } catch (logError) {
+            failedJobs.push(`LOG INDISPONÍVEL ${job.name}: ${logError instanceof Error ? logError.message : "erro"}`);
+          }
+        }
       } catch (error) {
         failedJobs.push(`jobs indisponíveis: ${error instanceof Error ? error.message : "erro"}`);
       }
