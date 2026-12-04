@@ -11,9 +11,9 @@ from typing import Any
 MAX_SPEC_BYTES = 12_000
 SCREEN_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 FIELD_ID = SCREEN_ID
-ALLOWED_ACTIONS = {"navigate", "save_form", "reset_form", "increment_counter", "reset_counter"}
+ALLOWED_ACTIONS = {"navigate", "save_form", "reset_form", "save_record", "reset_records", "increment_counter", "reset_counter"}
 SPEC_KEYS = {"start", "screens"}
-SCREEN_KEYS = {"id", "title", "message", "showCounter", "fields", "actions"}
+SCREEN_KEYS = {"id", "title", "message", "showCounter", "showRecords", "fields", "actions"}
 FIELD_KEYS = {"id", "label", "placeholder", "required", "maxLength"}
 ACTION_KEYS = {"label", "type", "target"}
 
@@ -51,6 +51,8 @@ def validate_spec(spec: Any) -> dict[str, Any]:
                 raise SpecValidationError(f"Campo {field} inválido na tela {sid}.")
         if not isinstance(screen.get("showCounter", False), bool):
             raise SpecValidationError(f"showCounter inválido na tela {sid}.")
+        if not isinstance(screen.get("showRecords", False), bool):
+            raise SpecValidationError(f"showRecords inválido na tela {sid}.")
 
         fields = screen.get("fields", [])
         if not isinstance(fields, list) or len(fields) > 12:
@@ -93,8 +95,10 @@ def validate_spec(spec: Any) -> dict[str, Any]:
                     raise SpecValidationError("Ação de navegação precisa de um destino.")
             elif "target" in action:
                 raise SpecValidationError(f"Ação {kind} não aceita destino.")
-            if kind in {"save_form", "reset_form"} and not fields:
+            if kind in {"save_form", "reset_form", "save_record"} and not fields:
                 raise SpecValidationError(f"Ação {kind} exige campos na tela.")
+            if kind in {"save_record", "reset_records"} and not screen.get("showRecords", False):
+                raise SpecValidationError(f"Ação {kind} exige showRecords=true na tela.")
 
     start = spec.get("start")
     if not isinstance(start, str) or start not in ids:
