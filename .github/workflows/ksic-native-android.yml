@@ -94,7 +94,7 @@ jobs:
             value="${!key}"
             if [ -z "$value" ]; then echo "Valor obrigatório ausente: $key"; exit 1; fi
           done
-          [[ "$APP_ID" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]
+          [[ "$APP_ID" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]
           [[ ${#APP_NAME} -le 50 && ${#SCREEN_TITLE} -le 60 && ${#WELCOME_MESSAGE} -le 240 ]]
           [[ ${#SECOND_SCREEN_TITLE} -le 60 && ${#SECOND_SCREEN_MESSAGE} -le 240 && ${#ACTION_BUTTON_LABEL} -le 32 ]]
           [[ "$ACCENT_COLOR" =~ ^#[0-9A-Fa-f]{6}$ ]]
