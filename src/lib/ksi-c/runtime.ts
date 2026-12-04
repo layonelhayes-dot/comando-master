@@ -28,12 +28,14 @@ export function bootKsiCRuntime(): Promise<KsiCRuntimeInfo> {
         );
         if (blockedDependency) {
           setKsiCModuleState(module.id, "degraded");
+          emitKsiEvent("module.degraded", { id: module.id, message: `Dependency not ready: ${blockedDependency}` });
           failed.push(module.id);
           console.error("[KSIC] Module dependency is not ready:", module.id, blockedDependency);
           continue;
         }
         try {
           setKsiCModuleState(module.id, "starting");
+          emitKsiEvent("module.starting", { id: module.id, version: module.version });
           await module.initialize?.();
           if (module.healthCheck && !(await module.healthCheck())) throw new Error("Module health check failed");
           setKsiCModuleState(module.id, "ready");
@@ -48,9 +50,11 @@ export function bootKsiCRuntime(): Promise<KsiCRuntimeInfo> {
       const info = getKsiCModuleInfo();
       const capabilities = [...KSI_CAPABILITIES, ...info.filter(item => item.state === "ready").flatMap(item => item.capabilities)];
       runtimeInfo = snapshot(failed.length ? "degraded" : "ready", device.platform, adapter.isNative(), startedAt, [...new Set(capabilities)]);
+      emitKsiEvent(failed.length ? "runtime.degraded" : "runtime.ready", runtimeInfo);
       return runtimeInfo;
     } catch (error) {
       runtimeInfo = snapshot("degraded", "unknown", adapter.isNative(), startedAt, []);
+      emitKsiEvent("runtime.degraded", { ...runtimeInfo, error: error instanceof Error ? error.message : "Runtime startup failed" });
       bootPromise = null; throw error;
     }
   })();
@@ -63,6 +67,9 @@ export async function stopKsiCRuntime(): Promise<void> {
     try { await module.shutdown?.(); setKsiCModuleState(module.id, "stopped"); }
     catch (error) { console.error("[KSIC] Module shutdown failed:", module.id, error); setKsiCModuleState(module.id, "degraded"); }
   }
-  if (runtimeInfo) runtimeInfo = { ...runtimeInfo, state: "stopped", modules: getKsiCModuleInfo() };
+  if (runtimeInfo) {
+    runtimeInfo = { ...runtimeInfo, state: "stopped", modules: getKsiCModuleInfo() };
+    emitKsiEvent("runtime.stopped", runtimeInfo);
+  }
   bootPromise = null;
 }
