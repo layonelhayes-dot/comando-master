@@ -1,4 +1,4 @@
-import { getKsiDeviceInfo, getKsiNetworkStatus, isKsiNative, KSI_CAPABILITIES } from "../ksi-core/native";
+import { getKsiDeviceInfo, getKsiNetworkStatus, isKsiNative, KSI_CAPABILITIES } from "../ksi-core/native";\nimport { emitKsiEvent } from "./events";
 import type { KsiCAdapter, KsiCCapability, KsiCRuntimeInfo } from "./contracts";
 import { getKsiCModuleDefinitions, getKsiCModuleInfo, lockKsiCModuleRegistry, setKsiCModuleState } from "./modules";
 const RUNTIME_VERSION = "0.2.0";
@@ -14,7 +14,7 @@ export function bootKsiCRuntime(): Promise<KsiCRuntimeInfo> {
   if (bootPromise) return bootPromise;
   bootPromise = (async () => {
     const startedAt = new Date().toISOString();
-    runtimeInfo = snapshot("starting", "unknown", adapter.isNative(), startedAt, []);
+    runtimeInfo = snapshot("starting", "unknown", adapter.isNative(), startedAt, []);\n    emitKsiEvent("runtime.starting", { name: "KSIC", version: RUNTIME_VERSION, startedAt });
     lockKsiCModuleRegistry();
     try {
       const device = await adapter.getDeviceInfo();
@@ -34,9 +34,9 @@ export function bootKsiCRuntime(): Promise<KsiCRuntimeInfo> {
           setKsiCModuleState(module.id, "starting");
           await module.initialize?.();
           if (module.healthCheck && !(await module.healthCheck())) throw new Error("Module health check failed");
-          setKsiCModuleState(module.id, "ready");
+          setKsiCModuleState(module.id, "ready");\n          emitKsiEvent("module.ready", { id: module.id, version: module.version });
         } catch (error) {
-          setKsiCModuleState(module.id, "degraded"); failed.push(module.id);
+          setKsiCModuleState(module.id, "degraded");\n          emitKsiEvent("module.degraded", { id: module.id, message: error instanceof Error ? error.message : "Unknown module error" });\n          failed.push(module.id);
           console.error("[KSIC] Module initialization failed:", module.id, error);
         }
       }
