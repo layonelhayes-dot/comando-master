@@ -59,7 +59,7 @@ async function runGemini(apiKey: string, project: string, request: string, paths
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text:
-          `Você é o agente de análise do Command Center. Analise o pedido para ${OWNER}/${project}. Não altere arquivos. Liste riscos, arquivos envolvidos e critérios de conclusão.\nArquivos:\n${paths.slice(0, 150).join("\n")}\nPedido:\n${request}`
+          `Você é o agente de análise do Command Center. Analise o pedido para ${project.includes("/") ? project : `${OWNER}/${project}`}. Não altere arquivos. Liste riscos, arquivos envolvidos e critérios de conclusão.\nArquivos:\n${paths.slice(0, 150).join("\n")}\nPedido:\n${request}`
         }] }],
         generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
       }),
