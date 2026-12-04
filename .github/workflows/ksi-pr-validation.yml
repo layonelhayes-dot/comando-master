@@ -2,6 +2,17 @@ name: KSI pull request validation
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - android/local-native-app
+    paths:
+      - "src/**"
+      - "supabase/**"
+      - "android-wrapper/**"
+      - "ksic/**"
+      - "package.json"
+      - "vite.config.*"
+      - ".github/workflows/**"
   pull_request:
     branches:
       - main
@@ -18,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ksi-pr-validation-${{ github.event.pull_request.number }}
+  group: ksi-pr-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
