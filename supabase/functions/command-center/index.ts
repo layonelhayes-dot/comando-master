@@ -251,6 +251,15 @@ function decodeBase64(value: string): Uint8Array {
   return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
 
+function getServiceRoleKey(): string {
+  // Supabase reserva o prefixo SUPABASE_ para variáveis internas.
+  // Aceita o nome alternativo criado manualmente no painel.
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+    Deno.env.get("service_role_key") ??
+    Deno.env.get("SERVICE_ROLE_KEY") ??
+    "";
+}
+
 async function integrationVaultKey(): Promise<CryptoKey> {
   const secret = Deno.env.get("KSI_INTEGRATION_ENCRYPTION_KEY") ?? "";
   if (secret.length < 32) throw new Error("Configure KSI_INTEGRATION_ENCRYPTION_KEY (mínimo 32 caracteres) nos segredos do Supabase.");
@@ -297,8 +306,8 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await integrationVaultKey();
   const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(credentials)));
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  if (!serviceKey) throw new Error("Configure SUPABASE_SERVICE_ROLE_KEY nos segredos da Edge Function para habilitar o cofre.");
+  const serviceKey = getServiceRoleKey();
+  if (!serviceKey) throw new Error("Configure o secret service_role_key nos segredos da Edge Function para habilitar o cofre.");
   const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const metadata = {
     projectRef: parsed.hostname.split(".")[0],
@@ -321,7 +330,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
 
 async function testIntegration(userId: string, projectValue: unknown) {
   const project = validateIntegrationProject(projectValue);
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const serviceKey = getServiceRoleKey();
   if (!serviceKey) throw new Error("Cofre ainda não configurado no servidor.");
   const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await service.from("ksi_integrations")
@@ -354,7 +363,7 @@ async function testIntegration(userId: string, projectValue: unknown) {
 
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = validateIntegrationProject(projectValue);
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const serviceKey = getServiceRoleKey();
   if (!serviceKey) throw new Error("Cofre ainda não configurado no servidor.");
   const service = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await service.from("ksi_integrations")
