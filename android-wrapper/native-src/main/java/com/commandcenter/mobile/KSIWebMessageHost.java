@@ -171,7 +171,7 @@ public final class KSIWebMessageHost implements WebViewCompat.WebMessageListener
         String name = args.optString("name", "");
         String data = args.optString("data", null);
         validateFileName(name);
-        if (data == null || data.length() > 150_000) throw new IllegalArgumentException("Invalid KSI file content.");
+        if (data == null || data.getBytes(StandardCharsets.UTF_8).length > 150_000) throw new IllegalArgumentException("Invalid KSI file content.");
         File directory = new File(context.getFilesDir(), "ksi");
         if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Cannot create KSI data directory.");
         File target = new File(directory, name);
@@ -180,8 +180,17 @@ public final class KSIWebMessageHost implements WebViewCompat.WebMessageListener
             output.write(data.getBytes(StandardCharsets.UTF_8));
             output.getFD().sync();
         }
-        if (target.exists() && !target.delete()) throw new IllegalStateException("Cannot replace KSI file.");
-        if (!temporary.renameTo(target)) throw new IllegalStateException("Cannot commit KSI file.");
+        try {
+            // Same-directory rename atomically replaces the old file; never delete
+            // the previous copy before the new contents are safely committed.
+            android.system.Os.rename(temporary.getAbsolutePath(), target.getAbsolutePath());
+        } catch (android.system.ErrnoException error) {
+            // Keep the previous target intact when the atomic commit fails.
+            // Best-effort cleanup of the temporary file.
+            //noinspection ResultOfMethodCallIgnored
+            temporary.delete();
+            throw new IllegalStateException("Cannot commit KSI file.", error);
+        }
         return new JSONObject().put("uri", target.getAbsolutePath());
     }
 
