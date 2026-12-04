@@ -17,12 +17,14 @@ export function bootKsiCRuntime(): Promise<KsiCRuntimeInfo> {
     const startedAt = new Date().toISOString();
     runtimeInfo = snapshot("starting", "unknown", adapter.isNative(), startedAt, []);
     emitKsiEvent("runtime.starting", { name: "KSIC", version: RUNTIME_VERSION, startedAt });
-    lockKsiCModuleRegistry();
     try {
+      // Validate dependencies before locking registration, so a configuration error can be fixed and retried.
+      const moduleDefinitions = getKsiCModuleDefinitions();
+      lockKsiCModuleRegistry();
       const device = await adapter.getDeviceInfo();
       await adapter.getNetworkStatus();
       const failed: string[] = [];
-      for (const module of getKsiCModuleDefinitions()) {
+      for (const module of moduleDefinitions) {
         const blockedDependency = (module.dependencies ?? []).find(id =>
           getKsiCModuleInfo().find(item => item.id === id)?.state !== "ready"
         );
