@@ -6,7 +6,7 @@ on:
       - main
       - android/local-native-app
     paths:
-      - "ksic/templates/native-android/**"
+      - "ksic/**"
       - ".github/workflows/ksic-native-android.yml"
   pull_request:
     branches:
