@@ -9,6 +9,17 @@ const REPOSITORY = "comando-master";
 const BUILD_BRANCH = "android/local-native-app";
 const WORKFLOW_PATH = ".github/workflows/ksic-native-android.yml";
 
+type BuildRun = {
+  id: number;
+  name: string;
+  display_title: string;
+  status: string;
+  conclusion: string | null;
+  html_url: string;
+  created_at: string;
+  head_branch: string;
+};
+
 function KsicBuilderPage() {
   const [appName, setAppName] = useState("Meu Aplicativo");
   const [applicationId, setApplicationId] = useState("com.ksi.meuapp");
@@ -19,6 +30,23 @@ function KsicBuilderPage() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [workflowUrl] = useState("https://github.com/layonelhayes-dot/comando-master/actions/workflows/ksic-native-android.yml");
+  const [runs, setRuns] = useState<BuildRun[]>([]);
+  const [loadingRuns, setLoadingRuns] = useState(false);
+
+  const refreshRuns = async () => {
+    setLoadingRuns(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("command-center", {
+        body: { action: "github-runs", project: REPOSITORY },
+      });
+      if (error) throw error;
+      setRuns((data?.runs ?? []).filter((run: BuildRun) => run.name === "KSIC Native Android Builder").slice(0, 8));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível carregar o histórico de builds.");
+    } finally {
+      setLoadingRuns(false);
+    }
+  };
 
   const build = async () => {
     setError("");
@@ -56,7 +84,8 @@ function KsicBuilderPage() {
       });
       if (dispatchError) throw dispatchError;
       if (!data?.success) throw new Error(data?.error || "O GitHub não confirmou o início do build.");
-      setStatus("Build enviado ao GitHub Actions. O KSIC está compilando um APK Android nativo com as configurações informadas. Abra o histórico para acompanhar e baixar o artefato quando concluir.");
+      setStatus("Build enviado ao GitHub Actions. O APK será anexado à execução quando a compilação terminar.");
+      void refreshRuns();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível iniciar o build. Confira a conexão GitHub do KSI.");
     } finally {
@@ -130,7 +159,29 @@ function KsicBuilderPage() {
             {busy ? <Loader2 size={18} className="animate-spin" /> : <Hammer size={18} />}
             {busy ? "ENVIANDO PARA COMPILAÇÃO..." : "GERAR APK ANDROID NATIVO"}
           </button>
-          <a href={workflowUrl} target="_blank" rel="noreferrer" className="block text-center text-xs text-emerald-300 underline underline-offset-4">Acompanhar builds e baixar APK no GitHub</a>
+          <a href={workflowUrl} target="_blank" rel="noreferrer" className="block text-center text-xs text-emerald-300 underline underline-offset-4">Abrir página de builds no GitHub</a>
+          <div className="space-y-3 border-t border-emerald-500/20 pt-4">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold">Histórico de compilações</h3>
+              <button type="button" onClick={() => void refreshRuns()} disabled={loadingRuns} className="text-xs text-emerald-300 underline disabled:opacity-50">
+                {loadingRuns ? "Atualizando..." : "Atualizar"}
+              </button>
+            </div>
+            {runs.length === 0 ? (
+              <p className="text-xs text-white/45">Nenhuma execução carregada. Atualize depois de iniciar uma compilação.</p>
+            ) : runs.map(run => (
+              <a key={run.id} href={run.html_url} target="_blank" rel="noreferrer" className="block rounded-lg border border-white/10 bg-black/20 p-3 hover:border-emerald-500/40">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-white">{run.display_title || run.name}</span>
+                  <span className={run.conclusion === "success" ? "text-[10px] text-emerald-300" : run.conclusion === "failure" ? "text-[10px] text-red-300" : "text-[10px] text-amber-300"}>
+                    {run.conclusion || run.status}
+                  </span>
+                </div>
+                <p className="mt-1 text-[10px] text-white/45">{new Date(run.created_at).toLocaleString("pt-BR")} · {run.head_branch}</p>
+                <p className="mt-1 text-[10px] text-emerald-300">Abrir execução e artefatos do APK ↗</p>
+              </a>
+            ))}
+          </div>
         </section>
 
         <p className="text-xs leading-relaxed text-white/40">Esta versão gera uma tela inicial nativa personalizável e demonstra persistência local. Integrações Supabase por aplicativo, telas funcionais adicionais, assinatura de release e validação em aparelhos reais ainda exigem etapas específicas; não são simuladas por este gerador.</p>
