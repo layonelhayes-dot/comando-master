@@ -52,7 +52,6 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           KSI_INTEGRATION_ENCRYPTION_KEY: ${{ secrets.KSI_INTEGRATION_ENCRYPTION_KEY }}
-          KSI_ALLOWED_EMAIL: Layo.hayes@gmail.com
         run: |
           set -e
           if [ -n "$SUPABASE_DB_PASSWORD" ]; then
@@ -75,7 +74,7 @@ jobs:
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
           existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
           missing=()
-          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_INTEGRATION_ENCRYPTION_KEY KSI_ALLOWED_EMAIL; do
+          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_INTEGRATION_ENCRYPTION_KEY; do
             if ! printf '%s' "$existing_secrets" | jq -e --arg name "$name" '.[] | select(.name == $name)' >/dev/null; then
               missing+=("$name")
             fi
@@ -106,7 +105,6 @@ jobs:
                   fi
                   args+=("KSI_INTEGRATION_ENCRYPTION_KEY=$KSI_INTEGRATION_ENCRYPTION_KEY")
                   ;;
-                KSI_ALLOWED_EMAIL) args+=("KSI_ALLOWED_EMAIL=$KSI_ALLOWED_EMAIL") ;;
               esac
             done
             if [ "${#args[@]}" -gt 0 ]; then
