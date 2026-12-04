@@ -61,6 +61,12 @@ def main() -> None:
             raise RuntimeError("Tela CRUD sem campo EditText acessível.")
         tap(edit_field)
         adb("shell", "input", "text", "KSIC_SMOKE_ITEM")
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(0.5)
+        root = hierarchy(directory)
+        save_button = find_node(root, "SALVAR REGISTRO")
+        if save_button is None:
+            raise RuntimeError("Ação de salvar desapareceu após preencher o campo.")
         tap(save_button)
 
         root = hierarchy(directory)
