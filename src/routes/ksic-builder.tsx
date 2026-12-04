@@ -29,7 +29,7 @@ function KsicBuilderPage() {
   const [secondScreenMessage, setSecondScreenMessage] = useState("Esta é a segunda tela nativa do seu aplicativo.");
   const [actionButtonLabel, setActionButtonLabel] = useState("TESTAR AÇÃO NATIVA");
   const [accentColor, setAccentColor] = useState("#00FF66");
-  const [appSpec, setAppSpec] = useState(JSON.stringify({ start: "home", screens: [{ id: "home", title: "Bem-vindo", message: "Aplicativo criado com KSIC.", showCounter: true, actions: [{ label: "CONTAR AÇÃO", type: "increment_counter" }, { label: "ABRIR CONTEÚDO", type: "navigate", target: "details" }] }, { id: "details", title: "Mais recursos", message: "Esta tela foi definida pela especificação JSON.", actions: [{ label: "VOLTAR AO INÍCIO", type: "navigate", target: "home" }] }] }, null, 2));
+  const [appSpec, setAppSpec] = useState(JSON.stringify({ start: "home", screens: [{ id: "home", title: "Bem-vindo", message: "Aplicativo criado com KSIC.", showCounter: true, actions: [{ label: "CONTAR AÇÃO", type: "increment_counter" }, { label: "ABRIR CONTEÚDO", type: "navigate", target: "details" }] }, { id: "details", title: "Mais recursos", message: "Preencha o formulário; os dados ficam salvos no dispositivo.", fields: [{ id: "name", label: "Seu nome", placeholder: "Digite seu nome", required: true, maxLength: 80 }, { id: "email", label: "E-mail", placeholder: "voce@exemplo.com", required: false, maxLength: 120 }], actions: [{ label: "SALVAR DADOS", type: "save_form" }, { label: "LIMPAR FORMULÁRIO", type: "reset_form" }, { label: "VOLTAR AO INÍCIO", type: "navigate", target: "home" }] }] }, null, 2));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
