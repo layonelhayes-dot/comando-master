@@ -6,6 +6,7 @@ type RequestData = {
   project: Project;
   request: string;
   context?: string;
+  branch?: string;
   accessKey?: string;
 };
 
