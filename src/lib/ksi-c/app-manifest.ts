@@ -29,7 +29,9 @@ export function validateKsiAppManifest(value: unknown): value is KsiAppManifest 
     && (manifest.target === "hybrid" || manifest.target === "native-android")
     && typeof manifest.minimumKsiApi === "string" && SEMVER.test(manifest.minimumKsiApi)
     && Array.isArray(manifest.requestedCapabilities)
-    && manifest.requestedCapabilities.every(capability => CAPABILITIES.has(capability));
+    && manifest.requestedCapabilities.length <= CAPABILITIES.size
+    && manifest.requestedCapabilities.every(capability => typeof capability === "string" && CAPABILITIES.has(capability))
+    && new Set(manifest.requestedCapabilities).size === manifest.requestedCapabilities.length;
 }
 
 /** Deny-by-default capability check; callers must supply explicit user/app grants. */
