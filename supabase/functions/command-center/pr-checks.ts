@@ -26,8 +26,9 @@ export function normalizePullRequestChecks(input: {
   const hasFailedCheck = checkRuns.some(item =>
     item.status === "completed" && ["failure","timed_out","action_required"].includes(item.conclusion ?? ""));
   const hasPendingCheck = checkRuns.some(item => item.status !== "completed");
+  const hasWorkflowFailure = checks.length === 0 && workflows.some(item => item.conclusion === "failure" || item.conclusion === "timed_out");
   const aggregateStatus = hasFailedCheck || commitState === "failure" || commitState === "error" ||
-    workflows.some(item => item.conclusion === "failure" || item.conclusion === "timed_out") ? "failure" :
+    hasWorkflowFailure ? "failure" :
     hasPendingCheck || !checkRuns.length ? "pending" :
     commitState === "success" || checkRuns.every(item => item.status === "completed" && item.conclusion === "success") ? "success" : "pending";
   return {
