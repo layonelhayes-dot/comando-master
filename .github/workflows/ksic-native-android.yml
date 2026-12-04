@@ -170,6 +170,21 @@ jobs:
           echo "APK_SIZE=$(stat -c%s "$APK")" >> "$GITHUB_STEP_SUMMARY"
           sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Install and launch native APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            APK="ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk"
+            adb install -r "$APK"
+            adb shell am start -n "${{ inputs.application_id || 'com.ksi.generated' }}/com.ksi.generated.MainActivity"
+            sleep 5
+            adb shell dumpsys activity activities | grep -F "${{ inputs.application_id || 'com.ksi.generated' }}/com.ksi.generated.MainActivity"
+
       - name: Upload native APK
         uses: actions/upload-artifact@v4
         with:
