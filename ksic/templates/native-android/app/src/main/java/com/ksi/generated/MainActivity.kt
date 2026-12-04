@@ -208,20 +208,24 @@ class MainActivity : Activity() {
                                 val editingKey = "editing_record_$currentScreen"
                                 val records = readRecords(recordsKey)
                                 val editingId = preferences.getString(editingKey, null)
-                                val recordId = editingId ?: UUID.randomUUID().toString()
-                                val record = JSONObject().put("id", recordId).put("values", values)
-                                var replaced = false
-                                for (recordIndex in 0 until records.length()) {
-                                    if (records.optJSONObject(recordIndex)?.optString("id") == recordId) {
-                                        records.put(recordIndex, record)
-                                        replaced = true
-                                        break
+                                if (editingId == null && records.length() >= 500) {
+                                    Toast.makeText(this@MainActivity, "Limite de 500 registros por tela atingido.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    val recordId = editingId ?: UUID.randomUUID().toString()
+                                    val record = JSONObject().put("id", recordId).put("values", values)
+                                    var replaced = false
+                                    for (recordIndex in 0 until records.length()) {
+                                        if (records.optJSONObject(recordIndex)?.optString("id") == recordId) {
+                                            records.put(recordIndex, record)
+                                            replaced = true
+                                            break
+                                        }
                                     }
+                                    if (!replaced) records.put(record)
+                                    preferences.edit().putString(recordsKey, records.toString()).remove(editingKey).apply()
+                                    Toast.makeText(this@MainActivity, if (editingId == null) "Registro salvo neste dispositivo." else "Registro atualizado.", Toast.LENGTH_SHORT).show()
+                                    renderScreen(currentScreen)
                                 }
-                                if (!replaced) records.put(record)
-                                preferences.edit().putString(recordsKey, records.toString()).remove(editingKey).apply()
-                                Toast.makeText(this@MainActivity, if (editingId == null) "Registro salvo neste dispositivo." else "Registro atualizado.", Toast.LENGTH_SHORT).show()
-                                renderScreen(currentScreen)
                             }
                         }
                         "reset_records" -> {
