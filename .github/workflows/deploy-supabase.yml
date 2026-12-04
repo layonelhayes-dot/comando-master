@@ -78,7 +78,7 @@ jobs:
                 --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
                 --header "Content-Type: application/json" \
                 --data "$health_payload")"
-              if [ "$health_status" = "201" ] && jq -e '.[0].table_exists == true and .[0].rls_enabled == true and .[0].anon_can_select == false and .[0].authenticated_can_select == false and .[0].service_role_can_manage == true' /tmp/ksi-vault-health.json >/dev/null; then
+              if [ "$health_status" = "201" ] && jq -e '((if type == "array" then .[0] else . end) | .table_exists == true and .rls_enabled == true and .anon_can_select == false and .authenticated_can_select == false and .service_role_can_manage == true)' /tmp/ksi-vault-health.json >/dev/null; then
                 echo "KSI integration vault schema, RLS and service-role privileges are already configured."
               else
                 # The query endpoint requires database_write rather than database_migrations_write.
