@@ -10,7 +10,7 @@ export function githubBranchRefPath(branch: string): string {
     !/^[A-Za-z0-9._/-]+$/.test(value) ||
     value.startsWith("/") ||
     value.endsWith("/") ||
-    value.includes("..") ||
+    value.split("/").some(segment => segment === "." || segment === "..") ||
     value.includes("//")
   ) {
     throw new Error("Nome de branch inválido.");
