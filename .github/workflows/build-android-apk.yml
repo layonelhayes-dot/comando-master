@@ -24,7 +24,7 @@ on:
       - ".github/workflows/build-android-apk.yml"
 
 concurrency:
-  group: ksi-android-apk-${{ github.ref }}
+  group: ksi-android-apk-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
