@@ -7,6 +7,12 @@ on:
     paths:
       - "ksic/templates/native-android/**"
       - ".github/workflows/ksic-native-android.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "ksic/templates/native-android/**"
+      - ".github/workflows/ksic-native-android.yml"
   workflow_dispatch:
     inputs:
       app_name:
