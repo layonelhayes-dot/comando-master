@@ -774,7 +774,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
-async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "github" | "tavily" | "vercel" | "render"):Promise<string> {
+async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
   const item = await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
@@ -1100,7 +1100,7 @@ async function listIntegrations(userId: string, projectValue: unknown) {
     ...(Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
     ...(Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
     ...(Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") ? ["github"] : []),
-    ...(Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
+    ...(Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),\n    ...(Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
   ]);
   return {
     integrations: items.flatMap((item,index) => item ? [{
