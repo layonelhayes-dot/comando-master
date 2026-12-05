@@ -78,6 +78,7 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
     { provider: "tavily", label: /(?:TAVILY[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*TAVILY)\s*[:=]\s*(tvly-[A-Za-z0-9_-]{20,})/i, token: /\btvly-[A-Za-z0-9_-]{20,}\b/ },
     { provider: "vercel", label: /(?:VERCEL[_\s-]*(?:API[_\s-]*)?TOKEN|CHAVE[_\s-]*VERCEL)\s*[:=]\s*([A-Za-z0-9._-]{20,512})/i, token: /\bvercel_[A-Za-z0-9_-]{20,}\b/ },
     { provider: "render", label: /(?:RENDER[_\s-]*(?:API[_\s-]*)?(?:KEY|TOKEN)|CHAVE[_\s-]*RENDER)\s*[:=]\s*([A-Za-z0-9._-]{20,512})/i, token: /\brnd_[A-Za-z0-9_-]{20,}\b/ },
+    { provider: "browserless", label: /(?:BROWSERLESS[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*BROWSERLESS)\s*[:=]\s*([A-Za-z0-9_-]{20,512})/i, token: /\bBROWSERLESS_TOKEN_[A-Za-z0-9_-]{20,}\b/ },
   ];
 
   for (const candidate of providers) {
