@@ -74,3 +74,11 @@ describe("STINGER model API key intake", () => {
     expect(extractIntegrationCredentials("Quero conectar o GitHub ao STINGER.")).toBeNull();
   });
 });
+
+  it("recognizes a standalone GitHub personal access token", () => {
+    const key = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("github");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
