@@ -634,7 +634,7 @@ export function KsiApp() {
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
         <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
           <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
-          <p className="settings-copy">Cadastre as credenciais do projeto do cliente diretamente no chat do STINGER. O KSI identifica os campos, remove os valores do histórico e envia as chaves ao cofre criptografado no servidor. Use os rótulos SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY e SUPABASE_SECRET_KEY.</p>
+          <p className="settings-copy">Conecte serviços colando a chave de API diretamente no chat do STINGER. O sistema identifica chaves OpenAI, Gemini e GitHub automaticamente; credenciais Supabase continuam aceitando SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY e SUPABASE_SECRET_KEY. Os valores são ocultados antes do histórico e guardados criptografados por usuário e projeto.</p>
           <div className="connection-row"><span><span className="online-dot"/> Integrações do projeto · {project}</span><span className="connection-status">{integrationStatusBusy ? "Consultando cofre..." : projectIntegrations.length ? "Credenciais protegidas" : "Nenhuma integração cadastrada"}</span></div>
           {integrationStatusError && <p className="settings-copy">{integrationStatusError}</p>}
           {projectIntegrations.map((item) => <div className="connection-row" key={item.provider}><span>{item.provider.toUpperCase()}</span><span className="connection-status">{item.fields.join(" · ")} · atualizado {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</span></div>)}
