@@ -109,6 +109,17 @@ async function askOpenAI(apiKey: string, system: string, user: string, maxTokens
   return text;
 }
 
+/** Gemini is a supporting reviewer, not a hard dependency of the STINGER core. */
+async function runGeminiSupplement(apiKey: string, project: string, request: string, paths: string[]) {
+  if (!apiKey) return "Gemini auxiliar não configurado; análise principal preservada."; 
+  try {
+    const result = await runGemini(apiKey, project, request, paths);
+    return result || "Gemini auxiliar não retornou conteúdo; análise principal preservada."; 
+  } catch {
+    console.warn("[command-center] Gemini auxiliar indisponível; seguindo com o STINGER principal.");
+    return "Gemini auxiliar indisponível; a análise principal do STINGER foi mantida."; 
+  }
+}
 async function runGemini(apiKey: string, project: string, request: string, paths: string[]) {
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
@@ -258,7 +269,7 @@ async function analyze(project: string, request: string, keys: {github: string; 
   const repo = await getRepository(keys.github, project, requestedBranch);
   const ciContext = await getCiContext(keys.github, repo.repository);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
-  const geminiAnalysis = await runGemini(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path));
+  const geminiAnalysis = await runGeminiSupplement(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path));
   const ext = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
   const excluded = /(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i;
   const candidates = repo.tree.filter(x => x.type === "blob" &&
@@ -298,7 +309,7 @@ async function execute(project: string, request: string, keys: {github: string; 
   const paths = repo.tree.map(x => x.path);
   const ciContext = await getCiContext(keys.github, repo.repository);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
-  const geminiAnalysis = await runGemini(keys.gemini, project, contextualRequest, paths);
+  const geminiAnalysis = await runGeminiSupplement(keys.gemini, project, contextualRequest, paths);
   const candidates = repo.tree.filter(x => x.type === "blob" &&
     (x.path.startsWith("src/") || x.path.startsWith("supabase/") ||
      /^(package\.json|README\.md|vite\.config\.[^/]+|tsconfig[^/]*\.json|\.github\/workflows\/[^/]+)$/i.test(x.path)) &&
@@ -509,7 +520,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   }
   if (!files.length) throw new Error("Os arquivos relacionados às falhas não puderam ser lidos integralmente.");
   const diagnosis = evidence.join("\n");
-  const geminiAnalysis = await runGemini(keys.gemini,project,
+  const geminiAnalysis = await runGeminiSupplement(keys.gemini,project,
     `Corrija somente as falhas de CI desta Pull Request. Evidências:\\n${diagnosis}`,files.map(file=>file.path));
   const raw = await askOpenAI(keys.openai,
     'Você é engenheiro de correção do STINGER. Retorne apenas JSON {"summary":"...","files":[{"path":"...","content":"arquivo completo"}]}. Corrija somente os erros demonstrados nos diagnósticos. Edite apenas arquivos fornecidos. Não crie arquivos, não altere workflows, não remova testes, não reduza segurança, não inclua segredos. Se não houver correção comprovada, retorne files vazio.',
@@ -967,7 +978,7 @@ Deno.serve(async (req) => {
       }
       const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
-      if (!openai || !gemini) throw new Error("Configure OPENAI_API_KEY e GEMINI_API_KEY nos segredos do Supabase.");
+      if (!openai) throw new Error("Configure OPENAI_API_KEY nos segredos do Supabase.");
       return json(await repairPullRequest(body.project,body.pullRequestNumber,{github:githubToken,openai,gemini}));
     }
     if (action === "alerts") {
@@ -986,12 +997,10 @@ Deno.serve(async (req) => {
     if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
     if (action === "analyze") {
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
-      if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
       return json(await analyze(body.project, body.request, {github: githubToken, openai, gemini}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
     }
     if (action === "execute") {
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
-      if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
       return json(await execute(body.project, body.request, {github: githubToken, gemini, openai}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
     }
     return json({error: "Ação desconhecida."}, 400);
