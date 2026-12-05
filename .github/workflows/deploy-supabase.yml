@@ -62,7 +62,8 @@ jobs:
 
         run: |
           set -e
-          supabase db push --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD" --yes
+          supabase link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --password "$SUPABASE_DB_PASSWORD" --yes
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
           supabase functions deploy ksi-access --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --yes
           existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
