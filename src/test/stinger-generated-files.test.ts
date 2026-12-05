@@ -73,6 +73,7 @@ describe("STINGER generated file safety", () => {
       "re_" + "a".repeat(30),
       "sb_secret_" + "a".repeat(24),
       "OPENAI_API_KEY=" + "a".repeat(32),
+      '"KSI_INTEGRATION_ENCRYPTION_KEY": "' + "a".repeat(40) + '"',
       "Authorization: Bearer " + "a".repeat(32),
       "AKIA" + "A".repeat(16),
       "-----BEGIN PRIVATE KEY-----",
