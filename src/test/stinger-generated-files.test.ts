@@ -54,12 +54,12 @@ describe("STINGER generated file safety", () => {
     expect(() => validateStingerTestPreservation("src/test/auth.test.ts", original, 'it("keeps auth protected", () => {});')).toThrow("reduzir as asserções");
     expect(() => validateStingerTestPreservation("src/test/auth.test.ts", original, 'it("different test", () => { expect(true).toBe(true); });')).toThrow("remover ou renomear");
     expect(() => validateStingerTestPreservation("src/test/auth.test.ts", original, 'it.skip("keeps auth protected", () => { expect(true).toBe(true); });')).toThrow("marcar testes como ignorados");
-    expect(() => validateStingerTestPreservation("src/test/auth.test.ts", original, original + '\\nit("new case", () => { expect(1).toBe(1); });')).not.toThrow();
+    expect(() => validateStingerTestPreservation("src/test/auth.test.ts", original, original + '\nit("new case", () => { expect(1).toBe(1); });')).not.toThrow();
   });
 
   it("preserves Python KS-C test functions", () => {
-    const original = 'def test_create_app():\\n    assert True\\ndef test_rejects_invalid_spec():\\n    assert False';
-    expect(() => validateStingerTestPreservation("ks-c/tests/test_app.py", original, 'def test_create_app():\\n    assert True')).toThrow("remover ou renomear");
+    const original = 'def test_create_app():\n    assert True\ndef test_rejects_invalid_spec():\n    assert False';
+    expect(() => validateStingerTestPreservation("ks-c/tests/test_app.py", original, 'def test_create_app():\n    assert True')).toThrow("remover ou renomear");
   });
 
   it("rejects provider tokens and private keys in generated content", () => {
