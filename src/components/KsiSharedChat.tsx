@@ -4,6 +4,14 @@ import { supabase } from "@/integrations/supabase/client";
 
 type ChatMessage = { id: string; author_id: string; body: string; created_at: string };
 
+function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
+  const unique = new Map<string, ChatMessage>();
+  for (const message of [...current, ...incoming]) unique.set(message.id, message);
+  return [...unique.values()]
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+    .slice(-100);
+}
+
 export function KsiSharedChat() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -17,20 +25,35 @@ export function KsiSharedChat() {
   useEffect(() => {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | undefined;
-    void supabase.auth.getUser().then(async ({ data }) => {
-      if (!active || !data.user) return;
-      setUserId(data.user.id);
-      const { data: rows, error: readError } = await db.from("ksi_chat_messages")
-        .select("id,author_id,body,created_at").order("created_at", { ascending: true }).limit(100);
-      if (!active) return;
-      if (readError) { setError("Não foi possível carregar o histórico do chat."); return; }
-      setMessages((rows ?? []) as ChatMessage[]);
-      channel = supabase.channel("ksi-shared-team-chat")
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "ksi_chat_messages" }, payload => {
-          const next = payload.new as ChatMessage;
-          if (active) setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next].slice(-100));
-        }).subscribe();
-    }).catch(() => { if (active) setError("Falha ao conectar ao chat compartilhado."); });
+
+    void (async () => {
+      try {
+        const { data, error: userError } = await supabase.auth.getUser();
+        if (userError) throw userError;
+        if (!active || !data.user) return;
+        setUserId(data.user.id);
+
+        // Subscribe before loading the snapshot; merge/deduplicate to avoid losing
+        // messages that arrive while the initial history request is in flight.
+        channel = supabase.channel("ksi-shared-team-chat")
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "ksi_chat_messages" }, payload => {
+            const next = payload.new as ChatMessage;
+            if (active) setMessages(current => mergeMessages(current, [next]));
+          }).subscribe();
+
+        const { data: rows, error: readError } = await db.from("ksi_chat_messages")
+          .select("id,author_id,body,created_at")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(100);
+        if (!active) return;
+        if (readError) { setError("Não foi possível carregar o histórico do chat."); return; }
+        setMessages(current => mergeMessages(current, ((rows ?? []) as ChatMessage[]).reverse()));
+      } catch {
+        if (active) setError("Falha ao conectar ao chat compartilhado.");
+      }
+    })();
+
     return () => { active = false; if (channel) void supabase.removeChannel(channel); };
   }, []);
 
@@ -42,17 +65,22 @@ export function KsiSharedChat() {
     event.preventDefault();
     const body = draft.trim();
     if (!body || busy) return;
-    setBusy(true); setError("");
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) { setError("Sua sessão expirou."); setBusy(false); return; }
-    const { data, error: sendError } = await db.from("ksi_chat_messages")
-      .insert({ author_id: userData.user.id, body }).select("id,author_id,body,created_at").single();
-    if (sendError) setError("Não foi possível enviar a mensagem. Verifique sua conexão.");
-    else {
-      setMessages(current => current.some(item => item.id === data.id) ? current : [...current, data as ChatMessage].slice(-100));
+    setBusy(true);
+    setError("");
+    try {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user) throw new Error("Sua sessão expirou.");
+      const { data, error: sendError } = await db.from("ksi_chat_messages")
+        .insert({ author_id: userData.user.id, body })
+        .select("id,author_id,body,created_at").single();
+      if (sendError || !data) throw sendError ?? new Error("Mensagem não confirmada.");
+      setMessages(current => mergeMessages(current, [data as ChatMessage]));
       setDraft("");
+    } catch {
+      setError("Não foi possível enviar a mensagem. Verifique sua conexão.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   return <div style={{ position: "fixed", right: 14, bottom: 14, zIndex: 120, color: "#eaffef", fontFamily: "system-ui,sans-serif" }}>
