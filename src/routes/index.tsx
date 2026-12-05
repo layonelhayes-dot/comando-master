@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
@@ -21,6 +21,28 @@ type Message = { role: "user" | "assistant"; text: string; agent?: string };
 const initialProjectMessages: Message[] = [
   { role: "assistant", agent: "STINGER", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
 ];
+
+/** Turns secure HTTPS links in STINGER replies into accessible, tappable links. */
+function renderChatLinks(value: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  const pattern = /\\[([^\\]]{1,160})\\]\\((https:\\/\\/[^\\s)]+)\\)|(https:\\/\\/[^\\s<>()]+)/g;
+  let lastIndex = 0;
+  let index = 0;
+  for (const match of value.matchAll(pattern)) {
+    const position = match.index ?? 0;
+    if (position > lastIndex) parts.push(value.slice(lastIndex, position));
+    const candidate = match[2] ?? match[3] ?? "";
+    const href = candidate.replace(/[.,!?;:]+$/, "");
+    const trailing = candidate.slice(href.length);
+    const label = match[1] ?? href;
+    parts.push(<a key={"chat-link-" + index++} href={href} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2" style={{ color: "#78ff9f", overflowWrap: "anywhere" }}>{label}</a>);
+    if (trailing) parts.push(trailing);
+    lastIndex = position + match[0].length;
+  }
+  if (lastIndex < value.length) parts.push(value.slice(lastIndex));
+  return parts;
+}
+
 
 export function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
@@ -462,7 +484,7 @@ export function KsiApp() {
         <div className="message-stack">
           {messages.map((m, i) => <article key={i} className={`message ${m.role === "user" ? "message-user" : "message-ai"}`}>
             {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "STINGER"}</div>}
-            <p>{m.text}</p>
+            <p>{renderChatLinks(m.text)}</p>
           </article>)}
           {isThinking && <div className="thinking"><span className="online-dot"/> {"STINGER PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
         </div>
