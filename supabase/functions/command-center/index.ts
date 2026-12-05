@@ -379,11 +379,17 @@ async function execute(project: string, request: string, keys: {github: string; 
   }, { maxFiles: MAX_CHANGED_FILES, maxBytes: 300000 });
   const originalByPath = new Map(currentFiles.map(file => [file.path, file.content]));
   for (const file of validatedFiles) {
-    if (isStingerTestPath(file.path)) {
-      const original = originalByPath.get(file.path);
-      if (original === undefined) throw new Error("Correção de teste bloqueada: o conteúdo original não foi fornecido.");
-      validateStingerTestPreservation(file.path, original, file.content);
+    if (!isStingerTestPath(file.path)) continue;
+    const original = originalByPath.get(file.path);
+    // A new test file has no prior assertions to preserve; existing test files
+    // must always carry their exact original contents into the validation pass.
+    if (original === undefined) {
+      if (existingPaths.has(file.path)) {
+        throw new Error("Correção de teste bloqueada: o conteúdo original não foi fornecido.");
+      }
+      continue;
     }
+    validateStingerTestPreservation(file.path, original, file.content);
   }
   const blobs: Array<{path: string; mode: "100644"; type: "blob"; sha: string}> = [];
   for (const validated of validatedFiles) {
