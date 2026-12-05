@@ -252,6 +252,32 @@ jobs:
           print(f"Logo KSI original aplicada: {original.size[0]}x{original.size[1]}; transparência preservada; ícones legacy e adaptativos gerados.")
           PY
 
+      - name: Ensure launcher icon is declared in Android manifest
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
+          xml = path.read_text()
+          match = re.search(r"<application\\b[^>]*>", xml, re.DOTALL)
+          if not match:
+              raise SystemExit("Elemento application não encontrado no AndroidManifest.xml.")
+          tag = match.group(0)
+          for attribute, value in [
+              ("android:icon", "@mipmap/ic_launcher"),
+              ("android:roundIcon", "@mipmap/ic_launcher_round"),
+          ]:
+              pattern = rf'{attribute}\\s*=\\s*"[^"]*"'
+              replacement = f'{attribute}="{value}"'
+              if re.search(pattern, tag):
+                  tag = re.sub(pattern, replacement, tag, count=1)
+              else:
+                  tag = tag[:-1] + f' {replacement}>'
+          xml = xml[:match.start()] + tag + xml[match.end():]
+          path.write_text(xml)
+          print("Ícones principal e circular declarados explicitamente no AndroidManifest.xml.")
+          PY
+
       - name: Sync Capacitor
         working-directory: android-wrapper
         run: npx cap sync android
@@ -299,4 +325,5 @@ jobs:
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/ksi-apk-badging.txt"
           grep -F "package: name='com.commandcenter.mobile'" "$RUNNER_TEMP/ksi-apk-badging.txt"
           grep -F "launchable-activity: name='com.commandcenter.mobile.MainActivity'" "$RUNNER_TEMP/ksi-apk-badging.txt"
-          echo "KSI APK validado: pacote e Activity de entrada presentes. Teste de execução em emulador fica fora da compilação para não bloquear a entrega do APK."
+          grep -Eq "application-icon-[0-9]+:" "$RUNNER_TEMP/ksi-apk-badging.txt"
+          echo "KSI APK validado: pacote, Activity de entrada e recursos de ícone presentes. Teste visual no launcher físico ainda é necessário."
