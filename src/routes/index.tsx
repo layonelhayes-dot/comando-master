@@ -313,7 +313,7 @@ export function KsiApp() {
         const availability = await listProjectIntegrations(project);
         if (!availability.availableProviders?.includes(requiredProvider)) {
           const guide = STINGER_PROVIDER_SETUP[requiredProvider];
-          pendingSetupRequest.current = rawRequest;
+          pendingSetupRequest.current = request;
           const message = "Para realizar essa tarefa, falta conectar " + guide.name + ".\n\n**Abra diretamente a página de configuração:**\n[" + guide.name + " — criar credencial](" + guide.url + ")\n\n" + guide.instruction + "\n\n**Envie neste formato no chat privado:**\n```text\n" + guide.pasteFormat + "\n```\n\nDepois, o STINGER vai reconhecer e proteger as credenciais e retomar automaticamente esta tarefa. Vou reconhecê-la, guardá-la com segurança e retomar automaticamente esta tarefa, sem você precisar pedi-la novamente.";
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — CONFIGURAÇÃO AUTOMÁTICA", text:message }]);
           setPendingRequest("");
