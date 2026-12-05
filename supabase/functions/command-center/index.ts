@@ -856,10 +856,11 @@ Deno.serve(async (req) => {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
         return json({error: "Mensagem inválida."}, 400);
       }
-      const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
-      if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
+      const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
+      const openai = await readModelProviderKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
       if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
-      return json({reply: await runOpenAIChat(openai, body.message, typeof body.context === "string" ? body.context : "", typeof body.project === "string" ? body.project : "")});
+      return json({reply: await runOpenAIChat(openai, body.message, typeof body.context === "string" ? body.context : "", projectValue)});
     }
     if (action === "chat") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
@@ -940,8 +941,9 @@ Deno.serve(async (req) => {
       if (typeof body.appName !== "string" || body.appName.trim().length < 1 || body.appName.length > 50) {
         return json({error:"O nome do aplicativo deve ter entre 1 e 50 caracteres."},400);
       }
-      const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
-      if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
+      const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
+      const openai = await readModelProviderKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
       const generated = await askOpenAI(openai,
         'Você é o gerador de aplicativos declarativos do KSI-C. Retorne somente JSON válido: {"summary":"...","limitations":["..."],"spec":{"start":"home","screens":[...]}}. Gere uma aplicação nativa Android útil e coerente com a descrição. O formato aceito tem no máximo 12 telas. Cada tela aceita id (a-z, números, _ e -), title (até 60), message (até 240), showCounter boolean, showRecords boolean, fields (até 12; cada campo id, label até 40, placeholder até 60, required boolean, maxLength inteiro 1-200) e actions (até 8; tipos permitidos: navigate com target existente, save_form, reset_form, save_record, reset_records, increment_counter, reset_counter). save_form/reset_form/save_record exigem fields. save_record/reset_records exigem showRecords=true. Não invente integrações cloud, login, pagamentos, APIs externas, câmera ou hardware: liste esses pedidos em limitations e entregue o melhor fluxo local suportado. Use CRUD local quando o pedido envolver cadastros, contatos, produtos, tarefas, estoque ou registros. Não inclua código, scripts, URLs, credenciais nem propriedades fora do esquema.',
         JSON.stringify({applicationName:typeof body.appName==="string"?body.appName.slice(0,50):"Meu Aplicativo",request:body.request}),5000,true);
@@ -1023,9 +1025,9 @@ Deno.serve(async (req) => {
       if (typeof body.project !== "string" || !Number.isInteger(body.pullRequestNumber) || body.pullRequestNumber <= 0) {
         return json({error:"Repositório ou número da Pull Request inválido."},400);
       }
-      const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
-      const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
-      if (!openai) throw new Error("Configure OPENAI_API_KEY nos segredos do Supabase.");
+      const openai = await readModelProviderKey(user.id, body.project, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const gemini = await readModelProviderKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
+      if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
       return json(await repairPullRequest(body.project,body.pullRequestNumber,{github:githubToken,openai,gemini}));
     }
     if (action === "alerts") {
@@ -1040,14 +1042,14 @@ Deno.serve(async (req) => {
         typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 8000 || (body.context != null && (typeof body.context !== "string" || body.context.length > 24000))) {
       return json({error: "Dados da solicitação inválidos."}, 400);
     }
-    const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
-    if (!openai) throw new Error("OPENAI_API_KEY não configurada nos segredos do Supabase.");
+    const openai = await readModelProviderKey(user.id, body.project, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+    if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
     if (action === "analyze") {
-      const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
+      const gemini = await readModelProviderKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
       return json(await analyze(body.project, body.request, {github: githubToken, openai, gemini}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
     }
     if (action === "execute") {
-      const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
+      const gemini = await readModelProviderKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
       return json(await execute(body.project, body.request, {github: githubToken, gemini, openai}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
     }
     return json({error: "Ação desconhecida."}, 400);
