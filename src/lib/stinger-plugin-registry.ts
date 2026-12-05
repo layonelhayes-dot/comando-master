@@ -55,12 +55,13 @@ export const STINGER_PROVIDER_SETUP: Record<StingerCredentialProvider, {
 };
 
 export function detectStingerCredentialNeed(request: string): StingerCredentialProvider | null {
-  if (/\bvercel\b/i.test(request) && /\b(?:deploy|projeto|projetos|hosped|dom[ií]nio|deployment|listar|consult)\b/i.test(request)) return "vercel";
-  if (/\brender\b/i.test(request) && /\b(?:deploy|servi[cç]o|servi[cç]os|hosped|listar|consult|infraestrutura)\b/i.test(request)) return "render";
-  if (/\b(?:pesquis|buscar|busque|procure|internet|web|not[ií]cia|fontes|site oficial)\b/i.test(request)) return "tavily";
-  if (/\b(?:github|reposit[oó]rio|pull request|workflow|branch|commit)\b/i.test(request)) return "github";
-  if (/\bsupabase\b/i.test(request)) return "supabase";
-  if (/\b(?:gemini|google ai)\b/i.test(request)) return "gemini";
-  if (/\b(?:gerar|gere|criar|crie|produzir|produza|editar|edite|modificar|modifique|desenhar|desenhe|fazer|faça)\b[\s\S]{0,40}\b(?:imagem|ilustra[cç][aã]o|foto|arte)\b|\b(?:imagem|ilustra[cç][aã]o|foto)\b[\s\S]{0,40}\b(?:gerar|gere|criar|crie|produzir|produza|editar|edite|modificar|modifique|desenhar|desenhe|fazer|faça)\b/i.test(request)) return "openai";
+  const imageIntent = /\\b(?:gerar|gere|criar|crie|produzir|produza|editar|edite|modificar|modifique|desenhar|desenhe|fazer|faça)\\b[\\s\\S]{0,40}\\b(?:imagem|ilustra[cç][aã]o|foto|arte)\\b|\\b(?:imagem|ilustra[cç][aã]o|foto)\\b[\\s\\S]{0,40}\\b(?:gerar|gere|criar|crie|produzir|produza|editar|edite|modificar|modifique|desenhar|desenhe|fazer|faça)\\b/i;
+  if (imageIntent.test(request)) return "openai";
+  if (/\\bvercel\\b/i.test(request) && /\\b(?:deploy|projeto|projetos|hosped|dom[ií]nio|deployment|listar|consult)\\b/i.test(request)) return "vercel";
+  if (/\\brender\\b/i.test(request) && /\\b(?:deploy|servi[cç]o|servi[cç]os|hosped|listar|consult|infraestrutura)\\b/i.test(request)) return "render";
+  if (/\\b(?:github|reposit[oó]rio|pull request|workflow|branch|commit)\\b/i.test(request)) return "github";
+  if (/\\bsupabase\\b/i.test(request) && /\\b(?:conect|configur|integra|consult|banco|tabela|database|projeto|chave|api)\\w*/i.test(request)) return "supabase";
+  if (/\\b(?:pesquis|buscar|busque|procure|internet|web|not[ií]cia|fontes|site oficial)\\b/i.test(request)) return "tavily";
+  if (/\\b(?:usar|use|com|via|modelo)\\s+(?:o\\s+)?(?:gemini|google ai)\\b|\\b(?:gemini|google ai)\\s+(?:api|modelo|integração|chave)\\b/i.test(request)) return "gemini";
   return null;
 }
