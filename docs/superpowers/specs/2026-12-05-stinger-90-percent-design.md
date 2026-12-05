@@ -39,7 +39,8 @@ Raise STINGER from the previous estimated 78% to a defensible 90% software-readi
 ## API credential provisioning
 - The KSI vault remains the source of truth for supported provider credentials.
 - Supabase secrets are reconciled by reading existing names/values, skipping unchanged values, and replacing only changed entries. The management token must have both secrets read and write permissions. If a write fails after replacement, the previous values are restored when possible.
-- Vercel receives only application runtime keys (OpenAI, Gemini, GitHub, Tavily); Vercel and Render administration tokens are never copied into deployment runtime variables.
+- Vercel and Render deployments receive only application runtime keys (OpenAI, Gemini, Tavily). GitHub, Vercel, and Render control-plane tokens are never copied into application runtime variables.
 - Render receives application runtime keys through per-variable updates; the existing service variable set is not replaced wholesale.
 - Provisioning is a critical external side effect and requires a user confirmation. It does not trigger deployment.
 - Live validation still requires the user's connected provider accounts and selected project/service IDs.
+- Read-only health checks validate OpenAI, Gemini, GitHub, Vercel, and Render credentials through provider GET endpoints; keys are sent only in authentication headers and response bodies are not returned. Supabase Auth has a separate connectivity check. Tavily is intentionally excluded from the no-cost health-check set because its search check would consume query usage.
