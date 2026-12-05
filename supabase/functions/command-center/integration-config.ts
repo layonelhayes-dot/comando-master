@@ -31,6 +31,8 @@ export function buildDeploymentSecretEntries(
   credentials: Partial<Record<ApiProvider, string>>,
 ): ProviderSecretEntry[] {
   const runtimeCredentials = { ...credentials };
+  // These credentials belong to KSI's control plane, never to an app runtime.
+  delete runtimeCredentials.github;
   delete runtimeCredentials.vercel;
   delete runtimeCredentials.render;
   return buildProviderSecretEntries(runtimeCredentials);
