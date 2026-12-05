@@ -882,11 +882,13 @@ async function configureExternalPlatformIntegration(
   if (!token) throw new Error("Conecte primeiro o token de acesso da plataforma " + platform.toUpperCase() + ".");
   const values: Partial<Record<ApiProvider, string>> = {};
   for (const provider of Object.keys(INTEGRATION_PROVIDER_ENV) as ApiProvider[]) {
+    // Never inject a platform's own administrative token into that platform's runtime.
+    if (provider === platform) continue;
     const value = await readProviderApiKey(userId, projectValue, provider);
     if (value) values[provider] = value;
   }
   const secrets = buildProviderSecretEntries(values);
-  if (!secrets.length) throw new Error("Nenhuma chave de API foi cadastrada no cofre KSI para provisionar.");
+  if (!secrets.length) throw new Error("Nenhuma chave de API compatível foi cadastrada no cofre KSI para provisionar.");
   const configured: string[] = [];
   if (platform === "vercel") {
     const projectCheck = await fetchWithTimeout(
