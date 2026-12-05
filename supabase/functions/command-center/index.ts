@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isApprovedKsiMember } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ksic-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
 import { normalizePullRequestChecks } from "./pr-checks.ts";
@@ -779,7 +780,7 @@ Deno.serve(async (req) => {
       console.error("[command-center] Falha ao verificar associação KSI.", membershipError);
       return json({ error: "Não foi possível verificar a autorização desta conta." }, 503);
     }
-    if (membership?.status !== "approved") {
+    if (!isApprovedKsiMember(membership)) {
       return json({ error: membership?.status === "rejected"
         ? "A solicitação de acesso ao KSI foi rejeitada."
         : "Sua conta ainda aguarda aprovação para acessar o KSI." }, 403);
