@@ -66,6 +66,8 @@ jobs:
           set -e
           supabase link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
           supabase db push --password "$SUPABASE_DB_PASSWORD" --yes
+          # Keep the approval inbox explicit and correct even if an old value exists.
+          supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --yes "KSI_ACCESS_ADMIN_EMAIL=$KSI_ACCESS_ADMIN_EMAIL"
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
           supabase functions deploy ksi-access --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --yes
           existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
