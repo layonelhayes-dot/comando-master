@@ -2,8 +2,8 @@ import { getKsiLocalValue, setKsiLocalValue } from "@/lib/ksi-core/native";
 import { supabase } from "@/integrations/supabase/client";
 
 export type KsiMessage = { role: "user" | "assistant"; text: string; agent?: string };
-export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string; attachments: string[] };
-export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession> };
+export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string; attachments: string[]; pendingSetupRequest?: string };
+export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession>; pendingSetupRequest?: string };
 
 const STORAGE_KEY = "snapshot.v1";
 const OUTBOX_KEY = "outbox.v1";
@@ -63,6 +63,7 @@ function normalizeSnapshot(value: unknown): KsiSnapshot | null {
         messages: normalizeMessages(session.messages, MAX_HISTORY_MESSAGES, MAX_HISTORY_MESSAGE_LENGTH),
         pendingRequest: typeof session.pendingRequest === "string" ? session.pendingRequest.slice(0, MAX_HISTORY_MESSAGE_LENGTH) : "",
         attachments: Array.isArray(session.attachments) ? session.attachments.filter((item): item is string => typeof item === "string").slice(0, 10).map(item => item.slice(0, 200)) : [],
+        pendingSetupRequest: typeof session.pendingSetupRequest === "string" ? session.pendingSetupRequest.slice(0, MAX_HISTORY_MESSAGE_LENGTH) : "",
       };
     }
   }
@@ -75,6 +76,7 @@ function normalizeSnapshot(value: unknown): KsiSnapshot | null {
     messages,
     pendingRequest: typeof raw.pendingRequest === "string" ? raw.pendingRequest.slice(0, MAX_MESSAGE_LENGTH) : "",
     projectSessions,
+    pendingSetupRequest: typeof raw.pendingSetupRequest === "string" ? raw.pendingSetupRequest.slice(0, MAX_MESSAGE_LENGTH) : "",
   };
   return new TextEncoder().encode(JSON.stringify(snapshot)).length <= MAX_SNAPSHOT_BYTES ? snapshot : null;
 }
