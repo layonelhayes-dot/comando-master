@@ -34,6 +34,7 @@ describe("STINGER plugin registry", () => {
   it("provides direct setup destinations for every supported provider", () => {
     for (const provider of ["openai","gemini","github","supabase","tavily","vercel","render"] as const) {
       expect(STINGER_PROVIDER_SETUP[provider].url.startsWith("https://")).toBe(true);
+      expect(STINGER_PROVIDER_SETUP[provider].pasteFormat.length).toBeGreaterThan(10);
     }
   });
 });
