@@ -5,7 +5,7 @@ import { getKsiDeviceInfo, getKsiNetworkStatus, getKsiLocalValue, isKscNative } 
 // Native-only APIs are not advertised in a browser build. The runtime exposes
 // only capabilities that the current host can actually provide.
 const platformCapabilities: KsCCapability[] = ["device.read", "network.read"];
-if (isKsiNative()) {
+if (isKscNative()) {
   platformCapabilities.push("camera.permission", "camera.capture", "notification.schedule");
 }
 
@@ -44,6 +44,6 @@ registerKsCModule({
   capabilities: ["file.read", "file.write"],
   dependencies: ["ksi.storage"],
   async healthCheck() {
-    return isKsiNative() || typeof localStorage !== "undefined";
+    return isKscNative() || typeof localStorage !== "undefined";
   },
 });

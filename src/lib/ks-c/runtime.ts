@@ -3,7 +3,7 @@ import { emitKsiEvent } from "./events";
 import type { KsCAdapter, KsCCapability, KsCRuntimeInfo } from "./contracts";
 import { getKsCModuleDefinitions, getKsCModuleInfo, lockKsCModuleRegistry, setKsCModuleState } from "./modules";
 const RUNTIME_VERSION = "0.2.0";
-const adapter: KsCAdapter = { isNative: isKsiNative, getDeviceInfo: getKsiDeviceInfo, getNetworkStatus: getKsiNetworkStatus };
+const adapter: KsCAdapter = { isNative: isKscNative, getDeviceInfo: getKsiDeviceInfo, getNetworkStatus: getKsiNetworkStatus };
 let runtimeInfo: KsCRuntimeInfo | null = null;
 let bootPromise: Promise<KsCRuntimeInfo> | null = null;
 function snapshot(state: KsCRuntimeInfo["state"], platform: string, native: boolean, startedAt: string | null, capabilities: readonly KsCCapability[]): KsCRuntimeInfo {
