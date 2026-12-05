@@ -891,23 +891,43 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
       const rollbackIssues: string[] = [];
       if (plan.toCreate.length) {
         try {
-          const cleanupResponse = await fetchWithTimeout(
+          const verifyResponse = await fetchWithTimeout(
             endpoint,
-            {
-              method: "DELETE",
-              headers: {
-                Authorization: "Bearer " + credentials.managementToken,
-                "Content-Type": "application/json",
-                Accept: "application/json",
-              },
-              body: JSON.stringify(plan.toCreate.map(({ name }) => name)),
-            },
+            { headers: { Authorization: "Bearer " + credentials.managementToken, Accept: "application/json" } },
             20_000,
-            "A limpeza dos novos secrets excedeu o tempo limite.",
+            "A verificação dos novos secrets excedeu o tempo limite.",
           );
-          if (!cleanupResponse.ok) rollbackIssues.push("não foi possível remover todos os secrets recém-criados");
+          if (!verifyResponse.ok) {
+            rollbackIssues.push("não foi possível verificar se algum secret novo foi criado parcialmente");
+          } else {
+            const currentSecrets = await verifyResponse.json() as Array<{ name?: string }>;
+            if (!Array.isArray(currentSecrets) || currentSecrets.some((entry) => !entry || typeof entry.name !== "string")) {
+              rollbackIssues.push("a API não permitiu identificar com segurança os secrets criados parcialmente");
+            } else {
+              const createdNames = plan.toCreate
+                .filter(({ name }) => currentSecrets.some((entry) => entry.name === name))
+                .map(({ name }) => name);
+              if (createdNames.length) {
+                const cleanupResponse = await fetchWithTimeout(
+                  endpoint,
+                  {
+                    method: "DELETE",
+                    headers: {
+                      Authorization: "Bearer " + credentials.managementToken,
+                      "Content-Type": "application/json",
+                      Accept: "application/json",
+                    },
+                    body: JSON.stringify(createdNames),
+                  },
+                  20_000,
+                  "A limpeza dos novos secrets excedeu o tempo limite.",
+                );
+                if (!cleanupResponse.ok) rollbackIssues.push("não foi possível remover todos os secrets recém-criados");
+              }
+            }
+          }
         } catch {
-          rollbackIssues.push("não foi possível confirmar a remoção dos secrets recém-criados");
+          rollbackIssues.push("não foi possível confirmar a limpeza dos secrets recém-criados");
         }
       }
       if (replacements.length) {
