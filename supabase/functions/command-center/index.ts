@@ -912,7 +912,10 @@ Deno.serve(async (req) => {
     }
     if (action === "github-tree" || action === "github-file" || action === "github-workflows" || action === "github-runs" || action === "github-dispatch") {
       if (typeof body.project !== "string") return json({error:"Repositório inválido."},400);
-      const repo = await getRepository(githubToken, body.project);
+      const requestedBranch = (action === "github-tree" || action === "github-file") && typeof body.branch === "string"
+        ? body.branch
+        : undefined;
+      const repo = await getRepository(githubToken, body.project, requestedBranch);
       if (action === "github-tree") {
         return json({repository:repo.repository, branch:repo.branch, headSha:repo.headSha,
           files:repo.tree.filter(x => x.type === "blob").map(x => ({path:x.path,sha:x.sha,type:x.type}))});
