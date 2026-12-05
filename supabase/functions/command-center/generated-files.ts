@@ -40,3 +40,24 @@ export function validateStingerGeneratedFile(input: unknown, policy: StingerGene
   if (SECRET_PATTERNS.some(pattern => pattern.test(content))) throw new Error("Conteúdo com aparência de credencial ou chave privada bloqueado: " + path);
   return { path, content, bytes };
 }
+/** Validates a complete generated change set, including duplicate and aggregate limits. */
+export function validateStingerGeneratedFiles(
+  input: unknown,
+  policy: StingerGeneratedFilePolicy,
+  limits: { maxFiles?: number; maxBytes?: number } = {},
+): StingerGeneratedFile[] {
+  const maxFiles = limits.maxFiles ?? 8;
+  const maxBytes = limits.maxBytes ?? 300_000;
+  if (!Array.isArray(input) || input.length === 0) throw new Error("Nenhum arquivo válido foi gerado.");
+  if (input.length > maxFiles) throw new Error("Limite de " + maxFiles + " arquivos por execução excedido.");
+  const seen = new Set<string>();
+  let totalBytes = 0;
+  return input.map(item => {
+    const file = validateStingerGeneratedFile(item, policy);
+    if (seen.has(file.path)) throw new Error("Arquivo duplicado na proposta do STINGER: " + file.path);
+    seen.add(file.path);
+    totalBytes += file.bytes;
+    if (totalBytes > maxBytes) throw new Error("Limite total de " + Math.round(maxBytes / 1000) + " KB por execução excedido.");
+    return file;
+  });
+}

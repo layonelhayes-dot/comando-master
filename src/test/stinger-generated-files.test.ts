@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateStingerGeneratedFile } from "../../supabase/functions/command-center/generated-files";
+import { validateStingerGeneratedFile, validateStingerGeneratedFiles } from "../../supabase/functions/command-center/generated-files";
 
 const policy = {
   existingPaths: ["src/test/example.test.ts", "src/private.ts", "supabase/functions/command-center/index.ts"],
@@ -33,6 +33,20 @@ describe("STINGER generated file safety", () => {
     expect(() => validateStingerGeneratedFile({ path: "src/a.ts", content: " " }, policy)).toThrow("não permitido");
     expect(() => validateStingerGeneratedFile({ path: "src/a.ts", content: "x".repeat(100_001) }, policy)).toThrow("não permitido");
     expect(() => validateStingerGeneratedFile({ path: "src/a.ts", content: "x\0y" }, policy)).toThrow("não permitido");
+  });
+
+  it("rejects duplicate paths in one generated change set", () => {
+    expect(() => validateStingerGeneratedFiles([
+      { path: "src/new.ts", content: "export {};" },
+      { path: "src/new.ts", content: "export const x = 1;" },
+    ], policy)).toThrow("duplicado");
+  });
+
+  it("enforces aggregate file-count and byte limits", () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ path: "src/file-" + i + ".ts", content: "x" }));
+    expect(() => validateStingerGeneratedFiles(many, policy, { maxFiles: 8 })).toThrow("Limite de 8 arquivos");
+    const large = Array.from({ length: 4 }, (_, i) => ({ path: "src/large-" + i + ".ts", content: "x".repeat(80000) }));
+    expect(() => validateStingerGeneratedFiles(large, policy, { maxFiles: 8, maxBytes: 300000 })).toThrow("Limite total");
   });
 
   it("rejects provider tokens and private keys in generated content", () => {

@@ -4,7 +4,7 @@ import { validateKsiNativeSpec } from "./ks-c-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
 import { isStingerRepairCandidatePath, normalizePullRequestChecks } from "./pr-checks.ts";
 import { parseStingerModelJson } from "./model-output.ts";
-import { validateStingerGeneratedFile } from "./generated-files.ts";
+import { validateStingerGeneratedFiles } from "./generated-files.ts";
 import { githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
@@ -370,22 +370,14 @@ async function execute(project: string, request: string, keys: {github: string; 
   if (!Array.isArray(result.files) || result.files.length === 0) throw new Error(result.summary || "Nenhuma alteração foi proposta.");
   if (result.files.length > MAX_CHANGED_FILES) throw new Error("Limite de 8 arquivos por execução excedido.");
   const existing = new Set(paths);
-  const seen = new Set<string>();
-  const suppliedPaths = new Set(currentFiles.map(file => file.path));
-  const existingPaths = new Set(paths);
+  const validatedFiles = validateStingerGeneratedFiles(result.files, {
+    existingPaths,
+    suppliedPaths,
+    allowedExistingRoots: ["src/", "supabase/functions/"],
+    allowNewSourceFiles: true,
+  }, { maxFiles: MAX_CHANGED_FILES, maxBytes: 300000 });
   const blobs: Array<{path: string; mode: "100644"; type: "blob"; sha: string}> = [];
-  let totalGeneratedBytes = 0;
-  for (const file of result.files) {
-    const validated = validateStingerGeneratedFile(file, {
-      existingPaths,
-      suppliedPaths,
-      allowedExistingRoots: ["src/", "supabase/functions/"],
-      allowNewSourceFiles: true,
-    });
-    if (seen.has(validated.path)) throw new Error(`Arquivo duplicado na proposta do STINGER: ${validated.path}`);
-    totalGeneratedBytes += validated.bytes;
-    if (totalGeneratedBytes > 300000) throw new Error("Limite total de 300 KB por execução do STINGER excedido.");
-    seen.add(validated.path);
+  for (const validated of validatedFiles) {
     const blob = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/blobs`, {
       method: "POST", body: JSON.stringify({content: validated.content, encoding: "utf-8"}),
     });
@@ -536,20 +528,14 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   if (result.files.length > MAX_CHANGED_FILES) throw new Error("A correção excede o limite de 8 arquivos.");
   const existingPaths = new Set(tree.tree.filter(item=>item.type==="blob").map(item=>item.path));
   const supplied = new Set(files.map(file=>file.path));
-  const seen = new Set<string>();
+  const validatedFiles = validateStingerGeneratedFiles(result.files, {
+    existingPaths,
+    suppliedPaths: supplied,
+    allowedExistingRoots: ["src/", "supabase/functions/", "ks-c/"],
+    allowNewSourceFiles: false,
+  }, { maxFiles: MAX_CHANGED_FILES, maxBytes: 300000 });
   const blobs:Array<{path:string;mode:"100644";type:"blob";sha:string}> = [];
-  let generated = 0;
-  for (const file of result.files) {
-    const validated = validateStingerGeneratedFile(file, {
-      existingPaths,
-      suppliedPaths: supplied,
-      allowedExistingRoots: ["src/", "supabase/functions/", "ks-c/"],
-      allowNewSourceFiles: false,
-    });
-    if (seen.has(validated.path)) throw new Error(`Arquivo duplicado na correção do STINGER: ${validated.path}`);
-    generated += validated.bytes;
-    if (generated > 300000) throw new Error("Correção excede 300 KB.");
-    seen.add(validated.path);
+  for (const validated of validatedFiles) {
     const blob = await github<{sha:string}>(keys.github,`/repos/${repo.repository}/git/blobs`,{
       method:"POST",body:JSON.stringify({content:validated.content,encoding:"utf-8"})
     });
