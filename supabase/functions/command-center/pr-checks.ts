@@ -24,7 +24,7 @@ export function normalizePullRequestChecks(input: {
     checkRuns.push({ name:"Commit status",status:"completed",conclusion:"failure",url:"" });
   }
   const hasFailedCheck = checkRuns.some(item =>
-    item.status === "completed" && ["failure","timed_out","action_required"].includes(item.conclusion ?? ""));
+    item.status === "completed" && ["failure","timed_out","action_required","cancelled","startup_failure","stale"].includes(item.conclusion ?? ""));
   // Check Runs and Actions runs are separate GitHub views. A successful subset
   // of check runs must not hide a failed or still-running workflow.
   // GitHub can return multiple attempts for the same workflow on one SHA.
@@ -33,7 +33,7 @@ export function normalizePullRequestChecks(input: {
   const latestWorkflows = workflows.filter((item, index) =>
     workflows.findIndex(candidate => candidate.name === item.name) === index);
   const hasFailedWorkflow = latestWorkflows.some(item =>
-    item.status === "completed" && ["failure","timed_out","action_required"].includes(item.conclusion ?? ""));
+    item.status === "completed" && ["failure","timed_out","action_required","cancelled","startup_failure","stale"].includes(item.conclusion ?? ""));
   const hasPendingWorkflow = latestWorkflows.some(item => item.status !== "completed");
   const hasPendingCheck = checkRuns.some(item => item.status !== "completed");
   const aggregateStatus = hasFailedCheck || hasFailedWorkflow || commitState === "failure" || commitState === "error" ? "failure" :
