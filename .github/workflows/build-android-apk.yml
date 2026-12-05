@@ -259,7 +259,7 @@ jobs:
           import re
           path = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
           xml = path.read_text()
-          match = re.search(r"<application\\b[^>]*>", xml, re.DOTALL)
+          match = re.search(r"<application\b[^>]*>", xml, re.DOTALL)
           if not match:
               raise SystemExit("Elemento application não encontrado no AndroidManifest.xml.")
           tag = match.group(0)
@@ -267,7 +267,7 @@ jobs:
               ("android:icon", "@mipmap/ic_launcher"),
               ("android:roundIcon", "@mipmap/ic_launcher_round"),
           ]:
-              pattern = rf'{attribute}\\s*=\\s*"[^"]*"'
+              pattern = rf'{attribute}\s*=\s*"[^"]*"'
               replacement = f'{attribute}="{value}"'
               if re.search(pattern, tag):
                   tag = re.sub(pattern, replacement, tag, count=1)
