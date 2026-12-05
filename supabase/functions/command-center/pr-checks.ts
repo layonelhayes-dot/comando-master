@@ -25,11 +25,14 @@ export function normalizePullRequestChecks(input: {
   }
   const hasFailedCheck = checkRuns.some(item =>
     item.status === "completed" && ["failure","timed_out","action_required"].includes(item.conclusion ?? ""));
+  // Check Runs and Actions runs are separate GitHub views. A successful subset
+  // of check runs must not hide a failed or still-running workflow.
+  const hasFailedWorkflow = workflows.some(item =>
+    item.status === "completed" && ["failure","timed_out","action_required"].includes(item.conclusion ?? ""));
+  const hasPendingWorkflow = workflows.some(item => item.status !== "completed");
   const hasPendingCheck = checkRuns.some(item => item.status !== "completed");
-  const hasWorkflowFailure = checks.length === 0 && workflows.some(item => item.conclusion === "failure" || item.conclusion === "timed_out");
-  const aggregateStatus = hasFailedCheck || commitState === "failure" || commitState === "error" ||
-    hasWorkflowFailure ? "failure" :
-    hasPendingCheck || !checkRuns.length ? "pending" :
+  const aggregateStatus = hasFailedCheck || hasFailedWorkflow || commitState === "failure" || commitState === "error" ? "failure" :
+    hasPendingCheck || hasPendingWorkflow || !checkRuns.length ? "pending" :
     commitState === "success" || checkRuns.every(item => item.status === "completed" && item.conclusion === "success") ? "success" : "pending";
   return {
     checkRuns,
