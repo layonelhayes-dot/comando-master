@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# Serialize production deployments; a newer commit supersedes an older queued run.
+concurrency:
+  group: supabase-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
