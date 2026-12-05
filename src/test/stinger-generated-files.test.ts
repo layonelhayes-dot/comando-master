@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateStingerGeneratedFile, validateStingerGeneratedFiles } from "../../supabase/functions/command-center/generated-files";
+import { validateStingerGeneratedFile, validateStingerGeneratedFiles, validateStingerTestPreservation } from "../../supabase/functions/command-center/generated-files";
 
 const policy = {
   existingPaths: ["src/test/example.test.ts", "src/private.ts", "supabase/functions/command-center/index.ts"],
@@ -47,6 +47,19 @@ describe("STINGER generated file safety", () => {
     expect(() => validateStingerGeneratedFiles(many, policy, { maxFiles: 8 })).toThrow("Limite de 8 arquivos");
     const large = Array.from({ length: 4 }, (_, i) => ({ path: "src/large-" + i + ".ts", content: "x".repeat(80000) }));
     expect(() => validateStingerGeneratedFiles(large, policy, { maxFiles: 8, maxBytes: 300000 })).toThrow("Limite total");
+  });
+
+  it("prevents a repair from removing existing test cases or assertions", () => {
+    const original = 'it("keeps auth protected", () => { expect(true).toBe(true); });';
+    expect(() => validateStingerTestPreservation("src/test/auth.test.ts", original, 'it("keeps auth protected", () => {});')).toThrow("reduzir as asserções");
+    expect(() => validateStingerTestPreservation("src/test/auth.test.ts", original, 'it("different test", () => { expect(true).toBe(true); });')).toThrow("remover ou renomear");
+    expect(() => validateStingerTestPreservation("src/test/auth.test.ts", original, 'it.skip("keeps auth protected", () => { expect(true).toBe(true); });')).toThrow("marcar testes como ignorados");
+    expect(() => validateStingerTestPreservation("src/test/auth.test.ts", original, original + '\\nit("new case", () => { expect(1).toBe(1); });')).not.toThrow();
+  });
+
+  it("preserves Python KS-C test functions", () => {
+    const original = 'def test_create_app():\\n    assert True\\ndef test_rejects_invalid_spec():\\n    assert False';
+    expect(() => validateStingerTestPreservation("ks-c/tests/test_app.py", original, 'def test_create_app():\\n    assert True')).toThrow("remover ou renomear");
   });
 
   it("rejects provider tokens and private keys in generated content", () => {

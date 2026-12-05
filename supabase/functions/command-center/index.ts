@@ -4,7 +4,7 @@ import { validateKsiNativeSpec } from "./ks-c-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
 import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, isStingerTestPath, normalizePullRequestChecks } from "./pr-checks.ts";
 import { parseStingerModelJson } from "./model-output.ts";
-import { validateStingerGeneratedFiles } from "./generated-files.ts";
+import { validateStingerGeneratedFiles, validateStingerTestPreservation } from "./generated-files.ts";
 import { githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
@@ -377,6 +377,14 @@ async function execute(project: string, request: string, keys: {github: string; 
     allowedExistingRoots: ["src/", "supabase/functions/"],
     allowNewSourceFiles: true,
   }, { maxFiles: MAX_CHANGED_FILES, maxBytes: 300000 });
+  const originalByPath = new Map(currentFiles.map(file => [file.path, file.content]));
+  for (const file of validatedFiles) {
+    if (isStingerTestPath(file.path)) {
+      const original = originalByPath.get(file.path);
+      if (original === undefined) throw new Error("Correção de teste bloqueada: o conteúdo original não foi fornecido.");
+      validateStingerTestPreservation(file.path, original, file.content);
+    }
+  }
   const blobs: Array<{path: string; mode: "100644"; type: "blob"; sha: string}> = [];
   for (const validated of validatedFiles) {
     const blob = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/blobs`, {
@@ -543,6 +551,14 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
     allowedExistingRoots: ["src/", "supabase/functions/", "ks-c/"],
     allowNewSourceFiles: false,
   }, { maxFiles: MAX_CHANGED_FILES, maxBytes: 300000 });
+  const originalByPath = new Map(files.map(file => [file.path, file.content]));
+  for (const file of validatedFiles) {
+    if (isStingerTestPath(file.path)) {
+      const original = originalByPath.get(file.path);
+      if (original === undefined) throw new Error("Correção de teste bloqueada: o conteúdo original não foi fornecido.");
+      validateStingerTestPreservation(file.path, original, file.content);
+    }
+  }
   const blobs:Array<{path:string;mode:"100644";type:"blob";sha:string}> = [];
   for (const validated of validatedFiles) {
     const blob = await github<{sha:string}>(keys.github,`/repos/${repo.repository}/git/blobs`,{

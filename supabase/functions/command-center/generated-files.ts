@@ -44,6 +44,36 @@ export function validateStingerGeneratedFile(input: unknown, policy: StingerGene
   if (SECRET_PATTERNS.some(pattern => pattern.test(content))) throw new Error("Conteúdo com aparência de credencial ou chave privada bloqueado: " + path);
   return { path, content, bytes };
 }
+/** Prevents automated repairs from silently deleting or weakening existing tests. */
+export function validateStingerTestPreservation(path: string, original: string, updated: string): void {
+  const isPython = /\\.py$/i.test(path);
+  const extractNames = (source: string): string[] => {
+    if (isPython) return [...source.matchAll(/^\\s*def\\s+(test_[A-Za-z0-9_]+)\\s*\\(/gm)].map(match => match[1]);
+    return [...source.matchAll(/\\b(?:it|test)(?:\\.(?:skip|only|todo))?\\s*\\(\\s*(["'`])([^"'`]+)\\1/g)].map(match => match[2]);
+  };
+  const beforeNames = extractNames(original);
+  const afterNames = extractNames(updated);
+  const remaining = new Map<string, number>();
+  for (const name of afterNames) remaining.set(name, (remaining.get(name) ?? 0) + 1);
+  for (const name of beforeNames) {
+    const count = remaining.get(name) ?? 0;
+    if (count === 0) throw new Error("Correção bloqueada: o STINGER não pode remover ou renomear teste existente em " + path + ".");
+    remaining.set(name, count - 1);
+  }
+  const countAssertions = (source: string) => {
+    const calls = source.match(/\\b(?:expect|assert(?:Equals|NotEquals|Throws|Rejects|ObjectMatch|Match)?|assert[A-Z][A-Za-z]+)\\s*\\(/g) ?? [];
+    const pythonAssertions = isPython ? (source.match(/^\\s*assert\\s+/gm) ?? []) : [];
+    return calls.length + pythonAssertions.length;
+  };
+  if (countAssertions(updated) < countAssertions(original)) {
+    throw new Error("Correção bloqueada: o STINGER não pode reduzir as asserções existentes em " + path + ".");
+  }
+  const skipped = (source: string) => (source.match(/\\b(?:it|test)\\.(?:skip|only|todo)\\s*\\(/g) ?? []).length;
+  if (skipped(updated) > skipped(original)) {
+    throw new Error("Correção bloqueada: o STINGER não pode marcar testes como ignorados em " + path + ".");
+  }
+}
+
 /** Validates a complete generated change set, including duplicate and aggregate limits. */
 export function validateStingerGeneratedFiles(
   input: unknown,
