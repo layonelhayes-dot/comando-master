@@ -57,6 +57,7 @@ describe("STINGER generated file safety", () => {
       "tvly-" + "a".repeat(30),
       "vercel_" + "a".repeat(30),
       "rnd_" + "a".repeat(30),
+      "re_" + "a".repeat(30),
       "sb_secret_" + "a".repeat(24),
       "-----BEGIN PRIVATE KEY-----",
     ]) {

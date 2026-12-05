@@ -43,6 +43,10 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Lint application and edge-function source
+        run: npm run lint
+      - name: Type-check application TypeScript
+        run: npx tsc --noEmit -p tsconfig.json
       - name: Run automated tests
         run: npm test
       - name: Run KS-C native specification tests
@@ -52,6 +56,17 @@ jobs:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: npm run build
+
+  edge-function-typecheck:
+    name: Type-check STINGER Supabase Edge Function
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check Command Center Edge Function
+        run: deno check --no-lock supabase/functions/command-center/index.ts
 
   native-android:
     name: Compile standalone KS-C Android template
