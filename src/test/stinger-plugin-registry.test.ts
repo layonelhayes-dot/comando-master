@@ -28,6 +28,11 @@ describe("STINGER plugin registry", () => {
     expect(detectStingerCredentialNeed("Desenhe uma ilustração para a página inicial")).toBe("openai");
     expect(detectStingerCredentialNeed("Gere uma foto de produto")).toBe("openai");
     expect(detectStingerCredentialNeed("Abra meu repositório no GitHub")).toBe("github");
+    expect(detectStingerCredentialNeed("Pesquise no meu repositório do GitHub")).toBe("github");
+    expect(detectStingerCredentialNeed("Configure a integração do Supabase")).toBe("supabase");
+    expect(detectStingerCredentialNeed("Me explique o que é Supabase")).toBe(null);
+    expect(detectStingerCredentialNeed("Pesquise na web sobre Gemini")).toBe("tavily");
+    expect(detectStingerCredentialNeed("Use o Gemini para revisar este texto")).toBe("gemini");
     expect(detectStingerCredentialNeed("Me ajude com uma tarefa comum")).toBe(null);
   });
 
