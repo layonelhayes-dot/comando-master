@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildProviderSecretEntries } from "../../supabase/functions/command-center/integration-config";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries } from "../../supabase/functions/command-center/integration-config";
 import { extractIntegrationCredentials, extractSupabaseCredentials } from "../lib/ksi-integrations";
 
 describe("KSI chat credential intake", () => {
@@ -128,6 +128,18 @@ describe("provider secret provisioning", () => {
   it("omits providers that have not been connected", () => {
     expect(buildProviderSecretEntries({ openai: "openai-secret" })).toEqual([
       { name: "OPENAI_API_KEY", value: "openai-secret" },
+    ]);
+  });
+
+  it("never forwards Vercel or Render administration tokens into app runtime deployments", () => {
+    expect(buildDeploymentSecretEntries({
+      openai: "openai-secret",
+      github: "github-secret",
+      vercel: "vercel-admin-token",
+      render: "render-admin-token",
+    })).toEqual([
+      { name: "OPENAI_API_KEY", value: "openai-secret" },
+      { name: "COMMAND_CENTER_GITHUB_TOKEN", value: "github-secret" },
     ]);
   });
 

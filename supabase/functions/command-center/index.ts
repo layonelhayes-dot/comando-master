@@ -11,7 +11,7 @@ import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./ht
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
-import { buildProviderSecretEntries, INTEGRATION_PROVIDER_ENV, type ApiProvider } from "./integration-config.ts";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries, INTEGRATION_PROVIDER_ENV, type ApiProvider } from "./integration-config.ts";
 
 
 const corsHeaders = {
@@ -885,7 +885,7 @@ async function configureExternalPlatformIntegration(
     const value = await readProviderApiKey(userId, projectValue, provider);
     if (value) values[provider] = value;
   }
-  const secrets = buildProviderSecretEntries(values);
+  const secrets = buildDeploymentSecretEntries(values);
   if (!secrets.length) throw new Error("Nenhuma chave de API foi cadastrada no cofre KSI para provisionar.");
   const configured: string[] = [];
   if (platform === "vercel") {

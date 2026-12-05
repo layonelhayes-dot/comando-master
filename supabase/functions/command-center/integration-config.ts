@@ -25,3 +25,13 @@ export function buildProviderSecretEntries(
       return [{ name, value }];
     });
 }
+
+/** Runtime deployment targets must never receive platform-administration tokens. */
+export function buildDeploymentSecretEntries(
+  credentials: Partial<Record<ApiProvider, string>>,
+): ProviderSecretEntry[] {
+  const runtimeCredentials = { ...credentials };
+  delete runtimeCredentials.vercel;
+  delete runtimeCredentials.render;
+  return buildProviderSecretEntries(runtimeCredentials);
+}
