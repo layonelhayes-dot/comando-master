@@ -8,6 +8,7 @@ import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
+import { getCommandRateLimit } from "./request-limits.ts";
 
 
 const corsHeaders = {
@@ -19,10 +20,10 @@ const corsHeaders = {
 const OWNER = "layonelhayes-dot";
 const MAX_CHANGED_FILES = 8;
 
-function json(data: unknown, status = 200) {
+function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" },
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", ...extraHeaders },
   });
 }
 
@@ -815,6 +816,32 @@ Deno.serve(async (req) => {
         ? "A solicitação de acesso ao KSI foi rejeitada."
         : "Sua conta ainda aguarda aprovação para acessar o KSI." }, 403);
     }
+
+    // Atomic database-backed limits survive Edge Function cold starts and
+    // prevent concurrent requests from bypassing per-user action quotas.
+    const rateLimit = getCommandRateLimit(action);
+    const rateAction = typeof action === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(action)
+      ? action
+      : "invalid";
+    const { data: withinLimit, error: rateLimitError } = await membershipClient.rpc(
+      "ksi_consume_command_limit",
+      {
+        p_user_id: user.id,
+        p_action: rateAction,
+        p_max_attempts: rateLimit.maxAttempts,
+        p_window_seconds: rateLimit.windowSeconds,
+      },
+    );
+    if (rateLimitError) {
+      console.error("[command-center] Falha ao aplicar limite de solicitações.");
+      return json({ error: "O controle de solicitações está temporariamente indisponível." }, 503);
+    }
+    if (withinLimit !== true) {
+      return json({ error: "Limite de solicitações atingido. Aguarde antes de tentar novamente." }, 429, {
+        "Retry-After": String(rateLimit.windowSeconds),
+      });
+    }
+
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
     }
