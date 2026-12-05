@@ -713,11 +713,11 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await integrationVaultKey();
     const encrypted = await crypto.subtle.encrypt({ name:"AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify({ apiKey })));
-    await writeIntegrationVaultObject(userId, project.key, {
+    await writeIntegrationVaultObject(userId, "global", {
       version:1, provider, encrypted_payload:encodeBase64(new Uint8Array(encrypted)), encryption_iv:encodeBase64(iv),
-      metadata:{ projectName:project.display, keyType:"api", provider }, updated_at:new Date().toISOString(),
+      metadata:{ projectName:"Conta do usuário", scope:"user", keyType:"api", provider }, updated_at:new Date().toISOString(),
     });
-    return { success:true, provider, project:project.display, stored:["chave de API"], note:"Chave criptografada com AES-GCM no bucket privado do servidor e vinculada exclusivamente à sua conta e ao projeto. O valor não foi enviado ao modelo nem incluído no histórico." };
+    return { success:true, provider, project:"Conta do usuário", stored:["chave de API"], note:"Chave criptografada com AES-GCM no cofre privado e vinculada à sua conta. Ela poderá ser usada nos diferentes projetos sem precisar ser cadastrada novamente; o valor não foi enviado ao modelo nem incluído no histórico." };
   }
   if (provider !== "supabase") throw new Error("Provedor não suportado.");
   const input = rawCredentials as Record<string, unknown>;
@@ -767,7 +767,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
 
 async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "github" | "tavily" | "vercel" | "render"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
-  const item = await readIntegrationVaultObject(userId, project.key, provider);
+  const item = await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
   const key = await integrationVaultKey();
   const decrypted = await crypto.subtle.decrypt({ name:"AES-GCM", iv:decodeBase64(item.encryption_iv) }, key, decodeBase64(item.encrypted_payload));
@@ -805,7 +805,10 @@ async function testIntegration(userId: string, projectValue: unknown) {
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
   const providers:Array<"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render"> = ["supabase","openai","gemini","github","tavily","vercel","render"];
-  const items = await Promise.all(providers.map(provider => readIntegrationVaultObject(userId,project.key,provider)));
+  const items = await Promise.all(providers.map(async provider => {
+    if (provider === "supabase") return readIntegrationVaultObject(userId, project.key, provider);
+    return await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
+  }));
   return { integrations: items.flatMap((item,index) => item ? [{
     provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display,
     configured:true, updatedAt:item.updated_at,
