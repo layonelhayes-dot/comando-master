@@ -6,7 +6,7 @@ import { normalizePullRequestChecks } from "./pr-checks.ts";
 import { githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
-import { fetchModelWithTimeout } from "./provider-http.ts";
+import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -32,7 +32,7 @@ async function github<T>(token: string, path: string, init: RequestInit = {}): P
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let response: Response;
     try {
-      response = await fetch(`https://api.github.com${path}`, {
+      response = await fetchWithTimeout(`https://api.github.com${path}`, {
         ...init,
         headers: {
           Accept: "application/vnd.github+json",
@@ -41,7 +41,7 @@ async function github<T>(token: string, path: string, init: RequestInit = {}): P
           ...(init.body ? { "Content-Type": "application/json" } : {}),
           ...init.headers,
         },
-      });
+      }, 20_000, "O GitHub excedeu o tempo limite. Tente novamente.");
     } catch (error) {
       lastError = error;
       if (!retryRead || attempt === maxAttempts - 1) throw error;
@@ -71,13 +71,13 @@ async function github<T>(token: string, path: string, init: RequestInit = {}): P
 }
 
 async function readGitHubJobLog(token: string, repository: string, jobId: number): Promise<string> {
-  const response = await fetch(`https://api.github.com/repos/${repository}/actions/jobs/${jobId}/logs`, {
+  const response = await fetchWithTimeout(`https://api.github.com/repos/${repository}/actions/jobs/${jobId}/logs`, {
     headers: {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${token}`,
       "X-GitHub-Api-Version": "2022-11-28",
     },
-  });
+  }, 20_000, "A leitura dos logs do GitHub excedeu o tempo limite.");
   if (!response.ok) throw new Error(`GitHub job log (${response.status})`);
   const compressed = new Uint8Array(await response.arrayBuffer());
   if (compressed.byteLength > 10_000_000) throw new Error("Log do job excede o limite de leitura.");

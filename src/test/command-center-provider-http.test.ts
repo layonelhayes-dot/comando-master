@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchModelWithTimeout } from "../../supabase/functions/command-center/provider-http";
+import { fetchModelWithTimeout, fetchWithTimeout } from "../../supabase/functions/command-center/provider-http";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -33,5 +33,19 @@ describe("STINGER provider request timeout", () => {
 
     await expect(fetchModelWithTimeout("https://provider.invalid", {}, 100))
       .rejects.toThrow("network unavailable");
+  });
+});
+
+describe("bounded GitHub and general HTTP requests", () => {
+  it("uses a configurable timeout message for non-model APIs", async () => {
+    const mockFetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+      }),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+
+    await expect(fetchWithTimeout("https://api.github.invalid", {}, 5, "GitHub timeout"))
+      .rejects.toThrow("GitHub timeout");
   });
 });
