@@ -1,11 +1,11 @@
 /** Only source, test and KS-C files may be selected for evidence-based PR repair. */
 export function isStingerRepairCandidatePath(path: string): boolean {
   if (typeof path !== "string" || !path || path.length > 500 || path.startsWith("/") ||
-      path.includes("\\\\") || path.includes("//") || path.split("/").some(part => !part || part === "." || part === "..")) return false;
+      path.includes("\\") || path.includes("//") || path.split("/").some(part => !part || part === "." || part === "..")) return false;
   const allowedRoot = path.startsWith("src/") || path.startsWith("supabase/functions/") || path.startsWith("ks-c/");
-  const allowedExtension = /\\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|sql|md|ya?ml|toml|java|kt|py|go|rs|sh)$/i.test(path);
-  const forbiddenPath = /(^|\\/)(node_modules|dist|build|coverage|\\.git|vendor|target|\\.env(?:\\.[^/]*)?)(\\/|$)|(^|\\/)([^/]*\\.lock|[^/]*\\.min\\.[^/]+)$/i.test(path);
-  const forbiddenName = /(^|\\/)(package(?:-lock)?\\.json|pnpm-lock\\.yaml|yarn\\.lock|bun\\.lock)$/i.test(path);
+  const allowedExtension = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|sql|md|ya?ml|toml|java|kt|py|go|rs|sh)$/i.test(path);
+  const forbiddenPath = /(^|\/)(node_modules|dist|build|coverage|\.git|vendor|target|\.env(?:\.[^/]*)?)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i.test(path);
+  const forbiddenName = /(^|\/)(package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock)$/i.test(path);
   return allowedRoot && allowedExtension && !forbiddenPath && !forbiddenName;
 }
 

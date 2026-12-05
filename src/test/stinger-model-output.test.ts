@@ -11,7 +11,7 @@ describe("STINGER structured model output", () => {
   });
 
   it("rejects empty and malformed output with a controlled error", () => {
-    expect(() => parseStingerModelJson("")).toThrow("resposta vazia");
+    expect(() => parseStingerModelJson("")).toThrow("veio vazia");
     expect(() => parseStingerModelJson("{")).toThrow("JSON inválido");
   });
 
