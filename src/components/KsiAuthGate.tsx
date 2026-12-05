@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ShieldCheck, Mail, ArrowLeft, UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Session } from "@supabase/supabase-js";
@@ -23,23 +23,58 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
   const [forgotMode, setForgotMode] = useState(false);
   const [signupMode, setSignupMode] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const [accessCheckFailed, setAccessCheckFailed] = useState(false);
+  const accessCheckSequence = useRef(0);
 
   const checkAccess = async (next: Session | null) => {
-    if (!next) { setSession(null); return false; }
+    const requestId = ++accessCheckSequence.current;
+    if (!next) { setSession(null); setAccessCheckFailed(false); return false; }
     const { data: member, error: memberError } = await (supabase as any).from("ksi_members")
       .select("status").eq("user_id", next.user.id).maybeSingle();
-    if (memberError || member?.status !== "approved") {
+    // Ignore a result from an older session check (for example, a request that
+    // finishes after the user has already signed out or changed accounts).
+    if (requestId !== accessCheckSequence.current) return false;
+    if (memberError) {
+      // A temporary network/database failure is not proof that the member is
+      // pending or rejected. Fail closed, but preserve the valid auth session
+      // so the user can retry instead of being forcibly signed out.
       setSession(null);
-      await supabase.auth.signOut();
+      setAccessCheckFailed(true);
+      setError("Não foi possível confirmar sua autorização no momento. Verifique sua conexão e tente novamente.");
+      setNotice("");
+      return false;
+    }
+    if (member?.status !== "approved") {
+      setSession(null);
+      setAccessCheckFailed(false);
       setNotice(member?.status === "rejected"
         ? "Sua solicitação de acesso foi rejeitada. Entre em contato com a administração."
         : "Sua solicitação está pendente de aprovação. Você receberá um e-mail quando houver uma decisão.");
+      await supabase.auth.signOut();
       return false;
     }
     setSession(next);
+    setAccessCheckFailed(false);
     setError("");
     setNotice("");
     return true;
+  };
+
+  const retryAccessCheck = async () => {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!data.session) {
+        setAccessCheckFailed(false);
+        setError("Sua sessão expirou. Entre novamente com sua conta KSI.");
+        return;
+      }
+      await checkAccess(data.session);
+    } catch (cause) {
+      setAccessCheckFailed(true);
+      setError("Não foi possível verificar o acesso: " + (cause instanceof Error ? cause.message : "falha de conexão."));
+    } finally { setBusy(false); }
   };
 
   useEffect(() => {
@@ -95,6 +130,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     }).catch(cause => {
       if (!active) return;
       setSession(null);
+      setAccessCheckFailed(true);
       setError("Não foi possível verificar a sessão no Supabase: " + (cause instanceof Error ? cause.message : String(cause)));
     }).finally(() => {
       if (authInitializationTimer !== undefined) window.clearTimeout(authInitializationTimer);
@@ -178,6 +214,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     <label style={labelStyle}>E-MAIL<input style={fieldStyle} type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required/></label>
     {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete={signupMode ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} required minLength={signupMode ? 8 : undefined}/></label>}
     {error && <p role="alert" style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }}>{error}</p>}
+    {accessCheckFailed && <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" disabled={busy} onClick={() => void retryAccessCheck()}>{busy ? "VERIFICANDO..." : "TENTAR NOVAMENTE"}</button>}
     {notice && <p role="status" style={{ color: "#9dffb8", fontSize: 12, lineHeight: 1.6 }}>{notice}</p>}
     {forgotMode ? <>
       <button style={buttonStyle} type="button" disabled={busy} onClick={() => void requestPasswordReset()}>{busy ? "ENVIANDO..." : "ENVIAR LINK DE RECUPERAÇÃO"}</button>
