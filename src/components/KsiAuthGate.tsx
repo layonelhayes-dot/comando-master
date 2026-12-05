@@ -33,7 +33,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
       from: (table: "ksi_members") => {
         select: (columns: "status") => {
           eq: (column: "user_id", value: string) => {
-            maybeSingle: () => Promise<{ data: { status: string } | null; error: { message: string } | null }>;
+            maybeSingle: () => PromiseLike<{ data: { status: string } | null; error: { message: string } | null }>;
           };
         };
       };

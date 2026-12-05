@@ -26,13 +26,13 @@ export function KsiSharedChat() {
       select: (columns: "id,author_id,body,created_at") => {
         order: (column: "created_at" | "id", options?: { ascending?: boolean }) => {
           order: (nextColumn: "created_at" | "id", options?: { ascending?: boolean }) => {
-            limit: (count: number) => Promise<{ data: ChatMessage[] | null; error: { message: string } | null }>;
+            limit: (count: number) => PromiseLike<{ data: ChatMessage[] | null; error: { message: string } | null }>;
           };
         };
       };
       insert: (row: { author_id: string; body: string }) => {
         select: (columns: "id,author_id,body,created_at") => {
-          single: () => Promise<{ data: ChatMessage | null; error: { message: string } | null }>;
+          single: () => PromiseLike<{ data: ChatMessage | null; error: { message: string } | null }>;
         };
       };
     };
