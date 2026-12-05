@@ -810,6 +810,61 @@ async function testIntegration(userId: string, projectValue: unknown) {
     message: "Conexão Supabase validada. As credenciais permaneceram criptografadas no cofre privado do servidor." };
 }
 
+async function testProviderIntegration(
+  userId: string,
+  projectValue: unknown,
+  providerValue: unknown,
+) {
+  const supported = ["openai", "gemini", "github", "vercel", "render"] as const;
+  if (typeof providerValue !== "string" || !supported.includes(providerValue as typeof supported[number])) {
+    throw new Error("Provedor inválido ou sem endpoint de verificação somente leitura.");
+  }
+  const provider = providerValue as typeof supported[number];
+  const apiKey = await readProviderApiKey(userId, projectValue, provider);
+  if (!apiKey) throw new Error("Nenhuma chave " + provider.toUpperCase() + " foi encontrada no cofre KSI.");
+  const requests: Record<typeof provider, { url: string; headers: Record<string, string> }> = {
+    openai: {
+      url: "https://api.openai.com/v1/models",
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+    },
+    gemini: {
+      url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+      headers: { "x-goog-api-key": apiKey, Accept: "application/json" },
+    },
+    github: {
+      url: "https://api.github.com/user",
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+    },
+    vercel: {
+      url: "https://api.vercel.com/v2/user",
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+    },
+    render: {
+      url: "https://api.render.com/v1/services?limit=1",
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+    },
+  };
+  const response = await fetchWithTimeout(
+    requests[provider].url,
+    { headers: requests[provider].headers },
+    15_000,
+    "O teste de conexão " + provider.toUpperCase() + " excedeu o tempo limite.",
+  );
+  const success = response.ok;
+  return {
+    success,
+    provider,
+    status: response.status,
+    message: success
+      ? "A API " + provider.toUpperCase() + " aceitou a credencial. Nenhuma alteração foi realizada."
+      : response.status === 401
+        ? "A API recusou a credencial. Verifique se o token ainda é válido."
+        : response.status === 403
+          ? "A credencial foi reconhecida, mas não possui permissão suficiente para esta consulta."
+          : "A API respondeu com HTTP " + response.status + ". Nenhuma alteração foi realizada.",
+  };
+}
+
 async function configureSupabaseIntegration(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
   const stored = await readIntegrationVaultObject(userId, project.key, "supabase");
@@ -1131,6 +1186,9 @@ Deno.serve(async (req) => {
     }
     if (action === "integration-test") {
       return json(await testIntegration(user.id, body.project));
+    }
+    if (action === "integration-test-provider") {
+      return json(await testProviderIntegration(user.id, body.project, body.provider));
     }
     if (action === "vercel-projects") {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
