@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isStingerPluginConnected, STINGER_PLUGIN_CATALOG } from "../lib/stinger-plugin-registry";
+import { detectStingerCredentialNeed, isStingerPluginConnected, STINGER_PLUGIN_CATALOG, STINGER_PROVIDER_SETUP } from "../lib/stinger-plugin-registry";
 
 describe("STINGER plugin registry", () => {
   it("marks implemented plugins connected only when their credential provider exists", () => {
@@ -18,5 +18,19 @@ describe("STINGER plugin registry", () => {
   it("shares OpenAI availability with image generation", () => {
     const images = STINGER_PLUGIN_CATALOG.find(plugin => plugin.id === "image-generation")!;
     expect(isStingerPluginConnected(images, ["openai"])).toBe(true);
+  });
+  it("detects missing-provider needs from natural task requests", () => {
+    expect(detectStingerCredentialNeed("Pesquise na internet os preços atuais")).toBe("tavily");
+    expect(detectStingerCredentialNeed("Liste meus projetos da Vercel")).toBe("vercel");
+    expect(detectStingerCredentialNeed("Liste meus serviços do Render")).toBe("render");
+    expect(detectStingerCredentialNeed("Crie uma imagem institucional")).toBe("openai");
+    expect(detectStingerCredentialNeed("Abra meu repositório no GitHub")).toBe("github");
+    expect(detectStingerCredentialNeed("Me ajude com uma tarefa comum")).toBe(null);
+  });
+
+  it("provides direct setup destinations for every supported provider", () => {
+    for (const provider of ["openai","gemini","github","supabase","tavily","vercel","render"] as const) {
+      expect(STINGER_PROVIDER_SETUP[provider].url.startsWith("https://")).toBe(true);
+    }
   });
 });
