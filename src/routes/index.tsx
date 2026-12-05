@@ -25,7 +25,7 @@ const initialProjectMessages: Message[] = [
 /** Turns secure HTTPS links in STINGER replies into accessible, tappable links. */
 function renderChatLinks(value: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const pattern = /\\[([^\\]]{1,160})\\]\\((https:\\/\\/[^\\s)]+)\\)|(https:\\/\\/[^\\s<>()]+)/g;
+  const pattern = /\[([^\]]{1,160})\]\((https:\/\/[^\s)]+)\)|(https:\/\/[^\s<>()]+)/g;
   let lastIndex = 0;
   let index = 0;
   for (const match of value.matchAll(pattern)) {
