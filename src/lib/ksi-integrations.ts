@@ -137,6 +137,18 @@ export async function listProjectIntegrations(project: string) {
   return data as { integrations: Array<{ provider: string; project: string; configured: boolean; updatedAt: string; fields: string[] }>; availableProviders?: string[] };
 }
 
+export async function testProjectProviderIntegration(
+  project: string,
+  provider: Exclude<IntegrationProvider, "supabase" | "tavily">,
+) {
+  const { data, error } = await supabase.functions.invoke("command-center", {
+    body: { action: "integration-test-provider", project, provider },
+  });
+  if (error) throw new Error("Não foi possível testar a conexão " + provider.toUpperCase() + ".");
+  if (!data || data.error) throw new Error(String(data?.error || "Falha ao testar a conexão."));
+  return data as { success: boolean; provider: string; status: number; message: string };
+}
+
 export async function testProjectSupabaseIntegration(project: string) {
   const { data, error } = await supabase.functions.invoke("command-center", {
     body: { action: "integration-test", project },
