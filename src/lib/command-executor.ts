@@ -50,7 +50,7 @@ export async function createGitHubRepository(input: {
   autoInit?: boolean;
   gitignoreTemplate?: string;
   confirmedCritical: true;
-}): Promise<{success:boolean;repository:GitHubRepository & {createdAt:string};message:string}> {
+}): Promise<{success:boolean;repository:{name:string;fullName:string;private:boolean;description:string;defaultBranch:string;url:string;createdAt:string};message:string}> {
   return invokeCommandCenter({action:"github-create-repository",...input});
 }
 
