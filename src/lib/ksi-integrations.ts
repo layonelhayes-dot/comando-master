@@ -140,7 +140,7 @@ export async function listProjectIntegrations(project: string) {
 
 export async function testProjectProviderIntegration(
   project: string,
-  provider: Exclude<IntegrationProvider, "supabase" | "tavily">,
+  provider: Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">,
 ) {
   const { data, error } = await supabase.functions.invoke("command-center", {
     body: { action: "integration-test-provider", project, provider },
