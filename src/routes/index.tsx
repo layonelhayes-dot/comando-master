@@ -721,7 +721,7 @@ export function KsiApp() {
 .mic-button{width:34px;height:38px}.mic-button svg{width:21px;height:21px}
 .send-button{width:36px;height:36px}.send-button svg{width:18px;height:18px}
 .dock-caption{display:none}.floating-menu{max-width:min(280px,calc(100vw - 24px))}
-.ksi-shared-chat-launcher{right:12px!important;bottom:calc(82px + env(safe-area-inset-bottom))!important;z-index:45!important}
+.ksi-shared-chat-launcher{right:12px!important;bottom:calc(132px + env(safe-area-inset-bottom))!important;z-index:45!important}
 }
 @media(max-width:380px){
 .header-brand-group>img{width:36px!important;height:36px!important;flex-basis:36px!important}
