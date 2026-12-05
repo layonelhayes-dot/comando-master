@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { validateKsiNativeSpec } from "../../supabase/functions/command-center/ks-c-spec";
 
-function validSpec(): any {
+type NativeSpec = {
+  start: string;
+  screens: Array<{
+    id: string;
+    title: string;
+    message?: string;
+    showRecords?: boolean;
+    fields?: Array<{ id: string; label: string; required?: boolean; maxLength?: number }>;
+    actions?: Array<{ label: string; type: string; target?: string }>;
+  }>;
+};
+
+function validSpec(): NativeSpec {
   return {
     start: "home",
     screens: [

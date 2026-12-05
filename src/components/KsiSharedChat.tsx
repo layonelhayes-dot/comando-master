@@ -21,7 +21,22 @@ export function KsiSharedChat() {
   const [error, setError] = useState("");
   const [userId, setUserId] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const db = supabase as any;
+  const db = supabase as unknown as {
+    from: (table: "ksi_chat_messages") => {
+      select: (columns: "id,author_id,body,created_at") => {
+        order: (column: "created_at" | "id", options?: { ascending?: boolean }) => {
+          order: (nextColumn: "created_at" | "id", options?: { ascending?: boolean }) => {
+            limit: (count: number) => Promise<{ data: ChatMessage[] | null; error: { message: string } | null }>;
+          };
+        };
+      };
+      insert: (row: { author_id: string; body: string }) => {
+        select: (columns: "id,author_id,body,created_at") => {
+          single: () => Promise<{ data: ChatMessage | null; error: { message: string } | null }>;
+        };
+      };
+    };
+  };
 
   useEffect(() => {
     let active = true;

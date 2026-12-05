@@ -29,7 +29,16 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
   const checkAccess = async (next: Session | null) => {
     const requestId = ++accessCheckSequence.current;
     if (!next) { setSession(null); setAccessCheckFailed(false); return false; }
-    const { data: member, error: memberError } = await (supabase as any).from("ksi_members")
+    const membershipDb = supabase as unknown as {
+      from: (table: "ksi_members") => {
+        select: (columns: "status") => {
+          eq: (column: "user_id", value: string) => {
+            maybeSingle: () => Promise<{ data: { status: string } | null; error: { message: string } | null }>;
+          };
+        };
+      };
+    };
+    const { data: member, error: memberError } = await membershipDb.from("ksi_members")
       .select("status").eq("user_id", next.user.id).maybeSingle();
     // Ignore a result from an older session check (for example, a request that
     // finishes after the user has already signed out or changed accounts).
@@ -81,7 +90,6 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     let active = true;
     let unsubscribe = () => {};
     let appUrlListener: { remove: () => Promise<void> } | undefined;
-    let authInitializationTimer: number | undefined;
     const processRecoveryUrl = async (rawUrl: string) => {
       try {
         const parsed = new URL(rawUrl);
@@ -120,7 +128,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
       setReady(true);
     });
     unsubscribe = () => listener.subscription.unsubscribe();
-    authInitializationTimer = window.setTimeout(() => {
+    const authInitializationTimer = window.setTimeout(() => {
       if (active) { setError("A verificação inicial demorou mais que o esperado. Tente novamente."); setReady(true); }
     }, 10000);
     void supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
