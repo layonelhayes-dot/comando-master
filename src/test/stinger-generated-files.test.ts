@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { validateStingerGeneratedFile } from "../../supabase/functions/command-center/generated-files";
 
 const policy = {
-  existingPaths: ["src/test/example.test.ts", "supabase/functions/command-center/index.ts"],
+  existingPaths: ["src/test/example.test.ts", "src/private.ts", "supabase/functions/command-center/index.ts"],
   suppliedPaths: ["src/test/example.test.ts", "supabase/functions/command-center/index.ts"],
   allowedExistingRoots: ["src/", "supabase/functions/"],
   allowNewSourceFiles: true,
