@@ -60,6 +60,6 @@ export function detectStingerCredentialNeed(request: string): StingerCredentialP
   if (/\b(?:github|reposit[oó]rio|pull request|workflow|branch|commit)\b/i.test(request)) return "github";
   if (/\bsupabase\b/i.test(request)) return "supabase";
   if (/\b(?:gemini|google ai)\b/i.test(request)) return "gemini";
-  if (/\b(?:gerar|gerar|criar|crie|produzir|produza|editar|modificar)\b[\s\S]{0,40}\b(?:imagem|ilustra[cç][aã]o|foto|arte)\b|\b(?:imagem|ilustra[cç][aã]o|foto)\b[\s\S]{0,40}\b(?:gerar|gerar|criar|crie|produzir|produza|editar|modificar)\b/i.test(request)) return "openai";
+  if (/\b(?:gerar|gere|criar|crie|produzir|produza|editar|edite|modificar|modifique|desenhar|desenhe|fazer|faça)\b[\s\S]{0,40}\b(?:imagem|ilustra[cç][aã]o|foto|arte)\b|\b(?:imagem|ilustra[cç][aã]o|foto)\b[\s\S]{0,40}\b(?:gerar|gere|criar|crie|produzir|produza|editar|edite|modificar|modifique|desenhar|desenhe|fazer|faça)\b/i.test(request)) return "openai";
   return null;
 }
