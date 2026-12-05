@@ -106,6 +106,26 @@ describe("KSI snapshot persistence and offline outbox", () => {
     expect(loaded?.messages).toEqual(snapshot.messages);
   });
 
+  it("persists a pending provider setup task across app restarts and project sessions", async () => {
+    const persistence = await loadPersistence();
+    const withSetup = {
+      ...snapshot,
+      pendingSetupRequest: "Pesquise os preços atuais",
+      projectSessions: {
+        "layonelhayes-dot/molde-master": {
+          messages: [{ role: "user" as const, text: "Contexto do outro projeto" }],
+          pendingRequest: "",
+          attachments: [],
+          pendingSetupRequest: "Continue a tarefa do molde",
+        },
+      },
+    };
+    await persistence.saveKsiSnapshot(withSetup);
+    const loaded = await persistence.loadKsiSnapshot();
+    expect(loaded?.pendingSetupRequest).toBe("Pesquise os preços atuais");
+    expect(loaded?.projectSessions["layonelhayes-dot/molde-master"]?.pendingSetupRequest).toBe("Continue a tarefa do molde");
+  });
+
   it("keeps an offline snapshot queued and flushes it after connectivity returns", async () => {
     Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
     const persistence = await loadPersistence();
