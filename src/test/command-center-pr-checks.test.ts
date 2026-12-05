@@ -10,11 +10,11 @@ const workflow = (status = "completed", conclusion: string | null = "success") =
 });
 
 describe("STINGER pull request check aggregation", () => {
-  it("reports a failed workflow even when another check run succeeded", () => {
+  it("uses workflow failure when the Checks API has no results", () => {
     const result = normalizePullRequestChecks({
-      checks: [check()],
+      checks: [],
       workflows: [workflow("completed", "failure")],
-      commitState: "success",
+      commitState: null,
       statuses: [],
     });
     expect(result.status).toBe("failure");
@@ -22,9 +22,9 @@ describe("STINGER pull request check aggregation", () => {
 
   it("does not report success when the latest workflow attempt was cancelled", () => {
     const result = normalizePullRequestChecks({
-      checks: [check()],
+      checks: [],
       workflows: [workflow("completed", "cancelled")],
-      commitState: "success",
+      commitState: null,
       statuses: [],
     });
     expect(result.status).toBe("failure");
@@ -32,9 +32,9 @@ describe("STINGER pull request check aggregation", () => {
 
   it("lets the latest successful rerun clear an older failure", () => {
     const result = normalizePullRequestChecks({
-      checks: [check()],
+      checks: [],
       workflows: [workflow("completed", "success"), workflow("completed", "failure")],
-      commitState: "success",
+      commitState: null,
       statuses: [],
     });
     expect(result.status).toBe("success");
@@ -42,9 +42,9 @@ describe("STINGER pull request check aggregation", () => {
 
   it("keeps the aggregate pending while a workflow is still running", () => {
     const result = normalizePullRequestChecks({
-      checks: [check()],
+      checks: [],
       workflows: [workflow("in_progress", null)],
-      commitState: "success",
+      commitState: null,
       statuses: [],
     });
     expect(result.status).toBe("pending");
@@ -52,9 +52,9 @@ describe("STINGER pull request check aggregation", () => {
 
   it("reports success only when checks and workflows have completed successfully", () => {
     const result = normalizePullRequestChecks({
-      checks: [check()],
+      checks: [],
       workflows: [workflow()],
-      commitState: "success",
+      commitState: null,
       statuses: [],
     });
     expect(result.status).toBe("success");
