@@ -66,3 +66,43 @@ export function planSupabaseSecretSync(
   }
   return { unchanged, toCreate, toReplace };
 }
+export type RenderServiceListEntry = {
+  cursor?: string;
+  id?: string;
+  name?: string;
+  type?: string;
+  service?: { id?: string; name?: string; type?: string };
+};
+
+export type RenderServiceSummary = { id: string; name: string; type: string };
+
+/** Normalizes Render's cursor-wrapped service records without losing IDs. */
+export function normalizeRenderServicePage(entries: RenderServiceListEntry[]): RenderServiceSummary[] {
+  return entries.flatMap((entry) => {
+    const service = entry.service ?? entry;
+    return service.id
+      ? [{ id: service.id, name: service.name ?? "Serviço", type: service.type ?? "Não informado" }]
+      : [];
+  });
+}
+
+/** Returns the next cursor or null when the current page is the final page. */
+export function getNextRenderServiceCursor(
+  entries: RenderServiceListEntry[],
+  currentCursor?: string,
+  pageSize = 100,
+): string | null {
+  if (!Array.isArray(entries) || !Number.isInteger(pageSize) || pageSize < 1) {
+    throw new Error("Página de serviços Render inválida.");
+  }
+  if (entries.length < pageSize) return null;
+  const nextCursor = entries[entries.length - 1]?.cursor;
+  if (typeof nextCursor !== "string" || !nextCursor) {
+    throw new Error("A API Render não forneceu o cursor da próxima página.");
+  }
+  if (nextCursor === currentCursor) {
+    throw new Error("A paginação de serviços do Render não avançou.");
+  }
+  return nextCursor;
+}
+
