@@ -809,13 +809,22 @@ async function listIntegrations(userId: string, projectValue: unknown) {
     if (provider === "supabase") return readIntegrationVaultObject(userId, project.key, provider);
     return await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
   }));
-  return { integrations: items.flatMap((item,index) => item ? [{
-    provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display,
-    configured:true, updatedAt:item.updated_at,
-    fields:providers[index] === "supabase"
-      ? ["URL",...(item.metadata.hasPublishableKey?["chave pública"]:[]),...(item.metadata.hasSecretKey?["chave secreta"]:[]),...(item.metadata.hasManagementToken?["token de gerenciamento"]:[])]
-      : ["chave de API"],
-  }] : []) };
+  const serverProviders = new Set<string>([
+    ...(Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
+    ...(Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
+    ...(Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") ? ["github"] : []),
+    ...(Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
+  ]);
+  return {
+    integrations: items.flatMap((item,index) => item ? [{
+      provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display,
+      configured:true, updatedAt:item.updated_at,
+      fields:providers[index] === "supabase"
+        ? ["URL",...(item.metadata.hasPublishableKey?["chave pública"]:[]),...(item.metadata.hasSecretKey?["chave secreta"]:[]),...(item.metadata.hasManagementToken?["token de gerenciamento"]:[])]
+        : ["chave de API"],
+    }] : []),
+    availableProviders: providers.filter((provider,index) => Boolean(items[index]) || serverProviders.has(provider)),
+  };
 }
 
 Deno.serve(async (req) => {
