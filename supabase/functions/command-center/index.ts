@@ -12,7 +12,9 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
-import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";\nimport { inspectArchive, createArchive, extractOfficeText } from "./file-processing.ts";\nimport { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
+import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
+import { inspectArchive, createArchive, extractOfficeText } from "./file-processing.ts";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
 
 
 const corsHeaders = {
