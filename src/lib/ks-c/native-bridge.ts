@@ -101,4 +101,4 @@ export function callKsiHost<T>(method: string, args: Record<string, unknown> = {
 }
 
 /** Capacitor remains a compatibility adapter for capabilities not migrated yet. */
-export const KsiNative = registerPlugin<KsiNativePlugin>("KSINative");
+export const KscNative = registerPlugin<KsiNativePlugin>("KSINative");

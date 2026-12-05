@@ -1,6 +1,6 @@
 import { registerKsCModule } from "./modules";
 import type { KsCCapability } from "./contracts";
-import { getKsiDeviceInfo, getKsiNetworkStatus, getKsiLocalValue, isKsiNative } from "../ksi-core/native";
+import { getKsiDeviceInfo, getKsiNetworkStatus, getKsiLocalValue, isKscNative } from "../ksi-core/native";
 
 // Native-only APIs are not advertised in a browser build. The runtime exposes
 // only capabilities that the current host can actually provide.

@@ -12,8 +12,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import "../lib/ksi-c/bootstrap";
-import { bootKsiCRuntime } from "../lib/ksi-c";
+import "../lib/ks-c/bootstrap";
+import { bootKsCRuntime } from "../lib/ks-c";
 
 function NotFoundComponent() {
   return (
@@ -125,10 +125,10 @@ function RootComponent() {
 
   useEffect(() => {
     let active = true;
-    void bootKsiCRuntime().then((info) => {
-      if (active) console.info("[KSIC] Runtime initialized", info);
+    void bootKsCRuntime().then((info) => {
+      if (active) console.info("[KS-C] Runtime initialized", info);
     }).catch((error) => {
-      if (active) console.error("[KSIC] Runtime entered degraded startup", error);
+      if (active) console.error("[KS-C] Runtime entered degraded startup", error);
     });
     return () => { active = false; };
   }, []);

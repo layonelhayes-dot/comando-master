@@ -15,7 +15,7 @@ import {
   saveKsiLocalFile,
   scheduleKsiNotification,
   setKsiLocalValue,
-} from "../ks-core/native";
+} from "../ksi-core/native";
 
 export const ksi = Object.freeze({
   events: Object.freeze({

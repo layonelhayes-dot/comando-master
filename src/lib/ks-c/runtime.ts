@@ -1,4 +1,4 @@
-import { getKsiDeviceInfo, getKsiNetworkStatus, isKsiNative } from "../ksi-core/native";
+import { getKsiDeviceInfo, getKsiNetworkStatus, isKscNative } from "../ksi-core/native";
 import { emitKsiEvent } from "./events";
 import type { KsCAdapter, KsCCapability, KsCRuntimeInfo } from "./contracts";
 import { getKsCModuleDefinitions, getKsCModuleInfo, lockKsCModuleRegistry, setKsCModuleState } from "./modules";
