@@ -977,16 +977,18 @@ async function configureExternalPlatformIntegration(
       configured.push(secret.name);
     }
   } else {
-    const servicesResponse = await fetchWithTimeout(
-      "https://api.render.com/v1/services?limit=100",
+    const serviceResponse = await fetchWithTimeout(
+      "https://api.render.com/v1/services/" + encodeURIComponent(targetId),
       { headers: { Authorization: "Bearer " + token, Accept: "application/json" } },
       20_000,
       "A validação do serviço Render excedeu o tempo limite.",
     );
-    if (!servicesResponse.ok) throw new Error("Não foi possível consultar os serviços Render (" + servicesResponse.status + ").");
-    const services = await servicesResponse.json() as Array<{service?: {id?: string}; id?: string}>;
-    const found = (Array.isArray(services) ? services : []).some(entry => (entry.service?.id ?? entry.id) === targetId);
-    if (!found) throw new Error("O serviço informado não foi encontrado na conta Render conectada.");
+    if (serviceResponse.status === 404) throw new Error("O serviço informado não foi encontrado na conta Render conectada.");
+    if (!serviceResponse.ok) throw new Error("Não foi possível validar o serviço Render (" + serviceResponse.status + ").");
+    const serviceData = await serviceResponse.json() as { id?: string; service?: { id?: string } };
+    if ((serviceData.service?.id ?? serviceData.id) !== targetId) {
+      throw new Error("A API Render não confirmou o ID do serviço selecionado. Nenhuma variável foi alterada.");
+    }
     for (const secret of secrets) {
       const response = await fetchWithTimeout(
         "https://api.render.com/v1/services/" + encodeURIComponent(targetId) + "/env-vars/" + encodeURIComponent(secret.name),
@@ -1103,11 +1105,31 @@ Deno.serve(async (req) => {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
       const token = await readProviderApiKey(user.id, projectValue, "render");
       if (!token) throw new Error("Conecte RENDER_API_KEY=... pelo chat para habilitar o plugin Render.");
-      const response = await fetchWithTimeout("https://api.render.com/v1/services?limit=50", { headers:{ Authorization:"Bearer " + token, Accept:"application/json" } }, 20_000);
-      if (!response.ok) throw new Error("A API do Render recusou a conexão (" + response.status + ").");
-      const data = await response.json() as Array<{id?:string;name?:string;type?:string;service?:{id?:string;name?:string;type?:string};updatedAt?:string}>;
-      const services = (Array.isArray(data) ? data : []).map(entry => { const item = entry.service ?? entry; return { id:item.id ?? "", name:item.name ?? "Serviço", type:item.type ?? "Não informado" }; });
-      return json({ services });
+      const services: Array<{id:string;name:string;type:string}> = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 20; page++) {
+        const query = new URLSearchParams({ limit: "100" });
+        if (cursor) query.set("cursor", cursor);
+        const response = await fetchWithTimeout("https://api.render.com/v1/services?" + query.toString(), {
+          headers:{ Authorization:"Bearer " + token, Accept:"application/json" },
+        }, 20_000);
+        if (!response.ok) throw new Error("A API do Render recusou a conexão (" + response.status + ").");
+        const data = await response.json() as Array<{
+          cursor?: string;
+          id?: string; name?: string; type?: string;
+          service?: {id?:string;name?:string;type?:string};
+        }>;
+        if (!Array.isArray(data)) throw new Error("A API do Render retornou uma lista de serviços inválida.");
+        for (const entry of data) {
+          const item = entry.service ?? entry;
+          if (item.id) services.push({ id:item.id, name:item.name ?? "Serviço", type:item.type ?? "Não informado" });
+        }
+        const nextCursor = data[data.length - 1]?.cursor;
+        if (data.length < 100 || !nextCursor) return json({ services });
+        if (nextCursor === cursor) throw new Error("A paginação de serviços do Render não avançou; consulta interrompida.");
+        cursor = nextCursor;
+      }
+      throw new Error("A conta Render excede o limite seguro de páginas consultadas. Informe o ID do serviço diretamente.");
     }
     if (action === "web-search") {
       if (typeof body.query !== "string" || body.query.trim().length < 2 || body.query.length > 500) return json({error:"Consulta de pesquisa inválida."},400);
