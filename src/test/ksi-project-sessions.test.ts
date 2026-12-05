@@ -6,6 +6,7 @@ const session = (text: string, draft = ""): KsiProjectSession => ({
   messages: [{ role: "user" as const, text }],
   pendingRequest: draft,
   attachments: [text + ".txt"],
+  pendingSetupRequest: "",
 });
 
 describe("KSI project session isolation", () => {
@@ -28,6 +29,7 @@ describe("KSI project session isolation", () => {
       messages: Array.from({ length: 20 }, (_, index) => ({ role: "user" as const, text: String(index) + "x".repeat(2_000) })),
       pendingRequest: "d".repeat(2_000),
       attachments: Array.from({ length: 20 }, (_, index) => String(index) + "a".repeat(300)),
+      pendingSetupRequest: "s".repeat(2_000),
     };
     const result = switchKsiProjectSession({}, "owner-a/project-a", "owner-b/project-b", large);
     const archived = result.sessions["owner-a/project-a"];
@@ -36,6 +38,7 @@ describe("KSI project session isolation", () => {
     expect(archived.pendingRequest).toHaveLength(1_000);
     expect(archived.attachments).toHaveLength(10);
     expect(archived.attachments.every(name => name.length <= 200)).toBe(true);
+    expect(archived.pendingSetupRequest).toHaveLength(1_000);
   });
 
   it("preserves a pending provider setup task only in its originating project", () => {
