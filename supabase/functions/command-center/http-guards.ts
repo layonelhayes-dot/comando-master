@@ -71,6 +71,7 @@ export async function parseJsonRequest(
 /** Redacts common provider tokens and bearer credentials before logs enter model context. */
 export function redactLogSecrets(value: string): string {
   return value
+    .replace(/github_pat_[A-Za-z0-9_]{20,}/g, "[REDACTED_GITHUB_TOKEN]")
     .replace(/gh[pousr]_[A-Za-z0-9]{20,}/g, "[REDACTED_GITHUB_TOKEN]")
     .replace(/sb_secret_[A-Za-z0-9_-]{16,}/g, "[REDACTED_SUPABASE_SECRET]")
     .replace(/sb_publishable_[A-Za-z0-9_-]{16,}/g, "[REDACTED_SUPABASE_PUBLIC_KEY]")
