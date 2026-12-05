@@ -654,14 +654,14 @@ async function ensureIntegrationBucket(url: string, serviceKey: string) {
 
 type IntegrationVaultObject = {
   version:number;
-  provider:"supabase" | "openai" | "gemini" | "github" | "tavily";
+  provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render";
   encrypted_payload:string;
   encryption_iv:string;
   metadata:Record<string,unknown>;
   updated_at:string;
 };
 
-async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "github" | "tavily" = "supabase"):Promise<IntegrationVaultObject|null> {
+async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" = "supabase"):Promise<IntegrationVaultObject|null> {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
   const path = provider === "supabase" ? `${userId}/${projectKey}.json` : `${userId}/${projectKey}.${provider}.json`;
@@ -696,7 +696,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
-  if (provider === "openai" || provider === "gemini" || provider === "github" || provider === "tavily") {
+  if (provider === "openai" || provider === "gemini" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render") {
     const input = rawCredentials as Record<string, unknown>;
     const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
     const valid = provider === "openai"
@@ -705,7 +705,9 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
         ? /^AIza[0-9A-Za-z_-]{30,200}$/.test(apiKey)
         : provider === "github"
           ? /^(?:gh[pousr]_[A-Za-z0-9]{20,500}|github_pat_[A-Za-z0-9_]{20,500})$/.test(apiKey)
-          : /^tvly-[A-Za-z0-9_-]{20,200}$/.test(apiKey);
+          : provider === "tavily"
+            ? /^tvly-[A-Za-z0-9_-]{20,200}$/.test(apiKey)
+            : /^[A-Za-z0-9._-]{20,512}$/.test(apiKey);
     if (!valid) throw new Error("Chave " + provider.toUpperCase() + " inválida.");
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await integrationVaultKey();
@@ -762,7 +764,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
-async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "github" | "tavily"):Promise<string> {
+async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "github" | "tavily" | "vercel" | "render"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
   const item = await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
@@ -801,7 +803,7 @@ async function testIntegration(userId: string, projectValue: unknown) {
 
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
-  const providers:Array<"supabase" | "openai" | "gemini" | "github" | "tavily"> = ["supabase","openai","gemini","github","tavily"];
+  const providers:Array<"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render"> = ["supabase","openai","gemini","github","tavily","vercel","render"];
   const items = await Promise.all(providers.map(provider => readIntegrationVaultObject(userId,project.key,provider)));
   return { integrations: items.flatMap((item,index) => item ? [{
     provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display,
@@ -855,6 +857,25 @@ Deno.serve(async (req) => {
     }
     if (action === "integration-test") {
       return json(await testIntegration(user.id, body.project));
+    }
+    if (action === "vercel-projects") {
+      const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
+      const token = await readProviderApiKey(user.id, projectValue, "vercel");
+      if (!token) throw new Error("Conecte VERCEL_TOKEN=... pelo chat para habilitar o plugin Vercel.");
+      const response = await fetchWithTimeout("https://api.vercel.com/v9/projects?limit=50", { headers:{ Authorization:"Bearer " + token } }, 20_000);
+      if (!response.ok) throw new Error("A API da Vercel recusou a conexão (" + response.status + ").");
+      const data = await response.json() as {projects?:Array<{id?:string;name?:string;framework?:string;updatedAt?:number}>};
+      return json({ projects:(data.projects ?? []).map(item => ({ id:item.id ?? "", name:item.name ?? "Projeto", framework:item.framework ?? "Não informado", updatedAt:item.updatedAt ?? null })) });
+    }
+    if (action === "render-services") {
+      const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
+      const token = await readProviderApiKey(user.id, projectValue, "render");
+      if (!token) throw new Error("Conecte RENDER_API_KEY=... pelo chat para habilitar o plugin Render.");
+      const response = await fetchWithTimeout("https://api.render.com/v1/services?limit=50", { headers:{ Authorization:"Bearer " + token, Accept:"application/json" } }, 20_000);
+      if (!response.ok) throw new Error("A API do Render recusou a conexão (" + response.status + ").");
+      const data = await response.json() as Array<{id?:string;name?:string;type?:string;service?:{id?:string;name?:string;type?:string};updatedAt?:string}>;
+      const services = (Array.isArray(data) ? data : []).map(entry => { const item = entry.service ?? entry; return { id:item.id ?? "", name:item.name ?? "Serviço", type:item.type ?? "Não informado" }; });
+      return json({ services });
     }
     if (action === "web-search") {
       if (typeof body.query !== "string" || body.query.trim().length < 2 || body.query.length > 500) return json({error:"Consulta de pesquisa inválida."},400);
