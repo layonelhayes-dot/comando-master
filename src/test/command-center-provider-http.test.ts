@@ -28,6 +28,22 @@ describe("STINGER provider request timeout", () => {
       .rejects.toThrow("O provedor de IA excedeu o tempo limite");
   });
 
+  it("keeps the deadline active while the response body is being read", async () => {
+    const mockFetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal;
+      return Promise.resolve(new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal?.addEventListener("abort", () => controller.error(new DOMException("Aborted", "AbortError")), { once: true });
+          controller.enqueue(new TextEncoder().encode("{"));
+        },
+      }), { status: 200 }));
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const response = await fetchModelWithTimeout("https://provider.invalid", {}, 10);
+    await expect(response.text()).rejects.toThrow();
+  });
+
   it("preserves ordinary network errors when no timeout occurred", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network unavailable")));
 
