@@ -55,6 +55,14 @@ describe("STINGER log secret redaction", () => {
     expect(safe).toContain("Bearer [REDACTED]");
   });
 
+  it("redacts fine-grained GitHub personal access tokens", async () => {
+    const { redactLogSecrets } = await import("../../supabase/functions/command-center/http-guards");
+    const token = "github_pat_" + "a".repeat(82);
+    const safe = redactLogSecrets("authorization=" + token);
+    expect(safe).not.toContain(token);
+    expect(safe).toContain("[REDACTED_GITHUB_TOKEN]");
+  });
+
   it("redacts Google, Resend and Supabase tokens", async () => {
     const { redactLogSecrets } = await import("../../supabase/functions/command-center/http-guards");
     const safe = redactLogSecrets("AIza123456789012345678901234567890123 re_123456789012345678901234 sb_secret_12345678901234567890");
