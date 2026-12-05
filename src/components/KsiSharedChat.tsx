@@ -101,8 +101,8 @@ export function KsiSharedChat() {
         <button type="submit" disabled={busy || !draft.trim()} aria-label="Enviar mensagem" style={{ width: 40, borderRadius: 9, border: "1px solid #00ff66", background: "#063817", color: "#caffd7" }}><Send size={16}/></button>
       </form>
     </section>}
-    <button onClick={() => setOpen(value => !value)} style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", border: "1px solid #00ff66", borderRadius: 24, padding: "10px 14px", background: "#052512", color: "#caffd7", boxShadow: "0 0 14px #00ff6630", fontSize: 11, fontWeight: 700 }}>
-      <MessageCircle size={17}/> {open ? "FECHAR CHAT" : "CHAT DA EQUIPE"}
+    <button onClick={() => setOpen(value => !value)} title={open ? "Fechar chat da equipe" : "Abrir chat da equipe"} aria-label={open ? "Fechar chat da equipe" : "Abrir chat da equipe"} style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", border: "1px solid #00ff66", borderRadius: 24, padding: "10px 14px", background: "#052512", color: "#caffd7", boxShadow: "0 0 14px #00ff6630", fontSize: 11, fontWeight: 700 }}>
+      <MessageCircle size={17}/> <span className="ksi-chat-label">{open ? "FECHAR CHAT" : "CHAT DA EQUIPE"}</span>
     </button>
   </div>;
 }
