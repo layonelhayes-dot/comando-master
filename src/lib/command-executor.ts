@@ -43,6 +43,17 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
 export type GitHubRepository = { name:string; fullName:string; private:boolean; description:string; defaultBranch:string; updatedAt:string; url:string };
 export type GitHubFile = { path:string; sha:string; type:string };
 
+export async function createGitHubRepository(input: {
+  name: string;
+  description?: string;
+  private?: boolean;
+  autoInit?: boolean;
+  gitignoreTemplate?: string;
+  confirmedCritical: true;
+}): Promise<{success:boolean;repository:GitHubRepository & {createdAt:string};message:string}> {
+  return invokeCommandCenter({action:"github-create-repository",...input});
+}
+
 export async function listGitHubRepositories(): Promise<{repositories:GitHubRepository[]}> {
   return invokeCommandCenter({action:"github-repositories"});
 }
