@@ -24,6 +24,9 @@ describe("STINGER plugin registry", () => {
     expect(detectStingerCredentialNeed("Liste meus projetos da Vercel")).toBe("vercel");
     expect(detectStingerCredentialNeed("Liste meus serviços do Render")).toBe("render");
     expect(detectStingerCredentialNeed("Crie uma imagem institucional")).toBe("openai");
+    expect(detectStingerCredentialNeed("Faça uma arte para a KSI")).toBe("openai");
+    expect(detectStingerCredentialNeed("Desenhe uma ilustração para a página inicial")).toBe("openai");
+    expect(detectStingerCredentialNeed("Gere uma foto de produto")).toBe("openai");
     expect(detectStingerCredentialNeed("Abra meu repositório no GitHub")).toBe("github");
     expect(detectStingerCredentialNeed("Me ajude com uma tarefa comum")).toBe(null);
   });
