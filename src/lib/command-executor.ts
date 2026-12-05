@@ -83,6 +83,14 @@ export async function generateKsiNativeSpec(appName:string,request:string):Promi
   return invokeCommandCenter({action:"ksic-generate-spec",appName,request});
 }
 
+/** Lista projetos Vercel por meio do token privado do usuário. */
+export async function listVercelProjects(project:string):Promise<{projects:Array<{id:string;name:string;framework:string;updatedAt:number|null}>}> {
+  return invokeCommandCenter({action:"vercel-projects",project});
+}
+/** Lista serviços Render por meio do token privado do usuário. */
+export async function listRenderServices(project:string):Promise<{services:Array<{id:string;name:string;type:string}>}> {
+  return invokeCommandCenter({action:"render-services",project});
+}
 /** Pesquisa na web e retorna fontes HTTPS para o STINGER citar no chat. */
 export async function searchStingerWeb(project:string,query:string):Promise<{results:Array<{title:string;url:string;snippet:string}>}> {
   return invokeCommandCenter({action:"web-search",project,query});
