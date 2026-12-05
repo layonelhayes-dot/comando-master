@@ -36,3 +36,30 @@ export function isStingerPluginConnected(
   if (!plugin.credentialProvider) return true;
   return connectedProviders.includes(plugin.credentialProvider);
 }
+
+export type StingerCredentialProvider = NonNullable<StingerPluginDefinition["credentialProvider"]>;
+
+export const STINGER_PROVIDER_SETUP: Record<StingerCredentialProvider, {
+  name: string;
+  url: string;
+  instruction: string;
+}> = {
+  openai: { name:"OpenAI", url:"https://platform.openai.com/api-keys", instruction:"Entre na sua conta, selecione Create new secret key e copie a chave." },
+  gemini: { name:"Google AI Studio", url:"https://aistudio.google.com/app/apikey", instruction:"Selecione Create API key, escolha um projeto e copie a chave." },
+  github: { name:"GitHub", url:"https://github.com/settings/personal-access-tokens/new", instruction:"Crie um fine-grained personal access token e conceda somente as permissões necessárias ao repositório." },
+  supabase: { name:"Supabase", url:"https://supabase.com/dashboard/projects", instruction:"Abra o projeto, entre em Project Settings → API e copie a URL e as chaves necessárias. As credenciais Supabase são vinculadas ao projeto." },
+  tavily: { name:"Tavily", url:"https://app.tavily.com/home", instruction:"Abra a área de API keys no painel e copie sua chave." },
+  vercel: { name:"Vercel", url:"https://vercel.com/account/tokens", instruction:"Selecione Create Token, defina um nome e o escopo mínimo necessário e copie o token." },
+  render: { name:"Render", url:"https://dashboard.render.com/u/settings#api-keys", instruction:"Na seção API Keys, crie uma chave e copie-a." },
+};
+
+export function detectStingerCredentialNeed(request: string): StingerCredentialProvider | null {
+  if (/\\b(?:vercel)\\b/i.test(request) && /\\b(?:deploy|projeto|projetos|hosped|dom[ií]nio|deployment|listar|consult)/i.test(request)) return "vercel";
+  if (/\\brender\\b/i.test(request) && /\\b(?:deploy|servi[cç]o|servi[cç]os|hosped|listar|consult|infraestrutura)/i.test(request)) return "render";
+  if (/\\b(?:tavily|pesquis|buscar|busque|procure|internet|web|not[ií]cia|fontes|site oficial)\\b/i.test(request) && /\\b(?:pesquis|buscar|busque|procure|internet|web|not[ií]cia|fontes|site oficial)\\b/i.test(request)) return "tavily";
+  if (/\\b(?:github|reposit[oó]rio|pull request|workflow|branch|commit)\\b/i.test(request)) return "github";
+  if (/\\b(?:supabase)\\b/i.test(request)) return "supabase";
+  if (/\\b(?:gemini|google ai)\\b/i.test(request)) return "gemini";
+  if (/\\b(?:gerar|criar|editar|modificar)\\b[\\s\\S]{0,40}\\b(?:imagem|ilustra[cç][aã]o|foto|arte)\\b|\\b(?:imagem|ilustra[cç][aã]o|foto)\\b[\\s\\S]{0,40}\\b(?:gerar|criar|editar|modificar)\\b/i.test(request)) return "openai";
+  return null;
+}
