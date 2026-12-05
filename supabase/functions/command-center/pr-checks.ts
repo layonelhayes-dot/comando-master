@@ -56,3 +56,12 @@ export function normalizePullRequestChecks(input: {
     source:checks.length > 0 ? "checks" as const : useActionsFallback ? "actions" as const : "statuses" as const,
   };
 }
+/** Identify test files separately so automatic repairs require direct CI evidence for them. */
+export function isStingerTestPath(path: string): boolean {
+  return /(^|\\/)(?:__tests__|test|tests)(\\/|$)|\\.(?:test|spec)\\.[^.]+$/i.test(path);
+}
+
+/** A test file is repairable only when an annotation or job log names that exact path. */
+export function hasDirectStingerTestEvidence(path: string, evidence: readonly string[]): boolean {
+  return isStingerTestPath(path) && evidence.some(item => item.includes(path));
+}

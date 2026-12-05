@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isStingerRepairCandidatePath, normalizePullRequestChecks } from "../../supabase/functions/command-center/pr-checks";
+import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, isStingerTestPath, normalizePullRequestChecks } from "../../supabase/functions/command-center/pr-checks";
 
 const check = (status = "completed", conclusion: string | null = "success") => ({
   id: 1, name: "unit tests", status, conclusion, html_url: "https://github.com/example/check",
@@ -13,6 +13,14 @@ describe("STINGER repair candidate selection", () => {
   it("includes test files so CI failures in tests can be repaired", () => {
     expect(isStingerRepairCandidatePath("src/test/command-center-pr-checks.test.ts")).toBe(true);
     expect(isStingerRepairCandidatePath("ks-c/tests/test_validate_app_spec.py")).toBe(true);
+  });
+
+  it("requires direct CI evidence before selecting a test file for repair", () => {
+    const path = "src/test/command-center-pr-checks.test.ts";
+    expect(isStingerTestPath(path)).toBe(true);
+    expect(hasDirectStingerTestEvidence(path, ["LOG: FAIL " + path + " > assertion"])).toBe(true);
+    expect(hasDirectStingerTestEvidence(path, ["LOG: another test failed"])).toBe(false);
+    expect(isStingerTestPath("src/lib/command-center.ts")).toBe(false);
   });
 
   it("includes implementation files and excludes secrets, dependencies and generated output", () => {
