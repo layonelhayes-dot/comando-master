@@ -60,7 +60,20 @@ export function createArchive(input: unknown): { base64: string; size: number; f
   return { base64: encodeBase64(output), size: output.byteLength, files: Object.keys(entries).length };
 }
 
-export function extractOfficeText(base64: string, kind: "docx" | "xlsx"): { text: string; sheets?: string[] } {
+export async function extractOfficeText(base64: string, kind: "docx" | "xlsx" | "pdf"): { text: string; sheets?: string[] } {
+  if (kind === "pdf") {
+    const bytes = decodeBase64(base64);
+    const pdfjs = await import("npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs");
+    const document = await pdfjs.getDocument({ data: bytes, useWorkerFetch: false, isEvalSupported: false }).promise;
+    if (document.numPages > 100) throw new Error("O PDF excede o limite de 100 páginas.");
+    const pages: string[] = [];
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
+      const page = await document.getPage(pageNumber);
+      const content = await page.getTextContent();
+      pages.push(content.items.map((item: { str?: string }) => item.str ?? "").join(" "));
+    }
+    return { text: pages.join("\\n").slice(0, 50000) };
+  }
   const archive = unzipSync(decodeBase64(base64));
   if (kind === "docx") {
     const document = archive["word/document.xml"];
