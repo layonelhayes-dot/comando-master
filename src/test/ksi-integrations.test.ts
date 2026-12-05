@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDeploymentSecretEntries, buildProviderSecretEntries, planSupabaseSecretSync } from "../../supabase/functions/command-center/integration-config";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, planSupabaseSecretSync } from "../../supabase/functions/command-center/integration-config";
 import { extractIntegrationCredentials, extractSupabaseCredentials } from "../lib/ksi-integrations";
 
 describe("KSI chat credential intake", () => {
@@ -170,5 +170,39 @@ describe("provider secret provisioning", () => {
   it("rejects oversized or malformed credentials", () => {
     expect(() => buildProviderSecretEntries({ openai: "x".repeat(8193) })).toThrow();
     expect(() => buildProviderSecretEntries({ openai: "bad\0value" })).toThrow();
+  });
+});
+
+describe("Render service discovery", () => {
+  it("normalizes cursor-wrapped service records and preserves their IDs", () => {
+    expect(normalizeRenderServicePage([
+      { cursor: "cursor-a", service: { id: "srv-a", name: "API", type: "web_service" } },
+      { cursor: "cursor-b", service: { id: "srv-b", name: "Worker" } },
+      { cursor: "cursor-c", id: "srv-c", name: "Legacy shape" },
+      { cursor: "cursor-d", service: { name: "Missing ID" } },
+    ])).toEqual([
+      { id: "srv-a", name: "API", type: "web_service" },
+      { id: "srv-b", name: "Worker", type: "Não informado" },
+      { id: "srv-c", name: "Legacy shape", type: "Não informado" },
+    ]);
+  });
+
+  it("stops pagination on a short final page", () => {
+    expect(getNextRenderServiceCursor([{ cursor: "cursor-a" }], undefined, 2)).toBeNull();
+  });
+
+  it("uses the last record cursor when a page is full", () => {
+    expect(getNextRenderServiceCursor([
+      { cursor: "cursor-a" },
+      { cursor: "cursor-b" },
+    ], undefined, 2)).toBe("cursor-b");
+  });
+
+  it("fails closed when a full page has no cursor or repeats the current cursor", () => {
+    expect(() => getNextRenderServiceCursor([{}, {}], undefined, 2)).toThrow();
+    expect(() => getNextRenderServiceCursor([
+      { cursor: "cursor-a" },
+      { cursor: "cursor-b" },
+    ], "cursor-b", 2)).toThrow();
   });
 });
