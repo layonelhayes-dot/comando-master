@@ -31,6 +31,7 @@ export function KsiApp() {
   const [githubReposError, setGithubReposError] = useState("");
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [githubFiles, setGithubFiles] = useState<GitHubFile[]>([]);
+  const [githubExplorerBranch, setGithubExplorerBranch] = useState("");
   const [githubFileContent, setGithubFileContent] = useState<{path:string;content:string;truncated:boolean}|null>(null);
   const [githubExplorerError, setGithubExplorerError] = useState("");
   const [githubBusy, setGithubBusy] = useState(false);
@@ -83,8 +84,9 @@ export function KsiApp() {
     let active = true;
     setGithubBusy(true);
     setGithubExplorerError("");
-    void listGitHubTree(project).then(result => {
-      if (active) setGithubFiles(result.files);
+    const requestedBranch = project === "layonelhayes-dot/comando-master" ? "android/local-native-app" : undefined;
+    void listGitHubTree(project, requestedBranch).then(result => {
+      if (active) { setGithubFiles(result.files); setGithubExplorerBranch(result.branch); }
     }).catch(error => {
       if (active) setGithubExplorerError(error instanceof Error ? error.message : "Falha ao carregar arquivos.");
     }).finally(() => { if (active) setGithubBusy(false); });
@@ -502,13 +504,13 @@ export function KsiApp() {
       {explorerOpen && <div className="modal-backdrop" onClick={() => { setExplorerOpen(false); setGithubFileContent(null); }}>
         <div className="settings-modal github-explorer-modal" onClick={(e) => e.stopPropagation()}>
           <div className="modal-title"><div><Github size={19}/> GITHUB EXPLORER · {project}</div><button onClick={() => { setExplorerOpen(false); setGithubFileContent(null); }}><X/></button></div>
-          <p className="settings-copy">Arquivos da branch principal. Selecione um arquivo para o STINGER ler o conteúdo diretamente do GitHub.</p>
+          <p className="settings-copy">Arquivos da branch {githubExplorerBranch || "selecionada"}. Selecione um arquivo para o STINGER ler o conteúdo diretamente do GitHub.</p>
           {githubExplorerError && <p className="audit-alert-empty">{githubExplorerError}</p>}
           {githubBusy && <p className="menu-note">Carregando árvore do repositório...</p>}
           {!githubBusy && !githubExplorerError && <div className="github-file-list">
             {githubFiles.slice(0,250).map(file => <button key={file.path} onClick={async () => {
               setGithubBusy(true); setGithubExplorerError("");
-              try { setGithubFileContent(await readGitHubFile(project,file.path)); }
+              try { setGithubFileContent(await readGitHubFile(project,file.path, project === "layonelhayes-dot/comando-master" ? "android/local-native-app" : undefined)); }
               catch(error) { setGithubExplorerError(error instanceof Error ? error.message : "Falha ao ler arquivo."); }
               finally { setGithubBusy(false); }
             }}><Code2 size={14}/><span>{file.path}</span></button>)}
