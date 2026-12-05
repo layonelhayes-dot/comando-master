@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { extractIntegrationCredentials, extractSupabaseCredentials } from "../lib/ksi-integrations";
+
+describe("KSI chat credential intake", () => {
+  it("extracts labeled Supabase credentials and redacts them before chat history", () => {
+    const message = [
+      "Integre o Supabase deste cliente:",
+      "SUPABASE_URL=https://cliente-123.supabase.co",
+      "SUPABASE_PUBLISHABLE_KEY=sb_publishable_public123",
+      "SUPABASE_SECRET_KEY=sb_secret_private456",
+    ].join("\n");
+    const parsed = extractSupabaseCredentials(message);
+    expect(parsed?.provider).toBe("supabase");
+    expect(parsed?.credentials.url).toBe("https://cliente-123.supabase.co");
+    expect(parsed?.credentials.publishableKey).toBe("sb_publishable_public123");
+    expect(parsed?.credentials.secretKey).toBe("sb_secret_private456");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_publishable_public123");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_secret_private456");
+    expect(parsed?.sanitizedMessage).toContain("[CREDENCIAL SUPABASE RECEBIDA E OCULTADA]");
+  });
+
+  it("redacts incomplete credential messages instead of passing secrets to an AI agent", () => {
+    const parsed = extractSupabaseCredentials("SUPABASE_SECRET_KEY=sb_secret_do_not_leak");
+    expect(parsed).not.toBeNull();
+    expect(parsed?.missingFields).toContain("URL HTTPS válida do projeto Supabase");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_secret_do_not_leak");
+  });
+
+  it("does not accept a URL outside Supabase and still redacts supplied credentials", () => {
+    const parsed = extractSupabaseCredentials(
+      "SUPABASE_URL=https://attacker.example\nSUPABASE_PUBLISHABLE_KEY=sb_publishable_test",
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.credentials.url).toBe("");
+    expect(parsed?.missingFields).toContain("URL HTTPS válida do projeto Supabase");
+    expect(parsed?.sanitizedMessage).not.toContain("attacker.example");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_publishable_test");
+  });
+
+  it("redacts credentials embedded inside ordinary sentences", () => {
+    const parsed = extractSupabaseCredentials(
+      "Por favor, conecte usando SUPABASE_SECRET_KEY=sb_secret_inline123 e mantenha essa chave privada.",
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.credentials.secretKey).toBe("sb_secret_inline123");
+    expect(parsed?.sanitizedMessage).not.toContain("sb_secret_inline123");
+    expect(parsed?.sanitizedMessage).toContain("[CREDENCIAL SUPABASE RECEBIDA E OCULTADA]");
+  });
+
+  it("does not intercept ordinary chat messages", () => {
+    expect(extractSupabaseCredentials("Crie um app com login e painel administrativo.")).toBeNull();
+  });
+});
+
+describe("STINGER model API key intake", () => {
+  it("recognizes a standalone OpenAI key and removes it from the chat text", () => {
+    const key = "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("openai");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+    expect(parsed?.sanitizedMessage).toContain("[CHAVE DE API OCULTADA]");
+  });
+
+  it("recognizes a labeled Gemini key and redacts it before persistence", () => {
+    const key = "AIza1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const parsed = extractIntegrationCredentials("GEMINI_API_KEY=" + key);
+    expect(parsed?.provider).toBe("gemini");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
+
+  it("does not mistake ordinary text for a provider key", () => {
+    expect(extractIntegrationCredentials("Quero conectar o GitHub ao STINGER.")).toBeNull();
+  });
+});
+
+  it("recognizes a standalone GitHub personal access token", () => {
+    const key = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("github");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
+
+  it("recognizes a standalone Tavily search key", () => {
+    const key = "tvly-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("tavily");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
+
+  it("recognizes labeled Vercel and standalone Render keys", () => {
+    const vercelKey = "vercel_token_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456";
+    const vercel = extractIntegrationCredentials("VERCEL_TOKEN=" + vercelKey);
+    expect(vercel?.provider).toBe("vercel");
+    expect(vercel?.sanitizedMessage).not.toContain(vercelKey);
+
+    const renderKey = "rnd_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456";
+    const render = extractIntegrationCredentials(renderKey);
+    expect(render?.provider).toBe("render");
+    expect(render?.sanitizedMessage).not.toContain(renderKey);
+  });

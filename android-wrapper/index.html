@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#050a07" />
+    <meta name="description" content="KSI — Kinetic Synthesis Interface // Multi-Agent Orchestrator" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>KSI — Kinetic Synthesis Interface</title>
+  </head>
+  <body>
+    <div id="root">
+      <main id="ksi-boot" style="min-height:100vh;background:#050a07;color:#fff;display:grid;place-content:center;text-align:center;padding:24px;font-family:system-ui,sans-serif">
+        <strong style="color:#00ff66;font-size:28px;letter-spacing:4px">KSI</strong>
+        <p style="margin-top:14px">Iniciando o sistema...</p>
+        <small style="color:#9ca3af">Carregando interface local</small>
+      </main>
+    </div>
+    <script>
+      (() => {
+        const root = document.getElementById("root");
+        const showFailure = (title, detail) => {
+          if (!root || !document.getElementById("ksi-boot")) return;
+          const main = document.createElement("main");
+          main.style.cssText = "min-height:100vh;background:#050a07;color:#fff;padding:24px;font:14px/1.6 system-ui,sans-serif;box-sizing:border-box";
+          const heading = document.createElement("h1");
+          heading.textContent = "KSI — falha ao iniciar";
+          heading.style.cssText = "color:#00ff66;font-size:24px";
+          const label = document.createElement("p");
+          label.textContent = title;
+          const message = document.createElement("pre");
+          message.textContent = String(detail || "Sem detalhes fornecidos pelo Android WebView").slice(0, 3000);
+          message.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;background:#101a13;padding:14px;border-radius:8px";
+          main.replaceChildren(heading, label, message);
+          root.replaceChildren(main);
+        };
+        window.addEventListener("error", (event) => {
+          const target = event.target;
+          const resource = target && target !== window ? (target.src || target.href || target.tagName) : "";
+          showFailure(resource ? "Não foi possível carregar um arquivo da interface." : "Erro JavaScript durante a inicialização.", resource || event.message || event.error);
+        }, true);
+        window.addEventListener("unhandledrejection", (event) => {
+          const reason = event.reason;
+          showFailure("Uma operação falhou antes da interface terminar de iniciar.", reason && (reason.stack || reason.message) || reason);
+        });
+        window.setTimeout(() => {
+          showFailure("A interface não terminou de iniciar em 10 segundos.", "O APK abriu, mas o React não montou a tela. Esta mensagem ajuda a identificar o arquivo ou etapa que falhou.");
+        }, 10000);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "name": "ks-c-capacitor-android-wrapper",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "android:bundle": "vite build --config vite.config.ts",
+    "android:add": "cap add android",
+    "android:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/preferences": "^7.0.2",
+    "@capacitor/camera": "^7.0.2",
+    "@capacitor/device": "^7.0.2",
+    "@capacitor/filesystem": "^7.1.0",
+    "@capacitor/local-notifications": "^7.0.2",
+    "@capacitor/network": "^7.0.2",
+    "@capacitor/app": "^7.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
+    "typescript": "^5.8.3"
+  }
+}
