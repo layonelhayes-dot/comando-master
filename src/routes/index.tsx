@@ -667,7 +667,7 @@ export function KsiApp() {
                 if (!window.confirm("Executar o workflow " + wf.name + " na branch " + (targetRef || "padrão") + "?" + generationSummary)) return;
                 setGithubBusy(true); setGithubWorkflowMessage("");
                 try {
-                  const result = await dispatchGitHubWorkflow(project,wf.id,buildInputs,targetRef);
+                  const result = await dispatchGitHubWorkflow(project,wf.id,buildInputs,targetRef,true);
                   setGithubWorkflowMessage(result.message + " Branch: " + result.branch + generationSummary);
                 } catch(error) { setGithubWorkflowMessage(error instanceof Error ? error.message : "Não foi possível iniciar o workflow."); }
                 finally { setGithubBusy(false); }
