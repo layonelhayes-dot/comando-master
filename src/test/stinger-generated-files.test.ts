@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { validateStingerGeneratedFile } from "../../supabase/functions/command-center/generated-files";
+
+const policy = {
+  existingPaths: ["src/test/example.test.ts", "supabase/functions/command-center/index.ts"],
+  suppliedPaths: ["src/test/example.test.ts", "supabase/functions/command-center/index.ts"],
+  allowedExistingRoots: ["src/", "supabase/functions/"],
+  allowNewSourceFiles: true,
+};
+
+describe("STINGER generated file safety", () => {
+  it("allows selected existing source and test files", () => {
+    expect(validateStingerGeneratedFile({ path: "src/test/example.test.ts", content: "export const value = 1;" }, policy).path).toBe("src/test/example.test.ts");
+    expect(validateStingerGeneratedFile({ path: "supabase/functions/command-center/index.ts", content: "export const value = 1;" }, policy).path).toContain("command-center/index.ts");
+  });
+
+  it("allows new files only under src", () => {
+    expect(validateStingerGeneratedFile({ path: "src/lib/new-module.ts", content: "export {};" }, policy).path).toBe("src/lib/new-module.ts");
+    expect(() => validateStingerGeneratedFile({ path: "supabase/functions/new.ts", content: "export {};" }, policy)).toThrow("não permitido");
+  });
+
+  it("rejects existing files that were not supplied to the model", () => {
+    expect(() => validateStingerGeneratedFile({ path: "src/private.ts", content: "export {};" }, policy)).toThrow("não permitido");
+  });
+
+  it("rejects traversal, hidden environment files and unsupported extensions", () => {
+    expect(() => validateStingerGeneratedFile({ path: "src/../.env", content: "x" }, policy)).toThrow("não permitido");
+    expect(() => validateStingerGeneratedFile({ path: "src/.env.local", content: "x" }, policy)).toThrow("não permitido");
+    expect(() => validateStingerGeneratedFile({ path: "src/image.png", content: "x" }, policy)).toThrow("não permitido");
+  });
+
+  it("rejects empty, oversized and null-byte content", () => {
+    expect(() => validateStingerGeneratedFile({ path: "src/a.ts", content: " " }, policy)).toThrow("não permitido");
+    expect(() => validateStingerGeneratedFile({ path: "src/a.ts", content: "x".repeat(100_001) }, policy)).toThrow("não permitido");
+    expect(() => validateStingerGeneratedFile({ path: "src/a.ts", content: "x\0y" }, policy)).toThrow("não permitido");
+  });
+
+  it("rejects provider tokens and private keys in generated content", () => {
+    for (const secret of [
+      "sk-proj-abcdefghijklmnopqrstuvwxyz123456",
+      "AIza1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+      "github_pat_" + "a".repeat(40),
+      "tvly-" + "a".repeat(30),
+      "vercel_" + "a".repeat(30),
+      "rnd_" + "a".repeat(30),
+      "sb_secret_" + "a".repeat(24),
+      "-----BEGIN PRIVATE KEY-----",
+    ]) {
+      expect(() => validateStingerGeneratedFile({ path: "src/a.ts", content: "const token = \"" + secret + "\";" }, policy)).toThrow("credencial");
+    }
+  });
+});

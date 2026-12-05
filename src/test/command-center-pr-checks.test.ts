@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePullRequestChecks } from "../../supabase/functions/command-center/pr-checks";
+import { isStingerRepairCandidatePath, normalizePullRequestChecks } from "../../supabase/functions/command-center/pr-checks";
 
 const check = (status = "completed", conclusion: string | null = "success") => ({
   id: 1, name: "unit tests", status, conclusion, html_url: "https://github.com/example/check",
@@ -7,6 +7,21 @@ const check = (status = "completed", conclusion: string | null = "success") => (
 const workflow = (status = "completed", conclusion: string | null = "success") => ({
   id: 2, name: "CI", display_title: "Validate", status, conclusion,
   html_url: "https://github.com/example/actions", head_branch: "feature/test",
+});
+
+describe("STINGER repair candidate selection", () => {
+  it("includes test files so CI failures in tests can be repaired", () => {
+    expect(isStingerRepairCandidatePath("src/test/command-center-pr-checks.test.ts")).toBe(true);
+    expect(isStingerRepairCandidatePath("ks-c/tests/test_validate_app_spec.py")).toBe(true);
+  });
+
+  it("includes implementation files and excludes secrets, dependencies and generated output", () => {
+    expect(isStingerRepairCandidatePath("supabase/functions/command-center/index.ts")).toBe(true);
+    expect(isStingerRepairCandidatePath("package-lock.json")).toBe(false);
+    expect(isStingerRepairCandidatePath("src/.env.local")).toBe(false);
+    expect(isStingerRepairCandidatePath("node_modules/example/index.ts")).toBe(false);
+    expect(isStingerRepairCandidatePath("dist/bundle.ts")).toBe(false);
+  });
 });
 
 describe("STINGER pull request check aggregation", () => {
