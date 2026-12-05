@@ -160,6 +160,23 @@ async function runOpenAIChat(apiKey: string, message: string, context = "", proj
   return answer;
 }
 
+/**
+ * STINGER is the master conversational agent. OpenAI is its primary reasoning
+ * provider; Gemini is a fallback provider, never the product orchestrator.
+ */
+async function runStingerChat(openaiKey: string, geminiKey: string, message: string, context = "", project = "") {
+  if (openaiKey) {
+    try {
+      return await runOpenAIChat(openaiKey, message, context, project);
+    } catch {
+      if (!geminiKey) throw new Error("O provedor principal do STINGER está indisponível e não há provedor auxiliar configurado.");
+      console.warn("[command-center] Provedor principal indisponível; usando Gemini como contingência.");
+    }
+  }
+  if (geminiKey) return await runGeminiChat(geminiKey, message, context, project);
+  throw new Error("Configure OPENAI_API_KEY ou GEMINI_API_KEY nos segredos do Supabase.");
+}
+
 async function runGeminiChat(apiKey: string, message: string, context = "", project = "") {
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
@@ -819,10 +836,10 @@ Deno.serve(async (req) => {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
         return json({error: "Mensagem inválida."}, 400);
       }
+      const openai = Deno.env.get("OPENAI_API_KEY") ?? "";
       const gemini = Deno.env.get("GEMINI_API_KEY") ?? "";
-      if (!gemini) throw new Error("GEMINI_API_KEY não configurada nos segredos do Supabase.");
       if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
-      return json({reply: await runGeminiChat(gemini, body.message, typeof body.context === "string" ? body.context : "", typeof body.project === "string" ? body.project : "")});
+      return json({reply: await runStingerChat(openai, gemini, body.message, typeof body.context === "string" ? body.context : "", typeof body.project === "string" ? body.project : "")});
     }
     // Compatibilidade com os dois nomes usados nas configurações do Supabase.
     const githubToken = Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
