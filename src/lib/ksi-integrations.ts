@@ -7,9 +7,11 @@ export type SupabaseCredentialBundle = {
   managementToken?: string;
 };
 
+export type ApiCredentialBundle = { apiKey: string };
+export type IntegrationProvider = "supabase" | "openai" | "gemini";
 export type ParsedIntegrationMessage = {
-  provider: "supabase";
-  credentials: SupabaseCredentialBundle;
+  provider: IntegrationProvider;
+  credentials: SupabaseCredentialBundle | ApiCredentialBundle;
   sanitizedMessage: string;
   missingFields: string[];
 };
@@ -22,24 +24,23 @@ function capture(message: string, patterns: RegExp[]): { value: string; match: s
   return null;
 }
 
-const credentialLine = /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\s-]*(?:URL|PUBLISHABLE[_\s-]*KEY|SECRET[_\s-]*KEY|ACCESS[_\s-]*TOKEN)|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|SECRET[_\s-]*KEY|SERVICE[_\s-]*ROLE(?:[_\s-]*KEY)?|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA|CHAVE\s+SECRETA|TOKEN\s+DE\s+GERENCIAMENTO|MANAGEMENT[_\s-]*TOKEN|PERSONAL[_\s-]*ACCESS[_\s-]*TOKEN)\s*[:=].*$/i;
+const credentialLine = /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\\s-]*(?:URL|PUBLISHABLE[_\\s-]*KEY|SECRET[_\\s-]*KEY|ACCESS[_\\s-]*TOKEN)|PROJECT[_\\s-]*URL|URL[_\\s-]*DO[_\\s-]*PROJETO|PUBLISHABLE[_\\s-]*KEY|ANON[_\\s-]*KEY|PUBLIC[_\\s-]*KEY|SECRET[_\\s-]*KEY|SERVICE[_\\s-]*ROLE(?:[_\\s-]*KEY)?|CHAVE\\s+P[UÚ]BLICA|CHAVE\\s+PUBLICA|CHAVE\\s+SECRETA|TOKEN\\s+DE\\s+GERENCIAMENTO|MANAGEMENT[_\\s-]*TOKEN|PERSONAL[_\\s-]*ACCESS[_\\s-]*TOKEN)\\s*[:=].*$/i;
 
-/** Detects and redacts labeled Supabase credentials before constructing any model context. */
 export function extractSupabaseCredentials(message: string): ParsedIntegrationMessage | null {
   const url = capture(message, [
-    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\s-]*URL|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PROJECT\s*URL|URL)\s*[:=]\s*(https?:\/\/[^\s]+)/i,
+    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\\s-]*URL|PROJECT[_\\s-]*URL|URL[_\\s-]*DO[_\\s-]*PROJETO|PROJECT\\s*URL|URL)\\s*[:=]\\s*(https?:\\/\\/[^\\s]+)/i,
   ]);
   const publishable = capture(message, [
-    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\s-]*(?:PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY)|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA)\s*[:=]\s*(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
+    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\\s-]*(?:PUBLISHABLE[_\\s-]*KEY|ANON[_\\s-]*KEY)|PUBLISHABLE[_\\s-]*KEY|ANON[_\\s-]*KEY|PUBLIC[_\\s-]*KEY|CHAVE\\s+P[UÚ]BLICA|CHAVE\\s+PUBLICA)\\s*[:=]\\s*(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
   ]);
   const secret = capture(message, [
-    /(?:SUPABASE[_\s-]*SECRET[_\s-]*KEY|SECRET[_\s-]*KEY|SERVICE[_\s-]*ROLE[_\s-]*KEY|SERVICE[_\s-]*ROLE|CHAVE\s+SECRETA)\s*[:=]\s*(sb_secret_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
+    /(?:SUPABASE[_\\s-]*SECRET[_\\s-]*KEY|SECRET[_\\s-]*KEY|SERVICE[_\\s-]*ROLE[_\\s-]*KEY|SERVICE[_\\s-]*ROLE|CHAVE\\s+SECRETA)\\s*[:=]\\s*(sb_secret_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
   ]);
   const management = capture(message, [
-    /(?:SUPABASE[_\s-]*ACCESS[_\s-]*TOKEN|MANAGEMENT[_\s-]*TOKEN|PERSONAL[_\s-]*ACCESS[_\s-]*TOKEN|TOKEN\s+DE\s+GERENCIAMENTO)\s*[:=]\s*(sbp_[A-Za-z0-9_-]+)/i,
+    /(?:SUPABASE[_\\s-]*ACCESS[_\\s-]*TOKEN|MANAGEMENT[_\\s-]*TOKEN|PERSONAL[_\\s-]*ACCESS[_\\s-]*TOKEN|TOKEN\\s+DE\\s+GERENCIAMENTO)\\s*[:=]\\s*(sbp_[A-Za-z0-9_-]+)/i,
   ]);
 
-  const hasCredentialLine = message.split("\n").some(line => credentialLine.test(line));
+  const hasCredentialLine = message.split("\\n").some(line => credentialLine.test(line));
   if (!hasCredentialLine) return null;
 
   const rawUrl = url?.value ?? "";
@@ -49,7 +50,7 @@ export function extractSupabaseCredentials(message: string): ParsedIntegrationMe
     if (parsed.protocol === "https:" && (parsed.hostname.endsWith(".supabase.co") || parsed.hostname.endsWith(".supabase.in"))) {
       validUrl = parsed.origin;
     }
-  } catch { /* The line remains redacted; validation is reported below. */ }
+  } catch { /* Validation is reported below. */ }
 
   const missingFields: string[] = [];
   if (!validUrl) missingFields.push("URL HTTPS válida do projeto Supabase");
@@ -62,19 +63,50 @@ export function extractSupabaseCredentials(message: string): ParsedIntegrationMe
     ...(secret ? { secretKey: secret.value } : {}),
     ...(management ? { managementToken: management.value } : {}),
   };
-  const sanitizedMessage = message.split("\n").map(line =>
+  const sanitizedMessage = message.split("\\n").map(line =>
     credentialLine.test(line) ? "[CREDENCIAL SUPABASE RECEBIDA E OCULTADA]" : line
-  ).join("\n");
+  ).join("\\n");
   return { provider: "supabase", credentials, sanitizedMessage, missingFields };
 }
 
-export async function saveProjectSupabaseIntegration(project: string, credentials: SupabaseCredentialBundle) {
+/** Recognizes supported model API keys, including a key pasted alone, before chat persistence. */
+export function extractIntegrationCredentials(message: string): ParsedIntegrationMessage | null {
+  const supabaseCredentials = extractSupabaseCredentials(message);
+  if (supabaseCredentials) return supabaseCredentials;
+
+  const providers: Array<{provider: "openai" | "gemini"; label: RegExp; token: RegExp}> = [
+    { provider: "openai", label: /(?:OPENAI[_\\s-]*API[_\\s-]*KEY|OPENAI[_\\s-]*KEY|CHAVE[_\\s-]*OPENAI)\\s*[:=]\\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\\b/ },
+    { provider: "gemini", label: /(?:GEMINI[_\\s-]*(?:API[_\\s-]*)?KEY|GOOGLE[_\\s-]*AI[_\\s-]*KEY|CHAVE[_\\s-]*GEMINI)\\s*[:=]\\s*(AIza[0-9A-Za-z_-]{30,})/i, token: /\\bAIza[0-9A-Za-z_-]{30,}\\b/ },
+  ];
+
+  for (const candidate of providers) {
+    const labeled = capture(message, [candidate.label]);
+    const standalone = message.trim().match(new RegExp("^" + candidate.token.source + "$", "i"));
+    const value = labeled?.value ?? standalone?.[0] ?? "";
+    if (!value) continue;
+    const sanitizedMessage = message.replaceAll(value, "[CHAVE DE API OCULTADA]");
+    return {
+      provider: candidate.provider,
+      credentials: { apiKey: value },
+      sanitizedMessage,
+      missingFields: [],
+    };
+  }
+
+  return null;
+}
+
+export async function saveProjectIntegration(project: string, provider: IntegrationProvider, credentials: SupabaseCredentialBundle | ApiCredentialBundle) {
   const { data, error } = await supabase.functions.invoke("command-center", {
-    body: { action: "integration-save", project, provider: "supabase", credentials },
+    body: { action: "integration-save", project, provider, credentials },
   });
-  if (error) throw new Error("Não foi possível salvar a integração Supabase. Verifique a configuração segura do servidor.");
-  if (!data || data.error) throw new Error(String(data?.error || "Falha ao salvar a integração."));
+  if (error) throw new Error("Não foi possível salvar a integração. Verifique a configuração segura do servidor.");
+  if (!data || data.error) throw new Error(String(data?.error || "Falha ao salvar integração."));
   return data as { success: boolean; provider: string; project: string; stored: string[]; note: string };
+}
+
+export async function saveProjectSupabaseIntegration(project: string, credentials: SupabaseCredentialBundle) {
+  return saveProjectIntegration(project, "supabase", credentials);
 }
 
 export async function listProjectIntegrations(project: string) {
@@ -86,12 +118,11 @@ export async function listProjectIntegrations(project: string) {
   return data as { integrations: Array<{ provider: string; project: string; configured: boolean; updatedAt: string; fields: string[] }> };
 }
 
-/** Checks a stored project connection without returning its credentials to the client. */
 export async function testProjectSupabaseIntegration(project: string) {
   const { data, error } = await supabase.functions.invoke("command-center", {
     body: { action: "integration-test", project },
   });
   if (error) throw new Error("Não foi possível testar a integração Supabase.");
-  if (!data || data.error) throw new Error(String(data?.error || "Falha ao testar a integração."));
+  if (!data || data.error) throw new Error(String(data?.error || "Falha ao testar integração."));
   return data as { success: boolean; project: string; provider: string; status: number; message: string };
 }
