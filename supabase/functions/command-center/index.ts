@@ -852,6 +852,26 @@ Deno.serve(async (req) => {
     if (action === "integration-test") {
       return json(await testIntegration(user.id, body.project));
     }
+    if (action === "generate-image") {
+      if (typeof body.prompt !== "string" || body.prompt.trim().length < 5 || body.prompt.length > 2500) {
+        return json({error:"Descreva a imagem em até 2.500 caracteres."},400);
+      }
+      const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
+      const openai = await readModelProviderKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      if (!openai) throw new Error("Conecte uma chave OpenAI pelo chat para habilitar a geração de imagens.");
+      const response = await fetchModelWithTimeout("https://api.openai.com/v1/images/generations", {
+        method:"POST",
+        headers:{ Authorization:"Bearer " + openai, "Content-Type":"application/json" },
+        body:JSON.stringify({ model:"gpt-image-1", prompt:body.prompt.trim(), size:"1024x1024", quality:"medium" }),
+      }, 90_000);
+      if (!response.ok) throw new Error("O provedor de imagens recusou a solicitação (" + response.status + "). Verifique o acesso ao modelo e os créditos da conta.");
+      const result = await response.json() as {data?:Array<{b64_json?:string}>};
+      const image = result.data?.[0]?.b64_json;
+      if (typeof image !== "string" || image.length < 100 || image.length > 15_000_000) {
+        throw new Error("O provedor não retornou uma imagem válida ou o arquivo excedeu o limite de segurança.");
+      }
+      return json({ imageDataUrl:"data:image/png;base64," + image, model:"gpt-image-1" });
+    }
     if (action === "chat-openai") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
         return json({error: "Mensagem inválida."}, 400);
