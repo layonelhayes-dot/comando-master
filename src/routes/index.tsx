@@ -138,6 +138,7 @@ export function KsiApp() {
   const [draft, setDraft] = useState("");
   const chatScrollRef = useRef<HTMLElement | null>(null);
   const [messages, setMessages] = useState<Message[]>(initialProjectMessages.map(message => ({ ...message })));
+  const [generatedImages, setGeneratedImages] = useState<Record<string, string>>({});
   const [planReady, setPlanReady] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
