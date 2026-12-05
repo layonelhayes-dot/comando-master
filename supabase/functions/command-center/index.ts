@@ -889,6 +889,7 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
     );
     if (!writeResponse.ok) {
       const rollbackIssues: string[] = [];
+      const partiallyCreatedNames: string[] = [];
       if (plan.toCreate.length) {
         try {
           const verifyResponse = await fetchWithTimeout(
@@ -904,30 +905,13 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
             if (!Array.isArray(currentSecrets) || currentSecrets.some((entry) => !entry || typeof entry.name !== "string")) {
               rollbackIssues.push("a API não permitiu identificar com segurança os secrets criados parcialmente");
             } else {
-              const createdNames = plan.toCreate
+              partiallyCreatedNames.push(...plan.toCreate
                 .filter(({ name }) => currentSecrets.some((entry) => entry.name === name))
-                .map(({ name }) => name);
-              if (createdNames.length) {
-                const cleanupResponse = await fetchWithTimeout(
-                  endpoint,
-                  {
-                    method: "DELETE",
-                    headers: {
-                      Authorization: "Bearer " + credentials.managementToken,
-                      "Content-Type": "application/json",
-                      Accept: "application/json",
-                    },
-                    body: JSON.stringify(createdNames),
-                  },
-                  20_000,
-                  "A limpeza dos novos secrets excedeu o tempo limite.",
-                );
-                if (!cleanupResponse.ok) rollbackIssues.push("não foi possível remover todos os secrets recém-criados");
-              }
+                .map(({ name }) => name));
             }
           }
         } catch {
-          rollbackIssues.push("não foi possível confirmar a limpeza dos secrets recém-criados");
+          rollbackIssues.push("não foi possível confirmar quais secrets novos foram gravados");
         }
       }
       if (replacements.length) {
@@ -952,9 +936,15 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
         }
       }
       if (rollbackIssues.length) {
-        throw new Error("A gravação dos secrets falhou e a recuperação automática ficou incompleta: " + rollbackIssues.join("; ") + ". É necessária intervenção no painel Supabase; os valores não foram exibidos.");
+        throw new Error("A gravação dos secrets falhou e a recuperação automática ficou incompleta: " + rollbackIssues.join("; ") +
+          (partiallyCreatedNames.length ? ". Secrets novos possivelmente gravados: " + partiallyCreatedNames.join(", ") : "") +
+          ". É necessária verificação no painel Supabase; nenhum valor foi exibido.");
       }
-      throw new Error("O Supabase recusou a gravação dos secrets (" + writeResponse.status + "). Verifique a permissão edge_functions_secrets_write e o papel Owner/Administrator da conta. Os valores anteriores foram restaurados e os novos secrets removidos quando necessário.");
+      if (partiallyCreatedNames.length) {
+        throw new Error("A gravação dos secrets falhou (" + writeResponse.status + "), mas alguns secrets novos podem ter sido gravados: " +
+          partiallyCreatedNames.join(", ") + ". Os valores anteriores foram restaurados quando necessário; verifique esses nomes antes de repetir.");
+      }
+      throw new Error("O Supabase recusou a gravação dos secrets (" + writeResponse.status + "). Os valores anteriores foram restaurados quando necessário.");
     }
   }
   const configured = writes.map(({ name }) => name);
