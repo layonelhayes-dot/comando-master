@@ -231,9 +231,9 @@ async function readBlob(token: string, repository: string, sha: string) {
   return new TextDecoder().decode(bytes);
 }
 
-async function getCiContext(token: string, repository: string) {
+async function getCiContext(token: string, repository: string, branch: string) {
   type Run = {id:number;name:string;display_title:string;status:string;conclusion:string|null;html_url:string;created_at:string;head_branch:string;head_sha:string};
-  const data = await github<{workflow_runs:Run[]}>(token, `/repos/${repository}/actions/runs?per_page=8`);
+  const data = await github<{workflow_runs:Run[]}>(token, `/repos/${repository}${githubActionsRunsPath(branch)}`);
   const runs = data.workflow_runs ?? [];
   const details: string[] = [];
   for (const run of runs.slice(0, 3)) {
@@ -285,7 +285,7 @@ async function getCiContext(token: string, repository: string) {
 
 async function analyze(project: string, request: string, keys: {github: string; openai: string; gemini: string}, context = "", requestedBranch?: string) {
   const repo = await getRepository(keys.github, project, requestedBranch);
-  const ciContext = await getCiContext(keys.github, repo.repository);
+  const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
   const geminiAnalysis = await runGeminiSupplement(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path));
   const ext = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
@@ -325,7 +325,7 @@ async function analyze(project: string, request: string, keys: {github: string; 
 async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string}, context = "", requestedBranch?: string) {
   const repo = await getRepository(keys.github, project, requestedBranch);
   const paths = repo.tree.map(x => x.path);
-  const ciContext = await getCiContext(keys.github, repo.repository);
+  const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
   const geminiAnalysis = await runGeminiSupplement(keys.gemini, project, contextualRequest, paths);
   const candidates = repo.tree.filter(x => x.type === "blob" &&

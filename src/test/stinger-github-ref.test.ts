@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { githubBranchRefPath } from "../../supabase/functions/command-center/github-ref";
+import { githubActionsRunsPath, githubBranchRefPath } from "../../supabase/functions/command-center/github-ref";
 
 describe("STINGER GitHub branch ref paths", () => {
   it("preserves nested branch separators for GitHub API routes", () => {
@@ -22,5 +22,16 @@ describe("STINGER GitHub branch ref paths", () => {
     ]) {
       expect(() => githubBranchRefPath(branch), branch).toThrow("Nome de branch inválido.");
     }
+  });
+});
+
+describe("STINGER branch-scoped CI evidence", () => {
+  it("queries only workflow runs for the selected branch", () => {
+    expect(githubActionsRunsPath("android/local-native-app"))
+      .toBe("/actions/runs?branch=android%2Flocal-native-app&per_page=8");
+  });
+
+  it("rejects unsafe branch names before building the CI query", () => {
+    expect(() => githubActionsRunsPath("../main")).toThrow("Nome de branch inválido.");
   });
 });

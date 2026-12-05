@@ -17,3 +17,9 @@ export function githubBranchRefPath(branch: string): string {
   }
   return value.split("/").map(encodeURIComponent).join("/");
 }
+
+/** Keep CI evidence scoped to the branch currently selected by STINGER. */
+export function githubActionsRunsPath(branch: string): string {
+  const safeBranch = githubBranchRefPath(branch);
+  return `/actions/runs?branch=${encodeURIComponent(safeBranch)}&per_page=8`;
+}
