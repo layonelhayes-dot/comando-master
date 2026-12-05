@@ -12,7 +12,7 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
-import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
+import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";\nimport { inspectArchive, createArchive, extractOfficeText } from "./file-processing.ts";\nimport { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
 
 
 const corsHeaders = {
@@ -1128,7 +1128,7 @@ Deno.serve(async (req) => {
     if (authError || !user?.id) {
       return json({error: "Sessão inválida ou expirada. Entre novamente no KSI."}, 401);
     }
-    const body = await parseJsonRequest(req, 64 * 1024);
+    const body = await parseJsonRequest(req, 8 * 1024 * 1024);
     const action = body.action;
     // All KSI capabilities are equal for every approved member. The membership
     // check is server-side and uses the service role; client metadata is never trusted.
