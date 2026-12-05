@@ -32,9 +32,12 @@ export function normalizePullRequestChecks(input: {
   // should determine the aggregate (a successful rerun clears an old failure).
   const latestWorkflows = workflows.filter((item, index) =>
     workflows.findIndex(candidate => candidate.name === item.name) === index);
-  const hasFailedWorkflow = latestWorkflows.some(item =>
+  // Check Runs are GitHub's canonical aggregate when present. Workflow runs
+  // are a fallback only; mixing both can let an unrelated/older run override
+  // the authoritative check-run result.
+  const hasFailedWorkflow = checks.length === 0 && latestWorkflows.some(item =>
     item.status === "completed" && ["failure","timed_out","action_required","cancelled","startup_failure","stale"].includes(item.conclusion ?? ""));
-  const hasPendingWorkflow = latestWorkflows.some(item => item.status !== "completed");
+  const hasPendingWorkflow = checks.length === 0 && latestWorkflows.some(item => item.status !== "completed");
   const hasPendingCheck = checkRuns.some(item => item.status !== "completed");
   const aggregateStatus = hasFailedCheck || hasFailedWorkflow || commitState === "failure" || commitState === "error" ? "failure" :
     hasPendingCheck || hasPendingWorkflow || !checkRuns.length ? "pending" :
