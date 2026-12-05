@@ -54,12 +54,12 @@ export const STINGER_PROVIDER_SETUP: Record<StingerCredentialProvider, {
 };
 
 export function detectStingerCredentialNeed(request: string): StingerCredentialProvider | null {
-  if (/\\b(?:vercel)\\b/i.test(request) && /\\b(?:deploy|projeto|projetos|hosped|dom[ií]nio|deployment|listar|consult)/i.test(request)) return "vercel";
-  if (/\\brender\\b/i.test(request) && /\\b(?:deploy|servi[cç]o|servi[cç]os|hosped|listar|consult|infraestrutura)/i.test(request)) return "render";
-  if (/\\b(?:tavily|pesquis|buscar|busque|procure|internet|web|not[ií]cia|fontes|site oficial)\\b/i.test(request) && /\\b(?:pesquis|buscar|busque|procure|internet|web|not[ií]cia|fontes|site oficial)\\b/i.test(request)) return "tavily";
-  if (/\\b(?:github|reposit[oó]rio|pull request|workflow|branch|commit)\\b/i.test(request)) return "github";
-  if (/\\b(?:supabase)\\b/i.test(request)) return "supabase";
-  if (/\\b(?:gemini|google ai)\\b/i.test(request)) return "gemini";
-  if (/\\b(?:gerar|criar|editar|modificar)\\b[\\s\\S]{0,40}\\b(?:imagem|ilustra[cç][aã]o|foto|arte)\\b|\\b(?:imagem|ilustra[cç][aã]o|foto)\\b[\\s\\S]{0,40}\\b(?:gerar|criar|editar|modificar)\\b/i.test(request)) return "openai";
+  if (/\bvercel\b/i.test(request) && /\b(?:deploy|projeto|projetos|hosped|dom[ií]nio|deployment|listar|consult)\b/i.test(request)) return "vercel";
+  if (/\brender\b/i.test(request) && /\b(?:deploy|servi[cç]o|servi[cç]os|hosped|listar|consult|infraestrutura)\b/i.test(request)) return "render";
+  if (/\b(?:pesquis|buscar|busque|procure|internet|web|not[ií]cia|fontes|site oficial)\b/i.test(request)) return "tavily";
+  if (/\b(?:github|reposit[oó]rio|pull request|workflow|branch|commit)\b/i.test(request)) return "github";
+  if (/\bsupabase\b/i.test(request)) return "supabase";
+  if (/\b(?:gemini|google ai)\b/i.test(request)) return "gemini";
+  if (/\b(?:gerar|criar|editar|modificar)\b[\s\S]{0,40}\b(?:imagem|ilustra[cç][aã]o|foto|arte)\b|\b(?:imagem|ilustra[cç][aã]o|foto)\b[\s\S]{0,40}\b(?:gerar|criar|editar|modificar)\b/i.test(request)) return "openai";
   return null;
 }
