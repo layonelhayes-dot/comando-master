@@ -9,12 +9,9 @@ export type SupabaseCredentialBundle = {
 
 export type ApiCredentialBundle = { apiKey: string };
 export type IntegrationProvider = "supabase" | "openai" | "gemini";
-export type ParsedIntegrationMessage = {
-  provider: IntegrationProvider;
-  credentials: SupabaseCredentialBundle | ApiCredentialBundle;
-  sanitizedMessage: string;
-  missingFields: string[];
-};
+export type ParsedIntegrationMessage =
+  | { provider: "supabase"; credentials: SupabaseCredentialBundle; sanitizedMessage: string; missingFields: string[] }
+  | { provider: "openai" | "gemini"; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] };
 
 function capture(message: string, patterns: RegExp[]): { value: string; match: string } | null {
   for (const pattern of patterns) {
@@ -24,23 +21,23 @@ function capture(message: string, patterns: RegExp[]): { value: string; match: s
   return null;
 }
 
-const credentialLine = /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\\s-]*(?:URL|PUBLISHABLE[_\\s-]*KEY|SECRET[_\\s-]*KEY|ACCESS[_\\s-]*TOKEN)|PROJECT[_\\s-]*URL|URL[_\\s-]*DO[_\\s-]*PROJETO|PUBLISHABLE[_\\s-]*KEY|ANON[_\\s-]*KEY|PUBLIC[_\\s-]*KEY|SECRET[_\\s-]*KEY|SERVICE[_\\s-]*ROLE(?:[_\\s-]*KEY)?|CHAVE\\s+P[UÚ]BLICA|CHAVE\\s+PUBLICA|CHAVE\\s+SECRETA|TOKEN\\s+DE\\s+GERENCIAMENTO|MANAGEMENT[_\\s-]*TOKEN|PERSONAL[_\\s-]*ACCESS[_\\s-]*TOKEN)\\s*[:=].*$/i;
+const credentialLine = /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\s-]*(?:URL|PUBLISHABLE[_\s-]*KEY|SECRET[_\s-]*KEY|ACCESS[_\s-]*TOKEN)|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|SECRET[_\s-]*KEY|SERVICE[_\s-]*ROLE(?:[_\s-]*KEY)?|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA|CHAVE\s+SECRETA|TOKEN\s+DE\s+GERENCIAMENTO|MANAGEMENT[_\s-]*TOKEN|PERSONAL[_\s-]*ACCESS[_\s-]*TOKEN)\s*[:=].*$/i;
 
 export function extractSupabaseCredentials(message: string): ParsedIntegrationMessage | null {
   const url = capture(message, [
-    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\\s-]*URL|PROJECT[_\\s-]*URL|URL[_\\s-]*DO[_\\s-]*PROJETO|PROJECT\\s*URL|URL)\\s*[:=]\\s*(https?:\\/\\/[^\\s]+)/i,
+    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\s-]*URL|PROJECT[_\s-]*URL|URL[_\s-]*DO[_\s-]*PROJETO|PROJECT\s*URL|URL)\s*[:=]\s*(https?:\/\/[^\s]+)/i,
   ]);
   const publishable = capture(message, [
-    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\\s-]*(?:PUBLISHABLE[_\\s-]*KEY|ANON[_\\s-]*KEY)|PUBLISHABLE[_\\s-]*KEY|ANON[_\\s-]*KEY|PUBLIC[_\\s-]*KEY|CHAVE\\s+P[UÚ]BLICA|CHAVE\\s+PUBLICA)\\s*[:=]\\s*(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
+    /(?:(?:VITE_|NEXT_PUBLIC_)?SUPABASE[_\s-]*(?:PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY)|PUBLISHABLE[_\s-]*KEY|ANON[_\s-]*KEY|PUBLIC[_\s-]*KEY|CHAVE\s+P[UÚ]BLICA|CHAVE\s+PUBLICA)\s*[:=]\s*(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
   ]);
   const secret = capture(message, [
-    /(?:SUPABASE[_\\s-]*SECRET[_\\s-]*KEY|SECRET[_\\s-]*KEY|SERVICE[_\\s-]*ROLE[_\\s-]*KEY|SERVICE[_\\s-]*ROLE|CHAVE\\s+SECRETA)\\s*[:=]\\s*(sb_secret_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
+    /(?:SUPABASE[_\s-]*SECRET[_\s-]*KEY|SECRET[_\s-]*KEY|SERVICE[_\s-]*ROLE[_\s-]*KEY|SERVICE[_\s-]*ROLE|CHAVE\s+SECRETA)\s*[:=]\s*(sb_secret_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)/i,
   ]);
   const management = capture(message, [
-    /(?:SUPABASE[_\\s-]*ACCESS[_\\s-]*TOKEN|MANAGEMENT[_\\s-]*TOKEN|PERSONAL[_\\s-]*ACCESS[_\\s-]*TOKEN|TOKEN\\s+DE\\s+GERENCIAMENTO)\\s*[:=]\\s*(sbp_[A-Za-z0-9_-]+)/i,
+    /(?:SUPABASE[_\s-]*ACCESS[_\s-]*TOKEN|MANAGEMENT[_\s-]*TOKEN|PERSONAL[_\s-]*ACCESS[_\s-]*TOKEN|TOKEN\s+DE\s+GERENCIAMENTO)\s*[:=]\s*(sbp_[A-Za-z0-9_-]+)/i,
   ]);
 
-  const hasCredentialLine = message.split("\\n").some(line => credentialLine.test(line));
+  const hasCredentialLine = message.split("\n").some(line => credentialLine.test(line));
   if (!hasCredentialLine) return null;
 
   const rawUrl = url?.value ?? "";
@@ -63,9 +60,9 @@ export function extractSupabaseCredentials(message: string): ParsedIntegrationMe
     ...(secret ? { secretKey: secret.value } : {}),
     ...(management ? { managementToken: management.value } : {}),
   };
-  const sanitizedMessage = message.split("\\n").map(line =>
+  const sanitizedMessage = message.split("\n").map(line =>
     credentialLine.test(line) ? "[CREDENCIAL SUPABASE RECEBIDA E OCULTADA]" : line
-  ).join("\\n");
+  ).join("\n");
   return { provider: "supabase", credentials, sanitizedMessage, missingFields };
 }
 
@@ -75,8 +72,8 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
   if (supabaseCredentials) return supabaseCredentials;
 
   const providers: Array<{provider: "openai" | "gemini"; label: RegExp; token: RegExp}> = [
-    { provider: "openai", label: /(?:OPENAI[_\\s-]*API[_\\s-]*KEY|OPENAI[_\\s-]*KEY|CHAVE[_\\s-]*OPENAI)\\s*[:=]\\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\\b/ },
-    { provider: "gemini", label: /(?:GEMINI[_\\s-]*(?:API[_\\s-]*)?KEY|GOOGLE[_\\s-]*AI[_\\s-]*KEY|CHAVE[_\\s-]*GEMINI)\\s*[:=]\\s*(AIza[0-9A-Za-z_-]{30,})/i, token: /\\bAIza[0-9A-Za-z_-]{30,}\\b/ },
+    { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/ },
+    { provider: "gemini", label: /(?:GEMINI[_\s-]*(?:API[_\s-]*)?KEY|GOOGLE[_\s-]*AI[_\s-]*KEY|CHAVE[_\s-]*GEMINI)\s*[:=]\s*(AIza[0-9A-Za-z_-]{30,})/i, token: /\bAIza[0-9A-Za-z_-]{30,}\b/ },
   ];
 
   for (const candidate of providers) {
