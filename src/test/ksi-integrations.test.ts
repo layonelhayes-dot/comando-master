@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractSupabaseCredentials } from "../lib/ksi-integrations";
+import { extractIntegrationCredentials, extractSupabaseCredentials } from "../lib/ksi-integrations";
 
 describe("KSI chat credential intake", () => {
   it("extracts labeled Supabase credentials and redacts them before chat history", () => {
@@ -49,5 +49,28 @@ describe("KSI chat credential intake", () => {
 
   it("does not intercept ordinary chat messages", () => {
     expect(extractSupabaseCredentials("Crie um app com login e painel administrativo.")).toBeNull();
+  });
+});
+
+describe("STINGER model API key intake", () => {
+  it("recognizes a standalone OpenAI key and removes it from the chat text", () => {
+    const key = "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("openai");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+    expect(parsed?.sanitizedMessage).toContain("[CHAVE DE API OCULTADA]");
+  });
+
+  it("recognizes a labeled Gemini key and redacts it before persistence", () => {
+    const key = "AIza1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const parsed = extractIntegrationCredentials("GEMINI_API_KEY=" + key);
+    expect(parsed?.provider).toBe("gemini");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
+
+  it("does not mistake ordinary text for a provider key", () => {
+    expect(extractIntegrationCredentials("Quero conectar o GitHub ao STINGER.")).toBeNull();
   });
 });
