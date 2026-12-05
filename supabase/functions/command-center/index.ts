@@ -5,7 +5,7 @@ import { validateIntegrationProject } from "./integration-project.ts";
 import { normalizePullRequestChecks } from "./pr-checks.ts";
 import { githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
-import { parseJsonRequest, RequestValidationError } from "./http-guards.ts";
+import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -84,10 +84,7 @@ async function readGitHubJobLog(token: string, repository: string, jobId: number
   const lines = Object.entries(archive)
     .filter(([name, bytes]) => !name.endsWith("/") && bytes.byteLength <= 1_000_000)
     .flatMap(([, bytes]) => strFromU8(bytes).split(/\r?\n/))
-    .map(line => line
-      .replace(/gh[pousr]_[A-Za-z0-9]{20,}/g, "[REDACTED_GITHUB_TOKEN]")
-      .replace(/sb_secret_[A-Za-z0-9_-]{16,}/g, "[REDACTED_SUPABASE_SECRET]")
-      .replace(/sbp_[A-Za-z0-9_-]{16,}/g, "[REDACTED_SUPABASE_TOKEN]"));
+    .map(line => redactLogSecrets(line));
   const errors = lines.filter(line => /error:|error |failed|failure|exception|fatal|caused by:|timed out|denied|not found/i.test(line));
   return (errors.length ? errors.slice(-35) : lines.slice(-35)).join("\n").slice(-8_000);
 }
@@ -184,10 +181,13 @@ async function getRepository(token: string, project: string, requestedBranch?: s
   const repo = await github<{default_branch: string; archived?: boolean}>(token, `/repos/${repository}`);
   if (repo.archived) throw new Error("Este repositório está arquivado e não aceita alterações.");
   const branch = typeof requestedBranch === "string" && requestedBranch.trim() ? requestedBranch.trim() : repo.default_branch;
-  if (branch.length > 200 || !/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("/") || branch.includes("..") || branch.includes("//")) {
+  let branchPath: string;
+  try {
+    branchPath = githubBranchRefPath(branch);
+  } catch {
     throw new Error("Nome de branch inválido.");
   }
-  const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${branch.split("/").map(encodeURIComponent).join("/")}`);
+  const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${branchPath}`);
   const commit = await github<{tree: {sha: string}}>(token, `/repos/${repository}/git/commits/${ref.object.sha}`);
   const tree = await github<{tree: Array<{path: string; type: string; sha: string; size?: number}>; truncated?: boolean}>(token, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
   if (tree.truncated) throw new Error("O GitHub truncou a árvore do repositório; não é seguro continuar.");
@@ -933,8 +933,9 @@ Deno.serve(async (req) => {
         const workflowId = Number(body.workflowId);
         if (!Number.isInteger(workflowId) || workflowId <= 0) return json({error:"Workflow inválido."},400);
         const dispatchRef = typeof body.ref === "string" ? body.ref : repo.branch;
-        if (!/^[A-Za-z0-9._/-]{1,200}$/.test(dispatchRef) || dispatchRef.startsWith("/") ||
-            dispatchRef.includes("..") || dispatchRef.includes("//")) {
+        try {
+          githubBranchRefPath(dispatchRef);
+        } catch {
           return json({error:"Branch de execução inválida."},400);
         }
         const inputs = body.inputs == null ? {} : body.inputs;

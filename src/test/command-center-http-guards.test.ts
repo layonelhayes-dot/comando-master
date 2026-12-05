@@ -43,3 +43,21 @@ describe("STINGER bounded JSON request parser", () => {
     await expect(parseJsonRequest(oversized, 10)).rejects.toMatchObject({ status: 413 });
   });
 });
+
+describe("STINGER log secret redaction", () => {
+  it("redacts provider keys and bearer tokens before diagnostics are shared", async () => {
+    const { redactLogSecrets } = await import("../../supabase/functions/command-center/http-guards");
+    const line = "sk-abcdefghijklmnopqrstuvwxyz123456 Bearer abcdefghijklmnopqrstuvwxyz123456";
+    const safe = redactLogSecrets(line);
+    expect(safe).not.toContain("sk-abcdefghijklmnopqrstuvwxyz123456");
+    expect(safe).not.toContain("abcdefghijklmnopqrstuvwxyz123456");
+    expect(safe).toContain("[REDACTED_OPENAI_KEY]");
+    expect(safe).toContain("Bearer [REDACTED]");
+  });
+
+  it("redacts Google, Resend and Supabase tokens", async () => {
+    const { redactLogSecrets } = await import("../../supabase/functions/command-center/http-guards");
+    const safe = redactLogSecrets("AIza123456789012345678901234567890123 re_123456789012345678901234 sb_secret_12345678901234567890");
+    expect(safe).not.toMatch(/AIza|re_123|sb_secret_/);
+  });
+});
