@@ -1338,6 +1338,44 @@ Deno.serve(async (req) => {
       return json({summary:parsed.summary ?? "Especificação nativa criada.",limitations:Array.isArray(parsed.limitations)?parsed.limitations.filter(x=>typeof x==="string").slice(0,12):[],
         appSpec,screenCount:parsed.spec.screens.length});
     }
+    if (action === "github-create-repository") {
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const description = typeof body.description === "string" ? body.description.trim() : "";
+      if (!/^[A-Za-z0-9._-]{1,100}$/.test(name) || name === "." || name === "..") {
+        return json({ error: "Nome de repositório inválido. Use até 100 caracteres: letras, números, ponto, hífen ou sublinhado." }, 400);
+      }
+      if (description.length > 350) return json({ error: "A descrição deve ter no máximo 350 caracteres." }, 400);
+      if (body.private != null && typeof body.private !== "boolean") return json({ error: "A opção de privacidade deve ser booleana." }, 400);
+      if (body.autoInit != null && typeof body.autoInit !== "boolean") return json({ error: "A opção de inicialização deve ser booleana." }, 400);
+      const created = await github<{
+        name: string; full_name: string; private: boolean; html_url: string;
+        default_branch: string; description?: string | null; created_at: string;
+      }>(githubToken, "/user/repos", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          description,
+          private: body.private === true,
+          auto_init: body.autoInit !== false,
+          gitignore_template: typeof body.gitignoreTemplate === "string" && /^[A-Za-z0-9_-]{1,50}$/.test(body.gitignoreTemplate)
+            ? body.gitignoreTemplate
+            : undefined,
+        }),
+      });
+      return json({
+        success: true,
+        repository: {
+          name: created.name,
+          fullName: created.full_name,
+          private: created.private,
+          url: created.html_url,
+          defaultBranch: created.default_branch,
+          description: created.description ?? "",
+          createdAt: created.created_at,
+        },
+        message: "Repositório criado no GitHub.",
+      }, 201);
+    }
     if (action === "github-repositories") {
       // Inclui repositórios próprios, de colaboradores e de organizações
       // aos quais o token conectado tem acesso, inclusive privados.
