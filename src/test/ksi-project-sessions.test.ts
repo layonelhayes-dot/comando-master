@@ -38,6 +38,13 @@ describe("KSI project session isolation", () => {
     expect(archived.attachments.every(name => name.length <= 200)).toBe(true);
   });
 
+  it("preserves a pending provider setup task only in its originating project", () => {
+    const current = { ...session("KSI history"), pendingSetupRequest: "Pesquise os preços" };
+    const result = switchKsiProjectSession({}, "owner-a/ksi", "owner-b/other", current);
+    expect(result.sessions["owner-a/ksi"].pendingSetupRequest).toBe("Pesquise os preços");
+    expect(result.activeSession).toBeNull();
+  });
+
   it("keeps only the five most recently archived projects", () => {
     let sessions: Record<string, KsiProjectSession> = {};
     for (let index = 0; index < 7; index++) {
