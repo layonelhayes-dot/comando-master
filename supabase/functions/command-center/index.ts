@@ -369,7 +369,8 @@ async function execute(project: string, request: string, keys: {github: string; 
   const result = parseStingerModelJson<{summary?: string; files?: Array<{path: string; content: string}>}>(raw, "geração de arquivos");
   if (!Array.isArray(result.files) || result.files.length === 0) throw new Error(result.summary || "Nenhuma alteração foi proposta.");
   if (result.files.length > MAX_CHANGED_FILES) throw new Error("Limite de 8 arquivos por execução excedido.");
-  const existing = new Set(paths);
+  const existingPaths = new Set(paths);
+  const suppliedPaths = new Set(currentFiles.map(file => file.path));
   const validatedFiles = validateStingerGeneratedFiles(result.files, {
     existingPaths,
     suppliedPaths,
