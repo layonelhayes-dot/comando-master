@@ -83,8 +83,8 @@ export async function generateKsiNativeSpec(appName:string,request:string):Promi
   return invokeCommandCenter({action:"ksic-generate-spec",appName,request});
 }
 
-/** Conversa direta com o agente Gemini, sem executar alterações no repositório. */
-export async function converseWithGemini({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
+/** Conversa com o agente master STINGER; OpenAI é primário e Gemini é contingência. */
+export async function converseWithStinger({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
 }
 
