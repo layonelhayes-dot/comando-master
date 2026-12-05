@@ -83,6 +83,10 @@ export async function generateKsiNativeSpec(appName:string,request:string):Promi
   return invokeCommandCenter({action:"ksic-generate-spec",appName,request});
 }
 
+/** Gera uma imagem com a chave OpenAI protegida no cofre do usuário. */
+export async function generateStingerImage(project:string,prompt:string):Promise<{imageDataUrl:string;model:string}> {
+  return invokeCommandCenter({action:"generate-image",project,prompt});
+}
 /** Conversa com o agente master STINGER; OpenAI é primário e Gemini é contingência. */
 export async function converseWithStinger({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
