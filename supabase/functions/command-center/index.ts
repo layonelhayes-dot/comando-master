@@ -11,7 +11,7 @@ import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./ht
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
-import { buildDeploymentSecretEntries, buildProviderSecretEntries, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider } from "./integration-config.ts";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
 
 
 const corsHeaders = {
@@ -1114,19 +1114,11 @@ Deno.serve(async (req) => {
           headers:{ Authorization:"Bearer " + token, Accept:"application/json" },
         }, 20_000);
         if (!response.ok) throw new Error("A API do Render recusou a conexão (" + response.status + ").");
-        const data = await response.json() as Array<{
-          cursor?: string;
-          id?: string; name?: string; type?: string;
-          service?: {id?:string;name?:string;type?:string};
-        }>;
+        const data = await response.json() as RenderServiceListEntry[];
         if (!Array.isArray(data)) throw new Error("A API do Render retornou uma lista de serviços inválida.");
-        for (const entry of data) {
-          const item = entry.service ?? entry;
-          if (item.id) services.push({ id:item.id, name:item.name ?? "Serviço", type:item.type ?? "Não informado" });
-        }
-        const nextCursor = data[data.length - 1]?.cursor;
-        if (data.length < 100 || !nextCursor) return json({ services });
-        if (nextCursor === cursor) throw new Error("A paginação de serviços do Render não avançou; consulta interrompida.");
+        services.push(...normalizeRenderServicePage(data));
+        const nextCursor = getNextRenderServiceCursor(data, cursor, 100);
+        if (!nextCursor) return json({ services });
         cursor = nextCursor;
       }
       throw new Error("A conta Render excede o limite seguro de páginas consultadas. Informe o ID do serviço diretamente.");
