@@ -77,6 +77,26 @@ Deno.serve(async req => {
     const password = typeof body.password === "string" ? body.password : "";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 128) return json({ error: "Informe um e-mail válido e senha com pelo menos 8 caracteres." }, 400);
     if (!resend) return json({ error: "O envio de e-mails ainda não foi configurado." }, 503);
+
+    // Signup is public and uses the server service role. Apply atomic limits
+    // by normalized email and, when supplied by the gateway, source IP.
+    const clientIp = req.headers.get("cf-connecting-ip") ??
+      req.headers.get("x-real-ip") ??
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+    const signupLimits = [
+      { key: `email:${email}`, maxAttempts: 5, windowSeconds: 86400 },
+      ...(clientIp ? [{ key: `ip:${clientIp}`, maxAttempts: 20, windowSeconds: 3600 }] : []),
+    ];
+    for (const limit of signupLimits) {
+      const { data: allowed, error: limitError } = await admin.rpc("ksi_consume_signup_limit", {
+        p_bucket_key: await digest(limit.key),
+        p_max_attempts: limit.maxAttempts,
+        p_window_seconds: limit.windowSeconds,
+      });
+      if (limitError) throw new Error("Não foi possível validar o limite de solicitações. Tente novamente.");
+      if (allowed !== true) return json({ error: "Muitas tentativas de cadastro. Aguarde antes de tentar novamente." }, 429);
+    }
+
     const { data: created, error: createError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
     if (createError || !created.user) return json({ error: createError?.message ?? "Não foi possível criar a conta." }, 400);
     const userId = created.user.id;
