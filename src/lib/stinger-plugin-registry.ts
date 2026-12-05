@@ -12,7 +12,7 @@ export type StingerPluginDefinition = {
   id: StingerPluginId;
   name: string;
   description: string;
-  credentialProvider?: "openai" | "gemini" | "github" | "supabase";
+  credentialProvider?: "openai" | "gemini" | "github" | "supabase" | "tavily";
   requiresConfirmation: "never" | "critical-actions-only";
   availability: "implemented" | "planned";
 };
@@ -25,7 +25,7 @@ export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   { id:"image-generation", name:"Geração de imagens", description:"Criação de imagens no próprio chat usando OpenAI", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"vercel", name:"Vercel", description:"Projetos, deployments, domínios e logs", requiresConfirmation:"critical-actions-only", availability:"planned" },
   { id:"render", name:"Render", description:"Serviços, infraestrutura, deployments e logs", requiresConfirmation:"critical-actions-only", availability:"planned" },
-  { id:"web-search", name:"Pesquisa na web", description:"Pesquisa externa e links direcionados", requiresConfirmation:"never", availability:"planned" },
+  { id:"web-search", name:"Pesquisa na web", description:"Pesquisa externa e links direcionados com fontes HTTPS", credentialProvider:"tavily", requiresConfirmation:"never", availability:"implemented" },
 ] as const;
 
 export function isStingerPluginConnected(
