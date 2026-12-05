@@ -83,7 +83,7 @@ export function KsiSharedChat() {
     }
   };
 
-  return <div style={{ position: "fixed", right: 14, bottom: 14, zIndex: 120, color: "#eaffef", fontFamily: "system-ui,sans-serif" }}>
+  return <div className="ksi-shared-chat-launcher" style={{ position: "fixed", right: 14, bottom: 14, zIndex: 120, color: "#eaffef", fontFamily: "system-ui,sans-serif" }}>
     {open && <section style={{ width: "min(360px, calc(100vw - 28px))", height: "min(440px, calc(100dvh - 100px))", display: "flex", flexDirection: "column", border: "1px solid #00ff6680", borderRadius: 16, background: "rgba(4,15,8,.98)", boxShadow: "0 0 24px #00ff6630", overflow: "hidden", marginBottom: 10 }}>
       <header style={{ padding: "12px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #00ff6630", color: "#9dffb8", fontWeight: 700, fontSize: 12, letterSpacing: 1 }}>
         <span>CHAT COMPARTILHADO KSI</span><button onClick={() => setOpen(false)} aria-label="Fechar chat" style={{ border: 0, background: "transparent", color: "#baffd0" }}><X size={18}/></button>
