@@ -1,5 +1,7 @@
 # Arquitetura funcional do ecossistema KSI
 
+A toolchain de desenvolvimento e build é composta por Vite, TanStack Start, React, Tailwind CSS e Nitro usando integrações oficiais. O runtime, o build e os artefatos não dependem de um editor ou serviço externo de criação de aplicativos.
+
 ## 1. Identidade dos componentes
 
 O ecossistema possui três componentes especializados. Suas responsabilidades são independentes e complementares; não devem ser misturadas.

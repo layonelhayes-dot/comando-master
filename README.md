@@ -8,23 +8,24 @@ KSI é a plataforma principal do ecossistema. Ela reúne o agente de desenvolvim
 
 - **KSI:** plataforma principal e ambiente de integração/execução.
 - **STINGER:** agente de desenvolvimento. Interpreta solicitações, planeja, cria e modifica código, configura integrações e APIs autorizadas, executa testes, diagnostica falhas e corrige projetos. O objetivo é que consiga conduzir o ciclo completo de desenvolvimento de um aplicativo.
-- **KS-C (KS-C):** camada de empacotamento nativo baseada em Capacitor. Recebe o projeto web desenvolvido, gera os recursos Android, sincroniza plugins e bridges nativas e participa da geração do APK instalável. Não é o agente que decide ou escreve o projeto por conta própria.
+- **KS-C:** pipeline de empacotamento multiplataforma baseado em Capacitor. Recebe do STINGER o projeto publicado no GitHub e gera pacotes nativos: APK/AAB para Android, IPA para iOS e instalador Windows por meio de um adaptador desktop como Tauri ou Electron. Não cria a aplicação nem substitui o STINGER.
 
-O fluxo-alvo é: **usuário → STINGER (planejar e desenvolver) → validação e configuração segura → KS-C/Capacitor (empacotar e integrar recursos nativos) → APK Android**. STINGER pode iterar com testes e correções antes de entregar o pacote final.
+O fluxo-alvo é: **usuário → STINGER (planejar, desenvolver, testar e publicar no GitHub) → KS-C (fixar o commit, empacotar e validar por plataforma) → aplicativo instalável**. Android e iOS usam Capacitor; Windows exige um adaptador desktop. STINGER pode iterar com testes e correções antes de solicitar o build final.
 
 Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para responsabilidades, limites de segurança e critérios de conclusão.
 
 ## Aplicativo Android
 
-O aplicativo Android é empacotado com Capacitor. A interface web é compilada localmente para os arquivos do app e carregada do próprio pacote instalado, sem depender de uma página hospedada na Lovable para renderizar a tela principal.
+O aplicativo Android é empacotado com Capacitor. A interface web é compilada localmente e carregada do próprio pacote instalado; o build e a execução não dependem de uma plataforma externa de criação ou preview.
 
 > A conexão com Supabase, GitHub e provedores de IA ainda exige internet. Chaves privadas e tokens de integração devem permanecer no servidor ou em cofres seguros, nunca embutidos no APK.
 
 ## Tecnologias
 
 - React e TypeScript
-- Vite
-- Capacitor para Android
+- Vite e TanStack Start com plugins oficiais
+- Nitro para o runtime de servidor
+- Capacitor para Android e iOS; adaptador desktop para Windows
 - Supabase para serviços de backend
 - GitHub Actions para automação de build
 
