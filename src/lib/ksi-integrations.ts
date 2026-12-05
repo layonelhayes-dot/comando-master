@@ -82,8 +82,8 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
 
   for (const candidate of providers) {
     const labeled = capture(message, [candidate.label]);
-    const standalone = message.trim().match(new RegExp("^" + candidate.token.source + "$", "i"));
-    const value = labeled?.value ?? standalone?.[0] ?? "";
+    const detected = message.match(candidate.token);
+    const value = labeled?.value ?? detected?.[0] ?? "";
     if (!value) continue;
     const sanitizedMessage = message.replaceAll(value, "[CHAVE DE API OCULTADA]");
     return {
