@@ -97,7 +97,7 @@ export function KsiSharedChat() {
         {messages.length === 0 && <p style={{ color: "#89a894", fontSize: 12, textAlign: "center" }}>O espaço da equipe está pronto. Envie a primeira mensagem.</p>}
         {messages.map(message => <article key={message.id} style={{ alignSelf: message.author_id === userId ? "flex-end" : "flex-start", maxWidth: "88%", padding: "8px 11px", borderRadius: 12, background: message.author_id === userId ? "#064323" : "#102218", border: "1px solid #00ff6630" }}>
           <div style={{ color: "#83ffa7", fontSize: 9, marginBottom: 4 }}>{message.author_id === userId ? "VOCÊ" : `MEMBRO · ${message.author_id.slice(0, 8)}`} · {new Date(message.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</div>
-          <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, lineHeight: 1.5 }}>{message.body}</div>
+          <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, lineHeight: 1.5 }}>{redactSensitiveValues(message.body)}</div>
         </article>)}
       </div>
       {error && <p role="alert" style={{ color: "#ffaaaa", fontSize: 10, padding: "0 12px" }}>{error}</p>}
