@@ -11,7 +11,6 @@ const TOKEN_PATTERNS = [
   /\bsbp_[A-Za-z0-9_-]{16,}\b/g,
   /\bsb_secret_[A-Za-z0-9_-]{16,}\b/g,
   /\bsb_publishable_[A-Za-z0-9_-]{16,}\b/g,
-  /\bAIza[0-9A-Za-z_-]{30,}\b/g,
   /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
   /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
   /\bwhsec_[A-Za-z0-9]{16,}\b/g,
