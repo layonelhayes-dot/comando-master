@@ -82,3 +82,11 @@ describe("STINGER model API key intake", () => {
     expect(parsed?.credentials).toEqual({ apiKey: key });
     expect(parsed?.sanitizedMessage).not.toContain(key);
   });
+
+  it("recognizes a standalone Tavily search key", () => {
+    const key = "tvly-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("tavily");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
