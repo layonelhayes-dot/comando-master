@@ -23,6 +23,7 @@ export function switchKsiProjectSession(
     })),
     pendingRequest: currentSession.pendingRequest.slice(0, MAX_ARCHIVED_MESSAGE_LENGTH),
     attachments: currentSession.attachments.slice(0, 10).map(name => name.slice(0, 200)),
+    pendingSetupRequest: (currentSession.pendingSetupRequest ?? "").slice(0, MAX_ARCHIVED_MESSAGE_LENGTH),
   }]);
   return {
     sessions: Object.fromEntries(remaining.slice(-MAX_ARCHIVED_PROJECTS)),
