@@ -78,6 +78,16 @@ Files: review .github/workflows/ksi-pr-validation.yml; review .github/workflows/
 6. **Real-world permissions and load:** verify the actual GitHub token scopes and observe a longer-running generation/repair cycle. Confirm no credential is written into source, APK, or chat history.
 
 These are not simulated by CI; they require your real provider accounts, GitHub permissions, and Android device.
+### Task 7: Verify saved provider credentials without changing remote resources
+Files: create supabase/functions/command-center/provider-health.ts; modify supabase/functions/command-center/index.ts; modify src/lib/ksi-integrations.ts; modify src/routes/index.tsx; modify src/test/ksi-integrations.test.ts; create docs/stinger-provider-health-checks.md
+- [x] Add read-only GET health checks for OpenAI, Gemini, GitHub, Vercel, and Render.
+- [x] Keep credentials in authentication headers; never place them in URLs or client responses.
+- [x] Expose provider test controls in KSI integration settings.
+- [x] Cover provider request construction and malformed/duplicate Supabase secrets with automated tests.
+- [x] Document why Tavily is excluded from free read-only health checks (a search check consumes query usage).
+- [ ] Complete Android workflows for the latest code commit and validate provider credentials with the user's real accounts.
+
+
 
 
 ### Task 6: Automate API credential provisioning across connected platforms
