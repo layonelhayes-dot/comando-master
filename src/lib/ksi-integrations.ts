@@ -116,7 +116,7 @@ export async function listProjectIntegrations(project: string) {
   });
   if (error) throw new Error("Não foi possível consultar as integrações deste projeto.");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao consultar integrações."));
-  return data as { integrations: Array<{ provider: string; project: string; configured: boolean; updatedAt: string; fields: string[] }> };
+  return data as { integrations: Array<{ provider: string; project: string; configured: boolean; updatedAt: string; fields: string[] }>; availableProviders?: string[] };
 }
 
 export async function testProjectSupabaseIntegration(project: string) {
