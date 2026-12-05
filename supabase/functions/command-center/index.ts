@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { isApprovedKsiMember } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ks-c-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
-import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, normalizePullRequestChecks } from "./pr-checks.ts";
+import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, isStingerTestPath, normalizePullRequestChecks } from "./pr-checks.ts";
 import { parseStingerModelJson } from "./model-output.ts";
 import { validateStingerGeneratedFiles } from "./generated-files.ts";
 import { githubBranchRefPath } from "./github-ref.ts";
@@ -508,8 +508,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   const byPath = new Map(candidates.map(item=>[item.path,item]));
   const selected = [...new Set(Array.isArray(selection.paths) ? selection.paths : [])].slice(0,20)
     .map(path=>byPath.get(path)).filter((item):item is typeof candidates[number]=>Boolean(item))
-    .filter(item => !/\\.(?:test|spec)\\.[^.]+$/i.test(item.path) && !/(^|\\/)(?:__tests__|test|tests)(\\/|$)/i.test(item.path) ||
-      hasDirectStingerTestEvidence(item.path, evidence));
+    .filter(item => !isStingerTestPath(item.path) || hasDirectStingerTestEvidence(item.path, evidence));
   if (!selected.length) throw new Error("STINGER não encontrou arquivos correspondentes aos diagnósticos da CI.");
   const files:Array<{path:string;content:string}> = [];
   let bytes = 0;
