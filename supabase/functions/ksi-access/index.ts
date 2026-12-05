@@ -70,7 +70,8 @@ Deno.serve(async req => {
     const { error: requestError } = await admin.from("ksi_access_requests").insert({ user_id: userId, token_hash: await digest(token) });
     if (requestError) { await admin.auth.admin.deleteUser(userId); throw requestError; }
     const base = `${supabaseUrl}/functions/v1/ksi-access`;
-    const safeEmail = escapeHtml(email);\n    const approve = `${base}?token=${encodeURIComponent(token)}&decision=approve`;
+    const safeEmail = escapeHtml(email);
+    const approve = `${base}?token=${encodeURIComponent(token)}&decision=approve`;
     const reject = `${base}?token=${encodeURIComponent(token)}&decision=reject`;
     const adminEmail = Deno.env.get("KSI_ACCESS_ADMIN_EMAIL") ?? "layonelff10@gmail.com";
     try {
