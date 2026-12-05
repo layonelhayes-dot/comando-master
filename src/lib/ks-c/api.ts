@@ -11,7 +11,7 @@ import {
   getKsiNetworkStatus,
   getKsiLocalValue,
   readKsiLocalFile,
-  requestKsCameraPermission,
+  requestKsiCameraPermission,
   saveKsiLocalFile,
   scheduleKsiNotification,
   setKsiLocalValue,
@@ -37,7 +37,7 @@ export const ksi = Object.freeze({
     write: saveKsiLocalFile,
   }),
   camera: Object.freeze({
-    requestPermission: requestKsCameraPermission,
+    requestPermission: requestKsiCameraPermission,
     capture: captureKsiPhoto,
   }),
   notifications: Object.freeze({
@@ -83,7 +83,7 @@ export function createKsiScopedApi(grantedCapabilities: readonly KsCCapability[]
       write: (name: string, data: string) => { requireCapability("file.write"); return saveKsiLocalFile(name, data); },
     }),
     camera: Object.freeze({
-      requestPermission: () => { requireCapability("camera.permission"); return requestKsCameraPermission(); },
+      requestPermission: () => { requireCapability("camera.permission"); return requestKsiCameraPermission(); },
       capture: () => { requireCapability("camera.capture"); return captureKsiPhoto(); },
     }),
     notifications: Object.freeze({
