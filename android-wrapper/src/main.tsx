@@ -2,7 +2,7 @@ import React, { type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { KsiApp } from "../../src/routes/index";
 import { KsiAuthGate } from "../../src/components/KsiAuthGate";
-import { bootKsiCRuntime } from "../../src/lib/ksi-c";
+import { bootKsCRuntime } from "../../src/lib/ks-c";
 import "../../src/styles.css";
 
 class StartupErrorBoundary extends React.Component<
@@ -36,10 +36,10 @@ class StartupErrorBoundary extends React.Component<
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("KSI root element was not found.");
 
-// Initialize the platform-owned KSIC runtime boundary before the UI starts.
+// Initialize the platform-owned KS-C runtime boundary before the UI starts.
 void bootKsiCRuntime()
-  .then((info) => console.info("[KSIC] Runtime pronto.", info))
-  .catch((error) => console.error("[KSIC] Runtime iniciou em modo degradado.", error));
+  .then((info) => console.info("[KS-C] Runtime pronto.", info))
+  .catch((error) => console.error("[KS-C] Runtime iniciou em modo degradado.", error));
 
 window.addEventListener("error", (event) => {
   console.error("[KSI startup] Erro global.", event.error || event.message);
