@@ -11,6 +11,7 @@ import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./ht
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
+import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
 
 
@@ -816,37 +817,16 @@ async function testProviderIntegration(
   providerValue: unknown,
 ) {
   const supported = ["openai", "gemini", "github", "vercel", "render"] as const;
-  if (typeof providerValue !== "string" || !supported.includes(providerValue as typeof supported[number])) {
+  if (typeof providerValue !== "string" || !supported.includes(providerValue as TestableApiProvider)) {
     throw new Error("Provedor inválido ou sem endpoint de verificação somente leitura.");
   }
-  const provider = providerValue as typeof supported[number];
+  const provider = providerValue as TestableApiProvider;
   const apiKey = await readProviderApiKey(userId, projectValue, provider);
   if (!apiKey) throw new Error("Nenhuma chave " + provider.toUpperCase() + " foi encontrada no cofre KSI.");
-  const requests: Record<typeof provider, { url: string; headers: Record<string, string> }> = {
-    openai: {
-      url: "https://api.openai.com/v1/models",
-      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
-    },
-    gemini: {
-      url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
-      headers: { "x-goog-api-key": apiKey, Accept: "application/json" },
-    },
-    github: {
-      url: "https://api.github.com/user",
-      headers: { Authorization: "Bearer " + apiKey, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-    },
-    vercel: {
-      url: "https://api.vercel.com/v2/user",
-      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
-    },
-    render: {
-      url: "https://api.render.com/v1/services?limit=1",
-      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
-    },
-  };
+  const request = buildProviderHealthRequest(provider, apiKey);
   const response = await fetchWithTimeout(
-    requests[provider].url,
-    { headers: requests[provider].headers },
+    request.url,
+    { method: request.method, headers: request.headers },
     15_000,
     "O teste de conexão " + provider.toUpperCase() + " excedeu o tempo limite.",
   );
