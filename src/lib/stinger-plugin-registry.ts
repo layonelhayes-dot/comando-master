@@ -6,13 +6,16 @@ export type StingerPluginId =
   | "image-generation"
   | "vercel"
   | "render"
-  | "web-search"\n  | "browser-automation"\n  | "file-processing"\n  | "image-vision";
+  | "web-search"
+  | "browser-automation"
+  | "file-processing"
+  | "image-vision";
 
 export type StingerPluginDefinition = {
   id: StingerPluginId;
   name: string;
   description: string;
-  credentialProvider?: "openai" | "gemini" | "github" | "supabase" | "tavily" | "vercel" | "render";
+  credentialProvider?: "openai" | "gemini" | "github" | "supabase" | "tavily" | "vercel" | "render" | "browserless";
   requiresConfirmation: "never" | "critical-actions-only";
   availability: "implemented" | "planned";
 };
@@ -25,7 +28,10 @@ export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   { id:"image-generation", name:"Geração de imagens", description:"Criação de imagens no próprio chat usando OpenAI", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"vercel", name:"Vercel", description:"Consulta de projetos e estado de conexão; ações de deploy ficam sob confirmação crítica", credentialProvider:"vercel", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"render", name:"Render", description:"Consulta de serviços e estado de conexão; alterações ficam sob confirmação crítica", credentialProvider:"render", requiresConfirmation:"critical-actions-only", availability:"implemented" },
-  { id:"web-search", name:"Pesquisa na web", description:"Pesquisa externa e links direcionados com fontes HTTPS", credentialProvider:"tavily", requiresConfirmation:"never", availability:"implemented" },\n  { id:"browser-automation", name:"Navegador automatizado", description:"Navegar, clicar, preencher formulários, ler páginas e capturar screenshots via Browserless", credentialProvider:"browserless", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"file-processing", name:"Arquivos", description:"Inspecionar e criar ZIP, extrair texto de PDF/DOCX/XLSX e converter CSV/JSON", requiresConfirmation:"never", availability:"implemented" },\n  { id:"image-vision", name:"Visão de imagens", description:"Analisar screenshots e imagens com visão computacional", credentialProvider:"openai", requiresConfirmation:"never", availability:"implemented" },
+  { id:"web-search", name:"Pesquisa na web", description:"Pesquisa externa e links direcionados com fontes HTTPS", credentialProvider:"tavily", requiresConfirmation:"never", availability:"implemented" },
+  { id:"browser-automation", name:"Navegador automatizado", description:"Navegar, clicar, preencher formulários, ler páginas e capturar screenshots via Browserless", credentialProvider:"browserless", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"file-processing", name:"Arquivos", description:"Inspecionar e criar ZIP, extrair texto de PDF/DOCX/XLSX e converter CSV/JSON", requiresConfirmation:"never", availability:"implemented" },
+  { id:"image-vision", name:"Visão de imagens", description:"Analisar screenshots e imagens com visão computacional", credentialProvider:"openai", requiresConfirmation:"never", availability:"implemented" },
 ] as const;
 
 export function isStingerPluginConnected(
@@ -48,10 +54,13 @@ export const STINGER_PROVIDER_SETUP: Record<StingerCredentialProvider, {
   openai: { name:"OpenAI", url:"https://platform.openai.com/api-keys", instruction:"Entre na sua conta, selecione Create new secret key e copie a chave.", pasteFormat:"OPENAI_API_KEY=sua_chave" },
   gemini: { name:"Google AI Studio", url:"https://aistudio.google.com/app/apikey", instruction:"Selecione Create API key, escolha um projeto e copie a chave.", pasteFormat:"GEMINI_API_KEY=sua_chave" },
   github: { name:"GitHub", url:"https://github.com/settings/personal-access-tokens/new", instruction:"Crie um fine-grained personal access token e conceda somente as permissões necessárias ao repositório.", pasteFormat:"GITHUB_TOKEN=seu_token" },
-  supabase: { name:"Supabase", url:"https://supabase.com/dashboard/projects", instruction:"Abra o projeto, entre em Project Settings → API e copie a URL e as chaves necessárias. As credenciais Supabase são vinculadas ao projeto.", pasteFormat:"SUPABASE_URL=https://seu-projeto.supabase.co\nSUPABASE_PUBLISHABLE_KEY=sua_chave_publica\nSUPABASE_SECRET_KEY=sua_chave_secreta" },
+  supabase: { name:"Supabase", url:"https://supabase.com/dashboard/projects", instruction:"Abra o projeto, entre em Project Settings → API e copie a URL e as chaves necessárias. As credenciais Supabase são vinculadas ao projeto.", pasteFormat:"SUPABASE_URL=https://seu-projeto.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sua_chave_publica
+SUPABASE_SECRET_KEY=sua_chave_secreta" },
   tavily: { name:"Tavily", url:"https://app.tavily.com/home", instruction:"Abra a área de API keys no painel e copie sua chave.", pasteFormat:"TAVILY_API_KEY=sua_chave" },
   vercel: { name:"Vercel", url:"https://vercel.com/account/tokens", instruction:"Selecione Create Token, defina um nome e o escopo mínimo necessário e copie o token.", pasteFormat:"VERCEL_TOKEN=seu_token" },
-  render: { name:"Render", url:"https://dashboard.render.com/u/settings#api-keys", instruction:"Na seção API Keys, crie uma chave e copie-a.", pasteFormat:"RENDER_API_KEY=sua_chave" },\n  browserless: { name:"Browserless", url:"https://www.browserless.io/", instruction:"Crie uma conta Browserless e copie o token de API. O token será armazenado criptografado.", pasteFormat:"BROWSERLESS_API_KEY=seu_token" },
+  render: { name:"Render", url:"https://dashboard.render.com/u/settings#api-keys", instruction:"Na seção API Keys, crie uma chave e copie-a.", pasteFormat:"RENDER_API_KEY=sua_chave" },
+  browserless: { name:"Browserless", url:"https://www.browserless.io/", instruction:"Crie uma conta Browserless e copie o token de API. O token será armazenado criptografado.", pasteFormat:"BROWSERLESS_API_KEY=seu_token" },
 };
 
 export function detectStingerCredentialNeed(request: string): StingerCredentialProvider | null {
