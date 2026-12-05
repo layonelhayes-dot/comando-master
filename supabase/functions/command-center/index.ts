@@ -944,7 +944,7 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
         throw new Error("A gravação dos secrets falhou (" + writeResponse.status + "), mas alguns secrets novos podem ter sido gravados: " +
           partiallyCreatedNames.join(", ") + ". Os valores anteriores foram restaurados quando necessário; verifique esses nomes antes de repetir.");
       }
-      throw new Error("O Supabase recusou a gravação dos secrets (" + writeResponse.status + "). Os valores anteriores foram restaurados quando necessário.");
+      throw new Error("O Supabase recusou a gravação dos secrets (" + writeResponse.status + ")." + ([401, 403].includes(writeResponse.status) ? " Verifique a permissão edge_functions_secrets_write e o papel Owner/Administrator da conta." : "") + " Os valores anteriores foram restaurados quando necessário.");
     }
   }
   const configured = writes.map(({ name }) => name);
