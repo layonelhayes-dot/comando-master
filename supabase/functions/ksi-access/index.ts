@@ -11,7 +11,13 @@ function escapeHtml(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function html(message: string, form = "") {
-  return new Response(`<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width"><title>KSI — Controle de acesso</title><body style="margin:0;background:#050a07;color:#eaffef;font:16px system-ui;display:grid;min-height:100vh;place-items:center"><main style="max-width:520px;margin:24px;padding:28px;border:1px solid #00ff6680;border-radius:18px;background:#06100b"><h2 style="color:#9dffb8">KSI — Controle de acesso</h2><p>${message}</p>${form}</main></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  return new Response(`<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width"><title>KSI — Controle de acesso</title><body style="margin:0;background:#050a07;color:#eaffef;font:16px system-ui;display:grid;min-height:100vh;place-items:center"><main style="max-width:520px;margin:24px;padding:28px;border:1px solid #00ff6680;border-radius:18px;background:#06100b"><h2 style="color:#9dffb8">KSI — Controle de acesso</h2><p>${message}</p>${form}</main></body></html>`, { headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  } });
 }
 async function sendEmail(apiKey: string, to: string, subject: string, htmlBody: string) {
   const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: Deno.env.get("KSI_EMAIL_FROM") ?? "KSI <onboarding@resend.dev>", to: [to], subject, html: htmlBody }) });
@@ -45,12 +51,22 @@ Deno.serve(async req => {
     if (!request) return html("Este link já foi usado, expirou ou não é válido.");
     const status = decision === "approve" ? "approved" : "rejected";
     const { data: member } = await admin.from("ksi_members").select("email").eq("user_id", request.user_id).maybeSingle();
-    const { error: updateError } = await admin.from("ksi_members").update({ status, approved_at: status === "approved" ? new Date().toISOString() : null }).eq("user_id", request.user_id);
-    if (updateError) {
+    const { data: updatedMember, error: updateError } = await admin.from("ksi_members")
+      .update({ status, approved_at: status === "approved" ? new Date().toISOString() : null })
+      .eq("user_id", request.user_id).select("user_id").maybeSingle();
+    if (updateError || !updatedMember) {
       await admin.from("ksi_access_requests").update({ decision: "pending", decided_at: null }).eq("id", request.id);
       return html("Não foi possível atualizar o acesso. Tente novamente.");
     }
-    if (resend && member?.email) await sendEmail(resend, member.email, status === "approved" ? "Acesso KSI aprovado" : "Solicitação KSI rejeitada", `<p>${status === "approved" ? "Seu acesso ao KSI foi aprovado. Você já pode entrar." : "Sua solicitação de acesso ao KSI foi rejeitada."}</p>`);
+    if (resend && member?.email) {
+      try {
+        await sendEmail(resend, member.email, status === "approved" ? "Acesso KSI aprovado" : "Solicitação KSI rejeitada", `<p>${status === "approved" ? "Seu acesso ao KSI foi aprovado. Você já pode entrar." : "Sua solicitação de acesso ao KSI foi rejeitada."}</p>`);
+      } catch (emailError) {
+        // A decisão de acesso já foi aplicada; falha no e-mail de aviso não deve
+        // transformar uma aprovação concluída em erro aparente.
+        console.error("[ksi-access] Decisão aplicada, mas o aviso ao usuário falhou.", emailError);
+      }
+    }
     return html(status === "approved" ? "Acesso aprovado. O usuário já pode entrar no KSI." : "Solicitação rejeitada. O usuário não poderá entrar.");
   }
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
