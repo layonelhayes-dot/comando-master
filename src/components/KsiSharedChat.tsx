@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MessageCircle, Send, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { redactSensitiveValues } from "@/lib/secret-redaction";
 
 type ChatMessage = { id: string; author_id: string; body: string; created_at: string };
 
@@ -65,6 +66,10 @@ export function KsiSharedChat() {
     event.preventDefault();
     const body = draft.trim();
     if (!body || busy) return;
+    if (redactSensitiveValues(body) !== body) {
+      setError("Por segurança, não envie chaves, tokens ou senhas no chat compartilhado. Use a conversa privada do STINGER.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
