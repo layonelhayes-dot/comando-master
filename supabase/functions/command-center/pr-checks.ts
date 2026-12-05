@@ -30,7 +30,8 @@ export function normalizePullRequestChecks(input: {
   // GitHub can return multiple attempts for the same workflow on one SHA.
   // Its runs endpoint is newest-first, so only the latest run per workflow
   // should determine the aggregate (a successful rerun clears an old failure).
-  const latestWorkflows = [...new Map(workflows.map(item => [item.name, item])).values()];
+  const latestWorkflows = workflows.filter((item, index) =>
+    workflows.findIndex(candidate => candidate.name === item.name) === index);
   const hasFailedWorkflow = latestWorkflows.some(item =>
     item.status === "completed" && ["failure","timed_out","action_required"].includes(item.conclusion ?? ""));
   const hasPendingWorkflow = latestWorkflows.some(item => item.status !== "completed");
