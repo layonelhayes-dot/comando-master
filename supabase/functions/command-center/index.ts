@@ -7,6 +7,8 @@ import { githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
+import { runWithProviderFallback } from "./provider-routing.ts";
+
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -166,16 +168,14 @@ async function runOpenAIChat(apiKey: string, message: string, context = "", proj
  * provider; Gemini is a fallback provider, never the product orchestrator.
  */
 async function runStingerChat(openaiKey: string, geminiKey: string, message: string, context = "", project = "") {
-  if (openaiKey) {
-    try {
-      return await runOpenAIChat(openaiKey, message, context, project);
-    } catch {
-      if (!geminiKey) throw new Error("O provedor principal do STINGER está indisponível e não há provedor auxiliar configurado.");
-      console.warn("[command-center] Provedor principal indisponível; usando Gemini como contingência.");
-    }
+  if (!openaiKey && !geminiKey) {
+    throw new Error("Configure OPENAI_API_KEY ou GEMINI_API_KEY nos segredos do Supabase.");
   }
-  if (geminiKey) return await runGeminiChat(geminiKey, message, context, project);
-  throw new Error("Configure OPENAI_API_KEY ou GEMINI_API_KEY nos segredos do Supabase.");
+  return runWithProviderFallback(
+    openaiKey ? () => runOpenAIChat(openaiKey, message, context, project) : null,
+    geminiKey ? () => runGeminiChat(geminiKey, message, context, project) : null,
+    () => console.warn("[command-center] Provedor principal indisponível; usando Gemini como contingência."),
+  );
 }
 
 async function runGeminiChat(apiKey: string, message: string, context = "", project = "") {
