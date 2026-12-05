@@ -175,7 +175,7 @@ describe("provider secret provisioning", () => {
 
   it("rejects malformed desired secret values before planning writes", () => {
     expect(() => planSupabaseSecretSync([], [
-      { name: "OPENAI_API_KEY", value: "bad\\0value" },
+      { name: "OPENAI_API_KEY", value: "bad\0value" },
     ])).toThrow(/inválido/);
   });
 
