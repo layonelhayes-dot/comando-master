@@ -173,6 +173,7 @@ export function KsiApp() {
         activeProjectRef.current = restoredProject;
         messagesRef.current = snapshot.messages.length ? snapshot.messages : initialProjectMessages.map(message => ({ ...message }));
         pendingRequestRef.current = snapshot.pendingRequest;
+        pendingSetupRequest.current = snapshot.pendingSetupRequest ?? "";
         attachmentsRef.current = [];
         setProject(restoredProject);
         setChatVisible(snapshot.chatVisible);
@@ -198,17 +199,19 @@ export function KsiApp() {
         projectSessionsRef.current,
         previousProject,
         project,
-        { messages: messagesRef.current, pendingRequest: pendingRequestRef.current, attachments: attachmentsRef.current },
+        { messages: messagesRef.current, pendingRequest: pendingRequestRef.current, attachments: attachmentsRef.current, pendingSetupRequest: pendingSetupRequest.current },
       );
       projectSessionsRef.current = transition.sessions;
       const nextSession = transition.activeSession ?? {
         messages: initialProjectMessages.map(message => ({ ...message })),
         pendingRequest: "",
         attachments: [],
+        pendingSetupRequest: "",
       };
       activeProjectRef.current = project;
       messagesRef.current = nextSession.messages;
       pendingRequestRef.current = nextSession.pendingRequest;
+      pendingSetupRequest.current = nextSession.pendingSetupRequest ?? "";
       attachmentsRef.current = nextSession.attachments ?? [];
       setMessages(nextSession.messages);
       setPendingRequest(nextSession.pendingRequest);
@@ -247,7 +250,7 @@ export function KsiApp() {
   useEffect(() => {
     if (!persistenceReady || messagesRef.current !== messages || pendingRequestRef.current !== pendingRequest) return;
     const timer = window.setTimeout(() => {
-      void saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current }).catch((error) => {
+      void saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current, pendingSetupRequest: pendingSetupRequest.current }).catch((error) => {
         console.warn("[KSI storage] Não foi possível salvar a sessão.", error);
       });
     }, 700);
@@ -264,15 +267,15 @@ export function KsiApp() {
     return () => window.clearTimeout(timer);
   }, [persistenceReady, mode, planReady, pendingRequest, isExecuting]);
 
-  const send = async (overrideRequest?: string) => {
+  const send = async (overrideRequest?: string, resumedFromSetup = false) => {
     const value = (overrideRequest ?? draft).trim();
     if (!value && !attachments.length) return;
     const rawRequest = value || "Anexos enviados: " + attachments.join(", ");
     // Credential intake is intercepted before chat history is constructed: raw secrets never enter local chat persistence or model context.
     const integrationInput = extractIntegrationCredentials(rawRequest);
     const request = redactSensitiveValues(integrationInput?.sanitizedMessage ?? rawRequest);
-    const conversationContext = [...messages.slice(-24), { role: "user" as const, text: request }].map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
-    setMessages((m) => [...m, { role: "user", text: request }]);
+    const conversationContext = [...messages.slice(-24), ...(resumedFromSetup ? [] : [{ role: "user" as const, text: request }])].map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
+    if (!resumedFromSetup) setMessages((m) => [...m, { role: "user", text: request }]);
     setPendingRequest(request);
     setDraft("");
     setAttachments([]);
@@ -293,7 +296,7 @@ export function KsiApp() {
         pendingSetupRequest.current = null;
         setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO " + providerName + " REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note + (resumeRequest ? " Vou retomar automaticamente a tarefa que você pediu." : "") }]);
         if (resumeRequest) {
-          window.setTimeout(() => { void send(resumeRequest); }, 0);
+          window.setTimeout(() => { void send(resumeRequest, true); }, 0);
         } else {
           setPendingRequest("");
           setIsThinking(false);
