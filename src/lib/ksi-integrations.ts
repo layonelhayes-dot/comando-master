@@ -11,7 +11,7 @@ export type ApiCredentialBundle = { apiKey: string };
 export type IntegrationProvider = "supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless";
 export type ParsedIntegrationMessage =
   | { provider: "supabase"; credentials: SupabaseCredentialBundle; sanitizedMessage: string; missingFields: string[] }
-  | { provider: "openai" | "gemini" | "github" | "tavily" | "vercel" | "render"; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] };
+  | { provider: "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless"; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] };
 
 function capture(message: string, patterns: RegExp[]): { value: string; match: string } | null {
   for (const pattern of patterns) {
