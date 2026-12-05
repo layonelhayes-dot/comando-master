@@ -90,8 +90,31 @@ async function readGitHubJobLog(token: string, repository: string, jobId: number
 }
 
 
+/**
+ * Bounds external model calls so a slow provider cannot hold an Edge Function
+ * invocation indefinitely. Caller-specific errors are kept actionable.
+ */
+async function fetchModelWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs = 45_000,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("O provedor de IA excedeu o tempo limite. Tente novamente.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function askOpenAI(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false): Promise<string> {
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchModelWithTimeout("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -121,7 +144,7 @@ async function runGeminiSupplement(apiKey: string, project: string, request: str
   }
 }
 async function runGemini(apiKey: string, project: string, request: string, paths: string[]) {
-  const response = await fetch(
+  const response = await fetchModelWithTimeout(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     {
       method: "POST",
@@ -140,7 +163,7 @@ async function runGemini(apiKey: string, project: string, request: string, paths
 }
 
 async function runOpenAIChat(apiKey: string, message: string, context = "", project = "") {
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchModelWithTimeout("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -178,7 +201,7 @@ async function runStingerChat(openaiKey: string, geminiKey: string, message: str
 }
 
 async function runGeminiChat(apiKey: string, message: string, context = "", project = "") {
-  const response = await fetch(
+  const response = await fetchModelWithTimeout(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     {
       method: "POST",
@@ -1022,7 +1045,6 @@ Deno.serve(async (req) => {
     }
     return json({error: "Ação desconhecida."}, 400);
   } catch (error) {
-    console.error("[command-center]", error);
     const status = error instanceof RequestValidationError ? error.status : 500;
     if (status >= 500) console.error("[command-center]", error);
     return json({error: error instanceof Error ? error.message : "Erro interno."}, status);
