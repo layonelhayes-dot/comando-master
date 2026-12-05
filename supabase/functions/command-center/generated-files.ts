@@ -11,6 +11,7 @@ const SECRET_PATTERNS = [
   /tvly-[A-Za-z0-9_-]{20,}/,
   /vercel_[A-Za-z0-9_-]{20,}/,
   /rnd_[A-Za-z0-9_-]{20,}/,
+  /re_[A-Za-z0-9_-]{20,}/,
   /(?:sb_secret_|sbp_)[A-Za-z0-9_-]{16,}/,
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
 ];

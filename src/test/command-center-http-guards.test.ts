@@ -63,6 +63,15 @@ describe("STINGER log secret redaction", () => {
     expect(safe).toContain("[REDACTED_GITHUB_TOKEN]");
   });
 
+  it("redacts Tavily, Vercel and Render provider tokens", async () => {
+    const { redactLogSecrets } = await import("../../supabase/functions/command-center/http-guards");
+    const safe = redactLogSecrets("tvly-" + "t".repeat(24) + " vercel_" + "v".repeat(24) + " rnd_" + "r".repeat(24));
+    expect(safe).not.toMatch(/tvly-|vercel_|rnd_/);
+    expect(safe).toContain("[REDACTED_TAVILY_KEY]");
+    expect(safe).toContain("[REDACTED_VERCEL_TOKEN]");
+    expect(safe).toContain("[REDACTED_RENDER_TOKEN]");
+  });
+
   it("redacts Google, Resend and Supabase tokens", async () => {
     const { redactLogSecrets } = await import("../../supabase/functions/command-center/http-guards");
     const safe = redactLogSecrets("AIza123456789012345678901234567890123 re_123456789012345678901234 sb_secret_12345678901234567890");

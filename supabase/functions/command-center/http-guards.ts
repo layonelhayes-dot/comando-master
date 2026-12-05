@@ -79,6 +79,9 @@ export function redactLogSecrets(value: string): string {
     .replace(/sk-[A-Za-z0-9_-]{20,}/g, "[REDACTED_OPENAI_KEY]")
     .replace(/AIza[0-9A-Za-z_-]{30,}/g, "[REDACTED_GOOGLE_API_KEY]")
     .replace(/re_[A-Za-z0-9_-]{20,}/g, "[REDACTED_RESEND_KEY]")
+    .replace(/tvly-[A-Za-z0-9_-]{20,}/g, "[REDACTED_TAVILY_KEY]")
+    .replace(/vercel_[A-Za-z0-9_-]{20,}/g, "[REDACTED_VERCEL_TOKEN]")
+    .replace(/rnd_[A-Za-z0-9_-]{20,}/g, "[REDACTED_RENDER_TOKEN]")
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]{20,}/gi, "Bearer [REDACTED]")
     .replace(/eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "[REDACTED_JWT]");
 }
