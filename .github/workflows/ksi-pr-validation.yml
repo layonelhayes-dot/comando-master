@@ -66,7 +66,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Check Command Center Edge Function
-        run: deno check --no-lock supabase/functions/command-center/index.ts
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
 
   native-android:
     name: Compile standalone KS-C Android template
