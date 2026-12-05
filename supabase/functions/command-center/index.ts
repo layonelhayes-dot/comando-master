@@ -8,6 +8,7 @@ import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
+import { hasCriticalConfirmation } from "./operation-policy.ts";
 
 
 const corsHeaders = {
@@ -849,6 +850,9 @@ Deno.serve(async (req) => {
         : "Sua conta ainda aguarda aprovação para acessar o KSI." }, 403);
     }
 
+    if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
+      return json({ error:"Esta operação pode causar impacto crítico e exige confirmação explícita no KSI." }, 409);
+    }
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
     }
