@@ -1,6 +1,6 @@
 import { getKsCRuntimeInfo } from "./runtime";
 import { isKsiHostAvailable } from "./native-bridge";
-import { getKsiNetworkStatus } from "../ks-core/native";
+import { getKsiNetworkStatus } from "../ksi-core/native";
 import { getKsCModuleDefinitions } from "./modules";
 
 export interface KsiDiagnosticCheck {
