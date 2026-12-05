@@ -35,3 +35,34 @@ export function buildDeploymentSecretEntries(
   delete runtimeCredentials.render;
   return buildProviderSecretEntries(runtimeCredentials);
 }
+
+export type ExistingProviderSecret = { name: string; value?: string };
+export function planSupabaseSecretSync(
+  existing: ExistingProviderSecret[],
+  desired: ProviderSecretEntry[],
+): {
+  unchanged: string[];
+  toCreate: ProviderSecretEntry[];
+  toReplace: Array<ProviderSecretEntry & { previousValue: string }>;
+} {
+  const current = new Map(existing.map((entry) => [entry.name, entry]));
+  const unchanged: string[] = [];
+  const toCreate: ProviderSecretEntry[] = [];
+  const toReplace: Array<ProviderSecretEntry & { previousValue: string }> = [];
+  for (const entry of desired) {
+    const saved = current.get(entry.name);
+    if (!saved) {
+      toCreate.push(entry);
+      continue;
+    }
+    if (typeof saved.value !== "string") {
+      throw new Error("O Supabase não disponibilizou um valor comparável para o secret " + entry.name + "; a atualização foi interrompida por segurança.");
+    }
+    if (saved.value === entry.value) {
+      unchanged.push(entry.name);
+    } else {
+      toReplace.push({ ...entry, previousValue: saved.value });
+    }
+  }
+  return { unchanged, toCreate, toReplace };
+}

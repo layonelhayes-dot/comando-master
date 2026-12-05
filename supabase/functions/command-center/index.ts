@@ -11,7 +11,7 @@ import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./ht
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
-import { buildDeploymentSecretEntries, buildProviderSecretEntries, INTEGRATION_PROVIDER_ENV, type ApiProvider } from "./integration-config.ts";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider } from "./integration-config.ts";
 
 
 const corsHeaders = {
@@ -834,34 +834,90 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
   }
   const secrets = buildProviderSecretEntries(values);
   if (!secrets.length) throw new Error("Nenhuma chave de API foi cadastrada no cofre KSI para configurar no Supabase.");
-  const response = await fetchWithTimeout(
-    "https://api.supabase.com/v1/projects/" + encodeURIComponent(projectRef) + "/secrets",
-    {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + credentials.managementToken,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(secrets),
-    },
+  const endpoint = "https://api.supabase.com/v1/projects/" + encodeURIComponent(projectRef) + "/secrets";
+  const existingResponse = await fetchWithTimeout(
+    endpoint,
+    { headers: { Authorization: "Bearer " + credentials.managementToken, Accept: "application/json" } },
     20_000,
-    "A configuração automática dos secrets Supabase excedeu o tempo limite.",
+    "A leitura dos secrets Supabase excedeu o tempo limite.",
   );
-  if (!response.ok) {
-    const status = response.status;
+  if (!existingResponse.ok) {
+    const status = existingResponse.status;
     if (status === 401 || status === 403) {
-      throw new Error("O Supabase recusou a autorização. Verifique se o token tem o escopo secrets:write / edge_functions_secrets_write.");
+      throw new Error("O token Supabase precisa das permissões secrets:read e secrets:write (edge_functions_secrets_read e edge_functions_secrets_write). Nenhuma alteração foi feita.");
     }
-    throw new Error("Não foi possível configurar os secrets no Supabase (" + status + "). Nenhum valor de chave foi registrado no retorno.");
+    throw new Error("Não foi possível conferir os secrets existentes no Supabase (" + status + "). Nenhuma alteração foi feita.");
   }
+  const existing = await existingResponse.json() as Array<{ name: string; value?: string }>;
+  const plan = planSupabaseSecretSync(Array.isArray(existing) ? existing : [], secrets);
+  const replacements = plan.toReplace;
+  const writes = [...plan.toCreate, ...replacements.map(({ name, value }) => ({ name, value }))];
+  if (replacements.length) {
+    const deleteResponse = await fetchWithTimeout(
+      endpoint,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: "Bearer " + credentials.managementToken,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(replacements.map(({ name }) => name)),
+      },
+      20_000,
+      "A preparação da atualização de secrets Supabase excedeu o tempo limite.",
+    );
+    if (!deleteResponse.ok) throw new Error("O Supabase não permitiu preparar a atualização dos secrets (" + deleteResponse.status + "). Nenhuma chave foi alterada.");
+  }
+  if (writes.length) {
+    const writeResponse = await fetchWithTimeout(
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + credentials.managementToken,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(writes),
+      },
+      20_000,
+      "A gravação dos secrets Supabase excedeu o tempo limite.",
+    );
+    if (!writeResponse.ok) {
+      if (replacements.length) {
+        const restoreResponse = await fetchWithTimeout(
+          endpoint,
+          {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + credentials.managementToken,
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify(replacements.map(({ name, previousValue }) => ({ name, value: previousValue }))),
+          },
+          20_000,
+          "A restauração dos secrets anteriores excedeu o tempo limite.",
+        );
+        if (!restoreResponse.ok) {
+          throw new Error("A atualização falhou e a restauração automática dos secrets anteriores também falhou. É necessária intervenção no painel Supabase; os valores não foram exibidos.");
+        }
+      }
+      throw new Error("O Supabase recusou a gravação dos secrets (" + writeResponse.status + "). Os valores anteriores foram restaurados quando necessário.");
+    }
+  }
+  const configured = writes.map(({ name }) => name);
   return {
     success: true,
     provider: "supabase",
     project: project.display,
-    configured: secrets.map(({ name }) => name),
-    count: secrets.length,
-    message: "As chaves foram enviadas diretamente à API de gerenciamento do Supabase e configuradas como secrets das Edge Functions. Os valores não foram retornados ao aplicativo.",
+    configured,
+    unchanged: plan.unchanged,
+    count: configured.length,
+    message: configured.length
+      ? "Os secrets foram criados/atualizados no Supabase. Os que já tinham o mesmo valor foram preservados. Nenhum valor foi retornado ao aplicativo."
+      : "Os secrets já estavam atualizados no Supabase. Nenhuma alteração externa foi necessária.",
   };
 }
 

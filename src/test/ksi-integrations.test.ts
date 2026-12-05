@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDeploymentSecretEntries, buildProviderSecretEntries } from "../../supabase/functions/command-center/integration-config";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries, planSupabaseSecretSync } from "../../supabase/functions/command-center/integration-config";
 import { extractIntegrationCredentials, extractSupabaseCredentials } from "../lib/ksi-integrations";
 
 describe("KSI chat credential intake", () => {
@@ -129,6 +129,30 @@ describe("provider secret provisioning", () => {
     expect(buildProviderSecretEntries({ openai: "openai-secret" })).toEqual([
       { name: "OPENAI_API_KEY", value: "openai-secret" },
     ]);
+  });
+
+  it("plans create, replace and no-op paths without exposing old values", () => {
+    const plan = planSupabaseSecretSync(
+      [
+        { name: "OPENAI_API_KEY", value: "old-openai" },
+        { name: "GEMINI_API_KEY", value: "same-gemini" },
+      ],
+      [
+        { name: "OPENAI_API_KEY", value: "new-openai" },
+        { name: "GEMINI_API_KEY", value: "same-gemini" },
+        { name: "TAVILY_API_KEY", value: "new-tavily" },
+      ],
+    );
+    expect(plan.unchanged).toEqual(["GEMINI_API_KEY"]);
+    expect(plan.toCreate).toEqual([{ name: "TAVILY_API_KEY", value: "new-tavily" }]);
+    expect(plan.toReplace).toEqual([{ name: "OPENAI_API_KEY", value: "new-openai", previousValue: "old-openai" }]);
+  });
+
+  it("stops safely when an existing secret value cannot be compared", () => {
+    expect(() => planSupabaseSecretSync(
+      [{ name: "OPENAI_API_KEY" }],
+      [{ name: "OPENAI_API_KEY", value: "new-openai" }],
+    )).toThrow();
   });
 
   it("never forwards Vercel or Render administration tokens into app runtime deployments", () => {
