@@ -90,3 +90,15 @@ describe("STINGER model API key intake", () => {
     expect(parsed?.credentials).toEqual({ apiKey: key });
     expect(parsed?.sanitizedMessage).not.toContain(key);
   });
+
+  it("recognizes labeled Vercel and standalone Render keys", () => {
+    const vercelKey = "vercel_token_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456";
+    const vercel = extractIntegrationCredentials("VERCEL_TOKEN=" + vercelKey);
+    expect(vercel?.provider).toBe("vercel");
+    expect(vercel?.sanitizedMessage).not.toContain(vercelKey);
+
+    const renderKey = "rnd_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456";
+    const render = extractIntegrationCredentials(renderKey);
+    expect(render?.provider).toBe("render");
+    expect(render?.sanitizedMessage).not.toContain(renderKey);
+  });
