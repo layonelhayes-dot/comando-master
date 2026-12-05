@@ -12,7 +12,7 @@ create index if not exists ksi_members_status_idx on public.ksi_members(status);
 insert into public.ksi_members (user_id, email, status, approved_at)
 select id, email, 'approved', now()
 from auth.users
-where lower(email) = lower('Layo.hayes@gmail.com')
+where lower(email) = lower('layonelff10@gmail.com')
 on conflict (user_id) do nothing;
 
 create table if not exists public.ksi_access_requests (
