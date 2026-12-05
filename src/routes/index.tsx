@@ -292,18 +292,18 @@ export function KsiApp() {
       }
     }
 
-    const wantsWebSearch = /\\b(?:pesquise|pesquisar|pesquisa|procure|procurar|busque|buscar|encontre|localize)\\b[\\s\\S]{0,80}\\b(?:web|internet|site|link|p[aá]gina|atual|not[ií]cia)\\b/i.test(request)
-      || /\\b(?:site oficial|link direto|link da p[aá]gina|link para|onde encontro)\\b/i.test(request);
+    const wantsWebSearch = /\b(?:pesquise|pesquisar|pesquisa|procure|procurar|busque|buscar|encontre|localize)\b[\s\S]{0,80}\b(?:web|internet|site|link|p[aá]gina|atual|not[ií]cia)\b/i.test(request)
+      || /\b(?:site oficial|link direto|link da p[aá]gina|link para|onde encontro)\b/i.test(request);
     if (wantsWebSearch) {
       try {
         const search = await searchStingerWeb(project, request);
         if (!search.results.length) {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:"Não encontrei resultados confiáveis para essa consulta. Tente especificar o serviço, produto ou página desejada." }]);
         } else {
-          const searchContext = search.results.map((item,index) => (index+1) + ". " + item.title + "\\nURL: " + item.url + "\\nTrecho: " + item.snippet).join("\\n\\n");
-          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\\n\\nFONTES RECENTES DA PESQUISA:\\n" + searchContext).slice(-24000), project } });
-          const sources = search.results.map(item => "[" + item.title.replace(/[\\[\\]]/g,"") + "](" + item.url + ")").join("\\n");
-          setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\\n\\n**Fontes consultadas:**\\n" + sources }]);
+          const searchContext = search.results.map((item,index) => (index+1) + ". " + item.title + "\nURL: " + item.url + "\nTrecho: " + item.snippet).join("\n\n");
+          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000), project } });
+          const sources = search.results.map(item => "[" + item.title.replace(/[\[\]]/g,"") + "](" + item.url + ")").join("\n");
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\n\n**Fontes consultadas:**\n" + sources }]);
         }
       } catch (error) {
         const detail = error instanceof Error ? error.message : "Falha na pesquisa web.";
