@@ -111,13 +111,13 @@ async function askOpenAI(apiKey: string, system: string, user: string, maxTokens
 
 /** Gemini is a supporting reviewer, not a hard dependency of the STINGER core. */
 async function runGeminiSupplement(apiKey: string, project: string, request: string, paths: string[]) {
-  if (!apiKey) return "Gemini auxiliar não configurado; análise principal preservada."; 
+  if (!apiKey) return "Gemini auxiliar não configurado; análise principal preservada.";
   try {
     const result = await runGemini(apiKey, project, request, paths);
-    return result || "Gemini auxiliar não retornou conteúdo; análise principal preservada."; 
+    return result || "Gemini auxiliar não retornou conteúdo; análise principal preservada.";
   } catch {
     console.warn("[command-center] Gemini auxiliar indisponível; seguindo com o STINGER principal.");
-    return "Gemini auxiliar indisponível; a análise principal do STINGER foi mantida."; 
+    return "Gemini auxiliar indisponível; a análise principal do STINGER foi mantida.";
   }
 }
 async function runGemini(apiKey: string, project: string, request: string, paths: string[]) {
@@ -279,7 +279,7 @@ async function getCiContext(token: string, repository: string) {
     }
     details.push(`- ${run.name} | ${run.display_title} | ${run.status}/${run.conclusion ?? "sem conclusão"} | branch ${run.head_branch} | commit ${run.head_sha.slice(0,7)} | ${run.html_url}${failedJobs.length ? ` | falhas: ${failedJobs.join("; ")}` : ""}`);
   }
-  return details.length ? details.join("\\n") : "Nenhuma execução recente encontrada ou Actions indisponível.";
+  return details.length ? details.join("\n") : "Nenhuma execução recente encontrada ou Actions indisponível.";
 }
 
 async function analyze(project: string, request: string, keys: {github: string; openai: string; gemini: string}, context = "", requestedBranch?: string) {
@@ -538,7 +538,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   if (!files.length) throw new Error("Os arquivos relacionados às falhas não puderam ser lidos integralmente.");
   const diagnosis = evidence.join("\n");
   const geminiAnalysis = await runGeminiSupplement(keys.gemini,project,
-    `Corrija somente as falhas de CI desta Pull Request. Evidências:\\n${diagnosis}`,files.map(file=>file.path));
+    `Corrija somente as falhas de CI desta Pull Request. Evidências:\n${diagnosis}`,files.map(file=>file.path));
   const raw = await askOpenAI(keys.openai,
     'Você é engenheiro de correção do STINGER. Retorne apenas JSON {"summary":"...","files":[{"path":"...","content":"arquivo completo"}]}. Corrija somente os erros demonstrados nos diagnósticos. Edite apenas arquivos fornecidos. Não crie arquivos, não altere workflows, não remova testes, não reduza segurança, não inclua segredos. Se não houver correção comprovada, retorne files vazio.',
     JSON.stringify({repository:repo.repository,pullRequest:pullRequestNumber,failedEvidence:evidence,geminiAnalysis,currentFiles:files}),8000,true);
