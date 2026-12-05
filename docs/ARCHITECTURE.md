@@ -1,75 +1,118 @@
-# Arquitetura funcional da KSI
+# Arquitetura funcional do ecossistema KSI
 
-## 1. Princípio central
+## 1. Identidade dos componentes
 
-KSI é o produto/plataforma principal. STINGER e KS-C (também referido como KS-C em algumas conversas) são componentes internos com responsabilidades diferentes e complementares. Eles não são três produtos concorrentes nem dois agentes de criação de aplicativos.
+O ecossistema possui três componentes especializados. Suas responsabilidades são independentes e complementares; não devem ser misturadas.
 
-## 2. Responsabilidades
+### KSI — Kinetic Solutions Interface
+**Identidade:** plataforma central e infraestrutura do ecossistema.
 
-### KSI — plataforma principal
-- Hospeda a experiência integrada e coordena a comunicação entre os componentes.
-- Mantém contexto de projeto, sessões, persistência local e sincronização com backend quando habilitada.
-- Aplica autenticação, autorização, políticas de operação e limites de segurança.
-- Oferece o ambiente no qual STINGER opera e no qual os aplicativos produzidos podem ser preparados e acompanhados.
+- Hospeda a experiência integrada e a comunicação entre os componentes.
+- Gerencia autenticação e aprovação de acesso.
+- Oferece persistência, contexto, serviços e integrações.
+- Mantém políticas de segurança e confirmação de operações críticas.
+- Fornece a base para extensões e plugins.
 
-### STINGER — agente de desenvolvimento e execução
-STINGER é o agente inteligente, análogo a um assistente de engenharia de software. Sua responsabilidade é conduzir o trabalho de ponta a ponta:
-- entender requisitos e transformar pedidos em planos de execução;
-- explorar projetos e repositórios;
-- criar, editar e organizar código e arquivos;
-- instalar e configurar dependências e integrações;
-- identificar provedores necessários, orientar a configuração e guardar credenciais por mecanismos seguros;
-- futuramente, configurar APIs e integrações pertencentes ao aplicativo que está sendo criado;
-- executar testes, analisar logs, diagnosticar falhas e corrigir código;
-- preparar a entrega ao KS-C e validar o resultado do empacotamento.
+Todo membro com acesso aprovado recebe as mesmas capacidades da KSI. Não existe papel de proprietário ou administrador com privilégios exclusivos dentro do produto; a aprovação de entrada é o único gate de acesso.
 
-STINGER não deve colocar segredos privados dentro do código-fonte, do APK, de logs ou de conversas compartilhadas. Credenciais de servidor devem permanecer em ambiente seguro; credenciais necessárias no cliente devem ser limitadas, públicas por natureza e protegidas por regras de backend. Operações críticas, destrutivas, irreversíveis ou que exponham dados continuam exigindo confirmação explícita.
+### STINGER — comando master e agente de engenharia
+**Identidade:** agente de desenvolvimento de software e orquestração.
 
-### KS-C / KS-C — camada nativa baseada em Capacitor
-KS-C é a ponte de materialização nativa do projeto:
-- recebe o projeto web/app produzido e validado pelo STINGER;
-- compila a interface web para os assets locais do aplicativo;
-- configura e sincroniza o projeto Android com Capacitor;
-- integra plugins e bridges nativas permitidas;
-- empacota e verifica o APK instalável;
-- expõe capacidades do dispositivo somente por APIs/plugins autorizados e permissões adequadas.
+- Interpreta objetivos e transforma pedidos em planos executáveis.
+- Explora repositórios e entende bases de código existentes.
+- Cria, edita, testa e corrige aplicações.
+- Gerencia dependências, configurações e integrações.
+- Opera GitHub por branches isoladas e Pull Requests.
+- Diagnostica falhas de CI e conduz ciclos de correção.
+- Entrega ao KS-C a referência GitHub do projeto que desenvolveu.
 
-KS-C não substitui STINGER na interpretação de requisitos nem na autoria geral do código. Capacitor é a tecnologia-base usada para gerar a aplicação Android nativa a partir do projeto web e conectar funcionalidades nativas.
+STINGER não deve inserir credenciais privadas em código, APKs, bundles, logs ou histórico de conversa. Segredos permanecem no servidor/cofre. Operações críticas, destrutivas ou de produção exigem confirmação explícita.
 
-## 3. Fluxo-alvo de ponta a ponta
+### KS-C — KSI Capacitor / pipeline de empacotamento multiplataforma
+**Identidade:** componente responsável por receber projetos desenvolvidos pelo STINGER e publicados no GitHub e transformá-los em aplicativos instaláveis para plataformas de destino.
+
+Responsabilidades:
+
+- Receber repositório, branch/tag ou SHA imutável publicado pelo STINGER.
+- Obter e validar o código-fonte sem alterar a branch de origem.
+- Detectar/validar o projeto web e instalar dependências de forma controlada.
+- Gerar os assets web e preparar o container nativo.
+- Integrar Capacitor, plataformas e plugins nativos compatíveis.
+- Gerar, verificar e disponibilizar artefatos de build.
+- Manter configurações, identificadores, certificados e assinaturas por aplicativo/ambiente.
+- Reportar falhas e evidências para que STINGER possa corrigir o projeto e solicitar novo build.
+
+**Alvos de distribuição:**
+
+| Plataforma | Tecnologia-base | Artefato esperado |
+|---|---|---|
+| Android | Capacitor Android | APK / AAB |
+| iOS | Capacitor iOS + Xcode | IPA / archive de distribuição |
+| Windows | Adaptador desktop próprio, como Tauri ou Electron | Instalador / pacote Windows |
+
+Capacitor oferece suporte oficial a Android e iOS. Windows não é um alvo oficial do núcleo Capacitor; exige um adaptador desktop compatível. Electron possui integração comunitária com Capacitor, e Tauri é uma alternativa de empacotamento desktop. Cada alvo precisa de workflow, toolchain, assinatura e testes próprios.
+
+KS-C **não é o agente que cria a aplicação**. STINGER é responsável pela autoria do código. Um editor/gerador declarativo experimental que exista no repositório não redefine a identidade do KS-C nem substitui o fluxo canônico STINGER → GitHub → KS-C.
+
+## 2. Fluxo canônico de ponta a ponta
 
 1. Usuário solicita um aplicativo ou alteração.
-2. STINGER analisa o pedido, o contexto e os requisitos.
-3. STINGER planeja e implementa o código e as integrações.
-4. STINGER solicita/configura credenciais necessárias por fluxo privado e seguro, sem embuti-las no cliente.
-5. STINGER executa testes, analisa resultados e corrige problemas.
-6. STINGER entrega o projeto validado ao pipeline KS-C.
-7. KS-C compila os assets, sincroniza Capacitor/plugins e gera o APK.
-8. KS-C verifica pacote e metadados; STINGER interpreta falhas e pode corrigir e repetir o ciclo.
-9. KSI apresenta o resultado, artefatos e estado de validação.
+2. STINGER analisa requisitos, planeja e implementa o projeto.
+3. STINGER executa testes e publica as alterações em uma branch GitHub.
+4. STINGER entrega ao KS-C o repositório e uma referência imutável (commit SHA).
+5. KS-C valida a origem, o commit, as dependências e a configuração de build.
+6. KS-C compila os assets web e prepara o alvo de plataforma solicitado.
+7. KS-C gera o artefato nativo, executa verificações e publica o resultado.
+8. Se houver falha, KS-C devolve logs sanitizados e evidências ao STINGER.
+9. STINGER corrige o código na branch isolada e solicita novo build.
+10. KSI apresenta o estado, as evidências e os artefatos ao usuário.
 
-## 4. Integrações e APIs nos aplicativos criados
+O pipeline nunca deve escrever de volta no repositório de origem nem alterar a branch principal como efeito colateral de um build.
 
-Objetivo futuro: STINGER deve conseguir configurar integrações de API para cada aplicativo criado, incluindo variáveis de ambiente, endpoints, autenticação, armazenamento de segredos e testes de conectividade. A implementação deve distinguir:
-- segredo de servidor: somente backend/cofre; nunca incluído no APK;
-- chave pública/client-side: apenas quando o provedor a define como publicável, com escopo mínimo e restrições;
-- proxy/backend: preferível quando a API exige segredo ou controle de acesso;
-- configuração por projeto/aplicativo: isolamento entre aplicativos e ambientes, rotação e revogação de credenciais.
+## 3. Limites técnicos por plataforma
 
-Essa capacidade só deve ser considerada concluída quando houver isolamento por app/projeto, armazenamento seguro, controle de permissões, ausência de segredos nos bundles/APKs e testes automatizados.
+### Android
+- Build em runner Linux ou Windows com JDK, Android SDK e Gradle.
+- Capacitor sincroniza o bundle web com o projeto Android.
+- Saídas: APK para instalação direta e AAB para distribuição compatível.
+- Assinatura release somente com secrets protegidos.
 
-## 5. Critérios de avaliação
+### iOS
+- Build exige macOS e Xcode.
+- Capacitor sincroniza o bundle com o projeto iOS.
+- Saída: archive/IPA conforme configuração de assinatura e distribuição.
+- Certificados, provisioning profiles e credenciais Apple nunca entram no repositório ou no bundle web.
 
-As porcentagens de progresso devem medir responsabilidades diferentes, não somar funcionalidades iguais em componentes distintos.
+### Windows
+- O pipeline deve escolher explicitamente um adaptador desktop, sem fingir que o target é Capacitor oficial.
+- Tauri ou Electron precisam de workflow, dependências, permissões e validação próprios.
+- A saída deve ser um instalador ou pacote Windows assinado quando a distribuição exigir.
 
-- **KSI:** integração da plataforma, sessões, persistência, autenticação, segurança, comunicação e operação coordenada.
-- **STINGER:** autonomia de engenharia, compreensão de tarefas, edição de código, uso de ferramentas, integrações, gestão segura de credenciais, testes, diagnóstico, correção e retomada de tarefas.
-- **KS-C:** pipeline Capacitor, geração local de assets, projeto Android, plugins/bridges, permissões, persistência nativa, geração e verificação do APK, compatibilidade e testes em dispositivo.
+## 4. Segurança e isolamento
 
-A integração entre componentes deve ser avaliada à parte: STINGER precisa entregar um projeto que KS-C consiga empacotar, e falhas do pacote devem poder retornar ao STINGER para correção. Um componente não recebe crédito por uma capacidade que pertence exclusivamente ao outro.
+- Repositório e commit devem ser explicitamente selecionados e validados.
+- Builds devem usar checkout imutável por SHA e diretório isolado.
+- Não executar scripts arbitrários sem limites; revisar lifecycle scripts, dependências e permissões.
+- Segredos de assinatura e APIs devem ser injetados somente no job/ambiente necessário.
+- Segredos de servidor nunca podem ser embutidos em assets web ou binários.
+- Artefatos devem ter hash, metadados de origem e vínculo com o commit.
+- Builds de release, publicação e alterações em infraestrutura exigem confirmação apropriada.
+- Logs e erros devem ser sanitizados antes de voltar ao STINGER ou à interface.
 
-Percentuais só devem ser atualizados após auditoria do código e evidências de testes/builds. Uma compilação isolada do template nativo não prova que o pipeline completo STINGER → KS-C → APK esteja integrado.
+## 5. Critérios de evolução
 
-## 6. Estado comprovado versus objetivo
+As metas são avaliadas separadamente:
 
-A presença de Capacitor no repositório e de workflows de APK demonstra infraestrutura de empacotamento, mas não prova, por si só, automação completa de entrega pelo STINGER. Da mesma forma, a existência de fluxos de credenciais no STINGER não prova ainda que ele configure APIs de forma isolada dentro de cada aplicativo criado. Esses objetivos devem permanecer marcados como pendentes até haver implementação e testes específicos.
+- **KSI:** plataforma, identidade, autenticação, aprovação, persistência, segurança, integrações, comunicação e plugins.
+- **STINGER:** autonomia de engenharia, planejamento, leitura/escrita segura, GitHub, APIs, testes, diagnóstico, reparo e retomada.
+- **KS-C:** ingestão GitHub, build reproduzível por SHA, preparação Capacitor, alvos Android/iOS, adaptador Windows, plugins nativos, assinatura, artefatos e validação.
+
+A integração também precisa ser verificada: STINGER entrega um commit válido; KS-C produz o pacote desse mesmo commit; falhas retornam ao STINGER sem perda de rastreabilidade.
+
+## 6. Estado atual versus objetivo
+
+A implementação existente contém um workflow Android híbrido, infraestrutura de build Android e um protótipo separado de geração de app nativo a partir de especificação JSON. Isso não prova, por si só, que o fluxo genérico de qualquer repositório produzido pelo STINGER esteja completo.
+
+A tipagem atual de build e a interface de build ainda estão centradas em Android (hybrid e native-android). O pipeline iOS e o adaptador Windows ainda precisam ser implementados e validados. Nenhuma dessas plataformas deve ser marcada como concluída antes de workflows reais e evidências de artefatos.
+
+Percentuais só devem ser atualizados após auditoria de código e evidências. A meta global é **90% de capacidade implementada, integrada e validada por componente**; os 10% finais ficam reservados aos testes práticos com contas, certificados e dispositivos reais.
