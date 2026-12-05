@@ -654,14 +654,14 @@ async function ensureIntegrationBucket(url: string, serviceKey: string) {
 
 type IntegrationVaultObject = {
   version:number;
-  provider:"supabase" | "openai" | "gemini";
+  provider:"supabase" | "openai" | "gemini" | "github";
   encrypted_payload:string;
   encryption_iv:string;
   metadata:Record<string,unknown>;
   updated_at:string;
 };
 
-async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" = "supabase"):Promise<IntegrationVaultObject|null> {
+async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "github" = "supabase"):Promise<IntegrationVaultObject|null> {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
   const path = provider === "supabase" ? `${userId}/${projectKey}.json` : `${userId}/${projectKey}.${provider}.json`;
@@ -696,12 +696,14 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
-  if (provider === "openai" || provider === "gemini") {
+  if (provider === "openai" || provider === "gemini" || provider === "github") {
     const input = rawCredentials as Record<string, unknown>;
     const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
     const valid = provider === "openai"
       ? /^sk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{20,500}$/.test(apiKey)
-      : /^AIza[0-9A-Za-z_-]{30,200}$/.test(apiKey);
+      : provider === "gemini"
+        ? /^AIza[0-9A-Za-z_-]{30,200}$/.test(apiKey)
+        : /^(?:gh[pousr]_[A-Za-z0-9]{20,500}|github_pat_[A-Za-z0-9_]{20,500})$/.test(apiKey);
     if (!valid) throw new Error("Chave " + provider.toUpperCase() + " inválida.");
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await integrationVaultKey();
@@ -758,7 +760,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
-async function readModelProviderKey(userId:string, projectValue:unknown, provider:"openai" | "gemini"):Promise<string> {
+async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "github"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
   const item = await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
@@ -797,7 +799,7 @@ async function testIntegration(userId: string, projectValue: unknown) {
 
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
-  const providers:Array<"supabase" | "openai" | "gemini"> = ["supabase","openai","gemini"];
+  const providers:Array<"supabase" | "openai" | "gemini" | "github"> = ["supabase","openai","gemini","github"];
   const items = await Promise.all(providers.map(provider => readIntegrationVaultObject(userId,project.key,provider)));
   return { integrations: items.flatMap((item,index) => item ? [{
     provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display,
@@ -857,7 +859,7 @@ Deno.serve(async (req) => {
         return json({error:"Descreva a imagem em até 2.500 caracteres."},400);
       }
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readModelProviderKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Conecte uma chave OpenAI pelo chat para habilitar a geração de imagens.");
       const response = await fetchModelWithTimeout("https://api.openai.com/v1/images/generations", {
         method:"POST",
@@ -893,7 +895,8 @@ Deno.serve(async (req) => {
       return json({reply: await runStingerChat(openai, gemini, body.message, typeof body.context === "string" ? body.context : "", projectValue)});
     }
     // Compatibilidade com os dois nomes usados nas configurações do Supabase.
-    const githubToken = Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
+    const githubProject = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
+    const githubToken = await readProviderApiKey(user.id, githubProject, "github") || Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
     if (!githubToken) throw new Error("Configure COMMAND_CENTER_GITHUB_TOKEN (ou GITHUB_TOKEN) nos segredos do Supabase.");
 
     if (action === "github-pr-checks") {
