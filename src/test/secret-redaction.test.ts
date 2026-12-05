@@ -55,4 +55,16 @@ describe("KSI outbound secret redaction", () => {
     expect(redacted).toBe("Use https://[USUARIO:SENHA]@example.com/api");
     expect(redacted).not.toContain("admin:secret");
   });
+  it("redacts every newly supported provider token before a mixed message can be persisted", () => {
+    const secrets = [
+      "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+      "AIza1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+      "tvly-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+      "vercel_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+      "rnd_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+    ];
+    const redacted = redactSensitiveValues("Keys: " + secrets.join(" "));
+    for (const secret of secrets) expect(redacted).not.toContain(secret);
+  });
+
 });
