@@ -635,18 +635,18 @@ function integrationStorageHeaders(serviceKey: string, extra: Record<string,stri
 /** Creates a private bucket lazily; credentials never pass through the public Data API. */
 async function ensureIntegrationBucket(url: string, serviceKey: string) {
   const headers = integrationStorageHeaders(serviceKey);
-  const current = await fetch(`${url}/storage/v1/bucket/${INTEGRATION_BUCKET}`, { headers });
+  const current = await fetchWithTimeout(`${url}/storage/v1/bucket/${INTEGRATION_BUCKET}`, { headers }, 15_000, "A verificação do cofre privado excedeu o tempo limite.");
   if (current.ok) {
     const bucket = await current.json() as {public?:boolean};
     if (bucket.public !== false) throw new Error("O bucket do cofre não está privado. Nenhuma credencial será gravada.");
     return;
   }
   if (current.status !== 404) throw new Error(`Não foi possível verificar o cofre privado (${current.status}).`);
-  const created = await fetch(`${url}/storage/v1/bucket`, {
+  const created = await fetchWithTimeout(`${url}/storage/v1/bucket`, {
     method: "POST",
     headers: integrationStorageHeaders(serviceKey, { "Content-Type":"application/json" }),
     body: JSON.stringify({ id:INTEGRATION_BUCKET,name:INTEGRATION_BUCKET,public:false,file_size_limit:20000,allowed_mime_types:["application/json"] }),
-  });
+  }, 15_000, "A criação do cofre privado excedeu o tempo limite.");
   if (!created.ok && created.status !== 409) {
     throw new Error(`Não foi possível criar o bucket privado do cofre (${created.status}): ${(await created.text()).slice(0,300)}`);
   }
@@ -665,9 +665,9 @@ async function readIntegrationVaultObject(userId:string, projectKey:string):Prom
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
   const path = `${userId}/${projectKey}.json`;
-  const response = await fetch(`${url}/storage/v1/object/${INTEGRATION_BUCKET}/${path}`, {
+  const response = await fetchWithTimeout(`${url}/storage/v1/object/${INTEGRATION_BUCKET}/${path}`, {
     headers:integrationStorageHeaders(serviceKey),
-  });
+  }, 15_000, "A leitura da integração excedeu o tempo limite.");
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Não foi possível ler o cofre privado (${response.status}).`);
   const value = await response.json() as Partial<IntegrationVaultObject>;
@@ -683,11 +683,11 @@ async function writeIntegrationVaultObject(userId:string, projectKey:string, val
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
   const path = `${userId}/${projectKey}.json`;
-  const response = await fetch(`${url}/storage/v1/object/${INTEGRATION_BUCKET}/${path}`, {
+  const response = await fetchWithTimeout(`${url}/storage/v1/object/${INTEGRATION_BUCKET}/${path}`, {
     method:"POST",
     headers:integrationStorageHeaders(serviceKey, { "Content-Type":"application/json","x-upsert":"true" }),
     body:JSON.stringify(value),
-  });
+  }, 15_000, "A gravação da integração excedeu o tempo limite.");
   if (!response.ok) throw new Error(`Não foi possível persistir a integração no cofre privado (${response.status}): ${(await response.text()).slice(0,300)}`);
 }
 
