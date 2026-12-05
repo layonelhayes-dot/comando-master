@@ -664,14 +664,14 @@ async function ensureIntegrationBucket(url: string, serviceKey: string) {
 
 type IntegrationVaultObject = {
   version:number;
-  provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render";
+  provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless";
   encrypted_payload:string;
   encryption_iv:string;
   metadata:Record<string,unknown>;
   updated_at:string;
 };
 
-async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" = "supabase"):Promise<IntegrationVaultObject|null> {
+async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
   const path = provider === "supabase" ? `${userId}/${projectKey}.json` : `${userId}/${projectKey}.${provider}.json`;
@@ -706,7 +706,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
-  if (provider === "openai" || provider === "gemini" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render") {
+  if (provider === "openai" || provider === "gemini" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
     const input = rawCredentials as Record<string, unknown>;
     const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
     const valid = provider === "openai"
@@ -1091,7 +1091,7 @@ async function configureExternalPlatformIntegration(
 
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
-  const providers:Array<"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render"> = ["supabase","openai","gemini","github","tavily","vercel","render"];
+  const providers:Array<"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","github","tavily","vercel","render","browserless"];
   const items = await Promise.all(providers.map(async provider => {
     if (provider === "supabase") return readIntegrationVaultObject(userId, project.key, provider);
     return await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
