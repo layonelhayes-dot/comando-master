@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { buildBrowserlessFunction, validateBrowserTask } from "../../supabase/functions/command-center/browser-automation";
+
+describe("STINGER browser automation policy", () => {
+  it("accepts bounded HTTPS navigation and supported form actions", () => {
+    const task = validateBrowserTask({
+      url: "https://example.com/login",
+      steps: [
+        { action: "fill", selector: "#email", value: "user@example.com" },
+        { action: "click", selector: "button[type=submit]" },
+        { action: "read" },
+        { action: "screenshot" },
+      ],
+    });
+    expect(task.steps).toHaveLength(4);
+    expect(buildBrowserlessFunction(task)).toContain("page.locator");
+    expect(buildBrowserlessFunction(task)).not.toContain("eval(");
+  });
+
+  it.each([
+    "http://example.com",
+    "https://localhost",
+    "https://127.0.0.1",
+    "https://192.168.1.1",
+    "https://10.0.0.1",
+    "https://169.254.1.1",
+    "https://user:pass@example.com",
+  ])("rejects unsafe browser target %s", (url) => {
+    expect(() => validateBrowserTask({ url, steps: [] })).toThrow();
+  });
+
+  it("rejects arbitrary scripts, unsupported actions and excessive steps", () => {
+    expect(() => validateBrowserTask({ url: "https://example.com", steps: [{ action: "evaluate", script: "fetch(...)" }] })).toThrow();
+    expect(() => validateBrowserTask({ url: "https://example.com", steps: Array.from({ length: 21 }, () => ({ action: "read" })) })).toThrow();
+    expect(() => validateBrowserTask({ url: "https://example.com", steps: [{ action: "wait", milliseconds: 6000 }] })).toThrow();
+  });
+
+  it("does not include Browserless credentials in generated browser code", () => {
+    const code = buildBrowserlessFunction(validateBrowserTask({ url: "https://example.com", steps: [{ action: "read" }] }));
+    expect(code).not.toContain("token=");
+    expect(code).not.toContain("BROWSERLESS_API_KEY");
+  });
+});
