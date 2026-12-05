@@ -20,6 +20,16 @@ describe("STINGER pull request check aggregation", () => {
     expect(result.status).toBe("failure");
   });
 
+  it("lets the latest successful rerun clear an older failure", () => {
+    const result = normalizePullRequestChecks({
+      checks: [check()],
+      workflows: [workflow("completed", "success"), workflow("completed", "failure")],
+      commitState: "success",
+      statuses: [],
+    });
+    expect(result.status).toBe("success");
+  });
+
   it("keeps the aggregate pending while a workflow is still running", () => {
     const result = normalizePullRequestChecks({
       checks: [check()],
