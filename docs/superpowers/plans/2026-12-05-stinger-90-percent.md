@@ -85,7 +85,8 @@ Files: supabase/functions/command-center/integration-config.ts; supabase/functio
 - [x] Map OpenAI, Gemini, GitHub, Tavily, Vercel, and Render credentials to server-side environment names.
 - [x] After credential intake, offer/perform confirmed provisioning to the connected Supabase Edge Function project.
 - [x] Configure selected Vercel projects and Render services through their official APIs; refresh connected targets when new keys are added.
-- [x] Keep Vercel/Render administrative tokens out of app runtime deployments.
+- [x] Keep KSI control-plane GitHub tokens and Vercel/Render administrative tokens out of app runtime deployments.
+- [x] Paginate Render service discovery safely and validate selected services by their direct ID endpoint.
 - [x] Require explicit critical-operation confirmation; never request a deploy as part of secret provisioning.
 - [x] Reconcile existing Supabase secrets safely: skip unchanged values, replace changed values only after read permission, and attempt restoration if a write fails.
 - [x] Keep secret values out of client responses and logs; report names/status only.
