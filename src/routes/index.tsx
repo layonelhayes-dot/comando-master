@@ -5,7 +5,7 @@ import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, conver
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
-import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
+import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
@@ -787,7 +787,22 @@ export function KsiApp() {
               <span className="connection-status">{status}</span>
             </div>;
           })}
-          {projectIntegrations.map((item) => <div className="connection-row" key={item.provider}><span>{item.provider.toUpperCase()}</span><span className="connection-status">{item.fields.join(" · ")} · atualizado {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</span></div>)}
+          {projectIntegrations.map((item) => <div className="connection-row" key={item.provider}>
+            <span>{item.provider.toUpperCase()}<small style={{ display:"block", opacity:.7, fontSize:10 }}>{item.fields.join(" · ")} · atualizado {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
+            {(["openai", "gemini", "github", "vercel", "render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
+              setIntegrationTestBusy(true);
+              setIntegrationTestMessage("");
+              try {
+                const provider = item.provider as Exclude<IntegrationProvider, "supabase" | "tavily">;
+                const result = await testProjectProviderIntegration(project, provider);
+                setIntegrationTestMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · " + provider.toUpperCase() + " · HTTP " + result.status + " · " + result.message);
+              } catch (error) {
+                setIntegrationTestMessage(error instanceof Error ? error.message : "Não foi possível testar a conexão.");
+              } finally {
+                setIntegrationTestBusy(false);
+              }
+            }}>{integrationTestBusy ? "TESTANDO..." : "TESTAR"}</button>}
+          </div>)}
           {projectIntegrations.some(item => item.provider === "supabase") && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
             setIntegrationTestBusy(true);
             setIntegrationTestMessage("");
