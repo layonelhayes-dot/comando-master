@@ -7,6 +7,7 @@ import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
+import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected } from "@/lib/stinger-plugin-registry";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
   Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
@@ -637,6 +638,15 @@ export function KsiApp() {
           <p className="settings-copy">Conecte serviços colando a chave de API diretamente no chat do STINGER. O sistema identifica chaves OpenAI, Gemini e GitHub automaticamente; credenciais Supabase continuam aceitando SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY e SUPABASE_SECRET_KEY. Os valores são ocultados antes do histórico e guardados criptografados por usuário e projeto.</p>
           <div className="connection-row"><span><span className="online-dot"/> Integrações do projeto · {project}</span><span className="connection-status">{integrationStatusBusy ? "Consultando cofre..." : projectIntegrations.length ? "Credenciais protegidas" : "Nenhuma integração cadastrada"}</span></div>
           {integrationStatusError && <p className="settings-copy">{integrationStatusError}</p>}
+          <div className="connection-row"><span>CATÁLOGO DE PLUGINS DO STINGER</span><span className="connection-status">AUTONOMIA COM CONTROLE DE RISCO</span></div>
+          {STINGER_PLUGIN_CATALOG.map((plugin) => {
+            const connected = isStingerPluginConnected(plugin, projectIntegrations.map(item => item.provider));
+            const status = plugin.availability === "planned" ? "PRÓXIMA ETAPA" : connected ? "CONECTADO" : "AGUARDANDO CHAVE";
+            return <div className="connection-row" key={plugin.id}>
+              <span>{plugin.name}<small style={{ display:"block", opacity:.7, fontSize:10 }}>{plugin.description}</small></span>
+              <span className="connection-status">{status}</span>
+            </div>;
+          })}
           {projectIntegrations.map((item) => <div className="connection-row" key={item.provider}><span>{item.provider.toUpperCase()}</span><span className="connection-status">{item.fields.join(" · ")} · atualizado {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</span></div>)}
           {projectIntegrations.some(item => item.provider === "supabase") && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
             setIntegrationTestBusy(true);
