@@ -844,12 +844,15 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
   if (!existingResponse.ok) {
     const status = existingResponse.status;
     if (status === 401 || status === 403) {
-      throw new Error("O token Supabase precisa das permissões secrets:read e secrets:write (edge_functions_secrets_read e edge_functions_secrets_write). Nenhuma alteração foi feita.");
+      throw new Error("O token Supabase precisa das permissões secrets:read e secrets:write (edge_functions_secrets_read e edge_functions_secrets_write); a conta também precisa ter papel Owner ou Administrator no projeto para gravar secrets. Nenhuma alteração foi feita.");
     }
     throw new Error("Não foi possível conferir os secrets existentes no Supabase (" + status + "). Nenhuma alteração foi feita.");
   }
   const existing = await existingResponse.json() as Array<{ name: string; value?: string }>;
-  const plan = planSupabaseSecretSync(Array.isArray(existing) ? existing : [], secrets);
+  if (!Array.isArray(existing) || existing.some((entry) => !entry || typeof entry.name !== "string")) {
+    throw new Error("O Supabase retornou uma lista de secrets inválida. Nenhuma alteração foi feita.");
+  }
+  const plan = planSupabaseSecretSync(existing, secrets);
   const replacements = plan.toReplace;
   const writes = [...plan.toCreate, ...replacements.map(({ name, value }) => ({ name, value }))];
   if (replacements.length) {
@@ -867,7 +870,7 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
       20_000,
       "A preparação da atualização de secrets Supabase excedeu o tempo limite.",
     );
-    if (!deleteResponse.ok) throw new Error("O Supabase não permitiu preparar a atualização dos secrets (" + deleteResponse.status + "). Nenhuma chave foi alterada.");
+    if (!deleteResponse.ok) throw new Error("O Supabase não permitiu preparar a atualização dos secrets (" + deleteResponse.status + "). Verifique a permissão edge_functions_secrets_write e o papel Owner/Administrator da conta; nenhuma alteração adicional foi tentada.");
   }
   if (writes.length) {
     const writeResponse = await fetchWithTimeout(
@@ -885,26 +888,53 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
       "A gravação dos secrets Supabase excedeu o tempo limite.",
     );
     if (!writeResponse.ok) {
-      if (replacements.length) {
-        const restoreResponse = await fetchWithTimeout(
-          endpoint,
-          {
-            method: "POST",
-            headers: {
-              Authorization: "Bearer " + credentials.managementToken,
-              "Content-Type": "application/json",
-              Accept: "application/json",
+      const rollbackIssues: string[] = [];
+      if (plan.toCreate.length) {
+        try {
+          const cleanupResponse = await fetchWithTimeout(
+            endpoint,
+            {
+              method: "DELETE",
+              headers: {
+                Authorization: "Bearer " + credentials.managementToken,
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: JSON.stringify(plan.toCreate.map(({ name }) => name)),
             },
-            body: JSON.stringify(replacements.map(({ name, previousValue }) => ({ name, value: previousValue }))),
-          },
-          20_000,
-          "A restauração dos secrets anteriores excedeu o tempo limite.",
-        );
-        if (!restoreResponse.ok) {
-          throw new Error("A atualização falhou e a restauração automática dos secrets anteriores também falhou. É necessária intervenção no painel Supabase; os valores não foram exibidos.");
+            20_000,
+            "A limpeza dos novos secrets excedeu o tempo limite.",
+          );
+          if (!cleanupResponse.ok) rollbackIssues.push("não foi possível remover todos os secrets recém-criados");
+        } catch {
+          rollbackIssues.push("não foi possível confirmar a remoção dos secrets recém-criados");
         }
       }
-      throw new Error("O Supabase recusou a gravação dos secrets (" + writeResponse.status + "). Os valores anteriores foram restaurados quando necessário.");
+      if (replacements.length) {
+        try {
+          const restoreResponse = await fetchWithTimeout(
+            endpoint,
+            {
+              method: "POST",
+              headers: {
+                Authorization: "Bearer " + credentials.managementToken,
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: JSON.stringify(replacements.map(({ name, previousValue }) => ({ name, value: previousValue }))),
+            },
+            20_000,
+            "A restauração dos secrets anteriores excedeu o tempo limite.",
+          );
+          if (!restoreResponse.ok) rollbackIssues.push("não foi possível restaurar todos os valores anteriores");
+        } catch {
+          rollbackIssues.push("não foi possível confirmar a restauração dos valores anteriores");
+        }
+      }
+      if (rollbackIssues.length) {
+        throw new Error("A gravação dos secrets falhou e a recuperação automática ficou incompleta: " + rollbackIssues.join("; ") + ". É necessária intervenção no painel Supabase; os valores não foram exibidos.");
+      }
+      throw new Error("O Supabase recusou a gravação dos secrets (" + writeResponse.status + "). Verifique a permissão edge_functions_secrets_write e o papel Owner/Administrator da conta. Os valores anteriores foram restaurados e os novos secrets removidos quando necessário.");
     }
   }
   const configured = writes.map(({ name }) => name);
