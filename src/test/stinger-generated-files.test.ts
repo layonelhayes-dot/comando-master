@@ -59,6 +59,9 @@ describe("STINGER generated file safety", () => {
       "rnd_" + "a".repeat(30),
       "re_" + "a".repeat(30),
       "sb_secret_" + "a".repeat(24),
+      "OPENAI_API_KEY=" + "a".repeat(32),
+      "Authorization: Bearer " + "a".repeat(32),
+      "AKIA" + "A".repeat(16),
       "-----BEGIN PRIVATE KEY-----",
     ]) {
       expect(() => validateStingerGeneratedFile({ path: "src/a.ts", content: "const token = \"" + secret + "\";" }, policy)).toThrow("credencial");

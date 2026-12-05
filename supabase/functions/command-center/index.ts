@@ -397,6 +397,13 @@ async function execute(project: string, request: string, keys: {github: string; 
   const nextCommit = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/commits`, {
     method: "POST", body: JSON.stringify({message: `Command Center: ${(result.summary || "alterações").slice(0,60)}`, tree: nextTree.sha, parents: [repo.headSha]}),
   });
+  // Revalida após criar os objetos Git e imediatamente antes de publicar a branch.
+  // Se a branch-base avançou durante essa janela, nenhum PR será aberto sobre base obsoleta.
+  const publishGuard = await github<{object: {sha: string}}>(keys.github,
+    `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(repo.branch)}`);
+  if (publishGuard.object.sha !== repo.headSha) {
+    throw new Error("A branch-base mudou antes da publicação. Nenhuma branch ou Pull Request foi criada; execute novamente para analisar a versão mais recente.");
+  }
   const branchName = `ksi/agent-${crypto.randomUUID()}`;
   // Create the isolated branch directly at the completed commit. This avoids
   // exposing an empty/intermediate branch if a second ref update fails.
