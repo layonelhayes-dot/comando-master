@@ -690,7 +690,46 @@ export function KsiApp() {
           .confirm-button{top:48%;width:58px;height:58px}
           .message{max-width:86%;font-size:12px;padding:10px 12px}
         }
-      `}</style>
+/* Layout responsivo KSI: prioridade para leitura e toque em celulares */
+@media(max-width:700px){
+.command-shell{height:100dvh;min-height:100dvh;overflow:hidden;padding-bottom:env(safe-area-inset-bottom)}
+.topbar{top:max(10px,env(safe-area-inset-top));left:12px;right:12px;gap:8px;align-items:flex-start}
+.header-brand-group{gap:8px;flex:1;min-width:0;align-items:center}
+.header-brand-group>img{width:42px!important;height:42px!important;flex:0 0 42px!important}
+.brand-lockup{min-width:0}.brand-wordmark{font-size:clamp(27px,8vw,32px);line-height:.95;letter-spacing:.13em}
+.brand-subtitle{max-width:180px;white-space:normal;font-size:7px;line-height:1.25;letter-spacing:.8px;margin-top:4px}
+.topbar>.flex{gap:5px}.icon-button{width:32px;height:32px;border-radius:10px}.icon-button svg{width:16px;height:16px}
+.network{opacity:.17!important;transform:scale(.82)!important;transform-origin:50% 48%}
+.agent-layer{opacity:.18;transform:scale(.82)!important;transform-origin:50% 48%}
+.agent-hit{width:72px;height:72px}
+.brand-logo{width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important;max-width:30px!important;max-height:30px!important;flex-basis:30px!important}
+.chat-layer{inset:112px 12px 158px;z-index:12;overflow-y:auto;overscroll-behavior:contain;align-items:flex-start;justify-content:flex-start;padding:7px 0 16px}
+.message-stack{width:100%;max-width:680px;align-items:stretch;gap:13px;padding:5px 0 18px;margin:0 auto}
+.message,.message-user,.message-ai{width:fit-content;max-width:min(94%,640px);padding:12px 14px;border:1px solid rgba(0,255,102,.28)!important;border-radius:15px!important;background:rgba(3,14,8,.94)!important;backdrop-filter:blur(10px)!important;box-shadow:0 4px 14px rgba(0,0,0,.34)!important;text-shadow:none!important;font-size:14px;line-height:1.58;overflow-wrap:anywhere}
+.message-user{align-self:flex-end;text-align:left;background:rgba(0,65,30,.94)!important;border-color:rgba(0,255,102,.5)!important;border-bottom-right-radius:5px!important}
+.message-ai{align-self:flex-start;text-align:left;border-bottom-left-radius:5px!important}
+.message-agent{justify-content:flex-start;margin-bottom:7px;font-size:10px;letter-spacing:1.4px}.message p{overflow-wrap:anywhere}
+.thinking{align-self:flex-start;padding:10px 13px;border:1px solid rgba(0,255,102,.25);border-radius:12px;background:rgba(3,14,8,.94);font-size:11px}
+.command-dock{z-index:40;left:12px;right:12px;bottom:calc(9px + env(safe-area-inset-bottom));gap:8px}
+.dock-top{gap:10px;padding:0 2px}.dock-top>div:first-child{flex:1;min-width:0}
+.project-pill{width:100%;min-width:0;height:40px;padding:0 11px;font-size:13px;gap:7px}
+.project-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mode-picker{flex:0 0 42%;min-width:0}.mode-pill{width:100%;min-width:0;height:40px;padding:0 10px;font-size:13px;gap:7px}
+.composer{height:58px;min-height:58px;gap:5px;padding:0 7px;border-radius:30px}
+.attach-button{width:36px;height:42px}.attach-button svg{width:27px;height:27px}
+.composer textarea{font-size:14px;line-height:1.4;padding:8px 0;max-height:58px}
+.mic-button{width:34px;height:38px}.mic-button svg{width:21px;height:21px}
+.send-button{width:36px;height:36px}.send-button svg{width:18px;height:18px}
+.dock-caption{display:none}.floating-menu{max-width:min(280px,calc(100vw - 24px))}
+.ksi-shared-chat-launcher{right:12px!important;bottom:calc(82px + env(safe-area-inset-bottom))!important;z-index:45!important}
+}
+@media(max-width:380px){
+.header-brand-group>img{width:36px!important;height:36px!important;flex-basis:36px!important}
+.brand-wordmark{font-size:26px}.brand-subtitle{max-width:145px;font-size:6px}
+.topbar>.flex{gap:4px}.icon-button{width:29px;height:29px}
+.message,.message-user,.message-ai{font-size:13px;padding:10px 12px}.mode-picker{flex-basis:39%}
+}
+      }</style>
     </main>
   );
 }
