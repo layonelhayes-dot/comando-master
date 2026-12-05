@@ -155,6 +155,29 @@ describe("provider secret provisioning", () => {
     )).toThrow();
   });
 
+  it("fails closed when the Supabase API returns duplicate existing secret names", () => {
+    expect(() => planSupabaseSecretSync(
+      [
+        { name: "OPENAI_API_KEY", value: "old-one" },
+        { name: "OPENAI_API_KEY", value: "old-two" },
+      ],
+      [{ name: "OPENAI_API_KEY", value: "new-openai" }],
+    )).toThrow(/duplicado/);
+  });
+
+  it("rejects duplicate desired names before any provider write is attempted", () => {
+    expect(() => planSupabaseSecretSync([], [
+      { name: "OPENAI_API_KEY", value: "first" },
+      { name: "OPENAI_API_KEY", value: "second" },
+    ])).toThrow(/duplicado/);
+  });
+
+  it("rejects malformed desired secret values before planning writes", () => {
+    expect(() => planSupabaseSecretSync([], [
+      { name: "OPENAI_API_KEY", value: "bad\\0value" },
+    ])).toThrow(/inválido/);
+  });
+
   it("never forwards KSI control-plane GitHub, Vercel or Render tokens into app runtimes", () => {
     expect(buildDeploymentSecretEntries({
       openai: "openai-secret",
