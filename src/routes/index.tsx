@@ -147,7 +147,7 @@ export function KsiApp() {
   const [isExecuting, setIsExecuting] = useState(false);
   // STINGER owns the flow: ChatGPT is the primary conversational provider; Gemini is the fallback and secondary reviewer for repository work.
   const modeAgents = mode === "Conversar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
-  const nodesIds = ["GEMINI", "KSC", "CHATGPT", "SUPABASE", "GITHUB"];
+  const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
@@ -443,7 +443,7 @@ export function KsiApp() {
 
   const nodes = [
     { id: "GEMINI", x: 500, y: 105, label: "GEMINI" },
-    { id: "KSC", x: 190, y: 310, label: "K S - C" },
+    { id: "KS-C", x: 190, y: 310, label: "K S - C" },
     { id: "CHATGPT", x: 810, y: 310, label: "CHATGPT" },
     { id: "SUPABASE", x: 300, y: 690, label: "SUPABASE" },
     { id: "GITHUB", x: 700, y: 690, label: "GITHUB" },
@@ -455,7 +455,7 @@ export function KsiApp() {
 
   const brandLogos: Record<string, { src: string; alt: string; className?: string }> = {
     GEMINI: { src: "https://cdn.simpleicons.org/googlegemini/8AB4F8", alt: "Google Gemini", className: "logo-gemini" },
-    KSC: { src: ksiLogo, alt: "KS-C — KSI Runtime", className: "logo-ksic" },
+    "KS-C": { src: ksiLogo, alt: "KS-C — KSI Runtime", className: "logo-ks-c" },
     CHATGPT: { src: "https://upload.wikimedia.org/wikipedia/commons/0/04/ChatGPT_logo.svg", alt: "OpenAI / ChatGPT", className: "logo-chatgpt" },
     SUPABASE: { src: "https://cdn.simpleicons.org/supabase/3ECF8E", alt: "Supabase", className: "logo-supabase" },
     GITHUB: { src: "https://cdn.simpleicons.org/github/FFFFFF", alt: "GitHub", className: "logo-github" },
