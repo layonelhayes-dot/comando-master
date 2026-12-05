@@ -8,7 +8,7 @@ export type SupabaseCredentialBundle = {
 };
 
 export type ApiCredentialBundle = { apiKey: string };
-export type IntegrationProvider = "supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render";
+export type IntegrationProvider = "supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless";
 export type ParsedIntegrationMessage =
   | { provider: "supabase"; credentials: SupabaseCredentialBundle; sanitizedMessage: string; missingFields: string[] }
   | { provider: "openai" | "gemini" | "github" | "tavily" | "vercel" | "render"; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] };
@@ -71,7 +71,7 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
   const supabaseCredentials = extractSupabaseCredentials(message);
   if (supabaseCredentials) return supabaseCredentials;
 
-  const providers: Array<{provider: "openai" | "gemini" | "github" | "tavily" | "vercel" | "render"; label: RegExp; token: RegExp}> = [
+  const providers: Array<{provider: "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless"; label: RegExp; token: RegExp}> = [
     { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/ },
     { provider: "gemini", label: /(?:GEMINI[_\s-]*(?:API[_\s-]*)?KEY|GOOGLE[_\s-]*AI[_\s-]*KEY|CHAVE[_\s-]*GEMINI)\s*[:=]\s*(AIza[0-9A-Za-z_-]{30,})/i, token: /\bAIza[0-9A-Za-z_-]{30,}\b/ },
     { provider: "github", label: /(?:GITHUB[_\s-]*(?:PERSONAL[_\s-]*)?ACCESS[_\s-]*TOKEN|GITHUB[_\s-]*TOKEN|GH[_\s-]*TOKEN|CHAVE[_\s-]*GITHUB)\s*[:=]\s*((?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}))/i, token: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/ },
