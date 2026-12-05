@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, generateStingerImage, searchStingerWeb, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, generateStingerImage, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -292,6 +292,38 @@ export function KsiApp() {
       }
     }
 
+    const wantsVercel = /\bvercel\b/i.test(request) && /\b(?:meus|listar|liste|projetos|deploys|deployments)\b/i.test(request);
+    if (wantsVercel) {
+      try {
+        const result = await listVercelProjects(project);
+        const items = result.projects.map(item => "• " + item.name + " — " + item.framework + " (ID: " + item.id + ")");
+        const message = items.length ? "Projetos encontrados na Vercel:\n\n" + items.join("\n") : "A Vercel não retornou projetos para esta conta.";
+        setMessages(current => [...current, { role:"assistant", agent:"STINGER — PLUGIN VERCEL", text:message + "\n\n[Painel da Vercel](https://vercel.com/dashboard)" }]);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "Falha ao consultar a Vercel.";
+        setMessages(current => [...current, { role:"assistant", agent:"STINGER — PLUGIN VERCEL", text:"Não consegui consultar a Vercel. " + detail }]);
+      } finally {
+        setPendingRequest("");
+        setIsThinking(false);
+      }
+      return;
+    }
+    const wantsRender = /\brender\b/i.test(request) && /\b(?:meus|listar|liste|servi[cç]os|services|deploys|deployments)\b/i.test(request);
+    if (wantsRender) {
+      try {
+        const result = await listRenderServices(project);
+        const items = result.services.map(item => "• " + item.name + " — " + item.type + " (ID: " + item.id + ")");
+        const message = items.length ? "Serviços encontrados no Render:\n\n" + items.join("\n") : "O Render não retornou serviços para esta conta.";
+        setMessages(current => [...current, { role:"assistant", agent:"STINGER — PLUGIN RENDER", text:message + "\n\n[Painel do Render](https://dashboard.render.com)" }]);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "Falha ao consultar o Render.";
+        setMessages(current => [...current, { role:"assistant", agent:"STINGER — PLUGIN RENDER", text:"Não consegui consultar o Render. " + detail }]);
+      } finally {
+        setPendingRequest("");
+        setIsThinking(false);
+      }
+      return;
+    }
     const wantsWebSearch = /\b(?:pesquise|pesquisar|pesquisa|procure|procurar|busque|buscar|encontre|localize)\b[\s\S]{0,80}\b(?:web|internet|site|link|p[aá]gina|atual|not[ií]cia)\b/i.test(request)
       || /\b(?:site oficial|link direto|link da p[aá]gina|link para|onde encontro)\b/i.test(request);
     if (wantsWebSearch) {
