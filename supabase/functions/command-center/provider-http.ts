@@ -1,6 +1,7 @@
 /**
- * Bounds external model calls so a slow provider cannot hold an Edge Function
- * invocation indefinitely.
+ * Bounds external HTTP work, including response-body consumption. The timeout
+ * signal stays attached to the Response stream after fetch() resolves, so a
+ * provider cannot evade the deadline by sending headers and then stalling.
  */
 export async function fetchWithTimeout(
   input: RequestInfo | URL,
@@ -8,17 +9,17 @@ export async function fetchWithTimeout(
   timeoutMs = 30_000,
   timeoutMessage = "A solicitação excedeu o tempo limite. Tente novamente.",
 ): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal
+    ? AbortSignal.any([init.signal, timeoutSignal])
+    : timeoutSignal;
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await fetch(input, { ...init, signal });
   } catch (error) {
-    if (controller.signal.aborted) {
+    if (timeoutSignal.aborted) {
       throw new Error(timeoutMessage);
     }
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
