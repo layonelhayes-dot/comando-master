@@ -8,7 +8,8 @@ export type ProviderHealthRequest = {
 
 /**
  * Builds a read-only credential check. The key is used only in the Authorization
- * header (or provider-specific API-key header), never in a URL or response.
+ * header (or provider-specific API-key header), never in a URL or response. All
+ * configured probes are GET-only and are not provisioning or deployment actions.
  */
 export function buildProviderHealthRequest(
   provider: TestableApiProvider,
