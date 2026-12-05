@@ -1,0 +1,69 @@
+export class RequestValidationError extends Error {
+  constructor(message: string, readonly status: 400 | 413 | 415) {
+    super(message);
+    this.name = "RequestValidationError";
+  }
+}
+
+/**
+ * Reads a bounded JSON request without trusting Content-Length.
+ * Prevents oversized bodies from being fully buffered by req.json().
+ */
+export async function parseJsonRequest(
+  request: Request,
+  maxBytes = 64 * 1024,
+): Promise<Record<string, unknown>> {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
+    throw new RequestValidationError("Envie uma solicitação JSON válida.", 415);
+  }
+
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    const length = Number(declaredLength);
+    if (!Number.isFinite(length) || length < 0) {
+      throw new RequestValidationError("Tamanho da solicitação inválido.", 400);
+    }
+    if (length > maxBytes) {
+      throw new RequestValidationError("Solicitação excede o limite de 64 KB.", 413);
+    }
+  }
+
+  if (!request.body) throw new RequestValidationError("Corpo da solicitação ausente.", 400);
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new RequestValidationError("Solicitação excede o limite de 64 KB.", 413);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    throw new RequestValidationError("O corpo da solicitação contém JSON inválido.", 400);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new RequestValidationError("O corpo JSON deve ser um objeto.", 400);
+  }
+  return parsed as Record<string, unknown>;
+}

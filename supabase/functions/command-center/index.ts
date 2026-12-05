@@ -5,6 +5,7 @@ import { validateIntegrationProject } from "./integration-project.ts";
 import { normalizePullRequestChecks } from "./pr-checks.ts";
 import { githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
+import { parseJsonRequest, RequestValidationError } from "./http-guards.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -18,7 +19,7 @@ const MAX_CHANGED_FILES = 8;
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" },
   });
 }
 
@@ -765,7 +766,7 @@ Deno.serve(async (req) => {
     if (authError || !user?.id) {
       return json({error: "Sessão inválida ou expirada. Entre novamente no KSI."}, 401);
     }
-    const body = await req.json();
+    const body = await parseJsonRequest(req, 64 * 1024);
     const action = body.action;
     // All KSI capabilities are equal for every approved member. The membership
     // check is server-side and uses the service role; client metadata is never trusted.
@@ -995,6 +996,8 @@ Deno.serve(async (req) => {
     return json({error: "Ação desconhecida."}, 400);
   } catch (error) {
     console.error("[command-center]", error);
-    return json({error: error instanceof Error ? error.message : "Erro interno."}, 500);
+    const status = error instanceof RequestValidationError ? error.status : 500;
+    if (status >= 500) console.error("[command-center]", error);
+    return json({error: error instanceof Error ? error.message : "Erro interno."}, status);
   }
 });
