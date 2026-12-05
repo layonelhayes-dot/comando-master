@@ -155,15 +155,16 @@ describe("provider secret provisioning", () => {
     )).toThrow();
   });
 
-  it("never forwards Vercel or Render administration tokens into app runtime deployments", () => {
+  it("never forwards KSI control-plane GitHub, Vercel or Render tokens into app runtimes", () => {
     expect(buildDeploymentSecretEntries({
       openai: "openai-secret",
-      github: "github-secret",
+      gemini: "gemini-secret",
+      github: "github-control-plane-token",
       vercel: "vercel-admin-token",
       render: "render-admin-token",
     })).toEqual([
       { name: "OPENAI_API_KEY", value: "openai-secret" },
-      { name: "COMMAND_CENTER_GITHUB_TOKEN", value: "github-secret" },
+      { name: "GEMINI_API_KEY", value: "gemini-secret" },
     ]);
   });
 
