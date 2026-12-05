@@ -83,6 +83,10 @@ export async function generateKsiNativeSpec(appName:string,request:string):Promi
   return invokeCommandCenter({action:"ksic-generate-spec",appName,request});
 }
 
+/** Pesquisa na web e retorna fontes HTTPS para o STINGER citar no chat. */
+export async function searchStingerWeb(project:string,query:string):Promise<{results:Array<{title:string;url:string;snippet:string}>}> {
+  return invokeCommandCenter({action:"web-search",project,query});
+}
 /** Gera uma imagem com a chave OpenAI protegida no cofre do usuário. */
 export async function generateStingerImage(project:string,prompt:string):Promise<{imageDataUrl:string;model:string}> {
   return invokeCommandCenter({action:"generate-image",project,prompt});
