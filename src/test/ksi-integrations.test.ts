@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, planSupabaseSecretSync } from "../../supabase/functions/command-center/integration-config";
 import { extractIntegrationCredentials, extractSupabaseCredentials } from "../lib/ksi-integrations";
+import { buildProviderHealthRequest } from "../../supabase/functions/command-center/provider-health";
 
 describe("KSI chat credential intake", () => {
   it("extracts labeled Supabase credentials and redacts them before chat history", () => {
@@ -228,5 +229,26 @@ describe("Render service discovery", () => {
       { cursor: "cursor-a" },
       { cursor: "cursor-b" },
     ], "cursor-b", 2)).toThrow();
+  });
+});
+
+describe("STINGER read-only provider health checks", () => {
+  it.each([
+    ["openai", "https://api.openai.com/v1/models", "Authorization"],
+    ["gemini", "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", "x-goog-api-key"],
+    ["github", "https://api.github.com/user", "Authorization"],
+    ["vercel", "https://api.vercel.com/v2/user", "Authorization"],
+    ["render", "https://api.render.com/v1/services?limit=1", "Authorization"],
+  ] as const)("builds a GET-only health check for %s without putting the key in the URL", (provider, url, authHeader) => {
+    const request = buildProviderHealthRequest(provider, "test-provider-key");
+    expect(request.method).toBe("GET");
+    expect(request.url).toBe(url);
+    expect(request.url).not.toContain("test-provider-key");
+    expect(request.headers[authHeader]).toContain("test-provider-key");
+  });
+
+  it("rejects empty and oversized credentials before making a request", () => {
+    expect(() => buildProviderHealthRequest("openai", "")).toThrow();
+    expect(() => buildProviderHealthRequest("openai", "x".repeat(8193))).toThrow();
   });
 });
