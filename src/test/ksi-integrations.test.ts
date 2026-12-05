@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildProviderSecretEntries } from "../../supabase/functions/command-center/integration-config";
 import { extractIntegrationCredentials, extractSupabaseCredentials } from "../lib/ksi-integrations";
 
 describe("KSI chat credential intake", () => {
@@ -102,9 +103,6 @@ describe("STINGER model API key intake", () => {
     expect(render?.provider).toBe("render");
     expect(render?.sanitizedMessage).not.toContain(renderKey);
   });
-
-import { describe, expect, it } from "vitest";
-import { buildProviderSecretEntries } from "../../supabase/functions/command-center/integration-config";
 
 describe("provider secret provisioning", () => {
   it("maps each supported API credential to its server-side environment name", () => {

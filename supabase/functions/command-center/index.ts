@@ -865,6 +865,97 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
   };
 }
 
+async function configureExternalPlatformIntegration(
+  userId: string,
+  projectValue: unknown,
+  platformValue: unknown,
+  targetValue: unknown,
+) {
+  const project = await validateIntegrationProject(projectValue);
+  if (platformValue !== "vercel" && platformValue !== "render") throw new Error("Plataforma de destino inválida.");
+  const platform = platformValue;
+  const targetId = typeof targetValue === "string" ? targetValue.trim() : "";
+  if (!targetId || targetId.length > 120 || !/^[A-Za-z0-9_-]+$/.test(targetId)) {
+    throw new Error("Informe o ID ou nome válido do projeto/serviço de destino.");
+  }
+  const token = await readProviderApiKey(userId, projectValue, platform);
+  if (!token) throw new Error("Conecte primeiro o token de acesso da plataforma " + platform.toUpperCase() + ".");
+  const values: Partial<Record<ApiProvider, string>> = {};
+  for (const provider of Object.keys(INTEGRATION_PROVIDER_ENV) as ApiProvider[]) {
+    const value = await readProviderApiKey(userId, projectValue, provider);
+    if (value) values[provider] = value;
+  }
+  const secrets = buildProviderSecretEntries(values);
+  if (!secrets.length) throw new Error("Nenhuma chave de API foi cadastrada no cofre KSI para provisionar.");
+  const configured: string[] = [];
+  if (platform === "vercel") {
+    const projectCheck = await fetchWithTimeout(
+      "https://api.vercel.com/v9/projects/" + encodeURIComponent(targetId),
+      { headers: { Authorization: "Bearer " + token } },
+      15_000,
+      "A validação do projeto Vercel excedeu o tempo limite.",
+    );
+    if (!projectCheck.ok) throw new Error("Não foi possível validar o projeto Vercel selecionado (" + projectCheck.status + ").");
+    for (const secret of secrets) {
+      const response = await fetchWithTimeout(
+        "https://api.vercel.com/v10/projects/" + encodeURIComponent(targetId) + "/env?upsert=true",
+        {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            key: secret.name,
+            value: secret.value,
+            type: "encrypted",
+            target: ["production", "preview", "development"],
+            comment: "Provisionado pelo KSI/STINGER",
+          }),
+        },
+        20_000,
+        "A configuração de variáveis na Vercel excedeu o tempo limite.",
+      );
+      if (!response.ok) throw new Error("A Vercel recusou a variável " + secret.name + " (" + response.status + ").");
+      const result = await response.json() as { failed?: unknown[] };
+      if (Array.isArray(result.failed) && result.failed.length) {
+        throw new Error("A Vercel não aceitou todas as configurações da variável " + secret.name + ".");
+      }
+      configured.push(secret.name);
+    }
+  } else {
+    const servicesResponse = await fetchWithTimeout(
+      "https://api.render.com/v1/services?limit=100",
+      { headers: { Authorization: "Bearer " + token, Accept: "application/json" } },
+      20_000,
+      "A validação do serviço Render excedeu o tempo limite.",
+    );
+    if (!servicesResponse.ok) throw new Error("Não foi possível consultar os serviços Render (" + servicesResponse.status + ").");
+    const services = await servicesResponse.json() as Array<{service?: {id?: string}; id?: string}>;
+    const found = (Array.isArray(services) ? services : []).some(entry => (entry.service?.id ?? entry.id) === targetId);
+    if (!found) throw new Error("O serviço informado não foi encontrado na conta Render conectada.");
+    for (const secret of secrets) {
+      const response = await fetchWithTimeout(
+        "https://api.render.com/v1/services/" + encodeURIComponent(targetId) + "/env-vars/" + encodeURIComponent(secret.name),
+        {
+          method: "PUT",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ value: secret.value }),
+        },
+        20_000,
+        "A configuração de variáveis no Render excedeu o tempo limite.",
+      );
+      if (!response.ok) throw new Error("O Render recusou a variável " + secret.name + " (" + response.status + ").");
+      configured.push(secret.name);
+    }
+  }
+  return {
+    success: true,
+    provider: platform,
+    target: targetId,
+    configured,
+    count: configured.length,
+    message: "As variáveis foram enviadas à plataforma de destino. O STINGER não gravou os valores no repositório e não solicitou um deploy.",
+  };
+}
+
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
   const providers:Array<"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render"> = ["supabase","openai","gemini","github","tavily","vercel","render"];
@@ -930,6 +1021,9 @@ Deno.serve(async (req) => {
     }
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
+    }
+    if (action === "integration-configure-platform") {
+      return json(await configureExternalPlatformIntegration(user.id, body.project, body.platform, body.targetId));
     }
     if (action === "integration-configure") {
       return json(await configureSupabaseIntegration(user.id, body.project));

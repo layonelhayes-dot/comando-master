@@ -5,7 +5,7 @@ import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, conver
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
-import { configureProjectIntegrations, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
+import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
@@ -311,6 +311,31 @@ export function KsiApp() {
         } catch (provisionError) {
           provisioningNote = " O armazenamento foi concluído, mas a configuração externa não: " +
             (provisionError instanceof Error ? provisionError.message : "falha não identificada") + ".";
+        }
+        if (integrationInput.provider === "vercel" || integrationInput.provider === "render") {
+          try {
+            const platform = integrationInput.provider;
+            const resources = platform === "vercel"
+              ? (await listVercelProjects(project)).projects
+              : (await listRenderServices(project)).services;
+            if (resources.length) {
+              const choices = resources.map((item) => item.name + " — " + item.id).join("\n");
+              const targetId = resources.length === 1
+                ? resources[0].id
+                : window.prompt("Escolha o ID do projeto/serviço " + platform.toUpperCase() + " para receber as chaves salvas:\n" + choices);
+              if (targetId && window.confirm("Configurar as chaves de API do cofre KSI no destino " + targetId + "? Isso altera variáveis externas, sem solicitar deploy.")) {
+                const configured = await configureProjectPlatform(project, platform, targetId.trim());
+                provisioningNote += " Variáveis configuradas em " + platform.toUpperCase() + ": " + configured.configured.join(", ") + ".";
+              } else {
+                provisioningNote += " A configuração externa em " + platform.toUpperCase() + " ficou aguardando a seleção/autorização do destino.";
+              }
+            } else {
+              provisioningNote += " Nenhum projeto/serviço acessível foi encontrado na conta " + platform.toUpperCase() + ".";
+            }
+          } catch (platformError) {
+            provisioningNote += " A configuração em " + integrationInput.provider.toUpperCase() + " não foi concluída: " +
+              (platformError instanceof Error ? platformError.message : "falha não identificada") + ".";
+          }
         }
         const providerName = integrationInput.provider.toUpperCase();
         const resumeRequest = pendingSetupRequest.current;

@@ -119,6 +119,15 @@ export async function configureProjectIntegrations(project: string) {
   return data as { success: boolean; provider: string; project: string; configured: string[]; count: number; message: string };
 }
 
+export async function configureProjectPlatform(project: string, platform: "vercel" | "render", targetId: string) {
+  const { data, error } = await supabase.functions.invoke("command-center", {
+    body: { action: "integration-configure-platform", project, platform, targetId, confirmedCritical: true },
+  });
+  if (error) throw new Error("Não foi possível configurar as chaves na plataforma selecionada.");
+  if (!data || data.error) throw new Error(String(data?.error || "Falha ao configurar a plataforma."));
+  return data as { success: boolean; provider: string; target: string; configured: string[]; count: number; message: string };
+}
+
 export async function listProjectIntegrations(project: string) {
   const { data, error } = await supabase.functions.invoke("command-center", {
     body: { action: "integration-list", project },
