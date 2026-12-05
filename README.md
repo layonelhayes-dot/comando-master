@@ -1,14 +1,24 @@
 # KSI — Kinetic Solutions Interface
 
-**KSI — Kinetic Solutions Interface // Multi-Agent Orchestrator**
+**KSI — Kinetic Solutions Interface // Plataforma integrada de desenvolvimento e execução**
 
-KSI é uma interface de orquestração multiagente para analisar projetos, planejar alterações e coordenar integrações com serviços de IA, GitHub e Supabase.
+KSI é a plataforma principal do ecossistema. Ela reúne o agente de desenvolvimento STINGER e a camada de empacotamento nativo KSI-C, integrando projetos, persistência local, backend e serviços externos.
+
+## Arquitetura do ecossistema
+
+- **KSI:** plataforma principal e ambiente de integração/execução.
+- **STINGER:** agente de desenvolvimento. Interpreta solicitações, planeja, cria e modifica código, configura integrações e APIs autorizadas, executa testes, diagnostica falhas e corrige projetos. O objetivo é que consiga conduzir o ciclo completo de desenvolvimento de um aplicativo.
+- **KSI-C (KSC):** camada de empacotamento nativo baseada em Capacitor. Recebe o projeto web desenvolvido, gera os recursos Android, sincroniza plugins e bridges nativas e participa da geração do APK instalável. Não é o agente que decide ou escreve o projeto por conta própria.
+
+O fluxo-alvo é: **usuário → STINGER (planejar e desenvolver) → validação e configuração segura → KSI-C/Capacitor (empacotar e integrar recursos nativos) → APK Android**. STINGER pode iterar com testes e correções antes de entregar o pacote final.
+
+Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para responsabilidades, limites de segurança e critérios de conclusão.
 
 ## Aplicativo Android
 
 O aplicativo Android é empacotado com Capacitor. A interface web é compilada localmente para os arquivos do app e carregada do próprio pacote instalado, sem depender de uma página hospedada na Lovable para renderizar a tela principal.
 
-> A conexão com Supabase, GitHub e provedores de IA ainda exige internet. Chaves privadas e tokens de integração devem permanecer no servidor, nunca dentro do APK.
+> A conexão com Supabase, GitHub e provedores de IA ainda exige internet. Chaves privadas e tokens de integração devem permanecer no servidor ou em cofres seguros, nunca embutidos no APK.
 
 ## Tecnologias
 
