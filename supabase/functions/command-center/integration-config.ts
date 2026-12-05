@@ -34,7 +34,7 @@ export function buildDeploymentSecretEntries(
   // These credentials belong to KSI's control plane, never to an app runtime.
   delete runtimeCredentials.github;
   delete runtimeCredentials.vercel;
-  delete runtimeCredentials.render;
+  delete runtimeCredentials.render;\n  delete runtimeCredentials.browserless;
   return buildProviderSecretEntries(runtimeCredentials);
 }
 
