@@ -729,7 +729,7 @@ export function KsiApp() {
 .topbar>.flex{gap:4px}.icon-button{width:29px;height:29px}
 .message,.message-user,.message-ai{font-size:13px;padding:10px 12px}.mode-picker{flex-basis:39%}
 }
-      }</style>
+      `}</style>
     </main>
   );
 }
