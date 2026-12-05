@@ -5,7 +5,7 @@ import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, conver
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
-import { extractSupabaseCredentials, listProjectIntegrations, saveProjectSupabaseIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
+import { extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
@@ -236,7 +236,7 @@ export function KsiApp() {
     if (!value && !attachments.length) return;
     const rawRequest = value || "Anexos enviados: " + attachments.join(", ");
     // Credential intake is intercepted before chat history is constructed: raw secrets never enter local chat persistence or model context.
-    const integrationInput = extractSupabaseCredentials(rawRequest);
+    const integrationInput = extractIntegrationCredentials(rawRequest);
     const request = redactSensitiveValues(integrationInput?.sanitizedMessage ?? rawRequest);
     const conversationContext = [...messages.slice(-24), { role: "user" as const, text: request }].map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
     setMessages((m) => [...m, { role: "user", text: request }]);
@@ -249,13 +249,14 @@ export function KsiApp() {
 
     if (integrationInput) {
       if (integrationInput.missingFields.length) {
-        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "Identifiquei credenciais Supabase e ocultei os valores antes de qualquer envio à IA. Para salvar com segurança, ainda preciso de: " + integrationInput.missingFields.join("; ") + ". Envie os campos identificados em uma única mensagem. Não cole credenciais em mensagens sem os rótulos correspondentes." }]);
+        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "Identifiquei credenciais " + integrationInput.provider.toUpperCase() + " e ocultei os valores antes de qualquer envio à IA. Para salvar com segurança, ainda preciso de: " + integrationInput.missingFields.join("; ") + ". Envie os campos identificados em uma única mensagem." }]);
         setIsThinking(false);
         return;
       }
       try {
-        const result = await saveProjectSupabaseIntegration(project, integrationInput.credentials);
-        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO SUPABASE REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note }]);
+        const result = await saveProjectIntegration(project, integrationInput.provider, integrationInput.credentials);
+        const providerName = integrationInput.provider.toUpperCase();
+        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO " + providerName + " REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note }]);
         setPendingRequest("");
         setIsThinking(false);
         return;
