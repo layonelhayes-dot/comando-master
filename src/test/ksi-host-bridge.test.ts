@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { callKsiHost, isKsiHostAvailable } from "../lib/ksi-c/native-bridge";
+import { callKsiHost, isKsiHostAvailable } from "../lib/ks-c/native-bridge";
 
 type TestHost = {
   listeners: Array<(event: { data: unknown }) => void>;

@@ -9,53 +9,53 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as KsicDiagnosticsRouteImport } from './routes/ksic-diagnostics'
-import { Route as KsicBuilderRouteImport } from './routes/ksic-builder'
+import { Route as KsCDiagnosticsRouteImport } from './routes/ks-c-diagnostics'
+import { Route as KsCBuilderRouteImport } from './routes/ks-c-builder'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const KsicDiagnosticsRoute = KsicDiagnosticsRouteImport.update({
-  id: '/ksic-diagnostics',
-  path: '/ksic-diagnostics',
+const KsCDiagnosticsRoute = KsCDiagnosticsRouteImport.update({
+  id: '/ks-c-diagnostics',
+  path: '/ks-c-diagnostics',
   getParentRoute: () => rootRouteImport,
 } as any)
-const KsicBuilderRoute = KsicBuilderRouteImport.update({
-  id: '/ksic-builder',
-  path: '/ksic-builder',
+const KsCBuilderRoute = KsCBuilderRouteImport.update({
+  id: '/ks-c-builder',
+  path: '/ks-c-builder',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/ksic-diagnostics': typeof KsicDiagnosticsRoute
-  '/ksic-builder': typeof KsicBuilderRoute
+  '/ks-c-diagnostics': typeof KsCDiagnosticsRoute
+  '/ks-c-builder': typeof KsCBuilderRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/ksic-diagnostics': typeof KsicDiagnosticsRoute
-  '/ksic-builder': typeof KsicBuilderRoute
+  '/ks-c-diagnostics': typeof KsCDiagnosticsRoute
+  '/ks-c-builder': typeof KsCBuilderRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/ksic-diagnostics': typeof KsicDiagnosticsRoute
-  '/ksic-builder': typeof KsicBuilderRoute
+  '/ks-c-diagnostics': typeof KsCDiagnosticsRoute
+  '/ks-c-builder': typeof KsCBuilderRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/ksic-diagnostics' | '/ksic-builder'
+  fullPaths: '/' | '/ks-c-diagnostics' | '/ks-c-builder'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/ksic-diagnostics' | '/ksic-builder'
-  id: '__root__' | '/' | '/ksic-diagnostics' | '/ksic-builder'
+  to: '/' | '/ks-c-diagnostics' | '/ks-c-builder'
+  id: '__root__' | '/' | '/ks-c-diagnostics' | '/ks-c-builder'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  KsicDiagnosticsRoute: typeof KsicDiagnosticsRoute
-  KsicBuilderRoute: typeof KsicBuilderRoute
+  KsCDiagnosticsRoute: typeof KsCDiagnosticsRoute
+  KsCBuilderRoute: typeof KsCBuilderRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -67,18 +67,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/ksic-diagnostics': {
-      id: '/ksic-diagnostics'
-      path: '/ksic-diagnostics'
-      fullPath: '/ksic-diagnostics'
-      preLoaderRoute: typeof KsicDiagnosticsRouteImport
+    '/ks-c-diagnostics': {
+      id: '/ks-c-diagnostics'
+      path: '/ks-c-diagnostics'
+      fullPath: '/ks-c-diagnostics'
+      preLoaderRoute: typeof KsCDiagnosticsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/ksic-builder': {
-      id: '/ksic-builder'
-      path: '/ksic-builder'
-      fullPath: '/ksic-builder'
-      preLoaderRoute: typeof KsicBuilderRouteImport
+    '/ks-c-builder': {
+      id: '/ks-c-builder'
+      path: '/ks-c-builder'
+      fullPath: '/ks-c-builder'
+      preLoaderRoute: typeof KsCBuilderRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -86,8 +86,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute,
-  KsicDiagnosticsRoute,
-  KsicBuilderRoute,
+  KsCDiagnosticsRoute,
+  KsCBuilderRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

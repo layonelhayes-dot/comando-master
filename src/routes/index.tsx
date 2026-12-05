@@ -147,7 +147,7 @@ export function KsiApp() {
   const [isExecuting, setIsExecuting] = useState(false);
   // STINGER owns the flow: ChatGPT is the primary conversational provider; Gemini is the fallback and secondary reviewer for repository work.
   const modeAgents = mode === "Conversar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
-  const nodesIds = ["GEMINI", "KSIC", "CHATGPT", "SUPABASE", "GITHUB"];
+  const nodesIds = ["GEMINI", "KSC", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
@@ -443,7 +443,7 @@ export function KsiApp() {
 
   const nodes = [
     { id: "GEMINI", x: 500, y: 105, label: "GEMINI" },
-    { id: "KSIC", x: 190, y: 310, label: "K S I C" },
+    { id: "KSC", x: 190, y: 310, label: "K S - C" },
     { id: "CHATGPT", x: 810, y: 310, label: "CHATGPT" },
     { id: "SUPABASE", x: 300, y: 690, label: "SUPABASE" },
     { id: "GITHUB", x: 700, y: 690, label: "GITHUB" },
@@ -455,7 +455,7 @@ export function KsiApp() {
 
   const brandLogos: Record<string, { src: string; alt: string; className?: string }> = {
     GEMINI: { src: "https://cdn.simpleicons.org/googlegemini/8AB4F8", alt: "Google Gemini", className: "logo-gemini" },
-    KSIC: { src: ksiLogo, alt: "KSIC — KSI Runtime", className: "logo-ksic" },
+    KSC: { src: ksiLogo, alt: "KS-C — KSI Runtime", className: "logo-ksic" },
     CHATGPT: { src: "https://upload.wikimedia.org/wikipedia/commons/0/04/ChatGPT_logo.svg", alt: "OpenAI / ChatGPT", className: "logo-chatgpt" },
     SUPABASE: { src: "https://cdn.simpleicons.org/supabase/3ECF8E", alt: "Supabase", className: "logo-supabase" },
     GITHUB: { src: "https://cdn.simpleicons.org/github/FFFFFF", alt: "GitHub", className: "logo-github" },
@@ -665,7 +665,7 @@ export function KsiApp() {
             {githubWorkflows.map(wf => <div className="github-workflow-row" key={wf.id}>
               <span><strong>{wf.name}</strong><small>{wf.state} · {wf.path}</small></span>
               <button disabled={githubBusy || wf.state !== "active"} onClick={async () => {
-                const isNativeBuilder = wf.path.endsWith("ksic-native-android.yml");
+                const isNativeBuilder = wf.path.endsWith("ks-c-native-android.yml");
                 const buildInputs: Record<string,string> = {};
                 let generatedSpec: Awaited<ReturnType<typeof generateKsiNativeSpec>> | null = null;
                 if (isNativeBuilder) {
@@ -754,8 +754,8 @@ export function KsiApp() {
           <div className="connection-row"><span><span className="online-dot"/> GitHub</span><span className="connection-status">Requer GITHUB_TOKEN no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> Gemini</span><span className="connection-status">Requer GEMINI_API_KEY no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> ChatGPT</span><span className="connection-status">Requer OPENAI_API_KEY no servidor</span></div>
-          <a className="save-settings block text-center" href="/ksic-diagnostics" onClick={() => setSettingsOpen(false)}>ABRIR DIAGNÓSTICOS KSIC</a>
-          <a className="save-settings block text-center mt-2" href="/ksic-builder" onClick={() => setSettingsOpen(false)}>ABRIR CONSTRUTOR DE APPS KSIC</a>
+          <a className="save-settings block text-center" href="/ks-c-diagnostics" onClick={() => setSettingsOpen(false)}>ABRIR DIAGNÓSTICOS KS-C</a>
+          <a className="save-settings block text-center mt-2" href="/ks-c-builder" onClick={() => setSettingsOpen(false)}>ABRIR CONSTRUTOR DE APPS KS-C</a>
           <button className="save-settings" onClick={() => setSettingsOpen(false)}>FECHAR</button>
         </div>
       </div>}

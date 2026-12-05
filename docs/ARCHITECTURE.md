@@ -2,7 +2,7 @@
 
 ## 1. Princípio central
 
-KSI é o produto/plataforma principal. STINGER e KSI-C (também referido como KSC em algumas conversas) são componentes internos com responsabilidades diferentes e complementares. Eles não são três produtos concorrentes nem dois agentes de criação de aplicativos.
+KSI é o produto/plataforma principal. STINGER e KS-C (também referido como KS-C em algumas conversas) são componentes internos com responsabilidades diferentes e complementares. Eles não são três produtos concorrentes nem dois agentes de criação de aplicativos.
 
 ## 2. Responsabilidades
 
@@ -21,12 +21,12 @@ STINGER é o agente inteligente, análogo a um assistente de engenharia de softw
 - identificar provedores necessários, orientar a configuração e guardar credenciais por mecanismos seguros;
 - futuramente, configurar APIs e integrações pertencentes ao aplicativo que está sendo criado;
 - executar testes, analisar logs, diagnosticar falhas e corrigir código;
-- preparar a entrega ao KSI-C e validar o resultado do empacotamento.
+- preparar a entrega ao KS-C e validar o resultado do empacotamento.
 
 STINGER não deve colocar segredos privados dentro do código-fonte, do APK, de logs ou de conversas compartilhadas. Credenciais de servidor devem permanecer em ambiente seguro; credenciais necessárias no cliente devem ser limitadas, públicas por natureza e protegidas por regras de backend. Operações críticas, destrutivas, irreversíveis ou que exponham dados continuam exigindo confirmação explícita.
 
-### KSI-C / KSC — camada nativa baseada em Capacitor
-KSI-C é a ponte de materialização nativa do projeto:
+### KS-C / KS-C — camada nativa baseada em Capacitor
+KS-C é a ponte de materialização nativa do projeto:
 - recebe o projeto web/app produzido e validado pelo STINGER;
 - compila a interface web para os assets locais do aplicativo;
 - configura e sincroniza o projeto Android com Capacitor;
@@ -34,7 +34,7 @@ KSI-C é a ponte de materialização nativa do projeto:
 - empacota e verifica o APK instalável;
 - expõe capacidades do dispositivo somente por APIs/plugins autorizados e permissões adequadas.
 
-KSI-C não substitui STINGER na interpretação de requisitos nem na autoria geral do código. Capacitor é a tecnologia-base usada para gerar a aplicação Android nativa a partir do projeto web e conectar funcionalidades nativas.
+KS-C não substitui STINGER na interpretação de requisitos nem na autoria geral do código. Capacitor é a tecnologia-base usada para gerar a aplicação Android nativa a partir do projeto web e conectar funcionalidades nativas.
 
 ## 3. Fluxo-alvo de ponta a ponta
 
@@ -43,9 +43,9 @@ KSI-C não substitui STINGER na interpretação de requisitos nem na autoria ger
 3. STINGER planeja e implementa o código e as integrações.
 4. STINGER solicita/configura credenciais necessárias por fluxo privado e seguro, sem embuti-las no cliente.
 5. STINGER executa testes, analisa resultados e corrige problemas.
-6. STINGER entrega o projeto validado ao pipeline KSI-C.
-7. KSI-C compila os assets, sincroniza Capacitor/plugins e gera o APK.
-8. KSI-C verifica pacote e metadados; STINGER interpreta falhas e pode corrigir e repetir o ciclo.
+6. STINGER entrega o projeto validado ao pipeline KS-C.
+7. KS-C compila os assets, sincroniza Capacitor/plugins e gera o APK.
+8. KS-C verifica pacote e metadados; STINGER interpreta falhas e pode corrigir e repetir o ciclo.
 9. KSI apresenta o resultado, artefatos e estado de validação.
 
 ## 4. Integrações e APIs nos aplicativos criados
@@ -64,11 +64,11 @@ As porcentagens de progresso devem medir responsabilidades diferentes, não soma
 
 - **KSI:** integração da plataforma, sessões, persistência, autenticação, segurança, comunicação e operação coordenada.
 - **STINGER:** autonomia de engenharia, compreensão de tarefas, edição de código, uso de ferramentas, integrações, gestão segura de credenciais, testes, diagnóstico, correção e retomada de tarefas.
-- **KSI-C:** pipeline Capacitor, geração local de assets, projeto Android, plugins/bridges, permissões, persistência nativa, geração e verificação do APK, compatibilidade e testes em dispositivo.
+- **KS-C:** pipeline Capacitor, geração local de assets, projeto Android, plugins/bridges, permissões, persistência nativa, geração e verificação do APK, compatibilidade e testes em dispositivo.
 
-A integração entre componentes deve ser avaliada à parte: STINGER precisa entregar um projeto que KSI-C consiga empacotar, e falhas do pacote devem poder retornar ao STINGER para correção. Um componente não recebe crédito por uma capacidade que pertence exclusivamente ao outro.
+A integração entre componentes deve ser avaliada à parte: STINGER precisa entregar um projeto que KS-C consiga empacotar, e falhas do pacote devem poder retornar ao STINGER para correção. Um componente não recebe crédito por uma capacidade que pertence exclusivamente ao outro.
 
-Percentuais só devem ser atualizados após auditoria do código e evidências de testes/builds. Uma compilação isolada do template nativo não prova que o pipeline completo STINGER → KSI-C → APK esteja integrado.
+Percentuais só devem ser atualizados após auditoria do código e evidências de testes/builds. Uma compilação isolada do template nativo não prova que o pipeline completo STINGER → KS-C → APK esteja integrado.
 
 ## 6. Estado comprovado versus objetivo
 

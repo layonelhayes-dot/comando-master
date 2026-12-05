@@ -80,7 +80,7 @@ export async function repairGitHubPullRequest(project:string,pullRequestNumber:n
 export async function generateKsiNativeSpec(appName:string,request:string):Promise<{
   summary:string;limitations:string[];appSpec:string;screenCount:number;
 }> {
-  return invokeCommandCenter({action:"ksic-generate-spec",appName,request});
+  return invokeCommandCenter({action:"ks-c-generate-spec",appName,request});
 }
 
 /** Lista projetos Vercel por meio do token privado do usuário. */

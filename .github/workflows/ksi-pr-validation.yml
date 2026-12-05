@@ -9,7 +9,7 @@ on:
       - "src/**"
       - "supabase/**"
       - "android-wrapper/**"
-      - "ksic/**"
+      - "ks-c/**"
       - "package.json"
       - "vite.config.*"
       - ".github/workflows/**"
@@ -20,7 +20,7 @@ on:
       - "src/**"
       - "supabase/**"
       - "android-wrapper/**"
-      - "ksic/**"
+      - "ks-c/**"
       - "package.json"
       - "vite.config.*"
       - ".github/workflows/**"
@@ -45,8 +45,8 @@ jobs:
         run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: Run automated tests
         run: npm test
-      - name: Run KSIC native specification tests
-        run: python3 -m unittest discover -s ksic/tests -p 'test_*.py' -v
+      - name: Run KS-C native specification tests
+        run: python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
       - name: Build web application
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
@@ -54,7 +54,7 @@ jobs:
         run: npm run build
 
   native-android:
-    name: Compile standalone KSIC Android template
+    name: Compile standalone KS-C Android template
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +80,7 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Compile native APK
-        working-directory: ksic/templates/native-android
+        working-directory: ks-c/templates/native-android
         run: |
           # Retry transient Maven Central / plugin portal rate limits (HTTP 429).
           for attempt in 1 2 3; do
@@ -96,4 +96,4 @@ jobs:
           echo "Native APK validation failed after three attempts."
           exit 1
       - name: Verify native APK
-        run: test -s ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+        run: test -s ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk

@@ -2,15 +2,15 @@
 
 **KSI — Kinetic Solutions Interface // Plataforma integrada de desenvolvimento e execução**
 
-KSI é a plataforma principal do ecossistema. Ela reúne o agente de desenvolvimento STINGER e a camada de empacotamento nativo KSI-C, integrando projetos, persistência local, backend e serviços externos.
+KSI é a plataforma principal do ecossistema. Ela reúne o agente de desenvolvimento STINGER e a camada de empacotamento nativo KS-C, integrando projetos, persistência local, backend e serviços externos.
 
 ## Arquitetura do ecossistema
 
 - **KSI:** plataforma principal e ambiente de integração/execução.
 - **STINGER:** agente de desenvolvimento. Interpreta solicitações, planeja, cria e modifica código, configura integrações e APIs autorizadas, executa testes, diagnostica falhas e corrige projetos. O objetivo é que consiga conduzir o ciclo completo de desenvolvimento de um aplicativo.
-- **KSI-C (KSC):** camada de empacotamento nativo baseada em Capacitor. Recebe o projeto web desenvolvido, gera os recursos Android, sincroniza plugins e bridges nativas e participa da geração do APK instalável. Não é o agente que decide ou escreve o projeto por conta própria.
+- **KS-C (KS-C):** camada de empacotamento nativo baseada em Capacitor. Recebe o projeto web desenvolvido, gera os recursos Android, sincroniza plugins e bridges nativas e participa da geração do APK instalável. Não é o agente que decide ou escreve o projeto por conta própria.
 
-O fluxo-alvo é: **usuário → STINGER (planejar e desenvolver) → validação e configuração segura → KSI-C/Capacitor (empacotar e integrar recursos nativos) → APK Android**. STINGER pode iterar com testes e correções antes de entregar o pacote final.
+O fluxo-alvo é: **usuário → STINGER (planejar e desenvolver) → validação e configuração segura → KS-C/Capacitor (empacotar e integrar recursos nativos) → APK Android**. STINGER pode iterar com testes e correções antes de entregar o pacote final.
 
 Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para responsabilidades, limites de segurança e critérios de conclusão.
 
