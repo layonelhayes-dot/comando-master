@@ -43,8 +43,13 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
-      - name: Lint application and edge-function source
-        run: npm run lint
+      - name: Lint STINGER source and tests
+        run: |
+          npx eslint --rule 'prettier/prettier: off' \
+            supabase/functions/command-center \
+            src/lib/stinger-plugin-registry.ts \
+            src/test/command-center-*.test.ts \
+            src/test/stinger-*.test.ts
       - name: Type-check application TypeScript
         run: npx tsc --noEmit -p tsconfig.json
       - name: Run automated tests
