@@ -8,9 +8,11 @@ describe("STINGER plugin registry", () => {
     expect(isStingerPluginConnected(github, ["openai"])).toBe(false);
   });
 
-  it("keeps planned connectors unavailable until implemented", () => {
+  it("marks Vercel and Render connected when their API credentials are present", () => {
     const vercel = STINGER_PLUGIN_CATALOG.find(plugin => plugin.id === "vercel")!;
-    expect(isStingerPluginConnected(vercel, ["vercel"])).toBe(false);
+    const render = STINGER_PLUGIN_CATALOG.find(plugin => plugin.id === "render")!;
+    expect(isStingerPluginConnected(vercel, ["vercel"])).toBe(true);
+    expect(isStingerPluginConnected(render, ["render"])).toBe(true);
   });
 
   it("shares OpenAI availability with image generation", () => {
