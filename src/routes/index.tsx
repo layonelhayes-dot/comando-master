@@ -281,7 +281,7 @@ export function KsiApp() {
       try {
         const conversationalQuestion = isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
         const result = conversationalQuestion
-          ? await converseWithChatGPT({ data: { message: request, context: conversationContext, project } }).then((reply) => ({ report: reply.reply }))
+          ? await converseWithStinger({ data: { message: request, context: conversationContext, project } }).then((reply) => ({ report: reply.reply }))
           : await analyzeProjectIdea({ data: { project, request, context: conversationContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
         setMessages((m) => [...m, {
           role: "assistant",
