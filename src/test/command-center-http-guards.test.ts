@@ -72,6 +72,14 @@ describe("STINGER log secret redaction", () => {
     expect(safe).toContain("[REDACTED_RENDER_TOKEN]");
   });
 
+  it("redacts environment-style provider secrets in diagnostic logs", async () => {
+    const { redactLogSecrets } = await import("../../supabase/functions/command-center/http-guards");
+    const safe = redactLogSecrets('"KSI_INTEGRATION_ENCRYPTION_KEY": "' + "a".repeat(40) + '" OPENAI_API_KEY=' + "b".repeat(32));
+    expect(safe).not.toContain("a".repeat(40));
+    expect(safe).not.toContain("b".repeat(32));
+    expect(safe).toContain("[REDACTED_PROVIDER_SECRET]");
+  });
+
   it("redacts Google, Resend and Supabase tokens", async () => {
     const { redactLogSecrets } = await import("../../supabase/functions/command-center/http-guards");
     const safe = redactLogSecrets("AIza123456789012345678901234567890123 re_123456789012345678901234 sb_secret_12345678901234567890");

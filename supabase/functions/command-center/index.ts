@@ -646,6 +646,12 @@ async function ensureIntegrationBucket(url: string, serviceKey: string) {
   if (!created.ok && created.status !== 409) {
     throw new Error(`Não foi possível criar o bucket privado do cofre (${created.status}): ${(await created.text()).slice(0,300)}`);
   }
+  // Re-read after create/409 so a concurrent public bucket cannot bypass privacy validation.
+  const verified = await fetchWithTimeout(`${url}/storage/v1/bucket/${INTEGRATION_BUCKET}`, { headers }, 15_000,
+    "A verificação final de privacidade do cofre excedeu o tempo limite.");
+  if (!verified.ok) throw new Error(`Não foi possível confirmar a privacidade do cofre (${verified.status}).`);
+  const verifiedBucket = await verified.json() as {public?:boolean};
+  if (verifiedBucket.public !== false) throw new Error("O bucket do cofre não está privado. Nenhuma credencial será gravada.");
 }
 
 type IntegrationVaultObject = {
