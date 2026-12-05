@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, generateStingerImage, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -17,7 +17,7 @@ import {
 export const Route = createFileRoute("/")({ component: Index });
 
 type Mode = "Criar" | "Conversar" | "Analisar";
-type Message = { role: "user" | "assistant"; text: string; agent?: string };
+type Message = { role: "user" | "assistant"; text: string; agent?: string; imageId?: string };
 const initialProjectMessages: Message[] = [
   { role: "assistant", agent: "STINGER", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
 ];
@@ -290,6 +290,23 @@ export function KsiApp() {
       }
     }
 
+    const wantsImage = /\b(?:gere|gerar|crie|criar|desenhe|desenhar)\b[\s\S]{0,100}\b(?:imagem|ilustra[cç][aã]o|arte|logo|logotipo|foto)\b/i.test(request)
+      || /\b(?:imagem|ilustra[cç][aã]o)\b[\s\S]{0,100}\b(?:gere|crie|faça|faca|desenhe)\b/i.test(request);
+    if (wantsImage) {
+      try {
+        const result = await generateStingerImage(project, request);
+        const imageId = crypto.randomUUID();
+        setGeneratedImages(current => ({ ...current, [imageId]: result.imageDataUrl }));
+        setMessages(current => [...current, { role:"assistant", agent:"STINGER — GERAÇÃO DE IMAGENS", text:"Imagem gerada com sucesso. O resultado fica disponível nesta sessão.", imageId }]);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "Falha ao gerar a imagem.";
+        setMessages(current => [...current, { role:"assistant", agent:"STINGER — GERAÇÃO DE IMAGENS", text:"Não consegui gerar a imagem. " + detail }]);
+      } finally {
+        setPendingRequest("");
+        setIsThinking(false);
+      }
+      return;
+    }
     const isSystemDiagnosisRequest = /diagn[oó]stic[oa]|estado atual (do|da) (sistema|ksi|integra[cç][oõ]es)|quais m[oó]dulos|integra[cç][oõ]es (do|da) ksi|sa[uú]de do sistema|auditoria geral/i.test(request);
     if (mode === "Criar" || mode === "Analisar" || isSystemDiagnosisRequest) {
       // System diagnostics always use the repository-reading path, never a free-form chat answer.
@@ -484,7 +501,7 @@ export function KsiApp() {
         <div className="message-stack">
           {messages.map((m, i) => <article key={i} className={`message ${m.role === "user" ? "message-user" : "message-ai"}`}>
             {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "STINGER"}</div>}
-            <p>{renderChatLinks(m.text)}</p>
+            {m.imageId && generatedImages[m.imageId] && <img src={generatedImages[m.imageId]} alt="Imagem gerada pelo STINGER" loading="lazy" style={{ display:"block", width:"100%", maxWidth:420, height:"auto", borderRadius:12, marginTop:8, border:"1px solid #00ff6655" }} />}<p>{renderChatLinks(m.text)}</p>
           </article>)}
           {isThinking && <div className="thinking"><span className="online-dot"/> {"STINGER PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
         </div>
