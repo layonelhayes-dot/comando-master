@@ -303,7 +303,9 @@ export function KsiApp() {
             );
             if (approved) {
               const configured = await configureProjectIntegrations(project);
-              provisioningNote = " Configuração externa concluída: " + configured.configured.join(", ") + ".";
+              provisioningNote = configured.configured.length
+                ? " Configuração externa concluída: " + configured.configured.join(", ") + "."
+                : " As chaves do Supabase já estavam atualizadas; nenhuma alteração foi necessária.";
             } else {
               provisioningNote = " As credenciais ficaram protegidas no cofre KSI; a configuração externa foi adiada.";
             }

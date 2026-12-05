@@ -78,3 +78,16 @@ Files: review .github/workflows/ksi-pr-validation.yml; review .github/workflows/
 6. **Real-world permissions and load:** verify the actual GitHub token scopes and observe a longer-running generation/repair cycle. Confirm no credential is written into source, APK, or chat history.
 
 These are not simulated by CI; they require your real provider accounts, GitHub permissions, and Android device.
+
+
+### Task 6: Automate API credential provisioning across connected platforms
+Files: supabase/functions/command-center/integration-config.ts; supabase/functions/command-center/index.ts; supabase/functions/command-center/operation-policy.ts; src/lib/ksi-integrations.ts; src/routes/index.tsx; src/test/ksi-integrations.test.ts
+- [x] Map OpenAI, Gemini, GitHub, Tavily, Vercel, and Render credentials to server-side environment names.
+- [x] After credential intake, offer/perform confirmed provisioning to the connected Supabase Edge Function project.
+- [x] Configure selected Vercel projects and Render services through their official APIs; refresh connected targets when new keys are added.
+- [x] Keep Vercel/Render administrative tokens out of app runtime deployments.
+- [x] Require explicit critical-operation confirmation; never request a deploy as part of secret provisioning.
+- [x] Reconcile existing Supabase secrets safely: skip unchanged values, replace changed values only after read permission, and attempt restoration if a write fails.
+- [x] Keep secret values out of client responses and logs; report names/status only.
+- [ ] Complete the current CI round and perform live provider-account validation with the user's credentials.
+

@@ -116,7 +116,7 @@ export async function configureProjectIntegrations(project: string) {
   });
   if (error) throw new Error("Não foi possível configurar as chaves no Supabase.");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao configurar secrets."));
-  return data as { success: boolean; provider: string; project: string; configured: string[]; count: number; message: string };
+  return data as { success: boolean; provider: string; project: string; configured: string[]; unchanged?: string[]; count: number; message: string };
 }
 
 export async function configureProjectPlatform(project: string, platform: "vercel" | "render", targetId: string) {

@@ -9,6 +9,7 @@ Raise STINGER from the previous estimated 78% to a defensible 90% software-readi
 - Let CI-driven repairs edit the tests that actually failed, without weakening or deleting tests.
 - Handle structured model output robustly and reject malformed or unsafe generated changes.
 - Keep provider credentials encrypted server-side and isolated by user/project.
+- Provision saved provider credentials into Supabase Edge Function secrets, selected Vercel projects, and selected Render services through provider APIs, with explicit confirmation and no automatic deployment.
 - Require explicit confirmation for critical production/destructive actions.
 - Keep changes on android/local-native-app; never merge PR #5 or change main.
 
@@ -34,3 +35,11 @@ Raise STINGER from the previous estimated 78% to a defensible 90% software-readi
 - Full automated test suite and production build pass on the active branch.
 - STINGER-specific tests cover model-output parsing, generated-file safety, provider fallback, credential intake, GitHub branch/path handling, and CI repair candidate selection.
 - GitHub Actions confirm the code-level path; no claim of physical Android or live third-party credential validation without the user.
+
+## API credential provisioning
+- The KSI vault remains the source of truth for supported provider credentials.
+- Supabase secrets are reconciled by reading existing names/values, skipping unchanged values, and replacing only changed entries. The management token must have both secrets read and write permissions. If a write fails after replacement, the previous values are restored when possible.
+- Vercel receives only application runtime keys (OpenAI, Gemini, GitHub, Tavily); Vercel and Render administration tokens are never copied into deployment runtime variables.
+- Render receives application runtime keys through per-variable updates; the existing service variable set is not replaced wholesale.
+- Provisioning is a critical external side effect and requires a user confirmation. It does not trigger deployment.
+- Live validation still requires the user's connected provider accounts and selected project/service IDs.
