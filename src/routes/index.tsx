@@ -7,7 +7,7 @@ import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
-import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected } from "@/lib/stinger-plugin-registry";
+import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
   Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
@@ -64,6 +64,7 @@ export function KsiApp() {
   const [chatVisible, setChatVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [projectIntegrations, setProjectIntegrations] = useState<Array<{provider:string;project:string;configured:boolean;updatedAt:string;fields:string[]}>>([]);
+  const pendingSetupRequest = useRef<string | null>(null);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
   const [integrationStatusBusy, setIntegrationStatusBusy] = useState(false);
   const [integrationTestBusy, setIntegrationTestBusy] = useState(false);
@@ -263,8 +264,8 @@ export function KsiApp() {
     return () => window.clearTimeout(timer);
   }, [persistenceReady, mode, planReady, pendingRequest, isExecuting]);
 
-  const send = async () => {
-    const value = draft.trim();
+  const send = async (overrideRequest?: string) => {
+    const value = (overrideRequest ?? draft).trim();
     if (!value && !attachments.length) return;
     const rawRequest = value || "Anexos enviados: " + attachments.join(", ");
     // Credential intake is intercepted before chat history is constructed: raw secrets never enter local chat persistence or model context.
@@ -288,15 +289,39 @@ export function KsiApp() {
       try {
         const result = await saveProjectIntegration(project, integrationInput.provider, integrationInput.credentials);
         const providerName = integrationInput.provider.toUpperCase();
-        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO " + providerName + " REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note }]);
-        setPendingRequest("");
-        setIsThinking(false);
+        const resumeRequest = pendingSetupRequest.current;
+        pendingSetupRequest.current = null;
+        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO " + providerName + " REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note + (resumeRequest ? " Vou retomar automaticamente a tarefa que você pediu." : "") }]);
+        if (resumeRequest) {
+          window.setTimeout(() => { void send(resumeRequest); }, 0);
+        } else {
+          setPendingRequest("");
+          setIsThinking(false);
+        }
         return;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha ao proteger as credenciais.";
         setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "NÃO FOI POSSÍVEL SALVAR A INTEGRAÇÃO. " + message + " As credenciais foram removidas da conversa e não foram enviadas aos modelos de IA." }]);
         setIsThinking(false);
         return;
+      }
+    }
+
+    const requiredProvider = detectStingerCredentialNeed(request);
+    if (requiredProvider) {
+      try {
+        const availability = await listProjectIntegrations(project);
+        if (!availability.availableProviders?.includes(requiredProvider)) {
+          const guide = STINGER_PROVIDER_SETUP[requiredProvider];
+          pendingSetupRequest.current = rawRequest;
+          const message = "Para realizar essa tarefa, falta conectar " + guide.name + ".\n\n**Abra diretamente a página de configuração:**\n[" + guide.name + " — criar credencial](" + guide.url + ")\n\n" + guide.instruction + "\n\nDepois, cole a chave aqui no chat privado do STINGER. Vou reconhecê-la, guardá-la com segurança e retomar automaticamente esta tarefa, sem você precisar pedi-la novamente.";
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — CONFIGURAÇÃO AUTOMÁTICA", text:message }]);
+          setPendingRequest("");
+          setIsThinking(false);
+          return;
+        }
+      } catch {
+        // If status cannot be checked, continue normally; never block a task on a failed preflight.
       }
     }
 
