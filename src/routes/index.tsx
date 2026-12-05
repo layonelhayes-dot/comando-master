@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, generateStingerImage, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, generateStingerImage, searchStingerWeb, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -292,6 +292,28 @@ export function KsiApp() {
       }
     }
 
+    const wantsWebSearch = /\\b(?:pesquise|pesquisar|pesquisa|procure|procurar|busque|buscar|encontre|localize)\\b[\\s\\S]{0,80}\\b(?:web|internet|site|link|p[aá]gina|atual|not[ií]cia)\\b/i.test(request)
+      || /\\b(?:site oficial|link direto|link da p[aá]gina|link para|onde encontro)\\b/i.test(request);
+    if (wantsWebSearch) {
+      try {
+        const search = await searchStingerWeb(project, request);
+        if (!search.results.length) {
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:"Não encontrei resultados confiáveis para essa consulta. Tente especificar o serviço, produto ou página desejada." }]);
+        } else {
+          const searchContext = search.results.map((item,index) => (index+1) + ". " + item.title + "\\nURL: " + item.url + "\\nTrecho: " + item.snippet).join("\\n\\n");
+          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\\n\\nFONTES RECENTES DA PESQUISA:\\n" + searchContext).slice(-24000), project } });
+          const sources = search.results.map(item => "[" + item.title.replace(/[\\[\\]]/g,"") + "](" + item.url + ")").join("\\n");
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\\n\\n**Fontes consultadas:**\\n" + sources }]);
+        }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "Falha na pesquisa web.";
+        setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:"Não consegui concluir a pesquisa. " + detail }]);
+      } finally {
+        setPendingRequest("");
+        setIsThinking(false);
+      }
+      return;
+    }
     const wantsImage = /\b(?:gere|gerar|crie|criar|desenhe|desenhar)\b[\s\S]{0,100}\b(?:imagem|ilustra[cç][aã]o|arte|logo|logotipo|foto)\b/i.test(request)
       || /\b(?:imagem|ilustra[cç][aã]o)\b[\s\S]{0,100}\b(?:gere|crie|faça|faca|desenhe)\b/i.test(request);
     if (wantsImage) {
