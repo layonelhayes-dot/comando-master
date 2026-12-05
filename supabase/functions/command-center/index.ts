@@ -5,7 +5,7 @@ import { validateIntegrationProject } from "./integration-project.ts";
 import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, isStingerTestPath, normalizePullRequestChecks } from "./pr-checks.ts";
 import { parseStingerModelJson } from "./model-output.ts";
 import { validateStingerGeneratedFiles, validateStingerTestPreservation } from "./generated-files.ts";
-import { githubBranchRefPath } from "./github-ref.ts";
+import { githubActionsRunsPath, githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
@@ -765,7 +765,9 @@ async function readProviderApiKey(userId:string, projectValue:unknown, provider:
   const item = await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
   const key = await integrationVaultKey();
-  const decrypted = await crypto.subtle.decrypt({ name:"AES-GCM", iv:decodeBase64(item.encryption_iv) }, key, decodeBase64(item.encrypted_payload));
+  const iv = Uint8Array.from(decodeBase64(item.encryption_iv)).buffer;
+  const ciphertext = Uint8Array.from(decodeBase64(item.encrypted_payload)).buffer;
+  const decrypted = await crypto.subtle.decrypt({ name:"AES-GCM", iv }, key, ciphertext);
   const payload = JSON.parse(new TextDecoder().decode(decrypted)) as {apiKey?:unknown};
   if (typeof payload.apiKey !== "string" || !payload.apiKey) throw new Error("A chave de IA armazenada está inválida.");
   return payload.apiKey;
@@ -775,11 +777,9 @@ async function testIntegration(userId: string, projectValue: unknown) {
   const stored = await readIntegrationVaultObject(userId,project.key);
   if (!stored) throw new Error("Nenhuma integração Supabase foi cadastrada para este projeto.");
   const key = await integrationVaultKey();
-  const decrypted = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: decodeBase64(stored.encryption_iv) },
-    key,
-    decodeBase64(stored.encrypted_payload),
-  );
+  const iv = Uint8Array.from(decodeBase64(stored.encryption_iv)).buffer;
+  const ciphertext = Uint8Array.from(decodeBase64(stored.encrypted_payload)).buffer;
+  const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
   const credentials = JSON.parse(new TextDecoder().decode(decrypted)) as { url: string; publishableKey: string };
   const parsed = new URL(credentials.url);
   if (parsed.protocol !== "https:" || !(parsed.hostname.endsWith(".supabase.co") || parsed.hostname.endsWith(".supabase.in"))) {
@@ -927,7 +927,7 @@ Deno.serve(async (req) => {
         return json({error: "Mensagem inválida."}, 400);
       }
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readModelProviderKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
       if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
       return json({reply: await runOpenAIChat(openai, body.message, typeof body.context === "string" ? body.context : "", projectValue)});
@@ -950,7 +950,7 @@ Deno.serve(async (req) => {
     if (action === "github-pr-checks") {
       if (typeof body.project !== "string") return json({error:"Repositório inválido."},400);
       const prRepo = await getRepository(githubToken, body.project);
-      if (!Number.isInteger(body.pullRequestNumber) || body.pullRequestNumber <= 0) return json({error:"Número de Pull Request inválido."},400);
+      if (typeof body.pullRequestNumber !== "number" || !Number.isInteger(body.pullRequestNumber) || body.pullRequestNumber <= 0) return json({error:"Número de Pull Request inválido."},400);
       const pull = await github<{number:number;state:string;html_url:string;head:{sha:string;ref:string};base:{ref:string};mergeable:boolean|null}>(
         githubToken, `/repos/${prRepo.repository}/pulls/${body.pullRequestNumber}`);
       type CheckRun = {id:number;name:string;status:string;conclusion:string|null;html_url:string};
@@ -1093,7 +1093,7 @@ Deno.serve(async (req) => {
       return json({runs:data.workflow_runs});
     }
     if (action === "repair-pr") {
-      if (typeof body.project !== "string" || !Number.isInteger(body.pullRequestNumber) || body.pullRequestNumber <= 0) {
+      if (typeof body.project !== "string" || typeof body.pullRequestNumber !== "number" || !Number.isInteger(body.pullRequestNumber) || body.pullRequestNumber <= 0) {
         return json({error:"Repositório ou número da Pull Request inválido."},400);
       }
       const openai = await readModelProviderKey(user.id, body.project, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
