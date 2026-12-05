@@ -11,6 +11,7 @@ import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./ht
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
+import { buildProviderSecretEntries, INTEGRATION_PROVIDER_ENV, type ApiProvider } from "./integration-config.ts";
 
 
 const corsHeaders = {
@@ -809,6 +810,61 @@ async function testIntegration(userId: string, projectValue: unknown) {
     message: "Conexão Supabase validada. As credenciais permaneceram criptografadas no cofre privado do servidor." };
 }
 
+async function configureSupabaseIntegration(userId: string, projectValue: unknown) {
+  const project = await validateIntegrationProject(projectValue);
+  const stored = await readIntegrationVaultObject(userId, project.key, "supabase");
+  if (!stored) throw new Error("Conecte primeiro o projeto Supabase para receber as configurações automáticas.");
+  const key = await integrationVaultKey();
+  const iv = Uint8Array.from(decodeBase64(stored.encryption_iv)).buffer;
+  const ciphertext = Uint8Array.from(decodeBase64(stored.encrypted_payload)).buffer;
+  const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  const credentials = JSON.parse(new TextDecoder().decode(decrypted)) as {
+    url: string; managementToken?: string;
+  };
+  if (!credentials.managementToken) {
+    throw new Error("O projeto está salvo, mas falta o token de gerenciamento Supabase com permissão para gravar secrets de Edge Functions.");
+  }
+  const parsed = new URL(credentials.url);
+  const projectRef = parsed.hostname.split(".")[0];
+  if (!/^[a-z0-9]{20}$/.test(projectRef)) throw new Error("A referência do projeto Supabase não passou na validação.");
+  const values: Partial<Record<ApiProvider, string>> = {};
+  for (const provider of Object.keys(INTEGRATION_PROVIDER_ENV) as ApiProvider[]) {
+    const value = await readProviderApiKey(userId, projectValue, provider);
+    if (value) values[provider] = value;
+  }
+  const secrets = buildProviderSecretEntries(values);
+  if (!secrets.length) throw new Error("Nenhuma chave de API foi cadastrada no cofre KSI para configurar no Supabase.");
+  const response = await fetchWithTimeout(
+    "https://api.supabase.com/v1/projects/" + encodeURIComponent(projectRef) + "/secrets",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + credentials.managementToken,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(secrets),
+    },
+    20_000,
+    "A configuração automática dos secrets Supabase excedeu o tempo limite.",
+  );
+  if (!response.ok) {
+    const status = response.status;
+    if (status === 401 || status === 403) {
+      throw new Error("O Supabase recusou a autorização. Verifique se o token tem o escopo secrets:write / edge_functions_secrets_write.");
+    }
+    throw new Error("Não foi possível configurar os secrets no Supabase (" + status + "). Nenhum valor de chave foi registrado no retorno.");
+  }
+  return {
+    success: true,
+    provider: "supabase",
+    project: project.display,
+    configured: secrets.map(({ name }) => name),
+    count: secrets.length,
+    message: "As chaves foram enviadas diretamente à API de gerenciamento do Supabase e configuradas como secrets das Edge Functions. Os valores não foram retornados ao aplicativo.",
+  };
+}
+
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
   const providers:Array<"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render"> = ["supabase","openai","gemini","github","tavily","vercel","render"];
@@ -874,6 +930,9 @@ Deno.serve(async (req) => {
     }
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
+    }
+    if (action === "integration-configure") {
+      return json(await configureSupabaseIntegration(user.id, body.project));
     }
     if (action === "integration-list") {
       return json(await listIntegrations(user.id, body.project));

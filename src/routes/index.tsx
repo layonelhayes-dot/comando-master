@@ -5,7 +5,7 @@ import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, conver
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
-import { extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
+import { configureProjectIntegrations, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectSupabaseIntegration } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
@@ -291,10 +291,31 @@ export function KsiApp() {
       }
       try {
         const result = await saveProjectIntegration(project, integrationInput.provider, integrationInput.credentials);
+        let provisioningNote = "";
+        try {
+          const connected = await listProjectIntegrations(project);
+          const supabaseVault = connected.integrations.find((item) => item.provider === "supabase");
+          if (supabaseVault?.fields.includes("token de gerenciamento")) {
+            const approved = window.confirm(
+              "O STINGER pode configurar agora as chaves de API salvas no cofre KSI como secrets das Edge Functions do projeto Supabase conectado. Isso altera a configuração externa do projeto, mas não inicia deploy. Deseja autorizar?"
+            );
+            if (approved) {
+              const configured = await configureProjectIntegrations(project);
+              provisioningNote = " Configuração externa concluída: " + configured.configured.join(", ") + ".";
+            } else {
+              provisioningNote = " As credenciais ficaram protegidas no cofre KSI; a configuração externa foi adiada.";
+            }
+          } else {
+            provisioningNote = " Para configurar automaticamente também no Supabase, conecte o projeto com um token de gerenciamento autorizado.";
+          }
+        } catch (provisionError) {
+          provisioningNote = " O armazenamento foi concluído, mas a configuração externa não: " +
+            (provisionError instanceof Error ? provisionError.message : "falha não identificada") + ".";
+        }
         const providerName = integrationInput.provider.toUpperCase();
         const resumeRequest = pendingSetupRequest.current;
         pendingSetupRequest.current = null;
-        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO " + providerName + " REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note + (resumeRequest ? " Vou retomar automaticamente a tarefa que você pediu." : "") }]);
+        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "INTEGRAÇÃO " + providerName + " REGISTRADA COM SEGURANÇA. Projeto: " + result.project + ". Credenciais protegidas: " + result.stored.join(", ") + ". " + result.note + provisioningNote + (resumeRequest ? " Vou retomar automaticamente a tarefa que você pediu." : "") }]);
         if (resumeRequest) {
           window.setTimeout(() => { void send(resumeRequest, true); }, 0);
         } else {

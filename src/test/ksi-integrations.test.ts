@@ -102,3 +102,39 @@ describe("STINGER model API key intake", () => {
     expect(render?.provider).toBe("render");
     expect(render?.sanitizedMessage).not.toContain(renderKey);
   });
+
+import { describe, expect, it } from "vitest";
+import { buildProviderSecretEntries } from "../../supabase/functions/command-center/integration-config";
+
+describe("provider secret provisioning", () => {
+  it("maps each supported API credential to its server-side environment name", () => {
+    const entries = buildProviderSecretEntries({
+      openai: "openai-secret",
+      gemini: "gemini-secret",
+      github: "github-secret",
+      tavily: "tavily-secret",
+      vercel: "vercel-secret",
+      render: "render-secret",
+    });
+    expect(entries.map(({ name }) => name)).toEqual([
+      "OPENAI_API_KEY",
+      "GEMINI_API_KEY",
+      "COMMAND_CENTER_GITHUB_TOKEN",
+      "TAVILY_API_KEY",
+      "VERCEL_TOKEN",
+      "RENDER_API_KEY",
+    ]);
+    expect(entries[0].value).toBe("openai-secret");
+  });
+
+  it("omits providers that have not been connected", () => {
+    expect(buildProviderSecretEntries({ openai: "openai-secret" })).toEqual([
+      { name: "OPENAI_API_KEY", value: "openai-secret" },
+    ]);
+  });
+
+  it("rejects oversized or malformed credentials", () => {
+    expect(() => buildProviderSecretEntries({ openai: "x".repeat(8193) })).toThrow();
+    expect(() => buildProviderSecretEntries({ openai: "bad\0value" })).toThrow();
+  });
+});

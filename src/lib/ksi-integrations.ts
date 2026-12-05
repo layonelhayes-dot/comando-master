@@ -110,6 +110,15 @@ export async function saveProjectSupabaseIntegration(project: string, credential
   return saveProjectIntegration(project, "supabase", credentials);
 }
 
+export async function configureProjectIntegrations(project: string) {
+  const { data, error } = await supabase.functions.invoke("command-center", {
+    body: { action: "integration-configure", project, confirmedCritical: true },
+  });
+  if (error) throw new Error("Não foi possível configurar as chaves no Supabase.");
+  if (!data || data.error) throw new Error(String(data?.error || "Falha ao configurar secrets."));
+  return data as { success: boolean; provider: string; project: string; configured: string[]; count: number; message: string };
+}
+
 export async function listProjectIntegrations(project: string) {
   const { data, error } = await supabase.functions.invoke("command-center", {
     body: { action: "integration-list", project },

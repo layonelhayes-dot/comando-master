@@ -14,6 +14,7 @@ const CRITICAL_ACTIONS = new Set([
   "supabase-delete",
   "supabase-permission-change",
   "credential-revoke",
+  "integration-configure",
 ]);
 
 export function requiresCriticalConfirmation(action: string): boolean {
