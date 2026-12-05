@@ -39,6 +39,20 @@ export function buildDeploymentSecretEntries(
 }
 
 export type ExistingProviderSecret = { name: string; value?: string };
+
+function assertUniqueSecretNames(entries: Array<{ name?: unknown }>, source: string): void {
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (!entry || typeof entry.name !== "string" || !entry.name.trim()) {
+      throw new Error("A lista de secrets " + source + " contém um nome inválido; nenhuma alteração foi planejada.");
+    }
+    if (seen.has(entry.name)) {
+      throw new Error("A lista de secrets " + source + " contém o nome duplicado " + entry.name + "; nenhuma alteração foi planejada.");
+    }
+    seen.add(entry.name);
+  }
+}
+
 export function planSupabaseSecretSync(
   existing: ExistingProviderSecret[],
   desired: ProviderSecretEntry[],
@@ -47,11 +61,19 @@ export function planSupabaseSecretSync(
   toCreate: ProviderSecretEntry[];
   toReplace: Array<ProviderSecretEntry & { previousValue: string }>;
 } {
+  if (!Array.isArray(existing) || !Array.isArray(desired)) {
+    throw new Error("A lista de secrets recebida é inválida; nenhuma alteração foi planejada.");
+  }
+  assertUniqueSecretNames(existing, "existentes");
+  assertUniqueSecretNames(desired, "desejados");
   const current = new Map(existing.map((entry) => [entry.name, entry]));
   const unchanged: string[] = [];
   const toCreate: ProviderSecretEntry[] = [];
   const toReplace: Array<ProviderSecretEntry & { previousValue: string }> = [];
   for (const entry of desired) {
+    if (typeof entry.value !== "string" || entry.value.length > 8192 || entry.value.includes("\0")) {
+      throw new Error("O valor do secret " + entry.name + " é inválido; nenhuma alteração foi planejada.");
+    }
     const saved = current.get(entry.name);
     if (!saved) {
       toCreate.push(entry);
@@ -68,6 +90,7 @@ export function planSupabaseSecretSync(
   }
   return { unchanged, toCreate, toReplace };
 }
+
 export type RenderServiceListEntry = {
   cursor?: string;
   id?: string;
@@ -107,4 +130,3 @@ export function getNextRenderServiceCursor(
   }
   return nextCursor;
 }
-
