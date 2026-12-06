@@ -8,7 +8,7 @@
 ## Task 2 — Implement the backend reasoning route
 - Validate `reasoningMode` in the authenticated chat action.
 - Route standard requests through the existing provider fallback unchanged.
-- Route DIABLO only through the OpenAI Responses API using GPT-6.2 Astra and `reasoning.effort = max`.
+- Route DIABLO only through the OpenAI Responses API using GPT-6.2 Astra, `reasoning.effort = max`, and the Fast service tier.
 - Parse text output defensively and expose safe, bounded provider errors.
 - Add latency/model/effort/usage logging without logging prompts, responses, or secrets.
 - Ensure DIABLO does not silently fall back to Gemini.
