@@ -26,6 +26,18 @@ async function encodeFileBase64(file: File): Promise<string> {
   return btoa(binary);
 }
 
+function downloadGeneratedFile(base64: string, mimeType: string, filename: string) {
+  const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
 const initialProjectMessages: Message[] = [
   { role: "assistant", agent: "STINGER", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
 ];
@@ -372,6 +384,57 @@ export function KsiApp() {
 
     if (filesToProcess.length) {
       try {
+        const officeTargets = request.match(/\b(?:pdf|docx|xlsx)\b/gi) || [];
+        const targetOffice = officeTargets.length ? officeTargets[officeTargets.length - 1].toLowerCase() : "";
+        const wantsFileOutput = /\b(?:crie|criar|gere|gerar|converta|converter|exporte|exportar|salve|salvar|compacte|compactar)\b/i.test(request);
+        if (wantsFileOutput && targetOffice && filesToProcess.length) {
+          const source = filesToProcess[0];
+          const sourceName = source.name.toLowerCase();
+          let content = "";
+          if (/\.(pdf|docx|xlsx)$/i.test(sourceName)) {
+            const sourceKind = sourceName.endsWith(".pdf") ? "pdf" : sourceName.endsWith(".docx") ? "docx" : "xlsx";
+            const extractedSource = await processStingerFile(project, "extract-office", { base64: await encodeFileBase64(source), kind: sourceKind }) as { text?:string };
+            content = extractedSource.text || "";
+          } else if (/\.(txt|md|json|csv|sql|ts|tsx|js|jsx|html|xml|yml|yaml|toml|py)$/i.test(sourceName)) {
+            content = await source.text();
+          } else {
+            throw new Error("Para gerar PDF/DOCX/XLSX, anexe um arquivo de texto, CSV, JSON, PDF, DOCX ou XLSX.");
+          }
+          const created = await processStingerFile(project, "create-office", { kind: targetOffice, content: content.slice(0, 500000) }) as { base64:string; mimeType:string; size:number };
+          downloadGeneratedFile(created.base64, created.mimeType, "stinger-document." + targetOffice);
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — DOCUMENTOS", text:"Documento " + targetOffice.toUpperCase() + " gerado e enviado para download. Tamanho: " + Math.ceil(created.size / 1024) + " KB." }]);
+          setPendingRequest("");
+          setIsThinking(false);
+          return;
+        }
+        if (wantsFileOutput && /\bzip\b/i.test(request) && filesToProcess.length) {
+          const totalBytes = filesToProcess.reduce((sum, file) => sum + file.size, 0);
+          if (totalBytes > 4 * 1024 * 1024) throw new Error("Para criar ZIP, o total dos anexos precisa ser de até 4 MB.");
+          const files = await Promise.all(filesToProcess.map(async file => ({ name:file.name, base64:await encodeFileBase64(file) })));
+          const created = await processStingerFile(project, "create-zip", { files }) as { base64:string; size:number; files:number };
+          downloadGeneratedFile(created.base64, "application/zip", "stinger-files.zip");
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — ARQUIVOS", text:created.files + " arquivo(s) compactado(s) em ZIP e enviado(s) para download (" + Math.ceil(created.size / 1024) + " KB)." }]);
+          setPendingRequest("");
+          setIsThinking(false);
+          return;
+        }
+        if (filesToProcess.length === 1 && wantsFileOutput && /\.(csv|json)$/i.test(filesToProcess[0].name)) {
+          const source = filesToProcess[0];
+          const sourceKind = source.name.toLowerCase().endsWith(".csv") ? "csv" : "json";
+          const wantsJson = /\bjson\b/i.test(request) && sourceKind === "csv";
+          const wantsCsv = /\bcsv\b/i.test(request) && sourceKind === "json";
+          if (wantsJson || wantsCsv) {
+            const operation = wantsJson ? "csv-to-json" : "json-to-csv";
+            const result = await processStingerFile(project, operation, { content: (await source.text()).slice(0, 500000) }) as { content:unknown };
+            const output = typeof result.content === "string" ? result.content : JSON.stringify(result.content, null, 2);
+            const extension = wantsJson ? "json" : "csv";
+            downloadGeneratedFile(btoa(unescape(encodeURIComponent(output))), wantsJson ? "application/json" : "text/csv;charset=utf-8", "stinger-converted." + extension);
+            setMessages(current => [...current, { role:"assistant", agent:"STINGER — CONVERSÃO", text:"Conversão " + sourceKind.toUpperCase() + " → " + extension.toUpperCase() + " concluída. O arquivo está pronto para download." }]);
+            setPendingRequest("");
+            setIsThinking(false);
+            return;
+          }
+        }
         const extracted: string[] = [];
         for (const file of filesToProcess.slice(0, 8)) {
           const lower = file.name.toLowerCase();
