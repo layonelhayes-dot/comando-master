@@ -97,3 +97,98 @@ export async function extractOfficeText(base64: string, kind: "docx" | "xlsx" | 
   });
   return { text: text.join("\n\n").slice(0, 50000), sheets: sheets.map((_, index) => "Planilha " + (index + 1)) };
 }
+
+
+function escapeXml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+function parseCsvRows(source: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], field = "", quoted = false;
+  const input = source.replace(/^\uFEFF/, "");
+  for (let index = 0; index < input.length; index++) {
+    const character = input[index];
+    if (quoted && character === '"' && input[index + 1] === '"') { field += '"'; index++; }
+    else if (character === '"') quoted = !quoted;
+    else if (!quoted && character === ",") { row.push(field); field = ""; }
+    else if (!quoted && (character === "\n" || character === "\r")) {
+      if (character === "\r" && input[index + 1] === "\n") index++;
+      row.push(field); rows.push(row); row = []; field = "";
+    } else field += character;
+  }
+  if (quoted) throw new Error("CSV contém aspas sem fechamento.");
+  if (field || row.length) { row.push(field); rows.push(row); }
+  if (rows.length > 10001) throw new Error("Planilha excede 10 mil linhas.");
+  if (rows.some(item => item.length > 200)) throw new Error("Planilha excede 200 colunas.");
+  return rows;
+}
+function columnName(index: number): string {
+  let value = index + 1, result = "";
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+  return result;
+}
+
+export async function createOfficeFile(kind: "pdf" | "docx" | "xlsx", content: string): Promise<{ base64: string; mimeType: string; size: number }> {
+  if (typeof content !== "string" || !content.trim() || content.length > 500000) throw new Error("Conteúdo vazio ou excede 500 KB.");
+  let output: Uint8Array;
+  let mimeType: string;
+  if (kind === "pdf") {
+    const { PDFDocument, StandardFonts } = await import("npm:pdf-lib@1.17.1");
+    const document = await PDFDocument.create();
+    const font = await document.embedFont(StandardFonts.Helvetica);
+    const lines = content.replace(/\r\n?/g, "\n").split("\n").flatMap(line => {
+      const chunks: string[] = [];
+      for (let offset = 0; offset < Math.max(line.length, 1); offset += 92) chunks.push(line.slice(offset, offset + 92));
+      return chunks;
+    });
+    for (let offset = 0; offset < lines.length; offset += 54) {
+      const page = document.addPage([595.28, 841.89]);
+      let y = 790;
+      for (const line of lines.slice(offset, offset + 54)) {
+        page.drawText(line.replace(/[^\x20-\xFF]/g, "?"), { x: 48, y, size: 10, font });
+        y -= 13;
+      }
+    }
+    output = await document.save();
+    mimeType = "application/pdf";
+  } else if (kind === "docx") {
+    const paragraphs = content.replace(/\r\n?/g, "\n").split("\n")
+      .map(line => '<w:p><w:r><w:t xml:space="preserve">' + escapeXml(line) + "</w:t></w:r></w:p>").join("");
+    output = zipSync({
+      "[Content_Types].xml": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+      "_rels/.rels": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+      "word/document.xml": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + paragraphs + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>'),
+    }, { level: 6 });
+    mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  } else {
+    let rows: string[][];
+    const trimmed = content.trim();
+    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+      const value = JSON.parse(trimmed);
+      const records = Array.isArray(value) ? value : Object.entries(value).map(([key, item]) => ({ key, value: item }));
+      if (records.length > 10000 || records.some(item => !item || typeof item !== "object" || Array.isArray(item))) throw new Error("XLSX exige uma lista de objetos JSON com até 10 mil linhas.");
+      const headers = [...new Set(records.flatMap(item => Object.keys(item)))].slice(0, 200);
+      rows = [headers, ...records.map(item => headers.map(header => String((item as Record<string, unknown>)[header] ?? "")))];
+    } else rows = parseCsvRows(content);
+    if (!rows.length) throw new Error("Não há linhas para criar a planilha.");
+    const shared = [...new Set(rows.flat().slice(0, 200000))];
+    const sharedIndex = new Map(shared.map((value, index) => [value, index]));
+    const sheetRows = rows.map((row, rowIndex) => '<row r="' + (rowIndex + 1) + '">' + row.map((value, columnIndex) => '<c r="' + columnName(columnIndex) + (rowIndex + 1) + '" t="s"><v>' + (sharedIndex.get(value) ?? 0) + "</v></c>").join("") + "</row>").join("");
+    output = zipSync({
+      "[Content_Types].xml": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>'),
+      "_rels/.rels": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+      "xl/workbook.xml": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Dados" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+      "xl/_rels/workbook.xml.rels": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>'),
+      "xl/sharedStrings.xml": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + shared.length + '" uniqueCount="' + shared.length + '">' + shared.map(value => '<si><t xml:space="preserve">' + escapeXml(value) + "</t></si>").join("") + "</sst>"),
+      "xl/worksheets/sheet1.xml": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + sheetRows + "</sheetData></worksheet>"),
+    }, { level: 6 });
+    mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  }
+  if (output.byteLength > MAX_FILE_BYTES) throw new Error("O arquivo gerado excede 5 MB.");
+  return { base64: encodeBase64(output), mimeType, size: output.byteLength };
+}
