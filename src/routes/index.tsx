@@ -353,11 +353,11 @@ export function KsiApp() {
   // Reconcile a pending repository request with its durable STINGER task after
   // KSI is reopened. The worker itself is independent of this component.
   useEffect(() => {
-    if (!persistenceReady || !pendingRequest.trim() || isExecuting) return;
+    if (!persistenceReady || isExecuting) return;
     let active = true;
     void listStingerTasks(project).then(async ({tasks}) => {
       if (!active) return;
-      const task = tasks.find(item => item.request === pendingRequest);
+      const activeStates = new Set(["queued","planning","awaiting_confirmation","running","checkpointed","retry_wait"]);\n      const task = pendingRequest.trim() ? tasks.find(item => item.request === pendingRequest) : tasks.find(item => activeStates.has(item.state));
       if (!task) return;
       if (task.state === "failed" || task.state === "cancelled") {
         const detail = typeof task.evidence?.error === "string" ? task.evidence.error : task.step;
