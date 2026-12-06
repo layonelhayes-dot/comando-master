@@ -19,7 +19,11 @@ export const Route = createFileRoute("/")({ component: Index });
 
 type Mode = "Criar" | "Conversar" | "Analisar";
 type Message = { role: "user" | "assistant"; text: string; agent?: string; imageId?: string };
-async function encodeFileBase64(file: File): Promise<string> {\n  const bytes = new Uint8Array(await file.arrayBuffer());\n  let binary = "";\n  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));\n  return btoa(binary);\n}\n\nconst initialProjectMessages: Message[] = [
+async function encodeFileBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());\n  let binary = "";\n  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));\n  return btoa(binary);
+}
+
+const initialProjectMessages: Message[] = [
   { role: "assistant", agent: "STINGER", text: "KSI iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
 ];
 
@@ -150,7 +154,8 @@ export function KsiApp() {
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
-  const [attachments, setAttachments] = useState<string[]>([]);\n  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+  const [attachments, setAttachments] = useState<string[]>([]);
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [pendingRequest, setPendingRequest] = useState("");
   const [persistenceReady, setPersistenceReady] = useState(false);
   const projectSessionsRef = useRef<KsiSnapshot["projectSessions"]>({});
@@ -428,21 +433,21 @@ export function KsiApp() {
     if (wantsBrowser && browserUrl) {
       try {
         const planned = await planStingerBrowser(project, browserUrl, request);
-        const stepSummary = planned.task.steps.map((step, index) => (index + 1) + ". " + String(step.action) + ("selector" in step ? " — " + String(step.selector) : "")).join("\\n");
-        const approved = window.confirm("O STINGER pretende abrir " + browserUrl + " e executar estas etapas:\\n\\n" + (stepSummary || "Apenas abrir a página") + "\\n\\nConfirma a sessão do navegador?");
+        const stepSummary = planned.task.steps.map((step, index) => (index + 1) + ". " + String(step.action) + ("selector" in step ? " — " + String(step.selector) : "")).join("\n");
+        const approved = window.confirm("O STINGER pretende abrir " + browserUrl + " e executar estas etapas:\n\n" + (stepSummary || "Apenas abrir a página") + "\n\nConfirma a sessão do navegador?");
         if (!approved) {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Operação cancelada. Nenhuma sessão foi iniciada." }]);
           return;
         }
         const executed = await automateStingerBrowser(project, planned.task, true);
         const payload = executed.result as { finalUrl?:string; title?:string; results?:Array<{action?:string;content?:{text?:string;title?:string;url?:string}}>; screenshot?:string };
-        const pageText = (payload?.results || []).filter(item => item.action === "read").map(item => item.content?.text || "").join("\\n");
+        const pageText = (payload?.results || []).filter(item => item.action === "read").map(item => item.content?.text || "").join("\n");
         if (payload?.screenshot) {
           const imageId = crypto.randomUUID();
           setGeneratedImages(current => ({ ...current, [imageId]: "data:image/png;base64," + payload.screenshot }));
-          setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Página acessada: " + (payload.title || payload.finalUrl || browserUrl) + (pageText ? "\\n\\n" + pageText.slice(0, 7000) : ""), imageId }]);
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Página acessada: " + (payload.title || payload.finalUrl || browserUrl) + (pageText ? "\n\n" + pageText.slice(0, 7000) : ""), imageId }]);
         } else {
-          setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Navegação concluída: " + (payload?.title || payload?.finalUrl || browserUrl) + (pageText ? "\\n\\n" + pageText.slice(0, 7000) : "") }]);
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Navegação concluída: " + (payload?.title || payload?.finalUrl || browserUrl) + (pageText ? "\n\n" + pageText.slice(0, 7000) : "") }]);
         }
       } catch (error) {
         setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Não consegui concluir a navegação. " + (error instanceof Error ? error.message : "Falha desconhecida.") }]);
