@@ -1345,11 +1345,11 @@ Deno.serve(async (req) => {
       const binary = atob(body.imageBase64);
       if (binary.length > 4 * 1024 * 1024) return json({ error: "A imagem excede 4 MB." }, 413);
       const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-      const extension = body.mimeType === "image/jpeg" ? "jpg" : body.mimeType === "image/webp" ? "webp" : "png";
+      const mimeType = String(body.mimeType);\n      const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/webp" ? "webp" : "png";
       const form = new FormData();
       form.append("model", "gpt-image-2.5-flare");
       form.append("prompt", body.prompt.trim());
-      form.append("image[]", new Blob([bytes], { type: body.mimeType }), "input." + extension);
+      form.append("image[]", new Blob([bytes], { type: mimeType }), "input." + extension);
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
       const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Conecte uma chave OpenAI para habilitar a edição de imagens.");
