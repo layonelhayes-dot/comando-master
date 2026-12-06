@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type KsiMessage = { role: "user" | "assistant"; text: string; agent?: string };
 export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string; attachments: string[]; pendingSetupRequest?: string };
-export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession>; pendingSetupRequest?: string };
+export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar" | "DIABLO"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession>; pendingSetupRequest?: string };
 
 const STORAGE_KEY = "snapshot.v1";
 const OUTBOX_KEY = "outbox.v1";
@@ -48,7 +48,7 @@ function normalizeSnapshot(value: unknown): KsiSnapshot | null {
   const raw = value as Record<string, unknown>;
   if ((raw.version !== 1 && raw.version !== 2) || typeof raw.updatedAt !== "string" ||
       !Number.isFinite(Date.parse(raw.updatedAt))) return null;
-  const mode = raw.mode === "Conversar" || raw.mode === "Analisar" ? raw.mode : "Criar";
+  const mode = raw.mode === "Conversar" || raw.mode === "Analisar" || raw.mode === "DIABLO" ? raw.mode : "Criar";
   const project = typeof raw.project === "string" ? raw.project.slice(0, 205) : "layonelhayes-dot/comando-master";
   const messages = normalizeMessages(raw.messages, MAX_MESSAGES, MAX_MESSAGE_LENGTH);
   const projectSessions: Record<string, KsiProjectSession> = {};
