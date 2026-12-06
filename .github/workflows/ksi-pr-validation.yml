@@ -15,6 +15,9 @@ on:
       - "android-wrapper/**"
       - "ks-c/**"
       - "package.json"
+      - ".gitignore"
+      - ".env*"
+      - "docs/**"
       - "vite.config.*"
       - ".github/workflows/**"
   pull_request:
