@@ -1384,7 +1384,7 @@ Deno.serve(async (req) => {
         request: input.request,
         idempotency_key: input.idempotencyKey,
         checkpoint: validateStingerCheckpoint({
-          context: typeof body.context === "string" ? redactLogSecrets(body.context).slice(-24000) : "",
+          context: typeof body.context === "string" ? new TextDecoder().decode(new TextEncoder().encode(redactLogSecrets(body.context)).slice(-24000)) : "",
         }),
         state: "queued",
         step: "queued",
