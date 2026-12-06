@@ -1192,6 +1192,17 @@ Deno.serve(async (req) => {
       }
       return json({ task: inserted.data, reused: false }, 201);
     }
+    if (action === "task-claim") {
+      const leaseSeconds = typeof body.leaseSeconds === "number" && Number.isInteger(body.leaseSeconds)
+        ? body.leaseSeconds : 120;
+      if (leaseSeconds < 15 || leaseSeconds > 900) return json({ error: "Prazo de lease inválido." }, 400);
+      const claimed = await membershipClient.rpc("ksi_claim_stinger_task", {
+        p_user_id: user.id,
+        p_lease_seconds: leaseSeconds,
+      });
+      if (claimed.error) throw new Error("Não foi possível reservar uma tarefa pendente.");
+      return json({ task: Array.isArray(claimed.data) ? claimed.data[0] ?? null : null });
+    }
     if (action === "task-list") {
       const project = typeof body.project === "string" ? body.project : "";
       let query = membershipClient.from("stinger_tasks").select("*")
