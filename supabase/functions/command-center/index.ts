@@ -13,7 +13,7 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { runExternalStingerProvider, type ExternalStingerProvider } from "./ai-providers.ts";
 import { hasCriticalConfirmation, hasRecentAuthentication, requiresCriticalConfirmation } from "./operation-policy.ts";
-import { buildStingerTaskTransition, isStingerTaskState, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
+import { buildStingerTaskTransition, constantTimeSecretEqual, isStingerTaskState, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -1328,7 +1328,7 @@ Deno.serve(async (req) => {
     if (action === "worker-execute") {
       const expected = Deno.env.get("STINGER_WORKER_SECRET") ?? "";
       const supplied = req.headers.get("x-stinger-worker-secret") ?? "";
-      if (!expected || !supplied || expected !== supplied) return json({error:"Worker não autorizado."},401);
+      if (!expected || !supplied || !constantTimeSecretEqual(expected,supplied)) return json({error:"Worker não autorizado."},401);
       return await executeDurableStingerTask(body);
     }
     const authorization = req.headers.get("Authorization") ?? "";
