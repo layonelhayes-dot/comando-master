@@ -58,6 +58,13 @@ begin
     raise exception 'Invalid STINGER task lease duration';
   end if;
 
+  update public.stinger_tasks
+  set state = 'failed', step = 'retry_limit_reached', lease_until = null, updated_at = now()
+  where user_id = p_user_id
+    and attempts >= max_attempts
+    and (state in ('queued','retry_wait','checkpointed')
+      or (state = 'running' and lease_until < now()));
+
   select id into claimed_id
   from public.stinger_tasks
   where user_id = p_user_id
