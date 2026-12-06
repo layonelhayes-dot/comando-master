@@ -50,6 +50,8 @@ export function validateBrowserTask(input: unknown): BrowserTask {
     if (typeof step.value !== "string" || step.value.length > 2000) throw new Error("Valor de formulário inválido.");
     return { action: step.action as "fill" | "select", selector: step.selector, value: step.value };
   });
+  if (steps.filter(step => step.action === "upload").length > 1) throw new Error("Uma sessão aceita no máximo um arquivo de upload.");
+  if (steps.filter(step => step.action === "download").length > 1) throw new Error("Uma sessão aceita no máximo um arquivo de download.");
   return { url: url.toString(), steps };
 }
 
