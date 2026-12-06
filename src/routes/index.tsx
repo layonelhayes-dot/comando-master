@@ -925,7 +925,8 @@ export function KsiApp() {
             } catch (checkError) {
               ciSummary = "\n\nA PR foi criada, mas não consegui consultar os checks agora: " + (checkError instanceof Error ? checkError.message : "erro desconhecido") + ".";
             }
-            setApproved(true);\n            setPendingRequest("");
+            setApproved(true);
+            setPendingRequest("");
             setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "PROPOSTA CRIADA. " + result.summary + "\n\nArquivos propostos:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nPull Request: " + result.pullRequestUrl + ciSummary + "\n" + result.note }]);
           } catch (error) {
             const message = error instanceof Error ? error.message : "Falha inesperada na execução.";
