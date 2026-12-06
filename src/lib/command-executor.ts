@@ -127,7 +127,7 @@ export async function automateStingerBrowser(project:string,task:unknown,confirm
 }
 
 /** Conversa com o agente master STINGER; OpenAI é primário e Gemini é contingência. */
-export async function converseWithStinger({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
+export async function converseWithStinger({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string; reasoningMode?: "standard" | "diablo" } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
 }
 
