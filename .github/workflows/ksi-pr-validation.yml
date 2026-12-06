@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - android/local-native-app
+      - stinger/capability-completion
     paths:
       - "src/**"
       - "supabase/**"
