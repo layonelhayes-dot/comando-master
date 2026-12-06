@@ -60,7 +60,7 @@ export function createArchive(input: unknown): { base64: string; size: number; f
   return { base64: encodeBase64(output), size: output.byteLength, files: Object.keys(entries).length };
 }
 
-export async function extractOfficeText(base64: string, kind: "docx" | "xlsx" | "pdf"): { text: string; sheets?: string[] } {
+export async function extractOfficeText(base64: string, kind: "docx" | "xlsx" | "pdf"): Promise<{ text: string; sheets?: string[] }> {
   if (kind === "pdf") {
     const bytes = decodeBase64(base64);
     const pdfjs = await import("npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs");
@@ -70,7 +70,7 @@ export async function extractOfficeText(base64: string, kind: "docx" | "xlsx" | 
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
       const page = await document.getPage(pageNumber);
       const content = await page.getTextContent();
-      pages.push(content.items.map((item: { str?: string }) => item.str ?? "").join(" "));
+      pages.push(content.items.map(item => ("str" in item ? item.str : "")).join(" "));
     }
     return { text: pages.join("\n").slice(0, 50000) };
   }
