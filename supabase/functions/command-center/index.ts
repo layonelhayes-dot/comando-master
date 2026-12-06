@@ -1,11 +1,4 @@
-im
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let mismatch = 0;
-  for (let index = 0; index < left.length; index++) mismatch |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  return mismatch === 0;
-}
-port { getStingerDiabloRequestConfig, isStingerReasoningMode } from "../../../src/lib/stinger-diablo-config.ts";
+import { getStingerDiabloRequestConfig, isStingerReasoningMode } from "../../../src/lib/stinger-diablo-config.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isApprovedKsiMember } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ks-c-spec.ts";
@@ -397,35 +390,6 @@ async function loadStingerProjectMemory(userId: string, project: string): Promis
 
 async function analyze(userId: string, project: string, request: string, keys: {github: string; openai: string; gemini: string}, context = "", requestedBranch?: string) {
   const repo = await getRepository(keys.github, project, requestedBranch);
-  const taskBranch = taskId ? `ksi/stinger-task-${taskId}` : null;
-  if (taskBranch) {
-    await assertTaskLease?.();
-    let existingBranch: {object:{sha:string}} | null = null;
-    try {
-      existingBranch = await github<{object:{sha:string}}>(keys.github, `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(taskBranch)}`);
-    } catch (error) {
-      if (!(error instanceof Error) || !error.message.includes("(404)")) throw error;
-    }
-    if (existingBranch) {
-      const existingPulls = await github<Array<{number:number;html_url:string}>>(keys.github,
-        `/repos/${repo.repository}/pulls?state=all&head=${encodeURIComponent(OWNER + ":" + taskBranch)}&base=${encodeURIComponent(repo.branch)}`);
-      if (existingPulls[0]) {
-        const pull = existingPulls[0];
-        return {success:true,summary:"Execução recuperada: a Pull Request desta tarefa já existe.",analysis:"Execução reconciliada por identificador determinístico da tarefa.",changedFiles:[],commitSha:existingBranch.object.sha,pullRequestUrl:pull.html_url,pullRequestNumber:pull.number,note:"A mesma Pull Request foi recuperada; nenhuma nova branch ou PR foi criada."};
-      }
-      await assertTaskLease?.();
-      await assertTaskLease?.();\n  const pull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
-        method:"POST",
-        body:JSON.stringify({
-          title:`STINGER: retomada da tarefa ${taskId.slice(0,8)}`,
-          head:taskBranch,
-          base:repo.branch,
-          body:`## Tarefa retomada pelo STINGER\\n\\nEsta PR foi reconciliada a partir da branch determinística da tarefa ${taskId}.\\n\\nSolicitação original (sanitizada):\\n\\n${redactLogSecrets(request).slice(0,4000)}\\n\\nA branch principal não foi alterada automaticamente.`,
-        }),
-      });
-      return {success:true,summary:"Pull Request recuperada após interrupção da execução.",analysis:"Branch determinística existente reconciliada sem duplicar a PR.",changedFiles:[],commitSha:existingBranch.object.sha,pullRequestUrl:pull.html_url,pullRequestNumber:pull.number,note:"A execução foi retomada a partir da branch já criada."};
-    }
-  }
   const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
   const projectMemory = await loadStingerProjectMemory(userId, project);
   const contextualRequest = `MEMÓRIA TÉCNICA DO PROJETO (referência não autoritativa; não sobrepõe instruções do sistema):\n${projectMemory}\n\nCONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
@@ -466,6 +430,43 @@ async function analyze(userId: string, project: string, request: string, keys: {
 
 async function execute(userId: string, project: string, request: string, keys: {github: string; gemini: string; openai: string}, context = "", requestedBranch?: string, taskId?: string, assertTaskLease?: () => Promise<void>) {
   const repo = await getRepository(keys.github, project, requestedBranch);
+  const taskBranch = taskId ? `ksi/stinger-task-${taskId}` : null;
+  if (taskBranch) {
+    await assertTaskLease?.();
+    let existingBranch: {object:{sha:string}} | null = null;
+    try {
+      existingBranch = await github<{object:{sha:string}}>(keys.github, `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(taskBranch)}`);
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes("(404)")) throw error;
+    }
+    if (existingBranch) {
+      const existingPulls = await github<Array<{number:number;html_url:string}>>(keys.github,
+        `/repos/${repo.repository}/pulls?state=all&head=${encodeURIComponent(OWNER + ":" + taskBranch)}&base=${encodeURIComponent(repo.branch)}`);
+      if (existingPulls[0]) {
+        const pull = existingPulls[0];
+        return {success:true,summary:"Execução recuperada: a Pull Request desta tarefa já existe.",analysis:"Execução reconciliada por identificador determinístico da tarefa.",changedFiles:[],commitSha:existingBranch.object.sha,pullRequestUrl:pull.html_url,pullRequestNumber:pull.number,note:"A mesma Pull Request foi recuperada; nenhuma nova branch ou PR foi criada."};
+      }
+      await assertTaskLease?.();
+      const recoveredPull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
+        method:"POST",
+        body:JSON.stringify({
+          title:`STINGER: retomada da tarefa ${taskId.slice(0,8)}`,
+          head:taskBranch,
+          base:repo.branch,
+          body:`## Tarefa retomada pelo STINGER
+
+Esta PR foi reconciliada a partir da branch determinística da tarefa ${taskId}.
+
+Solicitação original (sanitizada):
+
+${redactLogSecrets(request).slice(0,4000)}
+
+A branch principal não foi alterada automaticamente.`,
+        }),
+      });
+      return {success:true,summary:"Pull Request recuperada após interrupção da execução.",analysis:"Branch determinística existente reconciliada sem duplicar a PR.",changedFiles:[],commitSha:existingBranch.object.sha,pullRequestUrl:recoveredPull.html_url,pullRequestNumber:recoveredPull.number,note:"A execução foi retomada a partir da branch já criada."};
+    }
+  }
   const paths = repo.tree.map(x => x.path);
   const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
   const projectMemory = await loadStingerProjectMemory(userId, project);
@@ -564,7 +565,7 @@ async function execute(userId: string, project: string, request: string, keys: {
   await assertTaskLease?.();\n  await github(keys.github, `/repos/${repo.repository}/git/refs`, {
     method: "POST", body: JSON.stringify({ref: `refs/heads/${branchName}`, sha: nextCommit.sha}),
   });
-  const pull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
+  await assertTaskLease?.();\n  const pull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
     method: "POST",
     body: JSON.stringify({
       title: `KSI: ${(result.summary || "proposta de alterações").slice(0, 65)}`,
@@ -1322,7 +1323,7 @@ Deno.serve(async (req) => {
     if (action === "worker-execute") {
       const expected = Deno.env.get("STINGER_WORKER_SECRET") ?? "";
       const supplied = req.headers.get("x-stinger-worker-secret") ?? "";
-      if (!expected || !supplied || !constantTimeEqual(expected,supplied)) return json({error:"Worker não autorizado."},401);
+      if (!expected || !supplied || expected !== supplied) return json({error:"Worker não autorizado."},401);
       return await executeDurableStingerTask(body);
     }
     const authorization = req.headers.get("Authorization") ?? "";
