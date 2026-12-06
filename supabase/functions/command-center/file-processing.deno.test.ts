@@ -60,6 +60,8 @@ Deno.test("file tools generate a valid PDF document", async () => {
   const bytes = Uint8Array.from(atob(created.base64), character => character.charCodeAt(0));
   const header = new TextDecoder().decode(bytes.slice(0, 8));
   if (!header.startsWith("%PDF-") || created.mimeType !== "application/pdf") throw new Error("PDF generation failed.");
+  const extracted = await extractOfficeText(created.base64, "pdf");
+  if (!extracted.text.includes("Relatório KSI")) throw new Error("PDF text extraction failed.");
 });
 
 
