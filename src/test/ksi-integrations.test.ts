@@ -113,7 +113,7 @@ describe("provider secret provisioning", () => {
       github: "github-secret",
       tavily: "tavily-secret",
       vercel: "vercel-secret",
-      render: "render-secret",
+      render: "render-secret",\n      browserless: "browserless-secret",
     });
     expect(entries.map(({ name }) => name)).toEqual([
       "OPENAI_API_KEY",
@@ -121,7 +121,7 @@ describe("provider secret provisioning", () => {
       "COMMAND_CENTER_GITHUB_TOKEN",
       "TAVILY_API_KEY",
       "VERCEL_TOKEN",
-      "RENDER_API_KEY",
+      "RENDER_API_KEY",\n      "BROWSERLESS_API_KEY",
     ]);
     expect(entries[0].value).toBe("openai-secret");
   });
@@ -185,7 +185,7 @@ describe("provider secret provisioning", () => {
       gemini: "gemini-secret",
       github: "github-control-plane-token",
       vercel: "vercel-admin-token",
-      render: "render-admin-token",
+      render: "render-admin-token",\n      browserless: "browserless-control-token",
     })).toEqual([
       { name: "OPENAI_API_KEY", value: "openai-secret" },
       { name: "GEMINI_API_KEY", value: "gemini-secret" },
