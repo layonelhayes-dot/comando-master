@@ -13,7 +13,7 @@ describe("STINGER browser automation policy", () => {
       ],
     });
     expect(task.steps).toHaveLength(4);
-    expect(buildBrowserlessFunction(task)).toContain("page.locator");
+    expect(buildBrowserlessFunction(task)).toContain("page.$");
     expect(buildBrowserlessFunction(task)).not.toContain("eval(");
   });
 
