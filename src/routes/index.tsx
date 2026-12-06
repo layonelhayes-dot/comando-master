@@ -1039,7 +1039,7 @@ export function KsiApp() {
           {criticalError && <p role="alert" style={{ margin:0, color:"#ff9e9e", fontSize:12 }}>{criticalError}</p>}
           <div style={{ display:"flex", gap:10 }}>
             <button type="button" disabled={criticalBusy} onClick={refuseCriticalConfirmation} style={{ flex:1, padding:13, borderRadius:9, border:"1px solid #54705c", background:"transparent", color:"#d6e5da", fontWeight:800, cursor:"pointer" }}>RECUSAR</button>
-            <button type="submit" disabled={criticalBusy || !criticalPassword} style={{ flex:1, padding:13, borderRadius:9, border:"1px solid #00ff66", background:"#06451e", color:"#d8ffe2", fontWeight:800, cursor:criticalBusy?"wait":"pointer", opacity:criticalBusy||!criticalPassword?.65:1 }}>{criticalBusy ? "VALIDANDO..." : "CONFIRMAR"}</button>
+            <button type="submit" disabled={criticalBusy || !criticalPassword} style={{ flex:1, padding:13, borderRadius:9, border:"1px solid #00ff66", background:"#06451e", color:"#d8ffe2", fontWeight:800, cursor:criticalBusy?"wait":"pointer", opacity:(criticalBusy || !criticalPassword) ? 0.65 : 1 }}>{criticalBusy ? "VALIDANDO..." : "CONFIRMAR"}</button>
           </div>
         </form>
       </div>}
