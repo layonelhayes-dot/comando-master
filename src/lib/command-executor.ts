@@ -110,6 +110,22 @@ export async function searchStingerWeb(project:string,query:string):Promise<{res
 export async function generateStingerImage(project:string,prompt:string):Promise<{imageDataUrl:string;model:string}> {
   return invokeCommandCenter({action:"generate-image",project,prompt});
 }
+export async function analyzeStingerImage(project:string,imageDataUrl:string,prompt:string):Promise<{analysis:string;model:string}> {
+  return invokeCommandCenter({action:"analyze-image",project,imageDataUrl,prompt});
+}
+export async function editStingerImage(project:string,imageBase64:string,mimeType:string,prompt:string):Promise<{imageDataUrl:string;model:string}> {
+  return invokeCommandCenter({action:"edit-image",project,imageBase64,mimeType,prompt});
+}
+export async function processStingerFile(project:string,operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>> {
+  return invokeCommandCenter({action:"file-process",project,operation,...input});
+}
+export async function planStingerBrowser(project:string,url:string,request:string):Promise<{task:{url:string;steps:Array<Record<string,unknown>>};requiresConfirmation:boolean}> {
+  return invokeCommandCenter({action:"browser-plan",project,url,request});
+}
+export async function automateStingerBrowser(project:string,task:unknown,confirmedCritical:true):Promise<Record<string,unknown>> {
+  return invokeCommandCenter({action:"browser-automate",project,task,confirmedCritical});
+}
+
 /** Conversa com o agente master STINGER; OpenAI é primário e Gemini é contingência. */
 export async function converseWithStinger({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
