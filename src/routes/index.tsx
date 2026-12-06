@@ -278,11 +278,12 @@ export function KsiApp() {
   const send = async (overrideRequest?: string, resumedFromSetup = false) => {
     const value = (overrideRequest ?? draft).trim();
     if (!value && !attachments.length) return;
-    const filesToProcess = attachedFiles;\n    const rawRequest = value || "Analise os arquivos anexados: " + attachments.join(", ");
+    const filesToProcess = attachedFiles;
+    const rawRequest = value || "Analise os arquivos anexados: " + attachments.join(", ");
     // Credential intake is intercepted before chat history is constructed: raw secrets never enter local chat persistence or model context.
     const integrationInput = extractIntegrationCredentials(rawRequest);
-    const request = redactSensitiveValues(integrationInput?.sanitizedMessage ?? rawRequest);
-    const conversationContext = [...messages.slice(-24), ...(resumedFromSetup ? [] : [{ role: "user" as const, text: request }])].map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
+    let request = redactSensitiveValues(integrationInput?.sanitizedMessage ?? rawRequest);
+    let conversationContext = [...messages.slice(-24), ...(resumedFromSetup ? [] : [{ role: "user" as const, text: request }])].map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
     if (!resumedFromSetup) setMessages((m) => [...m, { role: "user", text: request }]);
     setPendingRequest(request);
     setDraft("");
