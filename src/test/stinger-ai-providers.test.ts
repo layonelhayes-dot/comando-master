@@ -76,9 +76,14 @@ describe("STINGER external AI provider adapters", () => {
       status: 401,
       headers: { "request-id": "req-test-123" },
     }));
-    await expect(runExternalStingerProvider("deepseek", "deepseek-test-key", "Teste"))
-      .rejects.toThrow("DEEPSEEK (401)");
-    await expect(runExternalStingerProvider("deepseek", "deepseek-test-key", "Teste"))
-      .rejects.toThrow("DEEPSEEK (401)");
+    let error: unknown;
+    try {
+      await runExternalStingerProvider("deepseek", "deepseek-test-key", "Teste");
+    } catch (caught) {
+      error = caught;
+    }
+    expect(String(error)).toContain("DEEPSEEK (401)");
+    expect(String(error)).toContain("req-test-123");
+    expect(String(error)).not.toContain("secret-value-must-not-leak");
   });
 });
