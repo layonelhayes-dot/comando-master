@@ -81,7 +81,8 @@ export function redactLogSecrets(value: string): string {
     .replace(/re_[A-Za-z0-9_-]{20,}/g, "[REDACTED_RESEND_KEY]")
     .replace(/tvly-[A-Za-z0-9_-]{20,}/g, "[REDACTED_TAVILY_KEY]")
     .replace(/vercel_[A-Za-z0-9_-]{20,}/g, "[REDACTED_VERCEL_TOKEN]")
-    .replace(/rnd_[A-Za-z0-9_-]{20,}/g, "[REDACTED_RENDER_TOKEN]")\n    .replace(/BROWSERLESS_API_KEY\\s*[:=]\\s*[^\\s]{20,}/gi, "BROWSERLESS_API_KEY=[REDACTED]")\n    .replace(/BROWSERLESS_API_KEY\\s*[:=]\\s*[^\\s]{20,}/gi, "BROWSERLESS_API_KEY=[REDACTED]")
+    .replace(/rnd_[A-Za-z0-9_-]{20,}/g, "[REDACTED_RENDER_TOKEN]")
+    .replace(/BROWSERLESS_API_KEY\s*[:=]\s*[^\s]{20,}/gi, "BROWSERLESS_API_KEY=[REDACTED]")
     .replace(/(["']?(?:OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_AI_API_KEY|GITHUB_TOKEN|GITHUB_PAT|COMMAND_CENTER_GITHUB_TOKEN|TAVILY_API_KEY|VERCEL_TOKEN|RENDER_API_KEY|RESEND_API_KEY|SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_ACCESS_TOKEN|SERVICE_ROLE_KEY|KSI_INTEGRATION_ENCRYPTION_KEY)["']?\s*[:=]\s*["']?)[A-Za-z0-9._~+/-]{20,}["']?/gi, "$1[REDACTED_PROVIDER_SECRET]")
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]{20,}/gi, "Bearer [REDACTED]")
     .replace(/eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "[REDACTED_JWT]");
