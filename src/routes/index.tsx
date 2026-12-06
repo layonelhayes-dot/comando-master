@@ -447,6 +447,7 @@ export function KsiApp() {
           const lower = file.name.toLowerCase();
           if (file.size > 5 * 1024 * 1024) throw new Error(file.name + " excede o limite de 5 MB.");
           if (/\.(png|jpe?g|webp)$/i.test(lower)) {
+            if (file.size > 4 * 1024 * 1024) throw new Error(file.name + " excede o limite de 4 MB para imagens.");
             const base64 = await encodeFileBase64(file);
             const mimeType = file.type || (lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg" : lower.endsWith(".webp") ? "image/webp" : "image/png");
             if (/\b(?:edite|editar|modifique|modificar|remova|remover|recorte|ajuste)\b/i.test(request)) {
