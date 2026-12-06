@@ -12,7 +12,7 @@ import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./ht
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { runExternalStingerProvider, type ExternalStingerProvider } from "./ai-providers.ts";
-import { hasCriticalConfirmation } from "./operation-policy.ts";
+import { hasCriticalConfirmation, hasRecentAuthentication, requiresCriticalConfirmation } from "./operation-policy.ts";
 import { buildStingerTaskTransition, isStingerTaskState, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
@@ -1263,6 +1263,10 @@ Deno.serve(async (req) => {
 
     if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
       return json({ error:"Esta operação pode causar impacto crítico e exige confirmação explícita no KSI." }, 409);
+    }
+    if (typeof action === "string" && requiresCriticalConfirmation(action) &&
+        (body.confirmedCritical !== true || !hasRecentAuthentication(token))) {
+      return json({ error:"Ação sensível bloqueada. Confirme na tela do KSI com sua senha atual e tente novamente." }, 401);
     }
     if (action === "task-create") {
       const input = validateStingerTaskInput({

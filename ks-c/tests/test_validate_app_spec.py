@@ -135,6 +135,33 @@ class NativeSpecValidationTests(unittest.TestCase):
         with self.assertRaises(SpecValidationError):
             validate_spec(spec)
 
+    def test_rejects_provider_and_platform_secrets_before_apk_generation(self):
+        samples = (
+            "sk-" + "a" * 32,
+            "sk-ant-" + "b" * 32,
+            "AIza" + "C" * 36,
+            "ghp_" + "d" * 32,
+            "sb_secret_" + "e" * 24,
+            "xai-" + "f" * 28,
+            "AKIA1234567890ABCDEF",
+            "OPENAI_API_KEY=" + "g" * 24,
+            "Authorization: Bearer " + "h" * 32,
+            "-----BEGIN PRIVATE KEY-----",
+        )
+        for secret in samples:
+            spec = valid_spec()
+            spec["screens"][0]["message"] = secret
+            with self.subTest(prefix=secret[:12]), self.assertRaises(SpecValidationError):
+                validate_spec(spec)
+
+    def test_does_not_log_secret_values_when_rejecting(self):
+        secret = "sk-ant-" + "z" * 32
+        spec = valid_spec()
+        spec["screens"][0]["message"] = secret
+        with self.assertRaises(SpecValidationError) as context:
+            validate_spec(spec)
+        self.assertNotIn(secret, str(context.exception))
+
     def test_rejects_unknown_root_properties(self):
         spec = valid_spec()
         spec["entrypoint"] = "anything"

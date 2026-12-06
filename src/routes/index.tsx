@@ -6,6 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import diabloLogo from "../../branding/stinger-diablo-icon.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
+import { supabase } from "@/integrations/supabase/client";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
@@ -178,6 +179,11 @@ export function KsiApp() {
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
+  const [criticalPrompt, setCriticalPrompt] = useState<{ title: string; detail: string } | null>(null);
+  const [criticalPassword, setCriticalPassword] = useState("");
+  const [criticalError, setCriticalError] = useState("");
+  const [criticalBusy, setCriticalBusy] = useState(false);
+  const criticalResolver = useRef<((approved: boolean) => void) | null>(null);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [pendingRequest, setPendingRequest] = useState("");
@@ -187,6 +193,51 @@ export function KsiApp() {
   const messagesRef = useRef(messages);
   const pendingRequestRef = useRef(pendingRequest);
   const attachmentsRef = useRef(attachments);
+
+  const requestCriticalConfirmation = (title: string, detail: string): Promise<boolean> => {
+    if (criticalResolver.current) return Promise.resolve(false);
+    setCriticalPassword("");
+    setCriticalError("");
+    setCriticalPrompt({ title, detail });
+    return new Promise(resolve => { criticalResolver.current = resolve; });
+  };
+
+  const refuseCriticalConfirmation = () => {
+    const resolve = criticalResolver.current;
+    criticalResolver.current = null;
+    setCriticalPrompt(null);
+    setCriticalPassword("");
+    setCriticalError("");
+    resolve?.(false);
+  };
+
+  const confirmCriticalConfirmation = async () => {
+    if (!criticalPassword || criticalBusy) return;
+    setCriticalBusy(true);
+    setCriticalError("");
+    try {
+      const { data: current, error: currentError } = await supabase.auth.getUser();
+      if (currentError || !current.user?.email) throw new Error("Não foi possível identificar a conta autenticada.");
+      const expectedUserId = current.user.id;
+      const { data: reauthenticated, error: authError } = await supabase.auth.signInWithPassword({
+        email: current.user.email,
+        password: criticalPassword,
+      });
+      if (authError || !reauthenticated.user || reauthenticated.user.id !== expectedUserId) {
+        throw new Error("Senha incorreta ou reautenticação não autorizada.");
+      }
+      const resolve = criticalResolver.current;
+      criticalResolver.current = null;
+      setCriticalPrompt(null);
+      setCriticalPassword("");
+      resolve?.(true);
+    } catch (error) {
+      setCriticalError(error instanceof Error ? error.message : "Não foi possível validar a senha.");
+      setCriticalPassword("");
+    } finally {
+      setCriticalBusy(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -334,11 +385,12 @@ export function KsiApp() {
           connectedProviders = connected.integrations.map((item) => item.provider);
           const supabaseVault = connected.integrations.find((item) => item.provider === "supabase");
           if (supabaseVault?.fields.includes("token de gerenciamento")) {
-            const approved = window.confirm(
-              "O STINGER pode configurar agora as chaves de API salvas no cofre KSI como secrets das Edge Functions do projeto Supabase conectado. Isso altera a configuração externa do projeto, mas não inicia deploy. Deseja autorizar?"
+            const approved = await requestCriticalConfirmation(
+              "Configurar secrets do Supabase",
+              "O STINGER criará ou atualizará as chaves de API salvas no cofre KSI como secrets das Edge Functions do projeto " + project + ". Isso altera a configuração externa, mas não inicia deploy."
             );
             if (approved) {
-              const configured = await configureProjectIntegrations(project);
+              const configured = await configureProjectIntegrations(project, true);
               provisioningNote = configured.configured.length
                 ? " Configuração externa concluída: " + configured.configured.join(", ") + "."
                 : " As chaves do Supabase já estavam atualizadas; nenhuma alteração foi necessária.";
@@ -363,8 +415,11 @@ export function KsiApp() {
               const targetId = resources.length === 1
                 ? resources[0].id
                 : window.prompt("Escolha o ID do projeto/serviço " + platform.toUpperCase() + " para receber as chaves salvas:\n" + choices);
-              if (targetId && window.confirm("Atualizar as chaves de API do cofre KSI no destino " + targetId + "? Isso altera variáveis externas, sem solicitar deploy.")) {
-                const configured = await configureProjectPlatform(project, platform, targetId.trim());
+              if (targetId && await requestCriticalConfirmation(
+                "Atualizar secrets de " + platform.toUpperCase(),
+                "O STINGER criará ou atualizará variáveis externas no destino " + targetId + ". Nenhum deploy será iniciado."
+              )) {
+                const configured = await configureProjectPlatform(project, platform, targetId.trim(), true);
                 provisioningNote += " Variáveis atualizadas em " + platform.toUpperCase() + ": " + configured.configured.join(", ") + ".";
               } else {
                 provisioningNote += " A atualização externa em " + platform.toUpperCase() + " ficou aguardando a seleção/autorização do destino.";
@@ -534,7 +589,10 @@ export function KsiApp() {
         }
         const planned = await planStingerBrowser(project, browserUrl, request, uploadFile);
         const stepSummary = planned.task.steps.map((step, index) => (index + 1) + ". " + String(step.action) + ("selector" in step ? " — " + String(step.selector) : "") + ("value" in step ? " = " + String(step.value).slice(0, 80) : "") + ("filename" in step ? " — " + String(step.filename) : "")).join("\n");
-        const approved = window.confirm("O STINGER pretende abrir " + browserUrl + " e executar estas etapas:\n\n" + (stepSummary || "Apenas abrir a página") + "\n\nConfirma a sessão do navegador?");
+        const approved = await requestCriticalConfirmation(
+          "Autorizar automação do navegador",
+          "O STINGER abrirá " + browserUrl + " e executará as etapas planejadas: " + (stepSummary || "Apenas abrir a página")
+        );
         if (!approved) {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Operação cancelada. Nenhuma sessão foi iniciada." }]);
           return;
@@ -939,7 +997,11 @@ export function KsiApp() {
                   ? "\nEspecificação gerada: " + generatedSpec.screenCount + " tela(s). " + generatedSpec.summary +
                     (generatedSpec.limitations.length ? "\nLimitações identificadas: " + generatedSpec.limitations.join("; ") : "")
                   : "";
-                if (!window.confirm("Executar o workflow " + wf.name + " na branch " + (targetRef || "padrão") + "?" + generationSummary)) return;
+                const confirmed = await requestCriticalConfirmation(
+                  "Executar workflow do GitHub",
+                  "Workflow: " + wf.name + " · Branch: " + (targetRef || "padrão") + generationSummary
+                );
+                if (!confirmed) return;
                 setGithubBusy(true); setGithubWorkflowMessage("");
                 try {
                   const result = await dispatchGitHubWorkflow(project,wf.id,buildInputs,targetRef,true);
@@ -959,6 +1021,27 @@ export function KsiApp() {
           </div>}
           <button className="save-settings" onClick={() => { setExplorerOpen(false); setGithubFileContent(null); }}>FECHAR EXPLORADOR</button>
         </div>
+      </div>}
+
+      {criticalPrompt && <div role="presentation" onClick={refuseCriticalConfirmation} style={{ position:"fixed", inset:0, zIndex:300, display:"grid", placeItems:"center", padding:20, background:"rgba(0,0,0,.78)", backdropFilter:"blur(8px)" }}>
+        <form role="dialog" aria-modal="true" aria-labelledby="critical-dialog-title" onSubmit={event => { event.preventDefault(); void confirmCriticalConfirmation(); }} onClick={event => event.stopPropagation()} style={{ width:"min(100%,420px)", boxSizing:"border-box", padding:24, border:"1px solid #00ff66", borderRadius:18, background:"#06100b", color:"#effff3", boxShadow:"0 0 36px #00ff6630", display:"grid", gap:16 }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10, color:"#aaffbf", fontWeight:800, letterSpacing:1 }}>
+            <LockKeyhole size={21}/> <span id="critical-dialog-title">PEDIDO PARA CONFIRMAR AÇÃO SENSÍVEL</span>
+          </div>
+          <div style={{ fontSize:13, lineHeight:1.6, color:"#c4d9ca", overflowWrap:"anywhere" }}>
+            <strong style={{ color:"#fff" }}>{criticalPrompt.title}</strong>
+            <p style={{ margin:"8px 0 0" }}>{criticalPrompt.detail}</p>
+          </div>
+          <label style={{ display:"grid", gap:8, color:"#9dffb8", fontSize:12, fontWeight:700 }}>
+            SENHA
+            <input autoFocus type="password" autoComplete="current-password" value={criticalPassword} onChange={event => setCriticalPassword(event.target.value)} placeholder="Digite sua senha KSI" required style={{ width:"100%", boxSizing:"border-box", padding:13, borderRadius:9, border:"1px solid #00ff6680", background:"#020704", color:"#fff", fontSize:16, outlineColor:"#00ff66" }}/>
+          </label>
+          {criticalError && <p role="alert" style={{ margin:0, color:"#ff9e9e", fontSize:12 }}>{criticalError}</p>}
+          <div style={{ display:"flex", gap:10 }}>
+            <button type="button" disabled={criticalBusy} onClick={refuseCriticalConfirmation} style={{ flex:1, padding:13, borderRadius:9, border:"1px solid #54705c", background:"transparent", color:"#d6e5da", fontWeight:800, cursor:"pointer" }}>RECUSAR</button>
+            <button type="submit" disabled={criticalBusy || !criticalPassword} style={{ flex:1, padding:13, borderRadius:9, border:"1px solid #00ff66", background:"#06451e", color:"#d8ffe2", fontWeight:800, cursor:criticalBusy?"wait":"pointer", opacity:(criticalBusy || !criticalPassword) ? 0.65 : 1 }}>{criticalBusy ? "VALIDANDO..." : "CONFIRMAR"}</button>
+          </div>
+        </form>
       </div>}
 
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
