@@ -1237,6 +1237,21 @@ Deno.serve(async (req) => {
       }
       return json({ imageDataUrl:"data:image/png;base64," + image, model:"gpt-image-2.5-flare" });
     }
+    if (action === "browser-plan") {
+      if (typeof body.url !== "string" || typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 4000) {
+        return json({ error: "Informe uma URL e uma tarefa de navegação válida." }, 400);
+      }
+      const target = validateBrowserTask({ url: body.url, steps: [] }).url;
+      const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
+      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      if (!openai) throw new Error("Conecte uma chave OpenAI para planejar a navegação.");
+      const rawPlan = await askOpenAI(openai,
+        'Planeje uma tarefa de navegador. Retorne somente JSON {"steps":[...]}. Use apenas ações click, fill, select, wait, read e screenshot. Cada etapa deve conter somente os campos exigidos: click/fill/select usam selector CSS; fill/select também value; wait usa milliseconds até 3000; read/screenshot não recebem campos. Não invente JavaScript, scripts, URLs alternativas, comandos de pagamento ou ações de exclusão. Se a tarefa for ambígua, prefira read e screenshot. Nunca execute ações; apenas planeje.',
+        JSON.stringify({ target, userRequest: body.request }), 1800, true);
+      const parsed = parseStingerModelJson<{ steps?: unknown }>(rawPlan, "plano de navegador");
+      const task = validateBrowserTask({ url: target, steps: parsed.steps });
+      return json({ task, requiresConfirmation: task.steps.some(step => ["click", "fill", "select"].includes(step.action)) || true });
+    }
     if (action === "browser-automate") {
       const task = validateBrowserTask(body.task);
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
