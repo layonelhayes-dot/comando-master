@@ -1,3 +1,4 @@
+import { auditSecurityFiles, hasBlockingSecurityFindings } from "./security-guard.ts";
 export type StingerGeneratedFile = { path: string; content: string; bytes: number };
 export type StingerGeneratedFilePolicy = { existingPaths: Iterable<string>; suppliedPaths: Iterable<string>; allowedExistingRoots?: readonly string[]; allowNewSourceFiles?: boolean };
 
@@ -43,6 +44,10 @@ export function validateStingerGeneratedFile(input: unknown, policy: StingerGene
   const bytes = new TextEncoder().encode(content).byteLength;
   if (bytes > 100000) throw new Error("Arquivo gerado não permitido: " + path);
   if (SECRET_PATTERNS.some(pattern => pattern.test(content))) throw new Error("Conteúdo com aparência de credencial ou chave privada bloqueado: " + path);
+  const securityFindings = auditSecurityFiles([{ path, content }]);
+  if (hasBlockingSecurityFindings(securityFindings)) {
+    throw new Error("KSI Security Guard bloqueou arquivo com exposição crítica de credencial: " + path + ". Os valores foram redigidos e não serão enviados ao GitHub.");
+  }
   return { path, content, bytes };
 }
 /** Prevents automated repairs from silently deleting or weakening existing tests. */
