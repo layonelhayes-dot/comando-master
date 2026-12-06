@@ -79,6 +79,9 @@ export function detectStingerCredentialNeed(request: string): StingerCredentialP
   if (/\bsupabase\b/i.test(request) && /\b(?:conect|configur|integra|consult|banco|tabela|database|projeto|chave|api)\w*/i.test(request)) return "supabase";
   if (/\b(?:navegue|navegar|abra|abrir|acesse|acessar|clique|preencha|formul[aá]rio|browser|upload|download|baixe|baixar|envie|enviar|anexe|anexar)\b/i.test(request) && /https:\/\//i.test(request)) return "browserless";
   if (/\b(?:pesquis|buscar|busque|procure|internet|web|not[ií]cia|fontes|site oficial)\b/i.test(request)) return "tavily";
+  if (/\b(?:usar|use|com|via|modelo)\s+(?:o\s+)?(?:claude|anthropic)\b|\b(?:claude|anthropic)\s+(?:api|modelo|integração|chave)\b/i.test(request)) return "anthropic";
+  if (/\b(?:usar|use|com|via|modelo)\s+(?:o\s+)?deepseek\b|\bdeepseek\s+(?:api|modelo|integração|chave)\b/i.test(request)) return "deepseek";
+  if (/\b(?:usar|use|com|via|modelo)\s+(?:o\s+)?(?:grok|xai)\b|\b(?:grok|xai)\s+(?:api|modelo|integração|chave)\b/i.test(request)) return "xai";
   if (/\b(?:usar|use|com|via|modelo)\s+(?:o\s+)?(?:gemini|google ai)\b|\b(?:gemini|google ai)\s+(?:api|modelo|integração|chave)\b/i.test(request)) return "gemini";
   return null;
 }
