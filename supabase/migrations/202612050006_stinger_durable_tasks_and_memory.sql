@@ -102,6 +102,7 @@ begin
   return query
   update public.stinger_tasks
   set state = 'running',
+      step = 'running',
       attempts = attempts + 1,
       lease_until = now() + make_interval(secs => p_lease_seconds),
       updated_at = now()
