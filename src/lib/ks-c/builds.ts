@@ -73,7 +73,7 @@ export function validateKsiProjectBuildRequest(value: unknown): KsiProjectBuildV
   const platform = input.platform;
   const variant = input.variant ?? "debug";
 
-  if (!/^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$/.test(sourceRepository) ||
+  if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(sourceRepository) ||
       sourceRepository.split("/").some(segment => segment === "." || segment === "..")) {
     errors.push("Informe o repositório de origem no formato proprietário/nome.");
   }
@@ -81,7 +81,7 @@ export function validateKsiProjectBuildRequest(value: unknown): KsiProjectBuildV
     errors.push("Informe o commit SHA completo de 40 caracteres; branches e tags mutáveis não são aceitas.");
   }
   if (sourcePath !== "." && (
-    sourcePath.length > 200 || sourcePath.startsWith("/") || sourcePath.includes("\\\\") ||
+    sourcePath.length > 200 || sourcePath.startsWith("/") || sourcePath.includes("\\") ||
     sourcePath.split("/").some(segment => !segment || segment === "." || segment === "..")
   )) {
     errors.push("O caminho do projeto deve ser relativo e não pode conter segmentos de travessia.");
