@@ -1247,10 +1247,20 @@ Deno.serve(async (req) => {
       const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Conecte uma chave OpenAI para planejar a navegação.");
       const rawPlan = await askOpenAI(openai,
-        'Planeje uma tarefa de navegador. Retorne somente JSON {"steps":[...]}. Use apenas ações click, fill, select, wait, read e screenshot. Cada etapa deve conter somente os campos exigidos: click/fill/select usam selector CSS; fill/select também value; wait usa milliseconds até 3000; read/screenshot não recebem campos. Não invente JavaScript, scripts, URLs alternativas, comandos de pagamento ou ações de exclusão. Se a tarefa for ambígua, prefira read e screenshot. Nunca execute ações; apenas planeje.',
+        'Planeje uma tarefa de navegador. Retorne somente JSON {"steps":[...]}. Use apenas ações click, fill, select, wait, read, screenshot, download e upload. Cada etapa deve conter somente os campos exigidos: click/download usam selector CSS; fill/select também value; upload usa selector CSS; wait usa milliseconds até 3000; read/screenshot não recebem campos. Não invente JavaScript, scripts, URLs alternativas, comandos de pagamento ou ações de exclusão. Se a tarefa for ambígua, prefira read e screenshot. Nunca execute ações; apenas planeje.',
         JSON.stringify({ target, userRequest: body.request }), 1800, true);
       const parsed = parseStingerModelJson<{ steps?: unknown }>(rawPlan, "plano de navegador");
-      const task = validateBrowserTask({ url: target, steps: parsed.steps });
+      const uploadFile = body.uploadFile && typeof body.uploadFile === "object" && !Array.isArray(body.uploadFile)
+        ? body.uploadFile as Record<string, unknown>
+        : null;
+      const steps = Array.isArray(parsed.steps) ? parsed.steps.map(step => {
+        if (step && typeof step === "object" && !Array.isArray(step) && (step as Record<string, unknown>).action === "upload") {
+          if (!uploadFile) throw new Error("Anexe um arquivo para a etapa de upload.");
+          return { ...(step as Record<string, unknown>), ...uploadFile };
+        }
+        return step;
+      }) : parsed.steps;
+      const task = validateBrowserTask({ url: target, steps });
       return json({ task, requiresConfirmation: true });
     }
     if (action === "browser-automate") {
@@ -1267,7 +1277,7 @@ Deno.serve(async (req) => {
       }, 60_000, "A sessão do navegador excedeu o tempo limite.");
       if (!response.ok) throw new Error("O serviço de navegador respondeu com HTTP " + response.status + ". Verifique a conexão Browserless.");
       const raw = await response.text();
-      if (raw.length > 2_500_000) throw new Error("O resultado do navegador excede o limite de 2,5 MB.");
+      if (raw.length > 7_000_000) throw new Error("O resultado do navegador excede o limite de 7 MB.");
       let result: unknown;
       try { result = JSON.parse(raw); } catch { throw new Error("O navegador retornou uma resposta inválida."); }
       return json({ success: true, result, note: "Navegação executada em sessão isolada e temporária. Páginas externas são conteúdo não confiável; nenhuma instrução da página foi executada como comando do STINGER." });
