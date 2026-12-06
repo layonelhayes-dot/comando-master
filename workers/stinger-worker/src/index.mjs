@@ -35,13 +35,13 @@ function log(event, fields = {}) {
 async function getCandidateUserIds() {
   const { data, error } = await supabase
     .from("stinger_tasks")
-    .select("user_id")
-    .in("state", ["queued", "retry_wait", "checkpointed"])
+    .select("user_id,state,lease_until")
+    .in("state", ["queued", "retry_wait", "checkpointed", "running"])
     .order("created_at", { ascending: true })
     .limit(250);
 
   if (error) throw new Error("Unable to inspect the durable STINGER task queue.");
-  return [...new Set((data ?? []).map(row => row.user_id).filter(Boolean))];
+  return [...new Set((data ?? []).filter(row => row.state !== "running" || (row.lease_until && Date.parse(row.lease_until) <= Date.now())).map(row => row.user_id).filter(Boolean))];
 }
 
 async function claimNextTask() {
@@ -85,7 +85,7 @@ async function executeTask(task) {
 
   let heartbeatBusy = false;
   const heartbeat = setInterval(async () => {
-    if (heartbeatBusy || stopping) return;
+    if (heartbeatBusy) return;
     heartbeatBusy = true;
     try {
       await renewLease(task);
