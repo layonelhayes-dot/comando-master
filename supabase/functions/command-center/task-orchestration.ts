@@ -87,7 +87,7 @@ export function sanitizeStingerProjectMemory(value: unknown): string {
   const text = value.trim();
   if (text.length < 3 || text.length > 8_000) throw new Error("Memória deve conter entre 3 e 8.000 caracteres.");
   const scrubbed = text
-    .replace(/(?:api[_-]?key|secret|password|token|authorization|credential)\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]")
+    .replace(/((?:api[_-]?key|secret|password|token|authorization|credential)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]");
   return scrubbed.slice(0, 8_000);
 }
