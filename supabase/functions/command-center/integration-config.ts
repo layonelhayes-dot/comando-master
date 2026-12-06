@@ -1,8 +1,11 @@
-export type ApiProvider = "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless";
+export type ApiProvider = "openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "tavily" | "vercel" | "render" | "browserless";
 
 export const INTEGRATION_PROVIDER_ENV: Record<ApiProvider, string> = {
   openai: "OPENAI_API_KEY",
   gemini: "GEMINI_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY",
+  xai: "XAI_API_KEY",
   github: "COMMAND_CENTER_GITHUB_TOKEN",
   tavily: "TAVILY_API_KEY",
   vercel: "VERCEL_TOKEN",
