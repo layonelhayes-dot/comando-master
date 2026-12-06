@@ -129,6 +129,14 @@ describe("STINGER model API key intake", () => {
     expect(render?.sanitizedMessage).not.toContain(renderKey);
   });
 
+describe("multi-provider health checks", () => {
+  it("builds read-only probes for Claude, DeepSeek and xAI", () => {
+    expect(buildProviderHealthRequest("anthropic", "test").url).toContain("api.anthropic.com/v1/models");
+    expect(buildProviderHealthRequest("deepseek", "test").url).toBe("https://api.deepseek.com/models");
+    expect(buildProviderHealthRequest("xai", "test").url).toBe("https://api.x.ai/v1/models");
+  });
+});
+
 describe("provider secret provisioning", () => {
   it("maps each supported API credential to its server-side environment name", () => {
     const entries = buildProviderSecretEntries({
