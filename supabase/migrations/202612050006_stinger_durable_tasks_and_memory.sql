@@ -48,8 +48,8 @@ grant all on table public.stinger_project_memory to service_role;
 create or replace function public.ksi_claim_stinger_task(p_user_id uuid, p_lease_seconds integer default 120)
 returns setof public.stinger_tasks
 language plpgsql
-security definer
-set search_path = public, pg_temp
+security invoker
+set search_path = ''
 as $$
 declare
   claimed_id uuid;
