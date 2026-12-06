@@ -294,13 +294,14 @@ async function getCiContext(token: string, repository: string, branch: string) {
 async function loadStingerProjectMemory(userId: string, project: string): Promise<string> {
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceKey = getServiceRoleKey();
+  const projectKey = project.includes("/") ? project : `${OWNER}/${project}`;
   if (!url || !serviceKey) return "Memória técnica indisponível: serviço de persistência não configurado.";
   try {
     const client = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const result = await client.from("stinger_project_memory")
       .select("memory_key,content")
       .eq("user_id", userId)
-      .eq("project", project)
+      .eq("project", projectKey)
       .order("updated_at", { ascending: false })
       .limit(40);
     if (result.error) {
