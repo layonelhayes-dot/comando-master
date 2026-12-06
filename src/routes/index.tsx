@@ -19,6 +19,13 @@ export const Route = createFileRoute("/")({ component: Index });
 
 type Mode = "Criar" | "Conversar" | "Analisar";
 type Message = { role: "user" | "assistant"; text: string; agent?: string; imageId?: string };
+function encodeTextBase64(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return btoa(binary);
+}
+
 async function encodeFileBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = "";
@@ -428,7 +435,7 @@ export function KsiApp() {
             const result = await processStingerFile(project, operation, { content: (await source.text()).slice(0, 500000) }) as { content:unknown };
             const output = typeof result.content === "string" ? result.content : JSON.stringify(result.content, null, 2);
             const extension = wantsJson ? "json" : "csv";
-            downloadGeneratedFile(btoa(unescape(encodeURIComponent(output))), wantsJson ? "application/json" : "text/csv;charset=utf-8", "stinger-converted." + extension);
+            downloadGeneratedFile(encodeTextBase64(output), wantsJson ? "application/json" : "text/csv;charset=utf-8", "stinger-converted." + extension);
             setMessages(current => [...current, { role:"assistant", agent:"STINGER — CONVERSÃO", text:"Conversão " + sourceKind.toUpperCase() + " → " + extension.toUpperCase() + " concluída. O arquivo está pronto para download." }]);
             setPendingRequest("");
             setIsThinking(false);
@@ -502,7 +509,7 @@ export function KsiApp() {
     if (wantsBrowser && browserUrl) {
       try {
         const planned = await planStingerBrowser(project, browserUrl, request);
-        const stepSummary = planned.task.steps.map((step, index) => (index + 1) + ". " + String(step.action) + ("selector" in step ? " — " + String(step.selector) : "")).join("\n");
+        const stepSummary = planned.task.steps.map((step, index) => (index + 1) + ". " + String(step.action) + ("selector" in step ? " — " + String(step.selector) : "") + ("value" in step ? " = " + String(step.value).slice(0, 80) : "")).join("\n");
         const approved = window.confirm("O STINGER pretende abrir " + browserUrl + " e executar estas etapas:\n\n" + (stepSummary || "Apenas abrir a página") + "\n\nConfirma a sessão do navegador?");
         if (!approved) {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Operação cancelada. Nenhuma sessão foi iniciada." }]);
