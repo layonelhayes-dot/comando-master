@@ -34,6 +34,8 @@ describe("STINGER plugin registry", () => {
     expect(detectStingerCredentialNeed("Pesquise na web sobre Gemini")).toBe("tavily");
     expect(detectStingerCredentialNeed("Use o Gemini para revisar este texto")).toBe("gemini");
     expect(detectStingerCredentialNeed("Abra https://example.com e leia a página")).toBe("browserless");
+    expect(detectStingerCredentialNeed("Faça upload deste arquivo em https://example.com/form")).toBe("browserless");
+    expect(detectStingerCredentialNeed("Baixe o relatório em https://example.com")).toBe("browserless");
     expect(detectStingerCredentialNeed("Me ajude com uma tarefa comum")).toBe(null);
   });
 
