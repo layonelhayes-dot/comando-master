@@ -86,7 +86,10 @@ describe("STINGER model API key intake", () => {
   });
 
   it("recognizes and redacts Browserless API keys", () => {
-    const key = "browserless-token-ABCDEFGHIJKLMNOPQRSTUVWXYZ123456";\n    const parsed = extractIntegrationCredentials("BROWSERLESS_API_KEY=" + key);\n    expect(parsed?.provider).toBe("browserless");\n    expect(parsed?.sanitizedMessage).not.toContain(key);
+    const key = "browserless-token-ABCDEFGHIJKLMNOPQRSTUVWXYZ123456";
+    const parsed = extractIntegrationCredentials("BROWSERLESS_API_KEY=" + key);
+    expect(parsed?.provider).toBe("browserless");
+    expect(parsed?.sanitizedMessage).not.toContain(key);
   });
 
   it("recognizes a standalone Tavily search key", () => {
