@@ -32,10 +32,9 @@ function redact(value: string): string {
 export function auditSecurityFiles(files: SecurityFile[]): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   const gitignore = files.find(file => file.path === ".gitignore")?.content ?? "";
-  const ignoresEnv = gitignore.split(/\r?\n/).some(line => {
-    const rule = line.trim();
-    return rule === ".env*" || rule === ".env.*" || rule === ".env";
-  });
+  const gitignoreRules = gitignore.split(/\r?\n/).map(line => line.trim());
+  const ignoresEnv = gitignoreRules.some(rule => rule === ".env*" || rule === ".env.*" || rule === ".env");
+  const preservesEnvExample = gitignoreRules.some(rule => rule === "!.env.example");
 
   for (const file of files) {
     const normalizedPath = file.path.replaceAll("\\", "/");
@@ -86,7 +85,13 @@ export function auditSecurityFiles(files: SecurityFile[]): SecurityFinding[] {
     findings.push({
       ruleId: "SEC011", severity: "high", path: ".gitignore",
       message: "Não foi encontrada regra explícita para ignorar arquivos .env/.env.*. Preserve .env.example como modelo versionável.",
-      evidence: "Esperado: .env* (com exceção/força explícita para .env.example, se necessário).",
+      evidence: "Esperado: .env* e exceção explícita para .env.example.",
+    });
+  } else if (!preservesEnvExample) {
+    findings.push({
+      ruleId: "SEC012", severity: "medium", path: ".gitignore",
+      message: "A regra de exclusão de arquivos .env também pode ocultar o modelo .env.example; adicione uma exceção explícita.",
+      evidence: "Esperado: !.env.example.",
     });
   }
   return findings;

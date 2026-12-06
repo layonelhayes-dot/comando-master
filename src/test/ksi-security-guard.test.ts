@@ -19,6 +19,23 @@ describe("KSI Security Guard", () => {
     expect(findings.some(item => item.ruleId === "SEC011")).toBe(true);
   });
 
+  it("detects tracked environment files even when they contain only public configuration", () => {
+    const findings = auditSecurityFiles([
+      { path: ".gitignore", content: ".env*\\n!.env.example" },
+      { path: ".env", content: "SUPABASE_URL=https://example.supabase.co" },
+    ]);
+    expect(findings.some(item => item.ruleId === "SEC010" && item.severity === "critical")).toBe(true);
+    expect(hasBlockingSecurityFindings(findings)).toBe(true);
+  });
+
+  it("requires an explicit exception for the safe environment example", () => {
+    const findings = auditSecurityFiles([
+      { path: ".gitignore", content: ".env*" },
+      { path: ".env.example", content: "OPENAI_API_KEY=replace-me" },
+    ]);
+    expect(findings.some(item => item.ruleId === "SEC012" && item.severity === "medium")).toBe(true);
+  });
+
   it("accepts a gitignore rule for env files and a safe example file", () => {
     const findings = auditSecurityFiles([
       { path: ".gitignore", content: ".env*\n!.env.example" },
