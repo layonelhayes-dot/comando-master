@@ -1248,6 +1248,11 @@ Deno.serve(async (req) => {
       } else {
         if (!isStingerTaskState(body.state)) return json({ error: "Estado de tarefa inválido." }, 400);
         patch.state = buildStingerTaskTransition(current.data.state, body.state);
+        if (current.data.state === "failed" && body.state === "queued") {
+          patch.attempts = 0;
+          patch.step = "queued";
+          patch.lease_until = null;
+        }
         if (body.state === "cancelled" || body.state === "completed" || body.state === "failed") patch.lease_until = null;
       }
       const updated = await membershipClient.from("stinger_tasks").update(patch)
