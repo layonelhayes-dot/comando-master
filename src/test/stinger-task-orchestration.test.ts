@@ -47,5 +47,7 @@ describe("STINGER durable task contracts", () => {
     const memory = sanitizeStingerProjectMemory("Provider api_key=sk-test-secret architecture uses isolated branches");
     expect(memory).toContain("api_key=[REDACTED]");
     expect(memory).not.toContain("sk-test-secret");
+    const rawToken = sanitizeStingerProjectMemory("Technical note ghp_12345678901234567890123456789012 must never persist");
+    expect(rawToken).not.toContain("ghp_12345678901234567890123456789012");
   });
 });
