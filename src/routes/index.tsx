@@ -509,16 +509,37 @@ export function KsiApp() {
     const wantsBrowser = Boolean(browserUrl) && /\b(?:navegue|navegar|abra|abrir|acesse|acessar|clique|preencha|formul[aá]rio|browser|site|p[aá]gina)\b/i.test(request);
     if (wantsBrowser && browserUrl) {
       try {
-        const planned = await planStingerBrowser(project, browserUrl, request);
-        const stepSummary = planned.task.steps.map((step, index) => (index + 1) + ". " + String(step.action) + ("selector" in step ? " — " + String(step.selector) : "") + ("value" in step ? " = " + String(step.value).slice(0, 80) : "")).join("\n");
+        let uploadFile: {filename:string;mimeType:string;base64:string} | undefined;
+        if (/\b(?:envie|enviar|suba|subir|upload|anexe|anexar)\b/i.test(request) && filesToProcess.length) {
+          const file = filesToProcess[0];
+          if (file.size > 4 * 1024 * 1024) throw new Error("O arquivo para upload deve ter até 4 MB.");
+          const lowerName = file.name.toLowerCase();
+          const mimeType = lowerName.endsWith(".pdf") ? "application/pdf" :
+            lowerName.endsWith(".docx") ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" :
+            lowerName.endsWith(".xlsx") ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" :
+            lowerName.endsWith(".csv") ? "text/csv" : lowerName.endsWith(".json") ? "application/json" :
+            lowerName.endsWith(".zip") ? "application/zip" :
+            lowerName.endsWith(".png") ? "image/png" :
+            lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") ? "image/jpeg" :
+            lowerName.endsWith(".webp") ? "image/webp" : "text/plain";
+          uploadFile = { filename:file.name, mimeType, base64:await encodeFileBase64(file) };
+        }
+        const planned = await planStingerBrowser(project, browserUrl, request, uploadFile);
+        const stepSummary = planned.task.steps.map((step, index) => (index + 1) + ". " + String(step.action) + ("selector" in step ? " — " + String(step.selector) : "") + ("value" in step ? " = " + String(step.value).slice(0, 80) : "") + ("filename" in step ? " — " + String(step.filename) : "")).join("\n");
         const approved = window.confirm("O STINGER pretende abrir " + browserUrl + " e executar estas etapas:\n\n" + (stepSummary || "Apenas abrir a página") + "\n\nConfirma a sessão do navegador?");
         if (!approved) {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Operação cancelada. Nenhuma sessão foi iniciada." }]);
           return;
         }
         const executed = await automateStingerBrowser(project, planned.task, true);
-        const payload = executed.result as { finalUrl?:string; title?:string; results?:Array<{action?:string;content?:{text?:string;title?:string;url?:string}}>; screenshot?:string };
+        const payload = executed.result as { finalUrl?:string; title?:string; results?:Array<{action?:string;content?:{text?:string;title?:string;url?:string};file?:{base64:string;mimeType:string;filename:string};filename?:string}>; screenshot?:string };
         const pageText = (payload?.results || []).filter(item => item.action === "read").map(item => item.content?.text || "").join("\n");
+        for (const item of payload?.results || []) {
+          if (item.action === "download" && item.file?.base64) {
+            downloadGeneratedFile(item.file.base64, item.file.mimeType, item.file.filename || "stinger-download.bin");
+          }
+        }
+
         if (payload?.screenshot) {
           const imageId = crypto.randomUUID();
           setGeneratedImages(current => ({ ...current, [imageId]: "data:image/png;base64," + payload.screenshot }));
