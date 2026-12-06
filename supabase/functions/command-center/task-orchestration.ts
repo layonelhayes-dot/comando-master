@@ -1,3 +1,5 @@
+import { redactLogSecrets } from "./http-guards.ts";
+
 export const STINGER_TASK_STATES = [
   "queued", "planning", "awaiting_confirmation", "running", "checkpointed",
   "retry_wait", "completed", "failed", "cancelled",
