@@ -45,6 +45,8 @@ describe("STINGER browser automation policy", () => {
     });
     const code = buildBrowserlessFunction(task);
     expect(code).toContain("element.uploadFile");
+    expect(code).toContain("node:fs/promises");
+    expect(code).toContain("same-origin");
     expect(code).toContain("credentials: \"same-origin\"");
   });
 
