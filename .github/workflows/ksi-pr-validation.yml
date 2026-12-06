@@ -6,6 +6,7 @@ on:
     branches:
       - android/local-native-app
       - stinger/capability-completion
+      - feature/stinger-diablo-mode
     paths:
       - "src/**"
       - "supabase/**"
