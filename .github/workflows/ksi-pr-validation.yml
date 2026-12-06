@@ -10,11 +10,13 @@ on:
       - feature/stinger-multi-ai
       - feature/ksi-security-guard
       - feature/ks-c-project-packaging
+      - feature/stinger-background-worker
     paths:
       - "src/**"
       - "supabase/**"
       - "android-wrapper/**"
       - "ks-c/**"
+      - "workers/**"
       - "package.json"
       - ".gitignore"
       - ".env*"
@@ -27,6 +29,7 @@ on:
       - feature/stinger-diablo-mode
       - feature/stinger-multi-ai
       - feature/ksi-security-guard
+      - feature/ks-c-project-packaging
     paths:
       - "src/**"
       - "supabase/**"
@@ -64,6 +67,8 @@ jobs:
             src/test/ksi-security-guard.test.ts
       # The Supabase Edge Function has its own authoritative Deno type-check job below.
       # The legacy app-wide tsconfig includes unrelated tests and KS-C files with outstanding strict-mode debt.
+      - name: Validate STINGER background worker syntax
+        run: node --check workers/stinger-worker/src/index.mjs
       - name: Run automated tests
         run: npm test
       - name: Run KS-C native specification tests
