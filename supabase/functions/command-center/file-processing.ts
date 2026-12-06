@@ -72,7 +72,7 @@ export async function extractOfficeText(base64: string, kind: "docx" | "xlsx" | 
       const content = await page.getTextContent();
       pages.push(content.items.map((item: { str?: string }) => item.str ?? "").join(" "));
     }
-    return { text: pages.join("\\n").slice(0, 50000) };
+    return { text: pages.join("\n").slice(0, 50000) };
   }
   const archive = unzipSync(decodeBase64(base64));
   if (kind === "docx") {
