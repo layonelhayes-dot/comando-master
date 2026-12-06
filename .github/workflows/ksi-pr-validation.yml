@@ -121,3 +121,10 @@ jobs:
           exit 1
       - name: Verify native APK
         run: test -s ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload standalone KS-C debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ks-c-native-android-debug-apk
+          path: ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
