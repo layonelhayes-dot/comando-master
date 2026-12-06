@@ -76,6 +76,7 @@ export function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
   const [projectOpen, setProjectOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState<"auto" | "openai" | "gemini" | "anthropic" | "deepseek" | "xai">("auto");
   const [project, setProject] = useState("layonelhayes-dot/comando-master");
   const [githubRepos, setGithubRepos] = useState<GitHubRepository[]>([]);
   const [githubReposError, setGithubReposError] = useState("");
@@ -598,7 +599,7 @@ export function KsiApp() {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:"Não encontrei resultados confiáveis para essa consulta. Tente especificar o serviço, produto ou página desejada." }]);
         } else {
           const searchContext = search.results.map((item,index) => (index+1) + ". " + item.title + "\nURL: " + item.url + "\nTrecho: " + item.snippet).join("\n\n");
-          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000), project, reasoningMode: mode === "DIABLO" ? "diablo" : "standard" } });
+          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000), project, reasoningMode: mode === "DIABLO" ? "diablo" : "standard", provider: mode === "DIABLO" ? "openai" : selectedProvider } });
           const sources = search.results.map(item => "[" + item.title.replaceAll("[", "").replaceAll("]", "") + "](" + item.url + ")").join("\n");
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\n\n**Fontes consultadas:**\n" + sources }]);
         }
@@ -660,7 +661,7 @@ export function KsiApp() {
     }
 
     try {
-      const result = await converseWithStinger({ data: { message: request, context: conversationContext, project, reasoningMode: mode === "DIABLO" ? "diablo" : "standard" } });
+      const result = await converseWithStinger({ data: { message: request, context: conversationContext, project, reasoningMode: mode === "DIABLO" ? "diablo" : "standard", provider: mode === "DIABLO" ? "openai" : selectedProvider } });
       setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: result.reply }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
@@ -841,6 +842,9 @@ export function KsiApp() {
             </div>}
           </div>
           <div className="relative mode-picker">
+            <select aria-label="Selecionar provedor de IA" value={selectedProvider} disabled={isThinking || isExecuting || mode === "DIABLO"} onChange={(event) => setSelectedProvider(event.target.value as typeof selectedProvider)} style={{height:43,maxWidth:112,border:"1px solid #00ff66",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11}}>
+              <option value="auto">AUTO</option><option value="openai">OPENAI</option><option value="gemini">GEMINI</option><option value="anthropic">CLAUDE</option><option value="deepseek">DEEPSEEK</option><option value="xai">GROK</option>
+            </select>
             <button className="mode-pill" type="button" aria-expanded={modeOpen} aria-label="Selecionar modo de operação" onClick={() => setModeOpen(!modeOpen)}>
               {mode === "DIABLO" && <img src={diabloLogo} alt="" style={{width:22,height:22,objectFit:"contain"}}/>}<span>{mode}</span><ChevronDown size={18}/>
             </button>
