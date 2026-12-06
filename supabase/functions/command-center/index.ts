@@ -1212,7 +1212,7 @@ Deno.serve(async (req) => {
       if (result.error) throw new Error("Não foi possível consultar as tarefas.");
       return json({ tasks: result.data ?? [] });
     }
-    if (action === "task-get" || action === "task-transition" || action === "task-checkpoint") {
+    if (action === "task-get" || action === "task-transition" || action === "task-checkpoint" || action === "task-heartbeat") {
       if (typeof body.taskId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.taskId)) {
         return json({ error: "Identificador de tarefa inválido." }, 400);
       }
@@ -1221,21 +1221,20 @@ Deno.serve(async (req) => {
       if (current.error) throw new Error("Não foi possível consultar a tarefa.");
       if (!current.data) return json({ error: "Tarefa não encontrada." }, 404);
       if (action === "task-get") return json({ task: current.data });
-      let patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
       if (action === "task-heartbeat") {
-      if (typeof body.taskId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.taskId)) {
-        return json({ error: "Identificador de tarefa inválido." }, 400);
+        if (current.data.state !== "running") return json({ error: "A tarefa não está em execução." }, 409);
+        const now = new Date();
+        const updated = await membershipClient.from("stinger_tasks")
+          .update({ lease_until: new Date(now.getTime() + 120_000).toISOString(), updated_at: now.toISOString() })
+          .eq("id", body.taskId).eq("user_id", user.id).eq("state", "running")
+          .eq("updated_at", current.data.updated_at)
+          .select("id,state,lease_until,updated_at").maybeSingle();
+        if (updated.error) throw new Error("Não foi possível renovar a reserva da tarefa.");
+        if (!updated.data) return json({ error: "A tarefa mudou em paralelo; atualize e tente novamente." }, 409);
+        return json({ task: updated.data });
       }
-      const now = new Date();
-      const updated = await membershipClient.from("stinger_tasks")
-        .update({ lease_until: new Date(now.getTime() + 120_000).toISOString(), updated_at: now.toISOString() })
-        .eq("id", body.taskId).eq("user_id", user.id).eq("state", "running")
-        .select("id,state,lease_until,updated_at").maybeSingle();
-      if (updated.error) throw new Error("Não foi possível renovar a reserva da tarefa.");
-      if (!updated.data) return json({ error: "A tarefa não está em execução ou não pertence a esta conta." }, 409);
-      return json({ task: updated.data });
-    }
-    if (action === "task-checkpoint") {
+      let patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (action === "task-checkpoint") {
         if (current.data.state !== "running" && current.data.state !== "checkpointed") {
           return json({ error: "Somente tarefas em execução podem salvar checkpoints." }, 409);
         }
