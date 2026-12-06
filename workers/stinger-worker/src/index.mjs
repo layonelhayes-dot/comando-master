@@ -1,0 +1,167 @@
+import { createClient } from "@supabase/supabase-js";
+
+const required = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "STINGER_WORKER_SECRET"];
+for (const key of required) {
+  if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
+}
+
+const supabaseUrl = process.env.SUPABASE_URL.replace(/\/$/, "");
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const workerSecret = process.env.STINGER_WORKER_SECRET;
+const pollIntervalMs = boundedInteger(process.env.STINGER_WORKER_POLL_INTERVAL_MS, 5000, 1000, 60000);
+const leaseSeconds = 900;
+const heartbeatIntervalMs = 30000;
+const supabase = createClient(supabaseUrl, serviceKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+let stopping = false;
+let activeTask = null;
+
+function boundedInteger(value, fallback, min, max) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function log(event, fields = {}) {
+  // Never log prompts, task payloads, tokens, secrets, or provider responses.
+  process.stdout.write(JSON.stringify({ timestamp: new Date().toISOString(), event, ...fields }) + "\n");
+}
+
+async function getCandidateUserIds() {
+  const { data, error } = await supabase
+    .from("stinger_tasks")
+    .select("user_id")
+    .in("state", ["queued", "retry_wait", "checkpointed"])
+    .order("created_at", { ascending: true })
+    .limit(250);
+
+  if (error) throw new Error("Unable to inspect the durable STINGER task queue.");
+  return [...new Set((data ?? []).map(row => row.user_id).filter(Boolean))];
+}
+
+async function claimNextTask() {
+  const userIds = await getCandidateUserIds();
+  for (const userId of userIds) {
+    const { data, error } = await supabase.rpc("ksi_claim_stinger_task", {
+      p_user_id: userId,
+      p_lease_seconds: leaseSeconds,
+    });
+    if (error) throw new Error("Unable to claim a durable STINGER task.");
+    const task = Array.isArray(data) ? data[0] : null;
+    if (task) return task;
+  }
+  return null;
+}
+
+async function renewLease(task) {
+  const now = new Date();
+  const { data, error } = await supabase
+    .from("stinger_tasks")
+    .update({
+      lease_until: new Date(now.getTime() + leaseSeconds * 1000).toISOString(),
+      updated_at: now.toISOString(),
+    })
+    .eq("id", task.id)
+    .eq("user_id", task.user_id)
+    .eq("attempts", task.attempts)
+    .eq("state", "running")
+    .gt("lease_until", now.toISOString())
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) {
+    throw new Error("The STINGER task lease is no longer owned by this worker attempt.");
+  }
+}
+
+async function executeTask(task) {
+  activeTask = task;
+  log("task_claimed", { taskId: task.id, project: task.project, attempt: task.attempts });
+
+  let heartbeatBusy = false;
+  const heartbeat = setInterval(async () => {
+    if (heartbeatBusy || stopping) return;
+    heartbeatBusy = true;
+    try {
+      await renewLease(task);
+    } catch {
+      log("task_lease_lost", { taskId: task.id, attempt: task.attempts });
+      clearInterval(heartbeat);
+    } finally {
+      heartbeatBusy = false;
+    }
+  }, heartbeatIntervalMs);
+
+  try {
+    const response = await fetch(`${supabaseUrl}/functions/v1/command-center`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": serviceKey,
+        "Authorization": `Bearer ${serviceKey}`,
+        "x-stinger-worker-secret": workerSecret,
+      },
+      body: JSON.stringify({
+        action: "worker-execute",
+        taskId: task.id,
+        attempt: task.attempts,
+      }),
+    });
+
+    if (!response.ok) {
+      log("task_execution_rejected", { taskId: task.id, attempt: task.attempts, httpStatus: response.status });
+      return;
+    }
+
+    const result = await response.json().catch(() => ({}));
+    log("task_execution_finished", {
+      taskId: task.id,
+      attempt: task.attempts,
+      state: result?.task?.state ?? "unknown",
+    });
+  } catch {
+    // A lost connection is ambiguous: the Edge Function may still have completed
+    // a GitHub operation. The deterministic task branch makes the next attempt
+    // reconcile before creating another pull request.
+    log("task_execution_transport_error", { taskId: task.id, attempt: task.attempts });
+  } finally {
+    clearInterval(heartbeat);
+    activeTask = null;
+  }
+}
+
+async function run() {
+  log("worker_started", { pollIntervalMs, leaseSeconds });
+  while (!stopping) {
+    try {
+      const task = await claimNextTask();
+      if (task) {
+        await executeTask(task);
+        continue;
+      }
+    } catch {
+      log("queue_poll_failed");
+    }
+    if (!stopping) await sleep(pollIntervalMs);
+  }
+  log("worker_stopped");
+}
+
+async function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  log("shutdown_requested", { signal, activeTaskId: activeTask?.id ?? null });
+}
+
+process.on("SIGTERM", () => { void shutdown("SIGTERM"); });
+process.on("SIGINT", () => { void shutdown("SIGINT"); });
+
+run().catch(() => {
+  log("worker_fatal_error");
+  process.exitCode = 1;
+});
