@@ -2,7 +2,7 @@
 create table if not exists public.stinger_tasks (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  project text not null check (project ~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}),
+  project text not null check (project ~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' and project !~ '(^|/)\\.{1,2}(/|$)'),
   title text not null check (char_length(title) between 1 and 160),
   request text not null check (char_length(request) between 3 and 8000),
   state text not null default 'queued' check (state in ('queued','planning','awaiting_confirmation','running','checkpointed','retry_wait','completed','failed','cancelled')),
@@ -26,7 +26,7 @@ create index if not exists stinger_tasks_queue_idx
 create table if not exists public.stinger_project_memory (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  project text not null check (project ~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'),
+  project text not null check (project ~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' and project !~ '(^|/)\\.{1,2}(/|$)'),
   memory_key text not null check (memory_key ~ '^[a-z0-9][a-z0-9._:-]{0,79}$'),
   content text not null check (char_length(content) between 3 and 8000),
   source_task_id uuid references public.stinger_tasks(id) on delete set null,
@@ -114,7 +114,7 @@ create index if not exists stinger_tasks_queue_idx
 create table if not exists public.stinger_project_memory (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  project text not null check (project ~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}),
+  project text not null check (project ~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' and project !~ '(^|/)\\.{1,2}(/|$)'),
   memory_key text not null check (memory_key ~ '^[a-z0-9][a-z0-9._:-]{0,79}$'),
   content text not null check (char_length(content) between 3 and 8000),
   source_task_id uuid references public.stinger_tasks(id) on delete set null,
