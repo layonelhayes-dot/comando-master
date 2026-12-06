@@ -1102,7 +1102,8 @@ async function listIntegrations(userId: string, projectValue: unknown) {
     ...(Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
     ...(Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
     ...(Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") ? ["github"] : []),
-    ...(Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),\n    ...(Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
+    ...(Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
+    ...(Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
   ]);
   return {
     integrations: items.flatMap((item,index) => item ? [{
