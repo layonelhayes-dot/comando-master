@@ -5,7 +5,8 @@
  */
 const CRITICAL_ACTIONS = new Set([
   "github-dispatch",
-  "github-create-repository",\n  "browser-automate",
+  "github-create-repository",
+  "browser-automate",
   "github-merge",
   "github-delete",
   "vercel-deploy",
