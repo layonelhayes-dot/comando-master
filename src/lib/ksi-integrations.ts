@@ -11,6 +11,7 @@ export type ApiCredentialBundle = { apiKey: string };
 export type IntegrationProvider = "supabase" | "openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "tavily" | "vercel" | "render" | "browserless";
 export type ParsedIntegrationMessage =
   | { provider: "supabase"; credentials: SupabaseCredentialBundle; sanitizedMessage: string; missingFields: string[] }
+  | { provider: "ambiguous"; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] }
   | { provider: "openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "tavily" | "vercel" | "render" | "browserless"; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] };
 
 function capture(message: string, patterns: RegExp[]): { value: string; match: string } | null {
@@ -72,9 +73,10 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
   if (supabaseCredentials) return supabaseCredentials;
 
   const providers: Array<{provider: "openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "tavily" | "vercel" | "render" | "browserless"; label: RegExp; token: RegExp}> = [
-    { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/ },
-    { provider: "gemini", label: /(?:GEMINI[_\s-]*(?:API[_\s-]*)?KEY|GOOGLE[_\s-]*AI[_\s-]*KEY|CHAVE[_\s-]*GEMINI)\s*[:=]\s*(AIza[0-9A-Za-z_-]{30,})/i, token: /\bAIza[0-9A-Za-z_-]{30,}\b/ },
+    // Anthropic uses the sk-ant- prefix, which must be checked before generic sk- credentials.
     { provider: "anthropic", label: /(?:ANTHROPIC[_\s-]*(?:API[_\s-]*)?KEY|CLAUDE[_\s-]*API[_\s-]*KEY|CHAVE[_\s-]*CLAUDE)\s*[:=]\s*(sk-ant-[A-Za-z0-9_-]{20,})/i, token: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/ },
+    { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?:proj-|svcacct-)[A-Za-z0-9_-]{20,}\b/ },
+    { provider: "gemini", label: /(?:GEMINI[_\s-]*(?:API[_\s-]*)?KEY|GOOGLE[_\s-]*AI[_\s-]*KEY|CHAVE[_\s-]*GEMINI)\s*[:=]\s*(AIza[0-9A-Za-z_-]{30,})/i, token: /\bAIza[0-9A-Za-z_-]{30,}\b/ },
     { provider: "deepseek", label: /(?:DEEPSEEK[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*DEEPSEEK)\s*[:=]\s*(sk-[A-Za-z0-9_-]{20,})/i, token: /$a/ },
     { provider: "xai", label: /(?:XAI[_\s-]*(?:API[_\s-]*)?KEY|GROK[_\s-]*API[_\s-]*KEY|CHAVE[_\s-]*GROK)\s*[:=]\s*([A-Za-z0-9_-]{20,512})/i, token: /\bxai-[A-Za-z0-9_-]{20,}\b/ },
     { provider: "github", label: /(?:GITHUB[_\s-]*(?:PERSONAL[_\s-]*)?ACCESS[_\s-]*TOKEN|GITHUB[_\s-]*TOKEN|GH[_\s-]*TOKEN|CHAVE[_\s-]*GITHUB)\s*[:=]\s*((?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}))/i, token: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/ },
@@ -96,6 +98,18 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
       credentials: { apiKey: value },
       sanitizedMessage,
       missingFields: [],
+    };
+  }
+
+  // Plain sk- keys are shared by legacy OpenAI and DeepSeek formats.
+  // Redact them, but never guess which provider should receive the credential.
+  const ambiguousKey = message.match(/\bsk-[A-Za-z0-9_-]{20,}\b/)?.[0];
+  if (ambiguousKey && !hasExplicitProviderLabel) {
+    return {
+      provider: "ambiguous",
+      credentials: { apiKey: ambiguousKey },
+      sanitizedMessage: message.replaceAll(ambiguousKey, "[CHAVE DE API OCULTADA]"),
+      missingFields: ["Identifique o provedor usando OPENAI_API_KEY=... ou DEEPSEEK_API_KEY=...; o formato isolado não permite distingui-los com segurança."],
     };
   }
 
