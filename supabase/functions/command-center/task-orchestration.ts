@@ -52,7 +52,7 @@ export function validateStingerTaskInput(input: {
   const project = typeof input.project === "string" ? input.project.trim() : "";
   const request = typeof input.request === "string" ? input.request.trim() : "";
   const idempotencyKey = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
-  if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(project)) {
+  if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(project) || project.split("/").some(segment => segment === "." || segment === "..")) {
     throw new Error("Informe um repositório no formato proprietário/nome.");
   }
   if (request.length < 3 || request.length > 8_000) {
