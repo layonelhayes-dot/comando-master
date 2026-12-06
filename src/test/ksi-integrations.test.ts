@@ -72,6 +72,23 @@ describe("STINGER model API key intake", () => {
     expect(parsed?.sanitizedMessage).not.toContain(key);
   });
 
+  it("recognizes a standalone Anthropic key before generic OpenAI key patterns", () => {
+    const key = "sk-ant-" + "A".repeat(32);
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("anthropic");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
+
+  it("redacts an unlabeled ambiguous sk- key without guessing OpenAI or DeepSeek", () => {
+    const key = "sk-" + "D".repeat(32);
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("ambiguous");
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+    expect(parsed?.missingFields[0]).toContain("OPENAI_API_KEY");
+    expect(parsed?.missingFields[0]).toContain("DEEPSEEK_API_KEY");
+  });
+
   it("recognizes and redacts labeled Claude, DeepSeek and xAI keys without confusing DeepSeek with OpenAI", () => {
     const claudeKey = "sk-ant-" + "A".repeat(32);
     const claude = extractIntegrationCredentials("ANTHROPIC_API_KEY=" + claudeKey);
