@@ -22,6 +22,7 @@ SECRET_PATTERNS = (
     ("SEC008", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("SEC009", re.compile(r"(?:OPENAI_API_KEY|GEMINI_API_KEY|ANTHROPIC_API_KEY|DEEPSEEK_API_KEY|XAI_API_KEY|SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_ACCESS_TOKEN)\s*[:=]\s*['\"]?[A-Za-z0-9._-]{20,}", re.IGNORECASE)),
     ("SEC013", re.compile(r"authorization\s*[:=]\s*['\"]?Bearer\s+[A-Za-z0-9._~+/-]{20,}", re.IGNORECASE)),
+    ("SEC016", re.compile(r"(?:_authToken|_password|NODE_AUTH_TOKEN|NPM_TOKEN)\s*[:=]\s*(?!\$\{)[^\s]{12,}", re.IGNORECASE)),
 )
 
 

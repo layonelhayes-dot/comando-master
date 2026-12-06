@@ -49,6 +49,11 @@ class SecurityScanTests(unittest.TestCase):
         self.write(".gitignore", ".env*\n")
         self.assertIn(("SEC012", ".gitignore"), scan_project(self.root))
 
+    def test_blocks_private_package_registry_credentials(self):
+        self.write(".gitignore", ".env*\\n!.env.example\\n")
+        self.write(".npmrc", "//registry.npmjs.org/:_authToken=" + "n" * 32)
+        self.assertIn(("SEC016", ".npmrc"), scan_project(self.root))
+
     def test_rejects_symlinks_without_following_them(self):
         self.write(".gitignore", ".env*\n!.env.example\n")
         target = self.root / "outside.txt"

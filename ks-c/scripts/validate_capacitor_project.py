@@ -34,7 +34,10 @@ def _read_config(root: Path) -> tuple[str, str, str, str]:
         app_id = parsed.get("appId")
         app_name = parsed.get("appName")
         web_dir = parsed.get("webDir")
-        remote_url = (parsed.get("server") or {}).get("url")
+        server_config = parsed.get("server") or {}
+        if not isinstance(server_config, dict):
+            raise ProjectValidationError("server deve ser um objeto de configuração.")
+        remote_url = server_config.get("url")
     else:
         def capture(key: str) -> str | None:
             match = re.search(r"\b" + re.escape(key) + r"\s*:\s*['\"]([^'\"]+)['\"]", raw)
@@ -84,7 +87,7 @@ def validate_project(root: Path, expected_app_id: str, expected_app_name: str) -
     manager = manager_field.split("@", 1)[0] if isinstance(manager_field, str) else ""
     if not manager:
         manager = next((name for name, filename in lockfiles.items() if (root / filename).is_file()), "")
-        if manager == "bun" and not (root / "bun.lock").is_file() and (root / "bun.lockb").is_file():
+        if not manager and (root / "bun.lockb").is_file():
             manager = "bun"
     if manager not in lockfiles and manager != "bun":
         raise ProjectValidationError("Lockfile reproduzível obrigatório: package-lock.json, pnpm-lock.yaml, yarn.lock ou bun.lock.")

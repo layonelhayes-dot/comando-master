@@ -23,12 +23,12 @@ def validate_request(repository: str, commit_sha: str, source_path: str, app_nam
         raise ValueError("source_repository deve estar no formato proprietário/nome.")
     if not SHA.fullmatch(commit_sha):
         raise ValueError("source_commit_sha deve ser um SHA Git completo de 40 caracteres.")
-    if source_path != "." and (
+    if any(ord(char) < 32 for char in source_path) or source_path != "." and (
         len(source_path) > 200 or source_path.startswith("/") or "\\" in source_path
         or any(part in {"", ".", ".."} for part in source_path.split("/"))
     ):
         raise ValueError("source_path deve ser relativo e não pode conter travessia.")
-    if not 1 <= len(app_name) <= 50:
+    if any(ord(char) < 32 for char in app_name) or not 1 <= len(app_name) <= 50:
         raise ValueError("app_name deve conter de 1 a 50 caracteres.")
     if not APP_ID.fullmatch(app_id):
         raise ValueError("application_id deve usar o formato reverso de domínio.")
