@@ -33,9 +33,9 @@ O worker não recebe tráfego de entrada e não expõe uma API pública. Ele só
 ## Requisitos antes da ativação
 
 1. A migration `202612050006_stinger_durable_tasks_and_memory.sql` precisa estar aplicada ao projeto Supabase correto.
-2. A Edge Function `command-center` precisa implementar o caminho interno `worker-execute`, validando o segredo do worker, o estado da tarefa, o usuário aprovado e o número da tentativa.
+2. A Edge Function `command-center` implementa o caminho interno `worker-execute`, validando o segredo do worker, o estado da tarefa, o usuário aprovado e o número da tentativa.
 3. O serviço de worker precisa receber as três variáveis obrigatórias acima por configuração segura.
-4. O fluxo de criação de tarefas da KSI precisa persistir o contexto sanitizado do chat e exibir o estado/resultados persistidos.
+4. O fluxo de criação de tarefas da KSI registra o contexto sanitizado do chat; a interface acompanha a tarefa e reconcilia uma solicitação pendente ao reabrir o repositório.
 5. Os testes devem comprovar retomada após reinício, lease expirado, tentativa antiga, execução duplicada, isolamento de usuário/repositório e ausência de segredos nos logs.
 
 ## Segurança e efeitos externos
@@ -48,4 +48,4 @@ O worker não recebe tráfego de entrada e não expõe uma API pública. Ele só
 
 ## Estado desta entrega
 
-Este diretório implementa o consumidor de fila e o tratamento de desligamento gracioso. Ele depende do endpoint interno `worker-execute` e da migration de tarefas já existente na PR #6. A migration não está aplicada no projeto Supabase ativo e nenhum serviço Render foi criado ou implantado. Portanto, o worker ainda não está operacional em produção.
+Esta branch implementa o consumidor de fila, o endpoint interno de execução, o vínculo com a tarefa persistida, a branch GitHub determinística e a integração inicial da interface para registrar/acompanhar tarefas. Ela depende da migration de tarefas já existente na PR #6. A migration não está aplicada no projeto Supabase ativo e nenhum serviço Render foi criado ou implantado. Portanto, o worker ainda não está operacional em produção. A sessão de chat por repositório já existe na KSI, mas seu arquivo de snapshot ainda mantém limites de retenção; histórico ilimitado e sincronização robusta entre dispositivos exigem uma etapa própria de persistência.
