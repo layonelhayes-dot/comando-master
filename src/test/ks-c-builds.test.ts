@@ -31,6 +31,47 @@ describe("KS-C build request validation", () => {
   });
 });
 
+describe("KS-C immutable project build contract", () => {
+  const validRequest = {
+    sourceRepository: "owner/repository",
+    sourceCommitSha: "A".repeat(40),
+    sourcePath: "apps/mobile",
+    platform: "android",
+    variant: "debug",
+    appName: "Meu Aplicativo",
+    applicationId: "com.exemplo.app",
+  };
+
+  it("accepts an immutable repository SHA and normalizes its value", async () => {
+    const { validateKsiProjectBuildRequest } = await import("../lib/ks-c/builds");
+    const result = validateKsiProjectBuildRequest(validRequest);
+    expect(result.valid).toBe(true);
+    expect(result.normalized?.sourceCommitSha).toBe("a".repeat(40));
+    expect(result.normalized?.sourcePath).toBe("apps/mobile");
+  });
+
+  it("rejects mutable refs, invalid repositories and path traversal", async () => {
+    const { validateKsiProjectBuildRequest } = await import("../lib/ks-c/builds");
+    for (const patch of [
+      { sourceCommitSha: "main" },
+      { sourceRepository: "../private" },
+      { sourcePath: "../secret" },
+      { sourcePath: "apps/../../private" },
+      { platform: "capacitor-windows" },
+      { variant: "production" },
+    ]) {
+      expect(validateKsiProjectBuildRequest({ ...validRequest, ...patch }).valid).toBe(false);
+    }
+  });
+
+  it("supports Android, iOS and Windows target contracts", async () => {
+    const { validateKsiProjectBuildRequest } = await import("../lib/ks-c/builds");
+    for (const platform of ["android", "ios", "windows"]) {
+      expect(validateKsiProjectBuildRequest({ ...validRequest, platform }).valid).toBe(true);
+    }
+  });
+});
+
 describe("KS-C app manifest and capability policy", () => {
   const validManifest = {
     id: "com.exemplo.catalogo",

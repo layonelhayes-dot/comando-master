@@ -9,6 +9,7 @@ on:
       - feature/stinger-diablo-mode
       - feature/stinger-multi-ai
       - feature/ksi-security-guard
+      - feature/ks-c-project-packaging
     paths:
       - "src/**"
       - "supabase/**"
@@ -25,6 +26,7 @@ on:
       - main
       - feature/stinger-diablo-mode
       - feature/stinger-multi-ai
+      - feature/ksi-security-guard
     paths:
       - "src/**"
       - "supabase/**"
