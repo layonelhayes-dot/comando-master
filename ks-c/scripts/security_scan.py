@@ -12,8 +12,8 @@ EXCLUDED_DIRS = {
 }
 MAX_FILE_BYTES = 2_000_000
 SECRET_PATTERNS = (
-    ("SEC001", re.compile(r"\bsk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{24,}\b")),
     ("SEC002", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{24,}\b")),
+    ("SEC001", re.compile(r"\bsk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{24,}\b")),
     ("SEC003", re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b")),
     ("SEC004", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b")),
     ("SEC005", re.compile(r"\b(?:xai-[A-Za-z0-9_-]{20,}|tvly-[A-Za-z0-9_-]{20,}|vercel_[A-Za-z0-9_-]{20,}|rnd_[A-Za-z0-9_-]{20,})\b")),
