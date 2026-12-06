@@ -38,6 +38,28 @@ O worker não recebe tráfego de entrada e não expõe uma API pública. Ele só
 4. O fluxo de criação de tarefas da KSI registra o contexto sanitizado do chat; a interface acompanha a tarefa e reconcilia uma solicitação pendente ao reabrir o repositório.
 5. Os testes devem comprovar retomada após reinício, lease expirado, tentativa antiga, execução duplicada, isolamento de usuário/repositório e ausência de segredos nos logs.
 
+## Limite operacional conhecido — execução em Edge Function
+
+O worker persistente atualmente delega a execução completa para a Edge Function `command-center/worker-execute`. Portanto, o processo de polling é independente da KSI, mas o processamento de uma tarefa individual ainda depende do ciclo de vida da Edge Function.
+
+Conforme os limites documentados pelo Supabase:
+- O timeout de inatividade da requisição é de 150 segundos.
+- O limite máximo de duração de uma instância é de 150 segundos no plano Free e 400 segundos nos planos pagos.
+
+Isso significa que uma tarefa longa ainda pode sofrer timeout mesmo com o worker ativo. O heartbeat mantém a reserva durante a chamada, mas não remove o limite de duração do executor Edge.
+
+### Evolução necessária antes de declarar autonomia de longa duração
+
+1. Extrair a execução em etapas duráveis (análise, planejamento, geração, validação, publicação).
+2. Persistir checkpoint e evidência após cada etapa, com transições atômicas e lease fencing.
+3. Fazer o worker executar cada etapa no próprio processo Node, sem manter uma única requisição Edge aberta durante todo o trabalho.
+4. Tratar falhas transitórias com backoff e tentativas limitadas; falhas permanentes devem encerrar a tarefa com evidência.
+5. Testar reinício do worker em cada etapa e comprovar que uma tentativa antiga não consegue publicar ou concluir depois de perder o lease.
+
+Até essa refatoração e os testes operacionais, esta entrega comprova a estrutura inicial de execução desacoplada da interface, não execução ilimitada nem autonomia de produção.
+
+Referência oficial: https://supabase.com/docs/guides/functions/limits
+
 ## Segurança e efeitos externos
 
 - O worker usa a chave privilegiada exclusivamente no servidor.
