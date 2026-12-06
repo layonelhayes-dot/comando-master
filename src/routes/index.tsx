@@ -423,6 +423,35 @@ export function KsiApp() {
       }
     }
 
+    const browserUrl = request.match(/https:\\/\\/[^\\s<>"']+/i)?.[0]?.replace(/[),.!?]+$/, "");
+    const wantsBrowser = Boolean(browserUrl) && /\\b(?:navegue|navegar|abra|abrir|acesse|acessar|clique|preencha|formul[aá]rio|browser|site|p[aá]gina)\\b/i.test(request);
+    if (wantsBrowser && browserUrl) {
+      try {
+        const planned = await planStingerBrowser(project, browserUrl, request);
+        const stepSummary = planned.task.steps.map((step, index) => (index + 1) + ". " + String(step.action) + ("selector" in step ? " — " + String(step.selector) : "")).join("\\n");
+        const approved = window.confirm("O STINGER pretende abrir " + browserUrl + " e executar estas etapas:\\n\\n" + (stepSummary || "Apenas abrir a página") + "\\n\\nConfirma a sessão do navegador?");
+        if (!approved) {
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Operação cancelada. Nenhuma sessão foi iniciada." }]);
+          return;
+        }
+        const executed = await automateStingerBrowser(project, planned.task, true);
+        const payload = executed.result as { finalUrl?:string; title?:string; results?:Array<{action?:string;content?:{text?:string;title?:string;url?:string}}>; screenshot?:string };
+        const pageText = (payload?.results || []).filter(item => item.action === "read").map(item => item.content?.text || "").join("\\n");
+        if (payload?.screenshot) {
+          const imageId = crypto.randomUUID();
+          setGeneratedImages(current => ({ ...current, [imageId]: "data:image/png;base64," + payload.screenshot }));
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Página acessada: " + (payload.title || payload.finalUrl || browserUrl) + (pageText ? "\\n\\n" + pageText.slice(0, 7000) : ""), imageId }]);
+        } else {
+          setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Navegação concluída: " + (payload?.title || payload?.finalUrl || browserUrl) + (pageText ? "\\n\\n" + pageText.slice(0, 7000) : "") }]);
+        }
+      } catch (error) {
+        setMessages(current => [...current, { role:"assistant", agent:"STINGER — NAVEGADOR", text:"Não consegui concluir a navegação. " + (error instanceof Error ? error.message : "Falha desconhecida.") }]);
+      } finally {
+        setPendingRequest("");
+        setIsThinking(false);
+      }
+      return;
+    }
     const wantsVercel = /\bvercel\b/i.test(request) && /\b(?:meus|listar|liste|projetos|deploys|deployments)\b/i.test(request);
     if (wantsVercel) {
       try {
