@@ -46,6 +46,20 @@ export function buildBrowserlessFunction(task: BrowserTask): string {
   return `export default async ({ page }) => {
     const task = ${encoded};
     await page.setDefaultTimeout(8000);
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      try {
+        const target = new URL(request.url());
+        const hostname = target.hostname.toLowerCase();
+        const privateAddress = hostname === "localhost" || hostname.endsWith(".localhost") ||
+          hostname.endsWith(".local") || /^[0-9.]+$/.test(hostname) || hostname.includes(":") ||
+          /^(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./.test(hostname);
+        if (target.protocol !== "https:" || privateAddress) return void request.abort();
+        void request.continue();
+      } catch {
+        void request.abort();
+      }
+    });
     await page.setViewport({ width: 1365, height: 900, deviceScaleFactor: 1 });
     await page.goto(task.url, { waitUntil: "domcontentloaded", timeout: 20000 });
     const results = [];
