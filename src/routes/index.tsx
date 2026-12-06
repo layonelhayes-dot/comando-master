@@ -841,11 +841,11 @@ export function KsiApp() {
               {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando...</p>}
             </div>}
           </div>
-          <div className="relative mode-picker">
-            <select aria-label="Selecionar provedor de IA" value={selectedProvider} disabled={isThinking || isExecuting || mode === "DIABLO"} onChange={(event) => setSelectedProvider(event.target.value as typeof selectedProvider)} style={{height:43,maxWidth:112,border:"1px solid #00ff66",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11}}>
+          <div className="relative mode-picker" style={{display:"flex",alignItems:"center",gap:6}}>
+            <select aria-label="Selecionar provedor de IA" value={selectedProvider} disabled={isThinking || isExecuting || mode === "DIABLO"} onChange={(event) => setSelectedProvider(event.target.value as typeof selectedProvider)} style={{height:43,width:82,maxWidth:82,border:"1px solid #00ff66",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11}}>
               <option value="auto">AUTO</option><option value="openai">OPENAI</option><option value="gemini">GEMINI</option><option value="anthropic">CLAUDE</option><option value="deepseek">DEEPSEEK</option><option value="xai">GROK</option>
             </select>
-            <button className="mode-pill" type="button" aria-expanded={modeOpen} aria-label="Selecionar modo de operação" onClick={() => setModeOpen(!modeOpen)}>
+            <button className="mode-pill" style={{width:"auto",minWidth:0,flex:1,padding:"0 9px"}} type="button" aria-expanded={modeOpen} aria-label="Selecionar modo de operação" onClick={() => setModeOpen(!modeOpen)}>
               {mode === "DIABLO" && <img src={diabloLogo} alt="" style={{width:22,height:22,objectFit:"contain"}}/>}<span>{mode}</span><ChevronDown size={18}/>
             </button>
             {modeOpen && <div className="floating-menu mode-menu" role="listbox" aria-label="Modos de operação">
