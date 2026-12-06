@@ -25,7 +25,7 @@ export async function parseJsonRequest(
       throw new RequestValidationError("Tamanho da solicitação inválido.", 400);
     }
     if (length > maxBytes) {
-      throw new RequestValidationError("Solicitação excede o limite de 64 KB.", 413);
+      throw new RequestValidationError("Solicitação excede o limite permitido.", 413);
     }
   }
 
