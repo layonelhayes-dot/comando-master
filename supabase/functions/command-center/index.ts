@@ -1318,7 +1318,7 @@ Deno.serve(async (req) => {
       return json({ error: "Operação de arquivo desconhecida." }, 400);
     }
     if (action === "analyze-image") {
-      if (typeof body.imageDataUrl !== "string" || body.imageDataUrl.length > 5_500_000 ||
+      if (typeof body.imageDataUrl !== "string" || body.imageDataUrl.length > 5_600_000 ||
           !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(body.imageDataUrl)) {
         return json({ error: "Envie uma imagem PNG, JPEG ou WebP de até 4 MB." }, 400);
       }
@@ -1342,7 +1342,7 @@ Deno.serve(async (req) => {
     }
     if (action === "edit-image") {
       if (typeof body.prompt !== "string" || body.prompt.trim().length < 3 || body.prompt.length > 2500 ||
-          typeof body.imageBase64 !== "string" || body.imageBase64.length > 5_500_000 ||
+          typeof body.imageBase64 !== "string" || body.imageBase64.length > 5_600_000 ||
           !["image/png", "image/jpeg", "image/webp"].includes(String(body.mimeType))) {
         return json({ error: "Envie uma imagem PNG, JPEG ou WebP de até 4 MB e uma instrução de edição." }, 400);
       }
