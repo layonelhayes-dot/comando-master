@@ -9,13 +9,13 @@ O navegador usa Browserless (Puppeteer) em uma sessão remota temporária. Para 
 3. O fluxo de credenciais remove o valor da mensagem e grava a chave no cofre criptografado.
 4. Conecte também uma chave OpenAI para o planejador de etapas.
 
-O STINGER aceita solicitações com uma URL HTTPS pública, cria um plano estruturado e apresenta as etapas para confirmação antes de executar. As ações suportadas são navegar, clicar, preencher campo, selecionar opção, aguardar, ler texto/links e capturar screenshot.
+O STINGER aceita solicitações com uma URL HTTPS pública, cria um plano estruturado e apresenta as etapas para confirmação antes de executar. As ações suportadas são navegar, clicar, preencher campo, selecionar opção, enviar arquivo para um campo de upload, baixar links do mesmo domínio, aguardar, ler texto/links e capturar screenshot.
 
 Limites e segurança:
 - Até 20 etapas, seletores limitados a 300 caracteres, preenchimento até 2.000 caracteres e espera de até 5 segundos.
 - Apenas HTTPS público; IPs literais, localhost, endereços privados, esquemas não HTTPS e credenciais embutidas na URL são rejeitados.
 - Requisições e redirecionamentos do navegador também bloqueiam HTTP e destinos privados.
-- Toda sessão remota exige confirmação explícita e é temporária; cookies/login persistentes não são armazenados.
+- Toda sessão remota exige confirmação explícita e é temporária; cookies/login persistentes não são armazenados. Upload e download são limitados a 4 MB e 3 MB, respectivamente; download só aceita links do mesmo domínio da página.
 - Browserless é uma dependência externa paga/limitada pelo plano do provedor; a implementação não inclui créditos nem credenciais.
 - O token Browserless é provisionável como secret de Edge Function, mas é excluído das variáveis de runtime enviadas à Vercel e ao Render.
 
