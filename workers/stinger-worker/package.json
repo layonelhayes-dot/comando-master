@@ -1,0 +1,13 @@
+{
+  "name": "stinger-background-worker",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "check": "node --check src/index.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
+  }
+}
