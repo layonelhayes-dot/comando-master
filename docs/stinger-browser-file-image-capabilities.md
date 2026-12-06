@@ -29,7 +29,7 @@ O compositor da KSI lê até 8 anexos por envio, com limite individual de 5 MB. 
 - XLSX: extração de valores das planilhas e strings compartilhadas.
 - ZIP: inspeção de até 100 entradas e 10 MB descompactados; caminhos de travessia são bloqueados. Conteúdos binários não são enviados ao modelo como texto.
 
-O serviço também oferece operações para criar ZIP, formatar JSON e converter CSV/JSON. Os limites são aplicados no servidor.
+O serviço também cria ZIP, PDF, DOCX e XLSX; formata JSON e converte CSV/JSON. A KSI disponibiliza o resultado como download no dispositivo. Para criar XLSX, o conteúdo pode ser CSV ou uma lista de objetos JSON. Os limites são aplicados no servidor.
 
 ## Visão e edição de imagens
 
