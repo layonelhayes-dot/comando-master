@@ -18,7 +18,7 @@ export function validateBrowserTask(input: unknown): BrowserTask {
   const privateIpv4 = /^(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./;
   if (url.protocol !== "https:" || url.username || url.password || host === "localhost" ||
       host.endsWith(".localhost") || host.endsWith(".local") || privateIpv4.test(host) ||
-      host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) {
+      /^[0-9.]+$/.test(host) || host.includes(":")) {
     throw new Error("O navegador aceita somente endereços HTTPS públicos, sem credenciais embutidas.");
   }
   if (!Array.isArray(task.steps) || task.steps.length > 20) throw new Error("Informe até 20 etapas de navegação.");
@@ -52,13 +52,28 @@ export function buildBrowserlessFunction(task: BrowserTask): string {
     let screenshot = null;
     for (const step of task.steps) {
       if (step.action === "click") {
-        await page.locator(step.selector).first().click();
+        const element = await page.$(step.selector);
+        if (!element) throw new Error("Seletor não encontrado: " + step.selector);
+        await element.click();
         results.push({ action: "click", ok: true });
       } else if (step.action === "fill") {
-        await page.locator(step.selector).first().fill(step.value);
+        const element = await page.$(step.selector);
+        if (!element) throw new Error("Seletor não encontrado: " + step.selector);
+        await element.click();
+        await element.evaluate((node: HTMLElement) => {
+          if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
+            node.value = "";
+            node.dispatchEvent(new Event("input", { bubbles: true }));
+          } else if (node.isContentEditable) {
+            node.textContent = "";
+          }
+        });
+        await element.type(step.value);
         results.push({ action: "fill", ok: true });
       } else if (step.action === "select") {
-        await page.locator(step.selector).first().select(step.value);
+        const element = await page.$(step.selector);
+        if (!element) throw new Error("Seletor não encontrado: " + step.selector);
+        await element.select(step.value);
         results.push({ action: "select", ok: true });
       } else if (step.action === "wait") {
         await new Promise(resolve => setTimeout(resolve, step.milliseconds));
