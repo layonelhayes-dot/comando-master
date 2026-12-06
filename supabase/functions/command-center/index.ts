@@ -450,7 +450,7 @@ async function execute(userId: string, project: string, request: string, keys: {
       const recoveredPull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
         method:"POST",
         body:JSON.stringify({
-          title:`STINGER: retomada da tarefa ${taskId.slice(0,8)}`,
+          title:`STINGER: retomada da tarefa ${taskBranch.replace("ksi/stinger-task-","").slice(0,8)}`,
           head:taskBranch,
           base:repo.branch,
           body:`## Tarefa retomada pelo STINGER
