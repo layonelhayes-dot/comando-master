@@ -7,7 +7,7 @@ on:
       - android/local-native-app
       - stinger/capability-completion
       - feature/stinger-diablo-mode
-      - feature/stinger-multi-ai\n      # CI coverage for the isolated multi-provider implementation branch
+      - feature/stinger-multi-ai
     paths:
       - "src/**"
       - "supabase/**"
