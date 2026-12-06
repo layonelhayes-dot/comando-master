@@ -36,9 +36,6 @@ describe("STINGER plugin registry", () => {
     expect(detectStingerCredentialNeed("Use o Claude para revisar este código")).toBe("anthropic");
     expect(detectStingerCredentialNeed("Use o DeepSeek para analisar este código")).toBe("deepseek");
     expect(detectStingerCredentialNeed("Use o Grok para analisar este texto")).toBe("xai");
-    expect(detectStingerCredentialNeed("Use o Claude para revisar este código")).toBe("anthropic");
-    expect(detectStingerCredentialNeed("Use o DeepSeek para analisar este código")).toBe("deepseek");
-    expect(detectStingerCredentialNeed("Use o Grok para analisar este texto")).toBe("xai");
     expect(detectStingerCredentialNeed("Abra https://example.com e leia a página")).toBe("browserless");
     expect(detectStingerCredentialNeed("Faça upload deste arquivo em https://example.com/form")).toBe("browserless");
     expect(detectStingerCredentialNeed("Baixe o relatório em https://example.com")).toBe("browserless");
