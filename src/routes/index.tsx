@@ -507,7 +507,7 @@ export function KsiApp() {
     }
 
     const browserUrl = request.match(/https:\/\/[^\s<>"']+/i)?.[0]?.replace(/[),.!?]+$/, "");
-    const wantsBrowser = Boolean(browserUrl) && /\b(?:navegue|navegar|abra|abrir|acesse|acessar|clique|preencha|formul[aá]rio|browser|site|p[aá]gina)\b/i.test(request);
+    const wantsBrowser = Boolean(browserUrl) && /\b(?:navegue|navegar|abra|abrir|acesse|acessar|clique|preencha|formul[aá]rio|browser|site|p[aá]gina|upload|download|baixe|baixar|envie|enviar|anexe|anexar)\b/i.test(request);
     if (wantsBrowser && browserUrl) {
       try {
         let uploadFile: {filename:string;mimeType:string;base64:string} | undefined;
