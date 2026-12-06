@@ -197,6 +197,10 @@ export async function getStingerTask(taskId: string): Promise<{task: StingerDura
 export async function claimStingerTask(leaseSeconds = 120): Promise<{task: StingerDurableTask | null}> {
   return invokeCommandCenter({ action: "task-claim", leaseSeconds });
 }
+/** Renova a reserva de uma tarefa ativa, limitada ao usuário autenticado. */
+export async function heartbeatStingerTask(taskId: string): Promise<{task: {id: string; state: string; lease_until: string}}> {
+  return invokeCommandCenter({ action: "task-heartbeat", taskId });
+}
 /** Persiste checkpoint sem permitir credenciais no payload. */
 export async function checkpointStingerTask(taskId: string, step: string, checkpoint: Record<string, unknown>): Promise<{task: StingerDurableTask}> {
   return invokeCommandCenter({ action: "task-checkpoint", taskId, step, checkpoint });
