@@ -52,8 +52,8 @@ export function buildBrowserlessFunction(task: BrowserTask): string {
         const target = new URL(request.url());
         const hostname = target.hostname.toLowerCase();
         const privateAddress = hostname === "localhost" || hostname.endsWith(".localhost") ||
-          hostname.endsWith(".local") || /^[0-9.]+$/.test(hostname) || hostname.includes(":") ||
-          /^(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./.test(hostname);
+          hostname.endsWith(".local") || hostname.endsWith(".internal") ||
+          /^[0-9.]+$/.test(hostname) || hostname.includes(":");
         if (target.protocol !== "https:" || privateAddress) return void request.abort();
         void request.continue();
       } catch {
