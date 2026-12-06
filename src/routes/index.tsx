@@ -849,7 +849,7 @@ export function KsiApp() {
                 { mode: "Conversar" as Mode, agent: "STINGER", icon: <MessageCircle size={15}/> },
                 { mode: "Analisar" as Mode, agent: "STINGER", icon: <BarChart3 size={15}/> },
                 { mode: "Criar" as Mode, agent: "STINGER", icon: <Sparkles size={15}/> },
-                { mode: "DIABLO" as Mode, agent: "RACIOCÍNIO ALTO", icon: <img src={diabloLogo} alt="" style={{width:18,height:18,objectFit:"contain"}}/> },
+                { mode: "DIABLO" as Mode, agent: "MÁXIMO RACIOCÍNIO", icon: <img src={diabloLogo} alt="" style={{width:18,height:18,objectFit:"contain"}}/> },
               ]).map((item) => <button key={item.mode} type="button" role="option" aria-selected={mode === item.mode} onClick={() => { setMode(item.mode); setModeOpen(false); }}>{item.icon}<span>{item.mode}</span><small>{item.agent}</small>{mode === item.mode && <Check size={14}/>}</button>)}
             </div>}
           </div>
