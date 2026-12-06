@@ -35,6 +35,24 @@ describe("STINGER browser automation policy", () => {
     expect(() => validateBrowserTask({ url: "https://example.com", steps: [{ action: "wait", milliseconds: 6000 }] })).toThrow();
   });
 
+  it("accepts bounded upload and same-origin download steps", () => {
+    const task = validateBrowserTask({
+      url: "https://example.com",
+      steps: [
+        { action: "upload", selector: "input[type=file]", filename: "report.pdf", mimeType: "application/pdf", base64: "dGVzdA==" },
+        { action: "download", selector: "a.download" },
+      ],
+    });
+    const code = buildBrowserlessFunction(task);
+    expect(code).toContain("element.uploadFile");
+    expect(code).toContain("credentials: \"same-origin\"");
+  });
+
+  it("rejects unsafe upload filenames and oversized upload payloads", () => {
+    expect(() => validateBrowserTask({ url:"https://example.com", steps:[{ action:"upload", selector:"input", filename:"../secret.txt", mimeType:"text/plain", base64:"dGVzdA==" }] })).toThrow();
+    expect(() => validateBrowserTask({ url:"https://example.com", steps:[{ action:"upload", selector:"input", filename:"safe.txt", mimeType:"text/plain", base64:"!" }] })).toThrow();
+  });
+
   it("does not include Browserless credentials in generated browser code", () => {
     const code = buildBrowserlessFunction(validateBrowserTask({ url: "https://example.com", steps: [{ action: "read" }] }));
     expect(code).not.toContain("token=");
