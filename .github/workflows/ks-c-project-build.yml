@@ -1,0 +1,212 @@
+name: KS-C GitHub Project Android Builder
+
+on:
+  push:
+    branches:
+      - feature/ks-c-project-packaging
+    paths:
+      - "ks-c/scripts/**"
+      - "ks-c/tests/**"
+      - ".github/workflows/ks-c-project-build.yml"
+  workflow_dispatch:
+    inputs:
+      source_repository:
+        description: Repositório GitHub de origem (proprietário/nome)
+        required: true
+        type: string
+      source_commit_sha:
+        description: SHA completo de 40 caracteres do commit a empacotar
+        required: true
+        type: string
+      source_path:
+        description: Caminho relativo do projeto dentro do repositório
+        required: false
+        default: "."
+        type: string
+      app_name:
+        description: Nome configurado no capacitor.config
+        required: true
+        type: string
+      application_id:
+        description: appId configurado no capacitor.config (com.empresa.app)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ks-c-project-android-${ inputs.source_repository || github.ref_name }-${ inputs.source_commit_sha || github.sha }
+  cancel-in-progress: false
+
+jobs:
+  validate-scripts:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout KS-C
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run KS-C Python tests
+        run: python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
+
+  prepare-source:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      source_repository: ${{ steps.request.outputs.source_repository }}
+      source_commit_sha: ${{ steps.request.outputs.source_commit_sha }}
+      source_path: ${{ steps.request.outputs.source_path }}
+      app_name: ${{ steps.request.outputs.app_name }}
+      application_id: ${{ steps.request.outputs.application_id }}
+    steps:
+      - name: Checkout trusted KS-C validators
+        uses: actions/checkout@v4
+        with:
+          path: ksc
+          persist-credentials: false
+
+      - name: Validate immutable build request
+        id: request
+        env:
+          SOURCE_REPOSITORY: ${{ inputs.source_repository }}
+          SOURCE_COMMIT_SHA: ${{ inputs.source_commit_sha }}
+          SOURCE_PATH: ${{ inputs.source_path }}
+          APP_NAME: ${{ inputs.app_name }}
+          APPLICATION_ID: ${{ inputs.application_id }}
+        run: |
+          python3 ksc/ks-c/scripts/validate_build_request.py \
+            --repository "$SOURCE_REPOSITORY" \
+            --commit-sha "$SOURCE_COMMIT_SHA" \
+            --source-path "$SOURCE_PATH" \
+            --app-name "$APP_NAME" \
+            --app-id "$APPLICATION_ID" \
+            --output "$RUNNER_TEMP/ks-c-request.json"
+
+      - name: Checkout source at the exact commit SHA
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.request.outputs.source_repository }}
+          ref: ${{ steps.request.outputs.source_commit_sha }}
+          token: ${{ secrets.KS_C_SOURCE_READ_TOKEN || github.token }}
+          path: source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Scan source snapshot before packaging
+        env:
+          SOURCE_PATH: ${{ steps.request.outputs.source_path }}
+          APP_NAME: ${{ steps.request.outputs.app_name }}
+          APPLICATION_ID: ${{ steps.request.outputs.application_id }}
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="source/$SOURCE_PATH"
+          test -d "$PROJECT_ROOT"
+          python3 ksc/ks-c/scripts/security_scan.py --root "$PROJECT_ROOT"
+          python3 ksc/ks-c/scripts/validate_capacitor_project.py \
+            --root "$PROJECT_ROOT" \
+            --app-id "$APPLICATION_ID" \
+            --app-name "$APP_NAME" \
+            --output "$RUNNER_TEMP/ks-c-project.json"
+
+      - name: Upload validated source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: ks-c-source-${{ steps.request.outputs.source_commit_sha }}
+          path: |
+            source/
+            !source/.git/**
+            !source/**/.git/**
+            !source/**/node_modules/**
+            !source/**/dist/**
+            !source/**/build/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  build-android:
+    if: github.event_name == 'workflow_dispatch'
+    needs: prepare-source
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted KS-C build scripts
+        uses: actions/checkout@v4
+        with:
+          path: ksc
+          persist-credentials: false
+
+      - name: Download validated source snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: ks-c-source-${{ needs.prepare-source.outputs.source_commit_sha }}
+          path: source
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Enable Corepack package managers
+        run: corepack enable
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Configure Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -d "$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          set -o pipefail
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build Capacitor Android project
+        env:
+          SOURCE_PATH: ${{ needs.prepare-source.outputs.source_path }}
+          SOURCE_REPOSITORY: ${{ needs.prepare-source.outputs.source_repository }}
+          SOURCE_COMMIT_SHA: ${{ needs.prepare-source.outputs.source_commit_sha }}
+          APP_NAME: ${{ needs.prepare-source.outputs.app_name }}
+          APPLICATION_ID: ${{ needs.prepare-source.outputs.application_id }}
+        run: |
+          set -euo pipefail
+          python3 ksc/ks-c/scripts/build_capacitor_android.py \
+            --root "source/$SOURCE_PATH" \
+            --repository "$SOURCE_REPOSITORY" \
+            --commit-sha "$SOURCE_COMMIT_SHA" \
+            --app-name "$APP_NAME" \
+            --app-id "$APPLICATION_ID" \
+            --output-dir "$GITHUB_WORKSPACE/output"
+
+      - name: Publish APK and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: ks-c-android-${{ needs.prepare-source.outputs.source_commit_sha }}
+          path: |
+            output/app-debug.apk
+            output/ks-c-build-provenance.json
+          if-no-files-found: error
+          retention-days: 14
