@@ -4,6 +4,7 @@ import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
+import diabloLogo from "../../branding/stinger-diablo-icon.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
@@ -17,7 +18,7 @@ import {
 
 export const Route = createFileRoute("/")({ component: Index });
 
-type Mode = "Criar" | "Conversar" | "Analisar";
+type Mode = "Criar" | "Conversar" | "Analisar" | "DIABLO";
 type Message = { role: "user" | "assistant"; text: string; agent?: string; imageId?: string };
 function encodeTextBase64(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -172,7 +173,7 @@ export function KsiApp() {
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   // STINGER owns the flow: ChatGPT is the primary conversational provider; Gemini is the fallback and secondary reviewer for repository work.
-  const modeAgents = mode === "Conversar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
+  const modeAgents = mode === "Conversar" || mode === "DIABLO" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
@@ -597,7 +598,7 @@ export function KsiApp() {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:"Não encontrei resultados confiáveis para essa consulta. Tente especificar o serviço, produto ou página desejada." }]);
         } else {
           const searchContext = search.results.map((item,index) => (index+1) + ". " + item.title + "\nURL: " + item.url + "\nTrecho: " + item.snippet).join("\n\n");
-          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000), project } });
+          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000), project, reasoningMode: mode === "DIABLO" ? "diablo" : "standard" } });
           const sources = search.results.map(item => "[" + item.title.replaceAll("[", "").replaceAll("]", "") + "](" + item.url + ")").join("\n");
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\n\n**Fontes consultadas:**\n" + sources }]);
         }
@@ -628,7 +629,7 @@ export function KsiApp() {
       return;
     }
     const isSystemDiagnosisRequest = /diagn[oó]stic[oa]|estado atual (do|da) (sistema|ksi|integra[cç][oõ]es)|quais m[oó]dulos|integra[cç][oõ]es (do|da) ksi|sa[uú]de do sistema|auditoria geral/i.test(request);
-    if (mode === "Criar" || mode === "Analisar" || isSystemDiagnosisRequest) {
+    if (mode !== "DIABLO" && (mode === "Criar" || mode === "Analisar" || isSystemDiagnosisRequest)) {
       // System diagnostics always use the repository-reading path, never a free-form chat answer.
       const isAnalysisMode = mode === "Analisar" || isSystemDiagnosisRequest;
       setMessages((m) => [...m, {
@@ -659,7 +660,7 @@ export function KsiApp() {
     }
 
     try {
-      const result = await converseWithStinger({ data: { message: request, context: conversationContext, project } });
+      const result = await converseWithStinger({ data: { message: request, context: conversationContext, project, reasoningMode: mode === "DIABLO" ? "diablo" : "standard" } });
       setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: result.reply }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
@@ -841,13 +842,14 @@ export function KsiApp() {
           </div>
           <div className="relative mode-picker">
             <button className="mode-pill" type="button" aria-expanded={modeOpen} aria-label="Selecionar modo de operação" onClick={() => setModeOpen(!modeOpen)}>
-              <span>{mode}</span><ChevronDown size={18}/>
+              {mode === "DIABLO" && <img src={diabloLogo} alt="" style={{width:22,height:22,objectFit:"contain"}}/>}<span>{mode}</span><ChevronDown size={18}/>
             </button>
             {modeOpen && <div className="floating-menu mode-menu" role="listbox" aria-label="Modos de operação">
               {([
                 { mode: "Conversar" as Mode, agent: "STINGER", icon: <MessageCircle size={15}/> },
                 { mode: "Analisar" as Mode, agent: "STINGER", icon: <BarChart3 size={15}/> },
                 { mode: "Criar" as Mode, agent: "STINGER", icon: <Sparkles size={15}/> },
+                { mode: "DIABLO" as Mode, agent: "MÁXIMO RACIOCÍNIO", icon: <img src={diabloLogo} alt="" style={{width:18,height:18,objectFit:"contain"}}/> },
               ]).map((item) => <button key={item.mode} type="button" role="option" aria-selected={mode === item.mode} onClick={() => { setMode(item.mode); setModeOpen(false); }}>{item.icon}<span>{item.mode}</span><small>{item.agent}</small>{mode === item.mode && <Check size={14}/>}</button>)}
             </div>}
           </div>
