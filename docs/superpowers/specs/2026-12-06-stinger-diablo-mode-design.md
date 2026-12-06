@@ -27,7 +27,7 @@ Add a distinct DIABLO mode to the STINGER chat. It must use a supported high-cap
 - Frontend mode type and snapshot validation accept `DIABLO`.
 - The existing authenticated `chat` Edge Function validates `reasoningMode`.
 - Standard requests keep the existing GPT-4.1 Chat Completions primary and Gemini fallback.
-- DIABLO requests use the OpenAI Responses API with model `gpt-6.2-astra`, reasoning effort `max`, and a bounded output-token budget. If OpenAI is unavailable or the request fails, return an explicit error instead of silently using a weaker fallback.
+- DIABLO requests use the OpenAI Responses API with model `gpt-6.2-astra`, reasoning effort `max`, Fast service tier, and a bounded output-token budget. If OpenAI is unavailable or the request fails, return an explicit error instead of silently using a weaker fallback.
 - The model receives instructions to decompose complex work, consider alternatives, identify risks, review its proposed answer, and return only conclusions/evidence rather than private reasoning traces.
 - The DIABLO emblem is stored as an SVG asset. Its fill is black and its negative-space cutouts remain transparent.
 
