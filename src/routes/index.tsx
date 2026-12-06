@@ -365,7 +365,6 @@ export function KsiApp() {
         setPendingRequest("");
         return;
       }
-      setIsExecuting(true);
       try {
         const completed = task.state === "completed" ? task : await waitForStingerTask(task.id);
         if (!active) return;
@@ -377,7 +376,6 @@ export function KsiApp() {
       } catch (error) {
         if (active) setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA EM SEGUNDO PLANO",text:error instanceof Error ? error.message : "Não foi possível recuperar o estado da tarefa."}]);
       } finally {
-        if (active) setIsExecuting(false);
       }
     }).catch(() => {
       if (active) setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFAS",text:"Não foi possível consultar as tarefas persistentes deste repositório agora."}]);
