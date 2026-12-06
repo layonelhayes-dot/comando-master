@@ -533,7 +533,8 @@ A branch principal não foi alterada automaticamente.`,
     validateStingerTestPreservation(file.path, original, file.content);
   }
   const blobs: Array<{path: string; mode: "100644"; type: "blob"; sha: string}> = [];
-  for (const validated of validatedFiles) {\n    await assertTaskLease?.();
+  for (const validated of validatedFiles) {
+    await assertTaskLease?.();
     const blob = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/blobs`, {
       method: "POST", body: JSON.stringify({content: validated.content, encoding: "utf-8"}),
     });
@@ -546,10 +547,12 @@ A branch principal não foi alterada automaticamente.`,
   if (latestRef.object.sha !== repo.headSha) {
     throw new Error("A branch principal mudou durante a execução do STINGER. Nenhuma branch ou Pull Request foi criada; execute novamente para analisar a versão mais recente.");
   }
-  await assertTaskLease?.();\n  const nextTree = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/trees`, {
+  await assertTaskLease?.();
+  const nextTree = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/trees`, {
     method: "POST", body: JSON.stringify({base_tree: repo.treeSha, tree: blobs}),
   });
-  await assertTaskLease?.();\n  const nextCommit = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/commits`, {
+  await assertTaskLease?.();
+  const nextCommit = await github<{sha: string}>(keys.github, `/repos/${repo.repository}/git/commits`, {
     method: "POST", body: JSON.stringify({message: `Command Center: ${(result.summary || "alterações").slice(0,60)}`, tree: nextTree.sha, parents: [repo.headSha]}),
   });
   // Revalida após criar os objetos Git e imediatamente antes de publicar a branch.
@@ -562,10 +565,12 @@ A branch principal não foi alterada automaticamente.`,
   const branchName = taskBranch ?? `ksi/agent-${crypto.randomUUID()}`;
   // Create the isolated branch directly at the completed commit. This avoids
   // exposing an empty/intermediate branch if a second ref update fails.
-  await assertTaskLease?.();\n  await github(keys.github, `/repos/${repo.repository}/git/refs`, {
+  await assertTaskLease?.();
+  await github(keys.github, `/repos/${repo.repository}/git/refs`, {
     method: "POST", body: JSON.stringify({ref: `refs/heads/${branchName}`, sha: nextCommit.sha}),
   });
-  await assertTaskLease?.();\n  const pull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
+  await assertTaskLease?.();
+  const pull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
     method: "POST",
     body: JSON.stringify({
       title: `KSI: ${(result.summary || "proposta de alterações").slice(0, 65)}`,
