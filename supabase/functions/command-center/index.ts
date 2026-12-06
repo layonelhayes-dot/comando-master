@@ -1260,7 +1260,7 @@ Deno.serve(async (req) => {
     if (action === "memory-upsert") {
       const project = typeof body.project === "string" ? body.project.trim() : "";
       const memoryKey = typeof body.memoryKey === "string" ? body.memoryKey.trim() : "";
-      if (!/^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$/.test(project) ||
+      if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(project) ||
           !/^[a-z0-9][a-z0-9._:-]{0,79}$/.test(memoryKey)) {
         return json({ error: "Projeto ou identificador de memória inválido." }, 400);
       }
@@ -1284,7 +1284,7 @@ Deno.serve(async (req) => {
     }
     if (action === "memory-list") {
       const project = typeof body.project === "string" ? body.project.trim() : "";
-      if (!/^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$/.test(project)) {
+      if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(project)) {
         return json({ error: "Projeto inválido." }, 400);
       }
       const result = await membershipClient.from("stinger_project_memory").select("id,project,memory_key,content,source_task_id,created_at,updated_at")
