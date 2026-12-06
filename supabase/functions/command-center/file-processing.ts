@@ -19,6 +19,42 @@ function safeArchivePath(path: string): boolean {
   return Boolean(path) && path.length <= 500 && !path.startsWith("/") && !path.includes("\\") &&
     path.split("/").every(part => Boolean(part) && part !== "." && part !== "..");
 }
+
+function safeUnzip(base64: string): Record<string, Uint8Array> {
+  const bytes = decodeBase64(base64);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const minimum = Math.max(0, bytes.byteLength - 65_557);
+  let endRecord = -1;
+  for (let offset = bytes.byteLength - 22; offset >= minimum; offset--) {
+    if (view.getUint32(offset, true) === 0x06054b50) { endRecord = offset; break; }
+  }
+  if (endRecord < 0) throw new Error("ZIP inválido: diretório central não encontrado.");
+  if (view.getUint16(endRecord + 4, true) !== 0 || view.getUint16(endRecord + 6, true) !== 0) throw new Error("ZIP multidisco não é suportado.");
+  const entries = view.getUint16(endRecord + 10, true);
+  const centralOffset = view.getUint32(endRecord + 16, true);
+  if (entries > MAX_ARCHIVE_FILES || centralOffset >= endRecord) throw new Error("ZIP excede os limites de estrutura.");
+  let offset = centralOffset;
+  let totalUncompressed = 0;
+  const decoder = new TextDecoder();
+  for (let index = 0; index < entries; index++) {
+    if (offset + 46 > endRecord || view.getUint32(offset, true) !== 0x02014b50) throw new Error("ZIP inválido: entrada do diretório central corrompida.");
+    const compressed = view.getUint32(offset + 20, true);
+    const uncompressed = view.getUint32(offset + 24, true);
+    const nameLength = view.getUint16(offset + 28, true);
+    const extraLength = view.getUint16(offset + 30, true);
+    const commentLength = view.getUint16(offset + 32, true);
+    if (compressed === 0xffffffff || uncompressed === 0xffffffff) throw new Error("ZIP64 não é suportado neste fluxo.");
+    const nameStart = offset + 46;
+    const next = nameStart + nameLength + extraLength + commentLength;
+    if (next > endRecord) throw new Error("ZIP inválido: diretório central truncado.");
+    const name = decoder.decode(bytes.subarray(nameStart, nameStart + nameLength));
+    if (!safeArchivePath(name.replace(/\/$/, "") || name)) throw new Error("O ZIP contém caminho inseguro: " + name);
+    totalUncompressed += uncompressed;
+    if (totalUncompressed > MAX_EXTRACTED_BYTES) throw new Error("O ZIP excede 10 MB descompactados.");
+    offset = next;
+  }
+  return unzipSync(bytes);
+}
 function xmlText(xml: string): string {
   return xml.replace(/<w:tab\b[^>]*\/>/g, "\t").replace(/<w:br\b[^>]*\/>/g, "\n")
     .replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, "")
@@ -27,7 +63,7 @@ function xmlText(xml: string): string {
 }
 
 export function inspectArchive(base64: string): ProcessedFile[] {
-  const archive = unzipSync(decodeBase64(base64));
+  const archive = safeUnzip(base64);
   const entries = Object.entries(archive).filter(([name]) => !name.endsWith("/"));
   if (entries.length > MAX_ARCHIVE_FILES) throw new Error("O ZIP contém mais de 100 arquivos.");
   let total = 0;
