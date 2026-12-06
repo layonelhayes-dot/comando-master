@@ -1642,11 +1642,17 @@ Deno.serve(async (req) => {
         return json({error: "Mensagem inválida."}, 400);
       }
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
-      const gemini = await readProviderApiKey(user.id, projectValue, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
       const selectedProviderValue = body.provider === undefined ? "auto" : body.provider;
       if (typeof selectedProviderValue !== "string" || !["auto","openai","gemini","anthropic","deepseek","xai"].includes(selectedProviderValue)) return json({error:"Provedor de IA inválido."},400);
       const selectedProvider = selectedProviderValue as "auto" | "openai" | "gemini" | ExternalStingerProvider;
+      // Only load credentials required by the selected route. An explicit Claude,
+      // DeepSeek or Grok request must not depend on OpenAI/Gemini vault availability.
+      const needsOpenAI = selectedProvider === "auto" || selectedProvider === "openai";
+      const needsGemini = selectedProvider === "auto" || selectedProvider === "gemini";
+      const [openai, gemini] = await Promise.all([
+        needsOpenAI ? readProviderApiKey(user.id, projectValue, "openai").then(value => value || Deno.env.get("OPENAI_API_KEY") || "") : Promise.resolve(""),
+        needsGemini ? readProviderApiKey(user.id, projectValue, "gemini").then(value => value || Deno.env.get("GEMINI_API_KEY") || "") : Promise.resolve(""),
+      ]);
       const providerKeys: Partial<Record<ExternalStingerProvider,string>> = {};
       if (selectedProvider === "anthropic" || selectedProvider === "deepseek" || selectedProvider === "xai") {
         const storedKey = await readProviderApiKey(user.id, projectValue, selectedProvider);
