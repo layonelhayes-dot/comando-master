@@ -60,7 +60,7 @@ export function buildBrowserlessFunction(task: BrowserTask): string {
         const element = await page.$(step.selector);
         if (!element) throw new Error("Seletor não encontrado: " + step.selector);
         await element.click();
-        await element.evaluate((node: HTMLElement) => {
+        await element.evaluate((node) => {
           if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
             node.value = "";
             node.dispatchEvent(new Event("input", { bubbles: true }));
