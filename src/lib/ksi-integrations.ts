@@ -85,7 +85,6 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
   ];
 
   const hasExplicitProviderLabel = providers.some(candidate => candidate.label.test(message));
-  const hasExplicitProviderLabel = providers.some(candidate => candidate.label.test(message));
   for (const candidate of providers) {
     const labeled = capture(message, [candidate.label]);
     const detected = labeled || hasExplicitProviderLabel ? null : message.match(candidate.token);
