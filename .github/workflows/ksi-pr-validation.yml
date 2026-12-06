@@ -70,6 +70,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Test STINGER file processing helpers
+        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts
       - name: Check Command Center Edge Function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
 
