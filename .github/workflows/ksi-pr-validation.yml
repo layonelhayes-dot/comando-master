@@ -54,6 +54,7 @@ jobs:
       # The legacy app-wide tsconfig includes unrelated tests and KS-C files with outstanding strict-mode debt.
       - name: Run automated tests
         run: npm test
+      - name: Run KS-C native specification tests
         run: python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
       - name: Build web application
         env:
