@@ -2,6 +2,8 @@ export type BrowserStep =
   | { action: "click"; selector: string }
   | { action: "fill"; selector: string; value: string }
   | { action: "select"; selector: string; value: string }
+  | { action: "download"; selector: string }
+  | { action: "upload"; selector: string; filename: string; mimeType: string; base64: string }
   | { action: "wait"; milliseconds: number }
   | { action: "screenshot" }
   | { action: "read" };
@@ -30,8 +32,19 @@ export function validateBrowserTask(input: unknown): BrowserTask {
       if (typeof step.milliseconds !== "number" || !Number.isInteger(step.milliseconds) || step.milliseconds < 0 || step.milliseconds > 5000) throw new Error("Espera limitada a 5 segundos.");
       return { action: "wait", milliseconds: step.milliseconds };
     }
-    if (!["click", "fill", "select"].includes(String(step.action)) || typeof step.selector !== "string" || !step.selector.trim() || step.selector.length > 300) {
+    if (!["click", "fill", "select", "download", "upload"].includes(String(step.action)) || typeof step.selector !== "string" || !step.selector.trim() || step.selector.length > 300) {
       throw new Error("Ação ou seletor de navegador inválido.");
+    }
+    if (step.action === "download") return { action: "download", selector: step.selector };
+    if (step.action === "upload") {
+      if (typeof step.filename !== "string" || !/^[^\\/]{1,120}$/.test(step.filename) || step.filename.includes("..") ||
+          typeof step.mimeType !== "string" || !["image/png","image/jpeg","image/webp","application/pdf","text/plain","text/csv","application/json","application/zip","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(step.mimeType) ||
+          typeof step.base64 !== "string" || step.base64.length > 5_600_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(step.base64)) {
+        throw new Error("Arquivo de upload inválido ou excede 4 MB.");
+      }
+      const size = atob(step.base64).length;
+      if (size > 4 * 1024 * 1024) throw new Error("Arquivo de upload excede 4 MB.");
+      return { action: "upload", selector: step.selector, filename: step.filename, mimeType: step.mimeType, base64: step.base64 };
     }
     if (step.action === "click") return { action: "click", selector: step.selector };
     if (typeof step.value !== "string" || step.value.length > 2000) throw new Error("Valor de formulário inválido.");
@@ -89,6 +102,32 @@ export function buildBrowserlessFunction(task: BrowserTask): string {
         if (!element) throw new Error("Seletor não encontrado: " + step.selector);
         await element.select(step.value);
         results.push({ action: "select", ok: true });
+      } else if (step.action === "download") {
+        const file = await page.evaluate(async selector => {
+          const element = document.querySelector(selector);
+          if (!element) throw new Error("Link de download não encontrado.");
+          const href = element instanceof HTMLAnchorElement ? element.href : element.getAttribute("href");
+          if (!href) throw new Error("O elemento selecionado não possui um link de download.");
+          const target = new URL(href, location.href);
+          if (target.origin !== location.origin) throw new Error("Downloads externos não autenticados são bloqueados nesta sessão.");
+          const response = await fetch(target.href, { credentials: "same-origin" });
+          if (!response.ok) throw new Error("Download respondeu com HTTP " + response.status + ".");
+          const blob = await response.blob();
+          if (blob.size > 4 * 1024 * 1024) throw new Error("Download excede 4 MB.");
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          let binary = "";
+          for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+          return { filename: (element instanceof HTMLAnchorElement && element.download) || target.pathname.split("/").pop() || "download.bin", mimeType: response.headers.get("content-type") || "application/octet-stream", base64: btoa(binary) };
+        }, step.selector);
+        results.push({ action: "download", file });
+      } else if (step.action === "upload") {
+        const element = await page.$(step.selector);
+        if (!element) throw new Error("Campo de upload não encontrado: " + step.selector);
+        const chooserPromise = page.waitForFileChooser();
+        await element.click();
+        const chooser = await chooserPromise;
+        await chooser.accept([{ name: step.filename, mimeType: step.mimeType, buffer: Buffer.from(step.base64, "base64") }]);
+        results.push({ action: "upload", filename: step.filename, ok: true });
       } else if (step.action === "wait") {
         await new Promise(resolve => setTimeout(resolve, step.milliseconds));
         results.push({ action: "wait", ok: true });
