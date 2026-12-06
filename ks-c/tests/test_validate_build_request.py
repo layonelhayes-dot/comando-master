@@ -26,9 +26,9 @@ class BuildRequestValidationTests(unittest.TestCase):
             validate_request("owner/repository", "a" * 40, ".", "Example App", "com")
     def test_rejects_newlines_that_could_inject_workflow_outputs(self):
         with self.assertRaises(ValueError):
-            validate_request("owner/repository", "a" * 40, ".", "App\\nsource_repository=attacker/repo", "com.example.app")
+            validate_request("owner/repository", "a" * 40, ".", "App\nsource_repository=attacker/repo", "com.example.app")
         with self.assertRaises(ValueError):
-            validate_request("owner/repository", "a" * 40, "apps\\nmalicious", "Example App", "com.example.app")
+            validate_request("owner/repository", "a" * 40, "apps\nmalicious", "Example App", "com.example.app")
 
     def test_rejects_empty_and_oversized_names(self):
         for name in ("", "x" * 51):
