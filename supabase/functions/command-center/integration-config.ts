@@ -6,7 +6,8 @@ export const INTEGRATION_PROVIDER_ENV: Record<ApiProvider, string> = {
   github: "COMMAND_CENTER_GITHUB_TOKEN",
   tavily: "TAVILY_API_KEY",
   vercel: "VERCEL_TOKEN",
-  render: "RENDER_API_KEY",\n  browserless: "BROWSERLESS_API_KEY",
+  render: "RENDER_API_KEY",
+  browserless: "BROWSERLESS_API_KEY",
 };
 
 export type ProviderSecretEntry = { name: string; value: string };
@@ -34,7 +35,8 @@ export function buildDeploymentSecretEntries(
   // These credentials belong to KSI's control plane, never to an app runtime.
   delete runtimeCredentials.github;
   delete runtimeCredentials.vercel;
-  delete runtimeCredentials.render;\n  delete runtimeCredentials.browserless;
+  delete runtimeCredentials.render;
+  delete runtimeCredentials.browserless;
   return buildProviderSecretEntries(runtimeCredentials);
 }
 
