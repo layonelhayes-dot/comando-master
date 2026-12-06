@@ -161,3 +161,27 @@ Aceite: testes de abuso e fluxos de navegador suportados passam; sites reais e c
 Uma categoria só recebe 100% ou 95% quando todos os critérios de aceite aplicáveis estiverem demonstrados. Dependências externas, permissões e testes que só o proprietário pode executar ficam explicitamente listados; não são convertidos em sucesso fictício.
 
 Nenhuma PR será mesclada nesta iniciativa sem autorização expressa do proprietário.
+
+
+## Registro de implementação — 2026-12-06
+
+### Entregue nesta branch
+
+- Módulo de contratos para estados de tarefas, transições permitidas, validação de entrada, checkpoints limitados e sanitização de memória.
+- Migration com tabelas `stinger_tasks` e `stinger_project_memory`, índices, RLS habilitado, privilégios restritos ao `service_role`, idempotência por usuário/projeto e função de reserva com lease.
+- Função de reserva usa `SECURITY INVOKER`, `search_path` vazio e execução concedida somente ao `service_role`.
+- Rotas autenticadas e vinculadas ao usuário para criar/listar/consultar tarefas, reservar tarefas próprias, renovar lease, salvar checkpoints, transicionar estados e salvar/consultar memória técnica.
+- Verificação de propriedade para tarefa de origem vinculada à memória.
+- APIs de cliente TypeScript para os novos recursos.
+- Testes unitários para validação, transições, checkpoints e redação de segredos.
+- Workflow de CI passou a validar pushes desta branch.
+
+### Bloqueios para declarar 100%
+
+- Ainda não existe worker/scheduler implantado que consuma a fila continuamente e execute tarefas fora da requisição HTTP.
+- O fluxo atual `execute()` ainda não foi refatorado para checkpoints internos e retomada idempotente por etapa; reexecutar uma execução interrompida pode criar operações GitHub duplicadas.
+- A migration ainda não foi aplicada nem validada no banco Supabase real. A disponibilidade das novas tabelas via Data API precisa ser confirmada nas configurações do projeto.
+- Memória técnica ainda tem APIs persistentes, mas não está automaticamente injetada no planejamento de cada tarefa com regras de relevância/expiração e reconciliação.
+- CI e testes simulados não substituem validação com conta GitHub, credenciais e ambiente Supabase reais.
+
+**Conclusão de status:** esta branch implementa a fundação durável de tarefas e memória, mas não comprova autonomia/continuidade de nível 100%. As categorias de 100% permanecem em validação; não declarar meta atingida até resolver os bloqueios acima e validar as áreas de engenharia, raciocínio, GitHub e segurança ponta a ponta.
