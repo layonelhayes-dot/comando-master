@@ -81,9 +81,10 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
     { provider: "browserless", label: /(?:BROWSERLESS[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*BROWSERLESS)\s*[:=]\s*([A-Za-z0-9_-]{20,512})/i, token: /\bBROWSERLESS_TOKEN_[A-Za-z0-9_-]{20,}\b/ },
   ];
 
+  const hasExplicitProviderLabel = providers.some(candidate => candidate.label.test(message));
   for (const candidate of providers) {
     const labeled = capture(message, [candidate.label]);
-    const detected = message.match(candidate.token);
+    const detected = labeled || hasExplicitProviderLabel ? null : message.match(candidate.token);
     const value = labeled?.value ?? detected?.[0] ?? "";
     if (!value) continue;
     const sanitizedMessage = message.replaceAll(value, "[CHAVE DE API OCULTADA]");
