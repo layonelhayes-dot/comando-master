@@ -72,6 +72,23 @@ describe("STINGER model API key intake", () => {
     expect(parsed?.sanitizedMessage).not.toContain(key);
   });
 
+  it("recognizes and redacts labeled Claude, DeepSeek and xAI keys without confusing DeepSeek with OpenAI", () => {
+    const claudeKey = "sk-ant-" + "A".repeat(32);
+    const claude = extractIntegrationCredentials("ANTHROPIC_API_KEY=" + claudeKey);
+    expect(claude?.provider).toBe("anthropic");
+    expect(claude?.sanitizedMessage).not.toContain(claudeKey);
+
+    const deepseekKey = "sk-" + "D".repeat(32);
+    const deepseek = extractIntegrationCredentials("DEEPSEEK_API_KEY=" + deepseekKey);
+    expect(deepseek?.provider).toBe("deepseek");
+    expect(deepseek?.sanitizedMessage).not.toContain(deepseekKey);
+
+    const xaiKey = "xai-" + "X".repeat(32);
+    const xai = extractIntegrationCredentials("XAI_API_KEY=" + xaiKey);
+    expect(xai?.provider).toBe("xai");
+    expect(xai?.sanitizedMessage).not.toContain(xaiKey);
+  });
+
   it("does not mistake ordinary text for a provider key", () => {
     expect(extractIntegrationCredentials("Quero conectar o GitHub ao STINGER.")).toBeNull();
   });
