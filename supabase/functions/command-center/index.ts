@@ -486,7 +486,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
       const annotations = await github<Array<{path?:string;start_line?:number;end_line?:number;message?:string;annotation_level?:string}>>(keys.github,
         `/repos/${repo.repository}/check-runs/${check.id}/annotations?per_page=50`);
       for (const item of annotations.slice(0, 15)) {
-        evidence.push(`DIAGNÓSTICO [${item.annotation_level ?? "failure"}] ${item.path ?? "workflow"}:${item.start_line ?? "?"}-${item.end_line ?? item.start_line ?? "?"}: ${(item.message ?? "").replace(/[\\r\\n]+/g," ").slice(0,700)}`);
+        evidence.push(`DIAGNÓSTICO [${item.annotation_level ?? "failure"}] ${item.path ?? "workflow"}:${item.start_line ?? "?"}-${item.end_line ?? item.start_line ?? "?"}: ${(item.message ?? "").replace(/[\r\n]+/g," ").slice(0,700)}`);
       }
     } catch { /* Actions logs below are the fallback when Checks: read is unavailable. */ }
   }
@@ -1276,7 +1276,7 @@ Deno.serve(async (req) => {
           if (!Array.isArray(rows) || rows.length > 10000 || rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw new Error("JSON precisa ser uma lista de objetos (máximo 10 mil linhas).");
           const headers = [...new Set(rows.flatMap(row => Object.keys(row)))].slice(0, 200);
           const quote = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
-          return json({ content: [headers.map(quote).join(","), ...rows.map(row => headers.map(key => quote(row[key])).join(","))].join("\\n") });
+          return json({ content: [headers.map(quote).join(","), ...rows.map(row => headers.map(key => quote(row[key])).join(","))].join("\n") });
         }
         const rows: string[][] = [];
         let row: string[] = [], field = "", quoted = false;
@@ -1285,7 +1285,7 @@ Deno.serve(async (req) => {
           if (quoted && ch === '"' && body.content[i + 1] === '"') { field += '"'; i++; }
           else if (ch === '"') quoted = !quoted;
           else if (!quoted && ch === ",") { row.push(field); field = ""; }
-          else if (!quoted && (ch === "\\n" || ch === "\\r")) { if (ch === "\\r" && body.content[i + 1] === "\\n") i++; row.push(field); rows.push(row); row = []; field = ""; }
+          else if (!quoted && (ch === "\n" || ch === "\r")) { if (ch === "\r" && body.content[i + 1] === "\n") i++; row.push(field); rows.push(row); row = []; field = ""; }
           else field += ch;
         }
         if (quoted) throw new Error("CSV contém aspas sem fechamento.");
@@ -1299,7 +1299,7 @@ Deno.serve(async (req) => {
     }
     if (action === "analyze-image") {
       if (typeof body.imageDataUrl !== "string" || body.imageDataUrl.length > 5_500_000 ||
-          !/^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(body.imageDataUrl)) {
+          !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(body.imageDataUrl)) {
         return json({ error: "Envie uma imagem PNG, JPEG ou WebP de até 4 MB." }, 400);
       }
       const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 2000) : "Descreva a imagem e identifique seus elementos importantes.";
