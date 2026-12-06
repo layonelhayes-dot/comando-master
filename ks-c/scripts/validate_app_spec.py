@@ -9,6 +9,19 @@ from pathlib import Path
 from typing import Any
 
 MAX_SPEC_BYTES = 12_000
+# The declarative spec is embedded in the APK. Reject recognizable secrets before
+# writing the JSON asset; never include the matched value in an exception/log.
+SECRET_PATTERNS = (
+    re.compile(r"\\bsk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{24,}\\b"),
+    re.compile(r"\\bsk-ant-[A-Za-z0-9_-]{24,}\\b"),
+    re.compile(r"\\bAIza[0-9A-Za-z_-]{30,}\\b"),
+    re.compile(r"\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\\b"),
+    re.compile(r"\\b(?:xai-[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{16,}|sbp_[A-Za-z0-9_-]{16,})\\b"),
+    re.compile(r"\\bAKIA[0-9A-Z]{16}\\b"),
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(r"(?:OPENAI_API_KEY|GEMINI_API_KEY|ANTHROPIC_API_KEY|DEEPSEEK_API_KEY|XAI_API_KEY|SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_ACCESS_TOKEN)\\s*[:=]\\s*[\\\"']?[A-Za-z0-9._-]{20,}", re.IGNORECASE),
+    re.compile(r"authorization\\s*[:=]\\s*[\\\"']?Bearer\\s+[A-Za-z0-9._~+/-]{20,}", re.IGNORECASE),
+)
 SCREEN_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 FIELD_ID = SCREEN_ID
 ALLOWED_ACTIONS = {"navigate", "save_form", "reset_form", "save_record", "reset_records", "increment_counter", "reset_counter"}
@@ -32,6 +45,9 @@ def validate_spec(spec: Any) -> dict[str, Any]:
     if not isinstance(spec, dict):
         raise SpecValidationError("A especificação precisa ser um objeto JSON.")
     _only_keys(spec, SPEC_KEYS, "raiz")
+    serialized = json.dumps(spec, ensure_ascii=False, separators=(",", ":"))
+    if any(pattern.search(serialized) for pattern in SECRET_PATTERNS):
+        raise SpecValidationError("A especificação contém material com aparência de credencial ou chave privada; nenhum APK foi gerado.")
     screens = spec.get("screens")
     if not isinstance(screens, list) or not 1 <= len(screens) <= 12:
         raise SpecValidationError("A especificação deve conter de 1 a 12 telas.")
