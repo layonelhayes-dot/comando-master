@@ -389,7 +389,8 @@ export function KsiApp() {
       }
     }
 
-    if (filesToProcess.length) {
+    const isBrowserUploadRequest = /\b(?:envie|enviar|suba|subir|upload|anexe|anexar)\b/i.test(request) && /https:\/\//i.test(request);
+    if (filesToProcess.length && !isBrowserUploadRequest) {
       try {
         const officeTargets = request.match(/\b(?:pdf|docx|xlsx)\b/gi) || [];
         const targetOffice = officeTargets.length ? officeTargets[officeTargets.length - 1].toLowerCase() : "";
