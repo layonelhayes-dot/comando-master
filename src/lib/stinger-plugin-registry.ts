@@ -1,6 +1,9 @@
 export type StingerPluginId =
   | "openai"
   | "gemini"
+  | "anthropic"
+  | "deepseek"
+  | "xai"
   | "github"
   | "supabase"
   | "image-generation"
