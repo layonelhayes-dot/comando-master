@@ -143,7 +143,7 @@ class NativeSpecValidationTests(unittest.TestCase):
             "ghp_" + "d" * 32,
             "sb_secret_" + "e" * 24,
             "xai-" + "f" * 28,
-            "AKIA1234567890ABCD",
+            "AKIA1234567890ABCDEF",
             "OPENAI_API_KEY=" + "g" * 24,
             "Authorization: Bearer " + "h" * 32,
             "-----BEGIN PRIVATE KEY-----",
