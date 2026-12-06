@@ -11,6 +11,7 @@ import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./ht
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
+import { buildStingerTaskTransition, isStingerTaskState, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -1154,6 +1155,119 @@ Deno.serve(async (req) => {
 
     if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
       return json({ error:"Esta operação pode causar impacto crítico e exige confirmação explícita no KSI." }, 409);
+    }
+    if (action === "task-create") {
+      const input = validateStingerTaskInput({
+        project: body.project,
+        request: body.request,
+        idempotencyKey: body.idempotencyKey,
+      });
+      const existing = await membershipClient.from("stinger_tasks")
+        .select("*").eq("user_id", user.id).eq("project", input.project)
+        .eq("idempotency_key", input.idempotencyKey).maybeSingle();
+      if (existing.error) throw new Error("Não foi possível consultar a tarefa idempotente.");
+      if (existing.data) {
+        if (existing.data.request !== input.request) {
+          return json({ error: "A chave de idempotência já foi usada por outra solicitação." }, 409);
+        }
+        return json({ task: existing.data, reused: true });
+      }
+      const inserted = await membershipClient.from("stinger_tasks").insert({
+        user_id: user.id,
+        project: input.project,
+        title: input.request.split(/\\r?\\n/)[0].slice(0, 160),
+        request: input.request,
+        idempotency_key: input.idempotencyKey,
+        state: "queued",
+        step: "queued",
+      }).select("*").single();
+      if (inserted.error) {
+        if (inserted.error.code === "23505") {
+          const raced = await membershipClient.from("stinger_tasks").select("*")
+            .eq("user_id", user.id).eq("project", input.project)
+            .eq("idempotency_key", input.idempotencyKey).maybeSingle();
+          if (raced.data?.request === input.request) return json({ task: raced.data, reused: true });
+        }
+        throw new Error("Não foi possível registrar a tarefa durável.");
+      }
+      return json({ task: inserted.data, reused: false }, 201);
+    }
+    if (action === "task-list") {
+      const project = typeof body.project === "string" ? body.project : "";
+      let query = membershipClient.from("stinger_tasks").select("*")
+        .eq("user_id", user.id).order("updated_at", { ascending: false }).limit(30);
+      if (project) query = query.eq("project", project);
+      const result = await query;
+      if (result.error) throw new Error("Não foi possível consultar as tarefas.");
+      return json({ tasks: result.data ?? [] });
+    }
+    if (action === "task-get" || action === "task-transition" || action === "task-checkpoint") {
+      if (typeof body.taskId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.taskId)) {
+        return json({ error: "Identificador de tarefa inválido." }, 400);
+      }
+      const current = await membershipClient.from("stinger_tasks").select("*")
+        .eq("id", body.taskId).eq("user_id", user.id).maybeSingle();
+      if (current.error) throw new Error("Não foi possível consultar a tarefa.");
+      if (!current.data) return json({ error: "Tarefa não encontrada." }, 404);
+      if (action === "task-get") return json({ task: current.data });
+      let patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (action === "task-checkpoint") {
+        if (current.data.state !== "running" && current.data.state !== "checkpointed") {
+          return json({ error: "Somente tarefas em execução podem salvar checkpoints." }, 409);
+        }
+        patch = {
+          ...patch,
+          state: "checkpointed",
+          step: typeof body.step === "string" ? body.step.slice(0, 160) : current.data.step,
+          checkpoint: validateStingerCheckpoint(body.checkpoint),
+          lease_until: null,
+        };
+      } else {
+        if (!isStingerTaskState(body.state)) return json({ error: "Estado de tarefa inválido." }, 400);
+        patch.state = buildStingerTaskTransition(current.data.state, body.state);
+        if (body.state === "cancelled" || body.state === "completed" || body.state === "failed") patch.lease_until = null;
+      }
+      const updated = await membershipClient.from("stinger_tasks").update(patch)
+        .eq("id", body.taskId).eq("user_id", user.id).eq("updated_at", current.data.updated_at)
+        .select("*").maybeSingle();
+      if (updated.error) throw new Error("Não foi possível atualizar a tarefa.");
+      if (!updated.data) return json({ error: "A tarefa mudou em paralelo; atualize e tente novamente." }, 409);
+      return json({ task: updated.data });
+    }
+    if (action === "memory-upsert") {
+      const project = typeof body.project === "string" ? body.project.trim() : "";
+      const memoryKey = typeof body.memoryKey === "string" ? body.memoryKey.trim() : "";
+      if (!/^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$/.test(project) ||
+          !/^[a-z0-9][a-z0-9._:-]{0,79}$/.test(memoryKey)) {
+        return json({ error: "Projeto ou identificador de memória inválido." }, 400);
+      }
+      const safeContent = sanitizeStingerProjectMemory(body.content);
+      let sourceTaskId: string | null = null;
+      if (body.sourceTaskId != null) {
+        if (typeof body.sourceTaskId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.sourceTaskId)) {
+          return json({ error: "Tarefa de origem inválida." }, 400);
+        }
+        const source = await membershipClient.from("stinger_tasks").select("id")
+          .eq("id", body.sourceTaskId).eq("user_id", user.id).eq("project", project).maybeSingle();
+        if (source.error || !source.data) return json({ error: "Tarefa de origem não pertence a este usuário/projeto." }, 403);
+        sourceTaskId = source.data.id;
+      }
+      const saved = await membershipClient.from("stinger_project_memory").upsert({
+        user_id: user.id, project, memory_key: memoryKey, content: safeContent,
+        source_task_id: sourceTaskId, updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id,project,memory_key" }).select("*").single();
+      if (saved.error) throw new Error("Não foi possível salvar a memória técnica do projeto.");
+      return json({ memory: saved.data });
+    }
+    if (action === "memory-list") {
+      const project = typeof body.project === "string" ? body.project.trim() : "";
+      if (!/^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$/.test(project)) {
+        return json({ error: "Projeto inválido." }, 400);
+      }
+      const result = await membershipClient.from("stinger_project_memory").select("id,project,memory_key,content,source_task_id,created_at,updated_at")
+        .eq("user_id", user.id).eq("project", project).order("updated_at", { ascending: false }).limit(100);
+      if (result.error) throw new Error("Não foi possível consultar a memória técnica.");
+      return json({ memories: result.data ?? [] });
     }
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
