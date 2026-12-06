@@ -2,6 +2,17 @@ name: KSI pull request validation
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - android/local-native-app
+    paths:
+      - "src/**"
+      - "supabase/**"
+      - "android-wrapper/**"
+      - "ks-c/**"
+      - "package.json"
+      - "vite.config.*"
+      - ".github/workflows/**"
   pull_request:
     branches:
       - main
@@ -9,7 +20,7 @@ on:
       - "src/**"
       - "supabase/**"
       - "android-wrapper/**"
-      - "ksic/**"
+      - "ks-c/**"
       - "package.json"
       - "vite.config.*"
       - ".github/workflows/**"
@@ -18,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ksi-pr-validation-${{ github.event.pull_request.number }}
+  group: ksi-pr-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -32,16 +43,40 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Lint STINGER source and tests
+        run: |
+          npx eslint --rule 'prettier/prettier: off' \
+            supabase/functions/command-center \
+            src/lib/stinger-plugin-registry.ts \
+            src/test/command-center-*.test.ts \
+            src/test/stinger-*.test.ts
+      # The Supabase Edge Function has its own authoritative Deno type-check job below.
+      # The legacy app-wide tsconfig includes unrelated tests and KS-C files with outstanding strict-mode debt.
       - name: Run automated tests
         run: npm test
+      - name: Run KS-C native specification tests
+        run: python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
       - name: Build web application
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: npm run build
 
+  edge-function-typecheck:
+    name: Type-check STINGER Supabase Edge Function
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test STINGER file processing helpers
+        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts
+      - name: Check Command Center Edge Function
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
+
   native-android:
-    name: Compile standalone KSIC Android template
+    name: Compile standalone KS-C Android template
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +102,20 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Compile native APK
-        working-directory: ksic/templates/native-android
-        run: gradle --no-daemon assembleDebug
+        working-directory: ks-c/templates/native-android
+        run: |
+          # Retry transient Maven Central / plugin portal rate limits (HTTP 429).
+          for attempt in 1 2 3; do
+            if gradle --no-daemon assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed (attempt $attempt/3); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Native APK validation failed after three attempts."
+          exit 1
       - name: Verify native APK
-        run: test -s ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+        run: test -s ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk

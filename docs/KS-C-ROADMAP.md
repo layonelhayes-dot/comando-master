@@ -1,0 +1,71 @@
+# KS-C — Roadmap do pipeline de empacotamento multiplataforma
+
+**Produto:** KSI — Kinetic Solutions Interface  
+**Componente:** KS-C — KSI Capacitor  
+**Responsabilidade:** receber projetos criados pelo STINGER no GitHub e gerar pacotes nativos por plataforma.
+
+KS-C não é responsável por interpretar requisitos nem por escrever a aplicação. O STINGER desenvolve e publica o código; KS-C empacota, compila, valida e entrega os artefatos.
+
+## 1. Ingestão GitHub e rastreabilidade
+**Objetivo:** receber proprietário/repositório, branch/tag e commit SHA. Resolver refs mutáveis para SHA imutável, validar permissões, fazer checkout isolado e registrar a origem de cada build. O pipeline não deve alterar o repositório de origem.
+
+**Pendências:** contrato de entrada com repository, ref, commitSha, platform, variant, appName e identificadores; validação de origem; checkout por SHA; proteção contra path traversal e scripts maliciosos; vínculo de cada artefato ao commit.
+
+## 2. Android — Capacitor
+**Objetivo:** compilar o projeto web, sincronizar com Capacitor Android e gerar APK/AAB.
+
+**Estado auditado:** existem configuração Capacitor, projeto Android e workflow de APK híbrido. O workflow Android nativo Kotlin/JSON também existe como protótipo separado. O contrato atual de build ainda não representa a ingestão genérica de qualquer repositório do STINGER.
+
+**Pendências:** pipeline genérico por SHA, detecção/validação de framework, gestão de dependências, APK debug, AAB/release assinado, plugins por aplicativo, metadados e testes de instalação/atualização.
+
+## 3. iOS — Capacitor + Xcode
+**Objetivo:** compilar o projeto web, adicionar/sincronizar Capacitor iOS e produzir archive/IPA.
+
+**Estado auditado:** não há workflow iOS completo nesta branch.
+
+**Pendências:** runner macOS, Xcode, integração @capacitor/ios, configuração de bundle ID, permissões e entitlements, certificados, provisioning profiles, assinatura, exportação IPA e testes em simulador/dispositivo. Certificados e chaves devem permanecer em secrets protegidos.
+
+## 4. Windows — adaptador desktop
+**Objetivo:** empacotar o projeto web como aplicativo Windows instalável.
+
+Capacitor não oferece Windows como plataforma oficial do núcleo. O KS-C deve implementar um adaptador explícito, avaliando Tauri ou Electron. A integração comunitária Electron/Capacitor pode ser considerada, mas não deve ser confundida com suporte oficial.
+
+**Estado auditado:** não há workflow Windows completo nesta branch.
+
+**Pendências:** decisão técnica documentada, template/adaptador, runner Windows, configuração de permissões e integração nativa, instalador, assinatura e testes de instalação/atualização.
+
+## 5. Plugins e capacidades nativas
+**Objetivo:** habilitar plugins adequados a cada plataforma, com matriz de compatibilidade e permissões.
+
+**Pendências:** catálogo por plataforma, verificação de versões, permissões declarativas, adaptadores equivalentes Android/iOS/Windows quando existirem, bloqueio de APIs indisponíveis e testes de compatibilidade.
+
+O runtime, SDK e bridge KS-C existentes podem ser reutilizados como camada de suporte, mas não substituem a função de empacotamento.
+
+## 6. Segurança, assinatura e cadeia de suprimentos
+**Pendências:**
+- Checkout imutável e ambiente isolado por build.
+- Validação de dependências e scripts de instalação.
+- Segredos de servidor fora do bundle e do binário.
+- Chaves de assinatura protegidas e limitadas ao job.
+- Separação de debug/release.
+- Hash SHA-256 e metadados de origem do artefato.
+- Logs sanitizados, limites de tempo e tamanho.
+- Confirmação explícita para publicação/distribuição e operações críticas.
+
+## 7. Feedback de build para STINGER
+**Objetivo:** devolver status, logs sanitizados, falhas, artefatos e commit de origem. STINGER deve conseguir corrigir o projeto na branch isolada e solicitar novo build sem perder rastreabilidade.
+
+## 8. Protótipos existentes — preservar durante a transição
+O template Kotlin/Android Views e o gerador declarativo por JSON são protótipos de build nativo presentes no repositório. Não devem ser apagados sem inventário, testes de regressão e plano de migração. Eles não são o fluxo canônico de empacotamento de projetos desenvolvidos pelo STINGER.
+
+## Critérios de conclusão do KS-C
+- Receber projeto real publicado pelo STINGER no GitHub.
+- Fixar e registrar commit SHA imutável.
+- Gerar APK/AAB Android com Capacitor.
+- Gerar IPA/archive iOS em runner macOS com Xcode.
+- Gerar instalador Windows por adaptador desktop escolhido.
+- Validar assinatura, metadados, hash e origem dos artefatos.
+- Devolver logs e resultados ao STINGER.
+- Testar instalação, atualização e execução em dispositivos/ambientes reais.
+
+A meta é **90% de capacidade implementada, integrada e validada**. Os 10% finais ficam reservados à validação prática com contas, certificados, dispositivos e distribuição reais.

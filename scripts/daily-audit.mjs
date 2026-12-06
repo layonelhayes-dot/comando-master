@@ -2,16 +2,17 @@ const OWNER = "layonelhayes-dot";
 const COMMAND_REPO = "comando-master";
 const REPOSITORIES = ["comando-master", "Controle", "molde-master", "pdv-loja-paqueta"];
 const GH_TOKEN = process.env.AUDIT_GITHUB_TOKEN;
+const REPORT_TOKEN = process.env.AUDIT_REPORT_TOKEN || GH_TOKEN;
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 
 if (!GH_TOKEN || !OPENAI_API_KEY) throw new Error("Configure AUDIT_GITHUB_TOKEN e OPENAI_API_KEY nos secrets do GitHub.");
 
-async function github(path, options = {}) {
+async function github(path, options = {}, token = GH_TOKEN) {
   const response = await fetch(`https://api.github.com${path}`, {
     ...options,
     headers: {
       Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${GH_TOKEN}`,
+      Authorization: `Bearer ${token}`,
       "X-GitHub-Api-Version": "2022-11-28",
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
@@ -146,7 +147,7 @@ async function auditRepository(repoName) {
 }
 
 async function publishAlert(result) {
-  const issues = await github(`/repos/${OWNER}/${COMMAND_REPO}/issues?state=open&per_page=100`);
+  const issues = await github(`/repos/${OWNER}/${COMMAND_REPO}/issues?state=open&per_page=100`, {}, REPORT_TOKEN);
   const existing = issues.find(issue =>
     !issue.pull_request &&
     issue.title.startsWith("[Auditoria automática]") &&
@@ -156,8 +157,8 @@ async function publishAlert(result) {
     if (existing) {
       await github(`/repos/${OWNER}/${COMMAND_REPO}/issues/${existing.number}`, {
         method: "PATCH",
-        body: JSON.stringify({ state: "closed", state_reason: "completed", body: (existing.body || "") + "\n\n**Resolvido:** auditoria de ${new Date().toISOString()} não encontrou mais erros neste repositório." }),
-      });
+        body: JSON.stringify({ state: "closed", state_reason: "completed", body: (existing.body || "") + `\n\n**Resolvido:** auditoria de ${new Date().toISOString()} não encontrou mais erros neste repositório.` }),
+      }, REPORT_TOKEN);
     }
     console.log(`${result.repository}: no errors`);
     return;
@@ -188,7 +189,7 @@ async function publishAlert(result) {
     await github(`/repos/${OWNER}/${COMMAND_REPO}/issues/${existing.number}`, {
       method: "PATCH",
       body: JSON.stringify({ title: `[Auditoria automática] ${result.repository} — ${result.findings.length} erro(s)`, body }),
-    });
+    }, REPORT_TOKEN);
   } else {
     await github(`/repos/${OWNER}/${COMMAND_REPO}/issues`, {
       method: "POST",
@@ -196,18 +197,20 @@ async function publishAlert(result) {
         title: `[Auditoria automática] ${result.repository} — ${result.findings.length} erro(s)`,
         body,
       }),
-    });
+    }, REPORT_TOKEN);
   }
 }
 
 // A auditoria não depende da criação de labels: isso evita bloquear a análise
 // quando o token não tem permissão para administrar etiquetas no repositório.
 const results = [];
+const reportingErrors = [];
 for (const repository of REPOSITORIES) {
   try {
     const result = await auditRepository(repository);
     results.push(result);
-    await publishAlert(result);
+    try { await publishAlert(result); }
+    catch (reportError) { reportingErrors.push(`${repository}: ${reportError instanceof Error ? reportError.message : String(reportError)}`); }
     console.log(`${repository}: ${result.findings.length} finding(s)`);
   } catch (error) {
     const failure = {
@@ -225,8 +228,10 @@ for (const repository of REPOSITORIES) {
       }],
     };
     results.push(failure);
-    await publishAlert(failure);
+    try { await publishAlert(failure); }
+    catch (reportError) { reportingErrors.push(`${repository} report: ${reportError instanceof Error ? reportError.message : String(reportError)}`); }
     console.error(error);
   }
 }
 console.log(JSON.stringify(results.map(({ repository, scannedFiles, findings }) => ({ repository, scannedFiles, findings: findings.length })), null, 2));
+if (reportingErrors.length) throw new Error(`Falha ao publicar alertas: ${reportingErrors.join("; ")}`);

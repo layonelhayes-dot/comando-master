@@ -29,5 +29,6 @@ jobs:
       - name: Analisar todos os repositórios e publicar alertas
         env:
           AUDIT_GITHUB_TOKEN: ${{ secrets.AUDIT_GITHUB_TOKEN }}
+          AUDIT_REPORT_TOKEN: ${{ github.token }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: node scripts/daily-audit.mjs
