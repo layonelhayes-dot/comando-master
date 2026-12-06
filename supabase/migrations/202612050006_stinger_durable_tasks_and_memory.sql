@@ -45,7 +45,7 @@ grant all on table public.stinger_tasks to service_role;
 grant all on table public.stinger_project_memory to service_role;
 
 -- Atomic lease acquisition; stale running leases can be reclaimed after expiry.
-create or replace function public.ksi_claim_stinger_task(p_lease_seconds integer default 120)
+create or replace function public.ksi_claim_stinger_task(p_user_id uuid, p_lease_seconds integer default 120)
 returns setof public.stinger_tasks
 language plpgsql
 security definer
@@ -54,13 +54,14 @@ as $$
 declare
   claimed_id uuid;
 begin
-  if p_lease_seconds < 15 or p_lease_seconds > 900 then
+  if p_user_id is null or p_lease_seconds < 15 or p_lease_seconds > 900 then
     raise exception 'Invalid STINGER task lease duration';
   end if;
 
   select id into claimed_id
   from public.stinger_tasks
-  where (state in ('queued','retry_wait','checkpointed')
+  where user_id = p_user_id
+    and (state in ('queued','retry_wait','checkpointed')
       or (state = 'running' and lease_until < now()))
     and attempts < max_attempts
   order by created_at asc
@@ -80,5 +81,5 @@ begin
 end;
 $$;
 
-revoke all on function public.ksi_claim_stinger_task(integer) from public, anon, authenticated;
-grant execute on function public.ksi_claim_stinger_task(integer) to service_role;
+revoke all on function public.ksi_claim_stinger_task(uuid, integer) from public, anon, authenticated;
+grant execute on function public.ksi_claim_stinger_task(uuid, integer) to service_role;
