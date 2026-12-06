@@ -9,6 +9,7 @@ describe("STINGER DIABLO request configuration", () => {
     expect(getStingerDiabloRequestConfig()).toEqual({
       model: "gpt-6.2-astra",
       reasoning: { effort: "max" },
+      service_tier: "fast",
       max_output_tokens: 5000,
     });
   });
