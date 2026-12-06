@@ -8,7 +8,14 @@ import {
   validateStingerTaskInput,
 } from "../../supabase/functions/command-center/task-orchestration";
 
-describe("STINGER durable task contracts", () => {\n  it("compares worker secrets without early byte mismatch exit", () => {\n    expect(constantTimeSecretEqual("worker-secret", "worker-secret")).toBe(true);\n    expect(constantTimeSecretEqual("worker-secret", "worker-secreu")).toBe(false);\n    expect(constantTimeSecretEqual("worker-secret", "worker-secret-extra")).toBe(false);\n    expect(constantTimeSecretEqual("", "")).toBe(true);\n  });\n
+describe("STINGER durable task contracts", () => {
+  it("compares worker secrets without early byte mismatch exit", () => {
+    expect(constantTimeSecretEqual("worker-secret", "worker-secret")).toBe(true);
+    expect(constantTimeSecretEqual("worker-secret", "worker-secreu")).toBe(false);
+    expect(constantTimeSecretEqual("worker-secret", "worker-secret-extra")).toBe(false);
+    expect(constantTimeSecretEqual("", "")).toBe(true);
+  });
+
   it("validates repository, request and idempotency key", () => {
     expect(validateStingerTaskInput({
       project: "owner/repository",
