@@ -6,6 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import diabloLogo from "../../branding/stinger-diablo-icon.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
+import { supabase } from "@/integrations/supabase/client";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
@@ -178,6 +179,11 @@ export function KsiApp() {
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
+  const [criticalPrompt, setCriticalPrompt] = useState<{ title: string; detail: string } | null>(null);
+  const [criticalPassword, setCriticalPassword] = useState("");
+  const [criticalError, setCriticalError] = useState("");
+  const [criticalBusy, setCriticalBusy] = useState(false);
+  const criticalResolver = useRef<((approved: boolean) => void) | null>(null);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [pendingRequest, setPendingRequest] = useState("");
@@ -187,6 +193,51 @@ export function KsiApp() {
   const messagesRef = useRef(messages);
   const pendingRequestRef = useRef(pendingRequest);
   const attachmentsRef = useRef(attachments);
+
+  const requestCriticalConfirmation = (title: string, detail: string): Promise<boolean> => {
+    if (criticalResolver.current) return Promise.resolve(false);
+    setCriticalPassword("");
+    setCriticalError("");
+    setCriticalPrompt({ title, detail });
+    return new Promise(resolve => { criticalResolver.current = resolve; });
+  };
+
+  const refuseCriticalConfirmation = () => {
+    const resolve = criticalResolver.current;
+    criticalResolver.current = null;
+    setCriticalPrompt(null);
+    setCriticalPassword("");
+    setCriticalError("");
+    resolve?.(false);
+  };
+
+  const confirmCriticalConfirmation = async () => {
+    if (!criticalPassword || criticalBusy) return;
+    setCriticalBusy(true);
+    setCriticalError("");
+    try {
+      const { data: current, error: currentError } = await supabase.auth.getUser();
+      if (currentError || !current.user?.email) throw new Error("Não foi possível identificar a conta autenticada.");
+      const expectedUserId = current.user.id;
+      const { data: reauthenticated, error: authError } = await supabase.auth.signInWithPassword({
+        email: current.user.email,
+        password: criticalPassword,
+      });
+      if (authError || !reauthenticated.user || reauthenticated.user.id !== expectedUserId) {
+        throw new Error("Senha incorreta ou reautenticação não autorizada.");
+      }
+      const resolve = criticalResolver.current;
+      criticalResolver.current = null;
+      setCriticalPrompt(null);
+      setCriticalPassword("");
+      resolve?.(true);
+    } catch (error) {
+      setCriticalError(error instanceof Error ? error.message : "Não foi possível validar a senha.");
+      setCriticalPassword("");
+    } finally {
+      setCriticalBusy(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
