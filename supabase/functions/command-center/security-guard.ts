@@ -19,7 +19,6 @@ const SECRET_PATTERNS: Array<{ ruleId: string; pattern: RegExp; message: string 
   { ruleId: "SEC007", pattern: /\b(?:sb_secret_|sbp_)[A-Za-z0-9_-]{16,}\b/g, message: "Possível chave secreta Supabase exposta." },
 ];
 
-const SECRET_ENV_NAMES = /^(?:OPENAI_API_KEY|GEMINI_API_KEY|ANTHROPIC_API_KEY|DEEPSEEK_API_KEY|XAI_API_KEY|SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_ACCESS_TOKEN|SERVICE_ROLE_KEY|KSI_INTEGRATION_ENCRYPTION_KEY)$/i;
 
 function isEnvSecretFile(path: string): boolean {
   const name = path.split("/").pop() ?? "";
