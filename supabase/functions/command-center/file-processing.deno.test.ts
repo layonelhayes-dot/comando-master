@@ -41,3 +41,23 @@ Deno.test("file tools extract XLSX shared-string cell values", async () => {
   const result = await extractOfficeText(btoa(binary), "xlsx");
   if (!result.text.includes("Produto") || !result.text.includes("Caneta")) throw new Error("XLSX text extraction failed.");
 });
+
+
+Deno.test("file tools generate a DOCX that can be read back", async () => {
+  const created = await createOfficeFile("docx", "Documento KSI\nLinha dois");
+  const extracted = await extractOfficeText(created.base64, "docx");
+  if (!extracted.text.includes("Documento KSI") || !extracted.text.includes("Linha dois")) throw new Error("DOCX generation round-trip failed.");
+});
+
+Deno.test("file tools generate an XLSX that can be read back", async () => {
+  const created = await createOfficeFile("xlsx", "Produto,Quantidade\nCaneta,3");
+  const extracted = await extractOfficeText(created.base64, "xlsx");
+  if (!extracted.text.includes("Produto") || !extracted.text.includes("Caneta")) throw new Error("XLSX generation round-trip failed.");
+});
+
+Deno.test("file tools generate a valid PDF document", async () => {
+  const created = await createOfficeFile("pdf", "Relatório KSI\nValidação PDF");
+  const bytes = Uint8Array.from(atob(created.base64), character => character.charCodeAt(0));
+  const header = new TextDecoder().decode(bytes.slice(0, 8));
+  if (!header.startsWith("%PDF-") || created.mimeType !== "application/pdf") throw new Error("PDF generation failed.");
+});
