@@ -315,6 +315,11 @@ export function KsiApp() {
     setApproved(false);
 
     if (integrationInput) {
+      if (integrationInput.provider === "ambiguous") {
+        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "Recebi uma chave no formato sk-..., mas esse formato pode pertencer à OpenAI legada ou à DeepSeek. O valor foi ocultado e não será salvo nem enviado a uma IA. Reenvie com o rótulo OPENAI_API_KEY=... ou DEEPSEEK_API_KEY=... para identificar o destino correto." }]);
+        setIsThinking(false);
+        return;
+      }
       if (integrationInput.missingFields.length) {
         setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "Identifiquei credenciais " + integrationInput.provider.toUpperCase() + " e ocultei os valores antes de qualquer envio à IA. Para salvar com segurança, ainda preciso de: " + integrationInput.missingFields.join("; ") + ". Envie os campos identificados em uma única mensagem." }]);
         setIsThinking(false);
