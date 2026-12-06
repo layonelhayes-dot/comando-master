@@ -103,3 +103,15 @@ export function buildStingerTaskTransition(
   }
   return next;
 }
+
+/** Compare shared secrets without exiting on the first mismatched byte. */
+export function constantTimeSecretEqual(expected: string, supplied: string): boolean {
+  const left = new TextEncoder().encode(expected);
+  const right = new TextEncoder().encode(supplied);
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index++) {
+    difference |= (left[index] ?? 0) ^ (right[index] ?? 0);
+  }
+  return difference === 0;
+}
