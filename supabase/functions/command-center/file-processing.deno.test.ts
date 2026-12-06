@@ -61,3 +61,13 @@ Deno.test("file tools generate a valid PDF document", async () => {
   const header = new TextDecoder().decode(bytes.slice(0, 8));
   if (!header.startsWith("%PDF-") || created.mimeType !== "application/pdf") throw new Error("PDF generation failed.");
 });
+
+
+Deno.test("file tools reject ZIP bombs before decompression", () => {
+  const bomb = zipSync({ "huge.txt": strToU8("A".repeat(11 * 1024 * 1024)) });
+  let binary = "";
+  for (const byte of bomb) binary += String.fromCharCode(byte);
+  let rejected = false;
+  try { inspectArchive(btoa(binary)); } catch { rejected = true; }
+  if (!rejected) throw new Error("ZIP bomb metadata was not rejected.");
+});
