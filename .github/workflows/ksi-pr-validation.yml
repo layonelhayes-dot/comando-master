@@ -8,6 +8,7 @@ on:
       - stinger/capability-completion
       - feature/stinger-diablo-mode
       - feature/stinger-multi-ai
+      - feature/ksi-security-guard
     paths:
       - "src/**"
       - "supabase/**"
@@ -20,6 +21,7 @@ on:
     branches:
       - main
       - feature/stinger-diablo-mode
+      - feature/stinger-multi-ai
     paths:
       - "src/**"
       - "supabase/**"
@@ -53,7 +55,8 @@ jobs:
             supabase/functions/command-center \
             src/lib/stinger-plugin-registry.ts \
             src/test/command-center-*.test.ts \
-            src/test/stinger-*.test.ts
+            src/test/stinger-*.test.ts \
+            src/test/ksi-security-guard.test.ts
       # The Supabase Edge Function has its own authoritative Deno type-check job below.
       # The legacy app-wide tsconfig includes unrelated tests and KS-C files with outstanding strict-mode debt.
       - name: Run automated tests
