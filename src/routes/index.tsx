@@ -357,7 +357,8 @@ export function KsiApp() {
     let active = true;
     void listStingerTasks(project).then(async ({tasks}) => {
       if (!active) return;
-      const activeStates = new Set(["queued","planning","awaiting_confirmation","running","checkpointed","retry_wait"]);\n      const task = pendingRequest.trim() ? tasks.find(item => item.request === pendingRequest) : tasks.find(item => activeStates.has(item.state));
+      const activeStates = new Set(["queued","planning","awaiting_confirmation","running","checkpointed","retry_wait"]);
+      const task = pendingRequest.trim() ? tasks.find(item => item.request === pendingRequest) : tasks.find(item => activeStates.has(item.state));
       if (!task) return;
       if (task.state === "failed" || task.state === "cancelled") {
         const detail = typeof task.evidence?.error === "string" ? task.evidence.error : task.step;
@@ -371,11 +372,10 @@ export function KsiApp() {
         const evidence = completed.evidence ?? {};
         const summary = typeof evidence.summary === "string" ? evidence.summary : "Tarefa concluída.";
         const url = typeof evidence.pullRequestUrl === "string" ? evidence.pullRequestUrl : "";
-        setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA RECUPERADA",text:summary + (url ? "\\n\\nPull Request: " + url : "")}]);
+        setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA RECUPERADA",text:summary + (url ? "\n\nPull Request: " + url : "")}]);
         setPendingRequest("");
       } catch (error) {
         if (active) setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA EM SEGUNDO PLANO",text:error instanceof Error ? error.message : "Não foi possível recuperar o estado da tarefa."}]);
-      } finally {
       }
     }).catch(() => {
       if (active) setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFAS",text:"Não foi possível consultar as tarefas persistentes deste repositório agora."}]);
