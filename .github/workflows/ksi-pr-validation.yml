@@ -19,6 +19,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/stinger-diablo-mode
     paths:
       - "src/**"
       - "supabase/**"
