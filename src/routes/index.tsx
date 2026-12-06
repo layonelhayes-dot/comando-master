@@ -288,6 +288,7 @@ export function KsiApp() {
     setPendingRequest(request);
     setDraft("");
     setAttachments([]);
+    setAttachedFiles([]);
     setIsThinking(true);
     setPlanReady(false);
     setApproved(false);
