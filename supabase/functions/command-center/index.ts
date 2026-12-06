@@ -13,7 +13,7 @@ import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
-import { inspectArchive, createArchive, extractOfficeText } from "./file-processing.ts";
+import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
 import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
 
 
@@ -1280,6 +1280,10 @@ Deno.serve(async (req) => {
       if (operation === "extract-office") {
         if (!["docx", "xlsx", "pdf"].includes(String(body.kind))) return json({ error: "Formato de documento não suportado." }, 400);
         return json(await extractOfficeText(base64, body.kind as "docx" | "xlsx" | "pdf"));
+      }
+      if (operation === "create-office") {
+        if (!["pdf", "docx", "xlsx"].includes(String(body.kind)) || typeof body.content !== "string") return json({ error: "Informe PDF, DOCX ou XLSX e o conteúdo textual." }, 400);
+        return json(await createOfficeFile(body.kind as "pdf" | "docx" | "xlsx", body.content));
       }
       if (operation === "format-json") {
         if (typeof body.content !== "string" || body.content.length > 500000) return json({ error: "JSON ausente ou excede 500 KB." }, 400);
