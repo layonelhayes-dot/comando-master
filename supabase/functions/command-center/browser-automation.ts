@@ -113,7 +113,7 @@ export function buildBrowserlessFunction(task: BrowserTask): string {
           const response = await fetch(target.href, { credentials: "same-origin" });
           if (!response.ok) throw new Error("Download respondeu com HTTP " + response.status + ".");
           const blob = await response.blob();
-          if (blob.size > 4 * 1024 * 1024) throw new Error("Download excede 4 MB.");
+          if (blob.size > 3 * 1024 * 1024) throw new Error("Download excede 3 MB.");
           const bytes = new Uint8Array(await blob.arrayBuffer());
           let binary = "";
           for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
