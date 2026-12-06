@@ -1250,7 +1250,7 @@ Deno.serve(async (req) => {
         JSON.stringify({ target, userRequest: body.request }), 1800, true);
       const parsed = parseStingerModelJson<{ steps?: unknown }>(rawPlan, "plano de navegador");
       const task = validateBrowserTask({ url: target, steps: parsed.steps });
-      return json({ task, requiresConfirmation: task.steps.some(step => ["click", "fill", "select"].includes(step.action)) || true });
+      return json({ task, requiresConfirmation: true });
     }
     if (action === "browser-automate") {
       const task = validateBrowserTask(body.task);
