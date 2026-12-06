@@ -1,5 +1,5 @@
 import { zipSync, strToU8 } from "npm:fflate@0.8.2";
-import { createArchive, extractOfficeText, inspectArchive } from "./file-processing.ts";
+import { createArchive, createOfficeFile, extractOfficeText, inspectArchive } from "./file-processing.ts";
 
 Deno.test("file tools create and inspect bounded ZIP archives", () => {
   const created = createArchive([{ name: "notes/hello.txt", content: "Olá KSI" }, { name: "data.json", content: "{\"ok\":true}" }]);
