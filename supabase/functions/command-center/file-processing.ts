@@ -110,7 +110,7 @@ export async function extractOfficeText(base64: string, kind: "docx" | "xlsx" | 
     }
     return { text: pages.join("\n").slice(0, 50000) };
   }
-  const archive = unzipSync(decodeBase64(base64));
+  const archive = safeUnzip(base64);
   if (kind === "docx") {
     const document = archive["word/document.xml"];
     if (!document) throw new Error("O DOCX não contém word/document.xml.");
