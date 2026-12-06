@@ -129,18 +129,18 @@ export async function saveProjectSupabaseIntegration(project: string, credential
   return saveProjectIntegration(project, "supabase", credentials);
 }
 
-export async function configureProjectIntegrations(project: string) {
+export async function configureProjectIntegrations(project: string, confirmedCritical: true) {
   const { data, error } = await supabase.functions.invoke("command-center", {
-    body: { action: "integration-configure", project, confirmedCritical: true },
+    body: { action: "integration-configure", project, confirmedCritical },
   });
   if (error) throw new Error("Não foi possível configurar as chaves no Supabase.");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao configurar secrets."));
   return data as { success: boolean; provider: string; project: string; configured: string[]; unchanged?: string[]; count: number; message: string };
 }
 
-export async function configureProjectPlatform(project: string, platform: "vercel" | "render", targetId: string) {
+export async function configureProjectPlatform(project: string, platform: "vercel" | "render", targetId: string, confirmedCritical: true) {
   const { data, error } = await supabase.functions.invoke("command-center", {
-    body: { action: "integration-configure-platform", project, platform, targetId, confirmedCritical: true },
+    body: { action: "integration-configure-platform", project, platform, targetId, confirmedCritical },
   });
   if (error) throw new Error("Não foi possível configurar as chaves na plataforma selecionada.");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao configurar a plataforma."));
