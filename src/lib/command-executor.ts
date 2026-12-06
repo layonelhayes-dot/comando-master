@@ -119,8 +119,8 @@ export async function editStingerImage(project:string,imageBase64:string,mimeTyp
 export async function processStingerFile(project:string,operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>> {
   return invokeCommandCenter({action:"file-process",project,operation,...input});
 }
-export async function planStingerBrowser(project:string,url:string,request:string):Promise<{task:{url:string;steps:Array<{action:string;selector?:string;value?:string;milliseconds?:number}>};requiresConfirmation:boolean}> {
-  return invokeCommandCenter({action:"browser-plan",project,url,request});
+export async function planStingerBrowser(project:string,url:string,request:string,uploadFile?:{filename:string;mimeType:string;base64:string}):Promise<{task:{url:string;steps:Array<{action:string;selector?:string;value?:string;milliseconds?:number}>};requiresConfirmation:boolean}> {
+  return invokeCommandCenter({action:"browser-plan",project,url,request,uploadFile});
 }
 export async function automateStingerBrowser(project:string,task:unknown,confirmedCritical:true):Promise<Record<string,unknown>> {
   return invokeCommandCenter({action:"browser-automate",project,task,confirmedCritical});
