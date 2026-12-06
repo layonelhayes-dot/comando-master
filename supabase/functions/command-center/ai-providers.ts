@@ -15,14 +15,38 @@ function systemPrompt(project: string, context: string) {
   ].join("\n");
 }
 
-async function readResponse(response: Response, provider: string): Promise<string> {
-  if (!response.ok) throw new Error(provider.toUpperCase() + " (" + response.status + "): " + (await response.text()).slice(0, 400));
-  const data = await response.json();
+type ProviderResponseFormat = "anthropic" | "responses";
+
+async function readResponse(response: Response, provider: string, format: ProviderResponseFormat): Promise<string> {
+  if (!response.ok) {
+    const requestId = response.headers.get("request-id") || response.headers.get("x-request-id");
+    throw new Error(provider.toUpperCase() + " (" + response.status + ") falhou" + (requestId ? " [request " + requestId + "]" : "") + ".");
+  }
+  let data: Record<string, unknown>;
+  try {
+    data = await response.json() as Record<string, unknown>;
+  } catch {
+    throw new Error(provider.toUpperCase() + " retornou uma resposta inválida.");
+  }
+  if (data.status === "failed" || data.status === "incomplete") {
+    throw new Error(provider.toUpperCase() + " retornou status " + String(data.status) + ".");
+  }
+
   let answer = "";
-  if (provider === "anthropic") {
-    answer = Array.isArray(data.content) ? data.content.filter((item: {type?:string}) => item.type === "text").map((item: {text?:string}) => item.text ?? "").join("\n").trim() : "";
+  if (format === "anthropic") {
+    const content = Array.isArray(data.content) ? data.content as Array<{type?: string; text?: string}> : [];
+    answer = content.filter(item => item.type === "text").map(item => item.text ?? "").join("\n").trim();
+  } else if (typeof data.output_text === "string") {
+    answer = data.output_text.trim();
   } else {
-    answer = data.choices?.[0]?.message?.content?.trim() ?? "";
+    const output = Array.isArray(data.output) ? data.output as Array<{type?: string; content?: Array<{type?: string; text?: string}>}> : [];
+    answer = output
+      .filter(item => item.type === "message")
+      .flatMap(item => Array.isArray(item.content) ? item.content : [])
+      .filter(part => part.type === "output_text")
+      .map(part => part.text ?? "")
+      .join("\n")
+      .trim();
   }
   if (!answer) throw new Error(provider.toUpperCase() + " retornou uma resposta vazia.");
   return answer;
@@ -42,28 +66,35 @@ export async function runExternalStingerProvider(
       headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
       body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 2400, system, messages: [{ role: "user", content: message }] }),
     });
-    return readResponse(response, provider);
+    return readResponse(response, provider, "anthropic");
   }
   if (provider === "deepseek") {
-    const response = await fetchModelWithTimeout("https://api.deepseek.com/chat/completions", {
+    const response = await fetchModelWithTimeout("https://api.deepseek.com/responses", {
       method: "POST",
       headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "deepseek-v4-pro", max_tokens: 2400, messages: [{ role: "system", content: system }, { role: "user", content: message }] }),
+      body: JSON.stringify({
+        model: "deepseek-v4-pro",
+        instructions: system,
+        input: message,
+        max_output_tokens: 4000,
+        reasoning: { effort: "high" },
+        safety_check: { level: "high" },
+        store: false,
+      }),
     });
-    return readResponse(response, provider);
+    return readResponse(response, provider, "responses");
   }
-  const modelsResponse = await fetchModelWithTimeout("https://api.x.ai/v1/models", {
-    headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
-  });
-  if (!modelsResponse.ok) throw new Error("GROK (" + modelsResponse.status + "): não foi possível consultar os modelos disponíveis.");
-  const modelData = await modelsResponse.json();
-  const ids: string[] = Array.isArray(modelData.data) ? modelData.data.map((item: {id?:unknown}) => item.id).filter((id: unknown): id is string => typeof id === "string") : [];
-  const model = ["grok-4.1-fast", "grok-4-fast", "grok-4"].find(candidate => ids.includes(candidate)) ?? ids.find(id => /^grok-4(?:[.-]|$)/.test(id));
-  if (!model) throw new Error("A API xAI não informou um modelo Grok 4 compatível para esta chave.");
-  const response = await fetchModelWithTimeout("https://api.x.ai/v1/chat/completions", {
+
+  const response = await fetchModelWithTimeout("https://api.x.ai/v1/responses", {
     method: "POST",
     headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, max_tokens: 2400, messages: [{ role: "system", content: system }, { role: "user", content: message }] }),
+    body: JSON.stringify({
+      model: "grok-4.7",
+      input: [{ role: "system", content: system }, { role: "user", content: message }],
+      max_output_tokens: 4000,
+      reasoning: { effort: "high" },
+      store: false,
+    }),
   });
-  return readResponse(response, provider);
+  return readResponse(response, provider, "responses");
 }

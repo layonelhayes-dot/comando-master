@@ -31,32 +31,54 @@ describe("STINGER external AI provider adapters", () => {
     expect(body.system).toContain("owner/repo");
   });
 
-  it("uses the documented DeepSeek V4 Pro model through Chat Completions", async () => {
+  it("uses the documented DeepSeek V4 Pro Responses API and hides reasoning items", async () => {
     mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-      choices: [{ message: { content: "Resposta DeepSeek" } }],
+      status: "completed",
+      output: [
+        { type: "reasoning", content: [{ type: "reasoning_text", text: "private reasoning must not leak" }] },
+        { type: "message", content: [{ type: "output_text", text: "Resposta DeepSeek" }] },
+      ],
     }), { status: 200 }));
 
     const answer = await runExternalStingerProvider("deepseek", "deepseek-test-key", "Teste");
 
     expect(answer).toBe("Resposta DeepSeek");
-    expect(String(mockFetch.mock.calls[0][0])).toBe("https://api.deepseek.com/chat/completions");
+    expect(String(mockFetch.mock.calls[0][0])).toBe("https://api.deepseek.com/responses");
     const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
     expect(body.model).toBe("deepseek-v4-pro");
+    expect(body.reasoning.effort).toBe("high");
+    expect(body.safety_check.level).toBe("high");
+    expect(body.store).toBe(false);
+    expect(body.instructions).toContain("comando-master");
   });
 
-  it("discovers an available Grok model before sending a completion request", async () => {
-    mockFetch
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "grok-4.7" }] }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        choices: [{ message: { content: "Resposta Grok" } }],
-      }), { status: 200 }));
+  it("uses Grok 4.7 Responses API with high reasoning effort", async () => {
+    mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({
+      status: "completed",
+      output: [
+        { type: "reasoning", encrypted_content: "opaque-ciphertext" },
+        { type: "message", content: [{ type: "output_text", text: "Resposta Grok" }] },
+      ],
+    }), { status: 200 }));
 
     const answer = await runExternalStingerProvider("xai", "xai-test-key", "Teste");
 
     expect(answer).toBe("Resposta Grok");
-    expect(String(mockFetch.mock.calls[0][0])).toBe("https://api.x.ai/v1/models");
-    expect(String(mockFetch.mock.calls[1][0])).toBe("https://api.x.ai/v1/chat/completions");
-    const body = JSON.parse(String(mockFetch.mock.calls[1][1]?.body));
+    expect(String(mockFetch.mock.calls[0][0])).toBe("https://api.x.ai/v1/responses");
+    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
     expect(body.model).toBe("grok-4.7");
+    expect(body.reasoning.effort).toBe("high");
+    expect(body.store).toBe(false);
+  });
+
+  it("does not expose provider error bodies that could echo request data or credentials", async () => {
+    mockFetch.mockResolvedValueOnce(new Response("invalid key secret-value-must-not-leak", {
+      status: 401,
+      headers: { "request-id": "req-test-123" },
+    }));
+    await expect(runExternalStingerProvider("deepseek", "deepseek-test-key", "Teste"))
+      .rejects.toThrow("DEEPSEEK (401)");
+    await expect(runExternalStingerProvider("deepseek", "deepseek-test-key", "Teste"))
+      .rejects.toThrow("DEEPSEEK (401)");
   });
 });
