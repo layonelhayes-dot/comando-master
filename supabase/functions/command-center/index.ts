@@ -1345,7 +1345,8 @@ Deno.serve(async (req) => {
       const binary = atob(body.imageBase64);
       if (binary.length > 4 * 1024 * 1024) return json({ error: "A imagem excede 4 MB." }, 413);
       const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-      const mimeType = String(body.mimeType);\n      const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/webp" ? "webp" : "png";
+      const mimeType = String(body.mimeType);
+      const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/webp" ? "webp" : "png";
       const form = new FormData();
       form.append("model", "gpt-image-2.5-flare");
       form.append("prompt", body.prompt.trim());
