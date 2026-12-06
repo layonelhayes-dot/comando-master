@@ -123,10 +123,14 @@ export function buildBrowserlessFunction(task: BrowserTask): string {
       } else if (step.action === "upload") {
         const element = await page.$(step.selector);
         if (!element) throw new Error("Campo de upload não encontrado: " + step.selector);
-        const chooserPromise = page.waitForFileChooser();
-        await element.click();
-        const chooser = await chooserPromise;
-        await chooser.accept([{ name: step.filename, mimeType: step.mimeType, buffer: Buffer.from(step.base64, "base64") }]);
+        const fs = await import("node:fs/promises");
+        const path = "/tmp/stinger-upload-" + crypto.randomUUID();
+        try {
+          await fs.writeFile(path, Buffer.from(step.base64, "base64"));
+          await element.uploadFile(path);
+        } finally {
+          await fs.unlink(path).catch(() => undefined);
+        }
         results.push({ action: "upload", filename: step.filename, ok: true });
       } else if (step.action === "wait") {
         await new Promise(resolve => setTimeout(resolve, step.milliseconds));
