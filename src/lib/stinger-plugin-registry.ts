@@ -1,6 +1,9 @@
 export type StingerPluginId =
   | "openai"
   | "gemini"
+  | "anthropic"
+  | "deepseek"
+  | "xai"
   | "github"
   | "supabase"
   | "image-generation"
@@ -15,7 +18,7 @@ export type StingerPluginDefinition = {
   id: StingerPluginId;
   name: string;
   description: string;
-  credentialProvider?: "openai" | "gemini" | "github" | "supabase" | "tavily" | "vercel" | "render" | "browserless";
+  credentialProvider?: "openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "supabase" | "tavily" | "vercel" | "render" | "browserless";
   requiresConfirmation: "never" | "critical-actions-only";
   availability: "implemented" | "planned";
 };
@@ -23,6 +26,9 @@ export type StingerPluginDefinition = {
 export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   { id:"openai", name:"OpenAI", description:"Raciocínio principal e geração de imagens", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"gemini", name:"Google Gemini", description:"Modelo auxiliar e contingência", credentialProvider:"gemini", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"anthropic", name:"Anthropic Claude", description:"Provedor de IA selecionável para conversas e tarefas de raciocínio", credentialProvider:"anthropic", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"deepseek", name:"DeepSeek", description:"Provedor de IA selecionável para conversas e tarefas de raciocínio", credentialProvider:"deepseek", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"xai", name:"xAI Grok", description:"Provedor de IA selecionável para conversas e tarefas de raciocínio", credentialProvider:"xai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"github", name:"GitHub", description:"Criar e consultar repositórios, ler arquivos, Pull Requests e CI", credentialProvider:"github", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"supabase", name:"Supabase", description:"Cofre criptografado e integração de projetos", credentialProvider:"supabase", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"image-generation", name:"Geração de imagens", description:"Criação de imagens no próprio chat usando OpenAI", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
@@ -53,6 +59,9 @@ export const STINGER_PROVIDER_SETUP: Record<StingerCredentialProvider, {
 }> = {
   openai: { name:"OpenAI", url:"https://platform.openai.com/api-keys", instruction:"Entre na sua conta, selecione Create new secret key e copie a chave.", pasteFormat:"OPENAI_API_KEY=sua_chave" },
   gemini: { name:"Google AI Studio", url:"https://aistudio.google.com/app/apikey", instruction:"Selecione Create API key, escolha um projeto e copie a chave.", pasteFormat:"GEMINI_API_KEY=sua_chave" },
+  anthropic: { name:"Anthropic Console", url:"https://console.anthropic.com/settings/keys", instruction:"Crie uma API key no console Anthropic e copie-a.", pasteFormat:"ANTHROPIC_API_KEY=sua_chave" },
+  deepseek: { name:"DeepSeek Platform", url:"https://platform.deepseek.com/api_keys", instruction:"Crie uma API key na plataforma DeepSeek e copie-a.", pasteFormat:"DEEPSEEK_API_KEY=sua_chave" },
+  xai: { name:"xAI Console", url:"https://console.x.ai/", instruction:"Crie uma API key no console xAI e copie-a.", pasteFormat:"XAI_API_KEY=sua_chave" },
   github: { name:"GitHub", url:"https://github.com/settings/personal-access-tokens/new", instruction:"Crie um fine-grained personal access token e conceda somente as permissões necessárias ao repositório.", pasteFormat:"GITHUB_TOKEN=seu_token" },
   supabase: { name:"Supabase", url:"https://supabase.com/dashboard/projects", instruction:"Abra o projeto, entre em Project Settings → API e copie a URL e as chaves necessárias. As credenciais Supabase são vinculadas ao projeto.", pasteFormat:"SUPABASE_URL=https://seu-projeto.supabase.co\nSUPABASE_PUBLISHABLE_KEY=sua_chave_publica\nSUPABASE_SECRET_KEY=sua_chave_secreta" },
   tavily: { name:"Tavily", url:"https://app.tavily.com/home", instruction:"Abra a área de API keys no painel e copie sua chave.", pasteFormat:"TAVILY_API_KEY=sua_chave" },
@@ -70,6 +79,9 @@ export function detectStingerCredentialNeed(request: string): StingerCredentialP
   if (/\bsupabase\b/i.test(request) && /\b(?:conect|configur|integra|consult|banco|tabela|database|projeto|chave|api)\w*/i.test(request)) return "supabase";
   if (/\b(?:navegue|navegar|abra|abrir|acesse|acessar|clique|preencha|formul[aá]rio|browser|upload|download|baixe|baixar|envie|enviar|anexe|anexar)\b/i.test(request) && /https:\/\//i.test(request)) return "browserless";
   if (/\b(?:pesquis|buscar|busque|procure|internet|web|not[ií]cia|fontes|site oficial)\b/i.test(request)) return "tavily";
+  if (/\b(?:usar|use|com|via|modelo)\s+(?:o\s+)?(?:claude|anthropic)\b|\b(?:claude|anthropic)\s+(?:api|modelo|integração|chave)\b/i.test(request)) return "anthropic";
+  if (/\b(?:usar|use|com|via|modelo)\s+(?:o\s+)?deepseek\b|\bdeepseek\s+(?:api|modelo|integração|chave)\b/i.test(request)) return "deepseek";
+  if (/\b(?:usar|use|com|via|modelo)\s+(?:o\s+)?(?:grok|xai)\b|\b(?:grok|xai)\s+(?:api|modelo|integração|chave)\b/i.test(request)) return "xai";
   if (/\b(?:usar|use|com|via|modelo)\s+(?:o\s+)?(?:gemini|google ai)\b|\b(?:gemini|google ai)\s+(?:api|modelo|integração|chave)\b/i.test(request)) return "gemini";
   return null;
 }

@@ -1,4 +1,4 @@
-export type TestableApiProvider = "openai" | "gemini" | "github" | "vercel" | "render";
+export type TestableApiProvider = "openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "vercel" | "render";
 
 export type ProviderHealthRequest = {
   url: string;
@@ -29,6 +29,9 @@ export function buildProviderHealthRequest(
       method: "GET",
       headers: { "x-goog-api-key": apiKey, Accept: "application/json" },
     },
+    anthropic: { url: "https://api.anthropic.com/v1/models?limit=1", method: "GET", headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", Accept: "application/json" } },
+    deepseek: { url: "https://api.deepseek.com/models", method: "GET", headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" } },
+    xai: { url: "https://api.x.ai/v1/models", method: "GET", headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" } },
     github: {
       url: "https://api.github.com/user",
       method: "GET",

@@ -72,6 +72,40 @@ describe("STINGER model API key intake", () => {
     expect(parsed?.sanitizedMessage).not.toContain(key);
   });
 
+  it("recognizes a standalone Anthropic key before generic OpenAI key patterns", () => {
+    const key = "sk-ant-" + "A".repeat(32);
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("anthropic");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
+
+  it("redacts an unlabeled ambiguous sk- key without guessing OpenAI or DeepSeek", () => {
+    const key = "sk-" + "D".repeat(32);
+    const parsed = extractIntegrationCredentials(key);
+    expect(parsed?.provider).toBe("ambiguous");
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+    expect(parsed?.missingFields[0]).toContain("OPENAI_API_KEY");
+    expect(parsed?.missingFields[0]).toContain("DEEPSEEK_API_KEY");
+  });
+
+  it("recognizes and redacts labeled Claude, DeepSeek and xAI keys without confusing DeepSeek with OpenAI", () => {
+    const claudeKey = "sk-ant-" + "A".repeat(32);
+    const claude = extractIntegrationCredentials("ANTHROPIC_API_KEY=" + claudeKey);
+    expect(claude?.provider).toBe("anthropic");
+    expect(claude?.sanitizedMessage).not.toContain(claudeKey);
+
+    const deepseekKey = "sk-" + "D".repeat(32);
+    const deepseek = extractIntegrationCredentials("DEEPSEEK_API_KEY=" + deepseekKey);
+    expect(deepseek?.provider).toBe("deepseek");
+    expect(deepseek?.sanitizedMessage).not.toContain(deepseekKey);
+
+    const xaiKey = "xai-" + "X".repeat(32);
+    const xai = extractIntegrationCredentials("XAI_API_KEY=" + xaiKey);
+    expect(xai?.provider).toBe("xai");
+    expect(xai?.sanitizedMessage).not.toContain(xaiKey);
+  });
+
   it("does not mistake ordinary text for a provider key", () => {
     expect(extractIntegrationCredentials("Quero conectar o GitHub ao STINGER.")).toBeNull();
   });
@@ -111,6 +145,14 @@ describe("STINGER model API key intake", () => {
     expect(render?.provider).toBe("render");
     expect(render?.sanitizedMessage).not.toContain(renderKey);
   });
+
+describe("multi-provider health checks", () => {
+  it("builds read-only probes for Claude, DeepSeek and xAI", () => {
+    expect(buildProviderHealthRequest("anthropic", "test").url).toContain("api.anthropic.com/v1/models");
+    expect(buildProviderHealthRequest("deepseek", "test").url).toBe("https://api.deepseek.com/models");
+    expect(buildProviderHealthRequest("xai", "test").url).toBe("https://api.x.ai/v1/models");
+  });
+});
 
 describe("provider secret provisioning", () => {
   it("maps each supported API credential to its server-side environment name", () => {
@@ -196,9 +238,15 @@ describe("provider secret provisioning", () => {
       vercel: "vercel-admin-token",
       render: "render-admin-token",
       browserless: "browserless-control-token",
+      anthropic: "anthropic-secret",
+      deepseek: "deepseek-secret",
+      xai: "xai-secret",
     })).toEqual([
       { name: "OPENAI_API_KEY", value: "openai-secret" },
       { name: "GEMINI_API_KEY", value: "gemini-secret" },
+      { name: "ANTHROPIC_API_KEY", value: "anthropic-secret" },
+      { name: "DEEPSEEK_API_KEY", value: "deepseek-secret" },
+      { name: "XAI_API_KEY", value: "xai-secret" },
     ]);
   });
 

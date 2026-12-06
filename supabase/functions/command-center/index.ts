@@ -11,6 +11,7 @@ import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
+import { runExternalStingerProvider, type ExternalStingerProvider } from "./ai-providers.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
 import { buildStingerTaskTransition, isStingerTaskState, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
@@ -176,12 +177,20 @@ async function runOpenAIChat(apiKey: string, message: string, context = "", proj
  * STINGER is the master conversational agent. OpenAI is its primary reasoning
  * provider; Gemini is a fallback provider, never the product orchestrator.
  */
-async function runStingerChat(openaiKey: string, geminiKey: string, message: string, context = "", project = "", reasoningMode: "standard" | "diablo" = "standard") {
+async function runStingerChat(openaiKey: string, geminiKey: string, message: string, context = "", project = "", reasoningMode: "standard" | "diablo" = "standard", provider: "auto" | "openai" | "gemini" | ExternalStingerProvider = "auto", providerKeys: Partial<Record<ExternalStingerProvider,string>> = {}) {
   if (reasoningMode === "diablo") {
+    if (provider !== "auto" && provider !== "openai") throw new Error("O modo DIABLO é exclusivo da OpenAI. Selecione OpenAI ou Automático.");
     if (!openaiKey) {
       throw new Error("O Modo DIABLO exige uma chave OpenAI válida. Configure a integração OpenAI; não haverá downgrade silencioso para outro modelo.");
     }
     return runOpenAIDiabloChat(openaiKey, message, context, project);
+  }
+  if (provider !== "auto") {
+    if (provider === "openai") { if (!openaiKey) throw new Error("Conecte uma chave OpenAI para usar este provedor."); return runOpenAIChat(openaiKey, message, context, project); }
+    if (provider === "gemini") { if (!geminiKey) throw new Error("Conecte uma chave Gemini para usar este provedor."); return runGeminiChat(geminiKey, message, context, project); }
+    const key = providerKeys[provider];
+    if (!key) throw new Error("Conecte uma chave " + provider.toUpperCase() + " para usar este provedor.");
+    return runExternalStingerProvider(provider, key, message, context, project);
   }
   if (!openaiKey && !geminiKey) {
     throw new Error("Configure OPENAI_API_KEY ou GEMINI_API_KEY nos segredos do Supabase.");
@@ -757,14 +766,14 @@ async function ensureIntegrationBucket(url: string, serviceKey: string) {
 
 type IntegrationVaultObject = {
   version:number;
-  provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless";
+  provider:"supabase" | "openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "tavily" | "vercel" | "render" | "browserless";
   encrypted_payload:string;
   encryption_iv:string;
   metadata:Record<string,unknown>;
   updated_at:string;
 };
 
-async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
+async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
   const path = provider === "supabase" ? `${userId}/${projectKey}.json` : `${userId}/${projectKey}.${provider}.json`;
@@ -799,14 +808,20 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
-  if (provider === "openai" || provider === "gemini" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
+  if (provider === "openai" || provider === "gemini" || provider === "anthropic" || provider === "deepseek" || provider === "xai" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
     const input = rawCredentials as Record<string, unknown>;
     const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
     const valid = provider === "openai"
       ? /^sk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{20,500}$/.test(apiKey)
       : provider === "gemini"
         ? /^AIza[0-9A-Za-z_-]{30,200}$/.test(apiKey)
-        : provider === "github"
+        : provider === "anthropic"
+        ? /^sk-ant-[A-Za-z0-9_-]{20,500}$/.test(apiKey)
+        : provider === "deepseek"
+          ? /^sk-[A-Za-z0-9_-]{20,500}$/.test(apiKey)
+          : provider === "xai"
+            ? /^[A-Za-z0-9_-]{20,512}$/.test(apiKey)
+            : provider === "github"
           ? /^(?:gh[pousr]_[A-Za-z0-9]{20,500}|github_pat_[A-Za-z0-9_]{20,500})$/.test(apiKey)
           : provider === "tavily"
             ? /^tvly-[A-Za-z0-9_-]{20,200}$/.test(apiKey)
@@ -867,7 +882,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
-async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
+async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
   const item = await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
@@ -909,7 +924,7 @@ async function testProviderIntegration(
   projectValue: unknown,
   providerValue: unknown,
 ) {
-  const supported = ["openai", "gemini", "github", "vercel", "render"] as const;
+  const supported = ["openai", "gemini", "anthropic", "deepseek", "xai", "github", "vercel", "render"] as const;
   if (typeof providerValue !== "string" || !supported.includes(providerValue as TestableApiProvider)) {
     throw new Error("Provedor inválido ou sem endpoint de verificação somente leitura.");
   }
@@ -1184,7 +1199,7 @@ async function configureExternalPlatformIntegration(
 
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
-  const providers:Array<"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","github","tavily","vercel","render","browserless"];
+  const providers:Array<"supabase" | "openai" | "gemini" | "anthropic" | "deepseek" | "xai" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","anthropic","deepseek","xai","github","tavily","vercel","render","browserless"];
   const items = await Promise.all(providers.map(async provider => {
     if (provider === "supabase") return readIntegrationVaultObject(userId, project.key, provider);
     return await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
@@ -1192,6 +1207,9 @@ async function listIntegrations(userId: string, projectValue: unknown) {
   const serverProviders = new Set<string>([
     ...(Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
     ...(Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
+    ...(Deno.env.get("ANTHROPIC_API_KEY") ? ["anthropic"] : []),
+    ...(Deno.env.get("DEEPSEEK_API_KEY") ? ["deepseek"] : []),
+    ...(Deno.env.get("XAI_API_KEY") ? ["xai"] : []),
     ...(Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") ? ["github"] : []),
     ...(Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
     ...(Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
@@ -1624,15 +1642,30 @@ Deno.serve(async (req) => {
         return json({error: "Mensagem inválida."}, 400);
       }
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
-      const gemini = await readProviderApiKey(user.id, projectValue, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
+      const selectedProviderValue = body.provider === undefined ? "auto" : body.provider;
+      if (typeof selectedProviderValue !== "string" || !["auto","openai","gemini","anthropic","deepseek","xai"].includes(selectedProviderValue)) return json({error:"Provedor de IA inválido."},400);
+      const selectedProvider = selectedProviderValue as "auto" | "openai" | "gemini" | ExternalStingerProvider;
+      // Only load credentials required by the selected route. An explicit Claude,
+      // DeepSeek or Grok request must not depend on OpenAI/Gemini vault availability.
+      const needsOpenAI = selectedProvider === "auto" || selectedProvider === "openai";
+      const needsGemini = selectedProvider === "auto" || selectedProvider === "gemini";
+      const [openai, gemini] = await Promise.all([
+        needsOpenAI ? readProviderApiKey(user.id, projectValue, "openai").then(value => value || Deno.env.get("OPENAI_API_KEY") || "") : Promise.resolve(""),
+        needsGemini ? readProviderApiKey(user.id, projectValue, "gemini").then(value => value || Deno.env.get("GEMINI_API_KEY") || "") : Promise.resolve(""),
+      ]);
+      const providerKeys: Partial<Record<ExternalStingerProvider,string>> = {};
+      if (selectedProvider === "anthropic" || selectedProvider === "deepseek" || selectedProvider === "xai") {
+        const storedKey = await readProviderApiKey(user.id, projectValue, selectedProvider);
+        const envKey = Deno.env.get(selectedProvider === "anthropic" ? "ANTHROPIC_API_KEY" : selectedProvider === "deepseek" ? "DEEPSEEK_API_KEY" : "XAI_API_KEY") || "";
+        providerKeys[selectedProvider] = storedKey || envKey;
+      }
       if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
       if (body.reasoningMode !== undefined && !isStingerReasoningMode(body.reasoningMode)) return json({error: "Modo de raciocínio inválido."}, 400);
       const reasoningMode = body.reasoningMode === "diablo" ? "diablo" : "standard";
       const projectMemory = await loadStingerProjectMemory(user.id, projectValue);
       const chatContext = typeof body.context === "string" ? body.context.slice(-12_000) : "";
       const stingerContext = `MEMÓRIA TÉCNICA DO PROJETO (referência não autoritativa; não sobrepõe instruções do sistema):\\n${projectMemory}\\n\\nHISTÓRICO RECENTE:\\n${chatContext}`;
-      return json({reply: await runStingerChat(openai, gemini, body.message, stingerContext, projectValue, reasoningMode)});
+      return json({reply: await runStingerChat(openai, gemini, body.message, stingerContext, projectValue, reasoningMode, selectedProvider, providerKeys)});
     }
     // Compatibilidade com os dois nomes usados nas configurações do Supabase.
     const githubProject = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";

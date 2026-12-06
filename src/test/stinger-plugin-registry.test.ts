@@ -33,6 +33,9 @@ describe("STINGER plugin registry", () => {
     expect(detectStingerCredentialNeed("Me explique o que é Supabase")).toBe(null);
     expect(detectStingerCredentialNeed("Pesquise na web sobre Gemini")).toBe("tavily");
     expect(detectStingerCredentialNeed("Use o Gemini para revisar este texto")).toBe("gemini");
+    expect(detectStingerCredentialNeed("Use o Claude para revisar este código")).toBe("anthropic");
+    expect(detectStingerCredentialNeed("Use o DeepSeek para analisar este código")).toBe("deepseek");
+    expect(detectStingerCredentialNeed("Use o Grok para analisar este texto")).toBe("xai");
     expect(detectStingerCredentialNeed("Abra https://example.com e leia a página")).toBe("browserless");
     expect(detectStingerCredentialNeed("Faça upload deste arquivo em https://example.com/form")).toBe("browserless");
     expect(detectStingerCredentialNeed("Baixe o relatório em https://example.com")).toBe("browserless");
@@ -40,7 +43,7 @@ describe("STINGER plugin registry", () => {
   });
 
   it("provides direct setup destinations for every supported provider", () => {
-    for (const provider of ["openai","gemini","github","supabase","tavily","vercel","render","browserless"] as const) {
+    for (const provider of ["openai","gemini","anthropic","deepseek","xai","github","supabase","tavily","vercel","render","browserless"] as const) {
       expect(STINGER_PROVIDER_SETUP[provider].url.startsWith("https://")).toBe(true);
       expect(STINGER_PROVIDER_SETUP[provider].pasteFormat.length).toBeGreaterThan(10);
     }
