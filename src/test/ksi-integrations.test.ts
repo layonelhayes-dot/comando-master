@@ -213,9 +213,15 @@ describe("provider secret provisioning", () => {
       vercel: "vercel-admin-token",
       render: "render-admin-token",
       browserless: "browserless-control-token",
+      anthropic: "anthropic-secret",
+      deepseek: "deepseek-secret",
+      xai: "xai-secret",
     })).toEqual([
       { name: "OPENAI_API_KEY", value: "openai-secret" },
       { name: "GEMINI_API_KEY", value: "gemini-secret" },
+      { name: "ANTHROPIC_API_KEY", value: "anthropic-secret" },
+      { name: "DEEPSEEK_API_KEY", value: "deepseek-secret" },
+      { name: "XAI_API_KEY", value: "xai-secret" },
     ]);
   });
 
