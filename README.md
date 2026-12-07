@@ -28,7 +28,7 @@ Cada repositório deve manter seu próprio contexto e histórico compartilhado e
 - A retomada STINGER é parcial: checkpoints após criação do commit permitem reconciliar branch e Pull Request; etapas anteriores ainda podem precisar ser repetidas.
 - Histórico offline preserva divergências locais, mas a sincronização entre dispositivos ainda precisa de compare-and-swap/transação no banco.
 - As tabelas de tarefas, memória e chats por repositório precisam ser ativadas pelo fluxo de schema gerenciado pelo Lovable. A existência de migrations na branch não significa que estejam aplicadas no Supabase ativo.
-- Identificadores de modelos e contratos de provedores precisam de validação documental atual e chamadas reais antes de serem considerados operacionais.
+- IDs de modelo foram conferidos nas documentações públicas atuais dos provedores; chamadas reais autenticadas ainda são necessárias para comprovar disponibilidade na conta e compatibilidade operacional.
 - O catálogo de plugins não deve ser confundido com um runtime dinâmico de plugins isolados.
 - O worker contínuo hospedado foi deliberadamente adiado. Não há promessa de execução autônoma com a KSI fechada.
 
