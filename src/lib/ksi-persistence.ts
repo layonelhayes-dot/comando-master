@@ -225,3 +225,84 @@ export async function flushKsiOutbox(): Promise<boolean> {
 }
 export async function getKsiPendingSyncCount(): Promise<number> { return (await readOutbox()).length; }
 export async function syncKsiSnapshot(snapshot: KsiSnapshot): Promise<boolean> { await enqueueSnapshot(snapshot); return flushKsiOutbox(); }
+
+
+export type KsiDurableChatMessage = { role: "user" | "assistant"; text: string; agent?: string };
+
+/** Load the complete cloud history for one repository, in stable message order. */
+export async function loadKsiProjectChat(repository: string): Promise<KsiDurableChatMessage[]> {
+  if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository.split("/").some(part => part === "." || part === "..")) {
+    throw new Error("Repositório inválido para recuperar o histórico.");
+  }
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError || !auth.user) return [];
+  const { data: chat, error: chatError } = await supabase
+    .from("ksi_project_chats")
+    .select("id")
+    .eq("user_id", auth.user.id)
+    .eq("repository", repository)
+    .maybeSingle();
+  if (chatError) throw new Error("Não foi possível consultar o chat persistente do repositório.");
+  if (!chat) return [];
+
+  const messages: KsiDurableChatMessage[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from("ksi_project_chat_messages")
+      .select("role,body,agent")
+      .eq("chat_id", chat.id)
+      .eq("user_id", auth.user.id)
+      .eq("repository", repository)
+      .order("ordinal", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error("Não foi possível carregar o histórico completo do repositório.");
+    for (const row of data ?? []) {
+      if ((row.role === "user" || row.role === "assistant") && typeof row.body === "string") {
+        messages.push({ role: row.role, text: row.body, ...(typeof row.agent === "string" ? { agent: row.agent } : {}) });
+      }
+    }
+    if (!data || data.length < pageSize) break;
+  }
+  return messages;
+}
+
+/** Upsert the full visible transcript by ordinal; repeated saves are idempotent. */
+export async function saveKsiProjectChat(repository: string, messages: KsiDurableChatMessage[]): Promise<boolean> {
+  if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository.split("/").some(part => part === "." || part === "..")) {
+    throw new Error("Repositório inválido para salvar o histórico.");
+  }
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError || !auth.user) return false;
+  const now = new Date().toISOString();
+  const { data: chat, error: chatError } = await supabase
+    .from("ksi_project_chats")
+    .upsert({
+      user_id: auth.user.id,
+      repository,
+      title: messages.find(message => message.role === "user")?.text.slice(0, 120) ?? "",
+      updated_at: now,
+      last_message_at: messages.length ? now : null,
+    }, { onConflict: "user_id,repository" })
+    .select("id")
+    .single();
+  if (chatError || !chat) throw new Error("Não foi possível salvar o chat persistente do repositório.");
+
+  const pageSize = 100;
+  for (let offset = 0; offset < messages.length; offset += pageSize) {
+    const rows = messages.slice(offset, offset + pageSize).map((message, index) => ({
+      chat_id: chat.id,
+      user_id: auth.user.id,
+      repository,
+      ordinal: offset + index,
+      role: message.role,
+      body: message.text.slice(0, 8000),
+      agent: message.agent?.slice(0, 100) ?? null,
+    }));
+    const { error } = await supabase
+      .from("ksi_project_chat_messages")
+      .upsert(rows, { onConflict: "chat_id,ordinal" });
+    if (error) throw new Error("Não foi possível persistir todas as mensagens do repositório.");
+  }
+  return true;
+}
