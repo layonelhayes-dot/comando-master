@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Hammer, Loader2, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { validateKsiProjectBuildRequest } from "@/lib/ks-c/builds";
+import { reauthenticateKsiUser } from "@/lib/ksi-critical-auth";
 
 export const Route = createFileRoute("/ks-c-builder")({ component: KsicBuilderPage });
 
@@ -248,20 +249,9 @@ function KsicBuilderPage() {
     setCriticalConfirmBusy(true);
     setCriticalConfirmError("");
     try {
-      const { data: current, error: currentError } = await supabase.auth.getUser();
-      if (currentError) throw currentError;
-      if (!current.user?.email) throw new Error("Não foi possível identificar a conta KSI autenticada.");
-
       // Signing in again refreshes auth_time. The backend independently checks
       // the JWT age and the explicit confirmedCritical flag before dispatch.
-      const { data: reauthenticated, error: reauthError } = await supabase.auth.signInWithPassword({
-        email: current.user.email,
-        password: reauthPassword,
-      });
-      if (reauthError) throw new Error("Reautenticação não concluída. Confira sua senha e tente novamente.");
-      if (!reauthenticated.session || reauthenticated.user?.id !== current.user.id) {
-        throw new Error("A reautenticação não corresponde à conta KSI atual.");
-      }
+      await reauthenticateKsiUser(supabase.auth, reauthPassword);
 
       const selectedBuild = criticalBuildMode;
       setCriticalBuildMode(null);
