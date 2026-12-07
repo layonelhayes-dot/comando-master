@@ -14,7 +14,7 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { runExternalStingerProvider, type ExternalStingerProvider } from "./ai-providers.ts";
 import { hasCriticalConfirmation, hasRecentAuthentication, requiresCriticalConfirmation } from "./operation-policy.ts";
-import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskRunnable, isStingerTaskState, normalizeStingerTaskProvider, parseStingerCommitCheckpoint, resolveStingerTaskProvider, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput, type StingerEngineeringProvider } from "./task-orchestration.ts";
+import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, hasStingerTaskAttemptsRemaining, isStingerTaskRunnable, isStingerTaskState, normalizeStingerTaskProvider, parseStingerCommitCheckpoint, resolveStingerTaskProvider, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput, type StingerEngineeringProvider } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -1699,7 +1699,26 @@ Deno.serve(async (req) => {
       if (!isStingerTaskRunnable(current.data.state, current.data.available_at, now.getTime(), current.data.lease_until)) {
         return json({ error: "A tarefa não está disponível para execução. Aguarde o prazo de nova tentativa ou atualize o painel." }, 409);
       }
-      const attempt = Number(current.data.attempts ?? 0) + 1;
+      const currentAttempts = Number(current.data.attempts ?? 0);
+      if (!hasStingerTaskAttemptsRemaining(currentAttempts, current.data.max_attempts)) {
+        const failedAt = now.toISOString();
+        const previousEvidence = current.data.evidence && typeof current.data.evidence === "object" && !Array.isArray(current.data.evidence)
+          ? current.data.evidence as Record<string, unknown> : {};
+        const exhausted = await membershipClient.from("stinger_tasks").update({
+          state: "failed",
+          step: "max_attempts_reached",
+          evidence: { ...previousEvidence, error: "A tarefa atingiu o limite máximo de tentativas." },
+          lease_until: null,
+          updated_at: failedAt,
+        }).eq("id", body.taskId).eq("user_id", user.id)
+          .eq("state", current.data.state).eq("attempts", currentAttempts)
+          .eq("updated_at", current.data.updated_at)
+          .select("id").maybeSingle();
+        if (exhausted.error) throw new Error("Não foi possível finalizar a tarefa que atingiu o limite de tentativas.");
+        if (!exhausted.data) return json({ error: "A tarefa mudou em paralelo. Atualize o painel." }, 409);
+        return json({ error: "Limite de tentativas atingido. Use TENTAR NOVAMENTE para reiniciar a contagem." }, 409);
+      }
+      const attempt = currentAttempts + 1;
       const leaseUntil = new Date(now.getTime() + 120_000).toISOString();
       const claimed = await membershipClient.from("stinger_tasks").update({
         state: "running",
