@@ -65,7 +65,7 @@ export async function runExternalStingerProvider(
     const response = await fetchModelWithTimeout("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "claude-sonnet-5", max_tokens: Math.min(8192, Math.max(256, maxOutputTokens)), system, messages: [{ role: "user", content: message }] }),
+      body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: Math.min(8192, Math.max(256, maxOutputTokens)), system, messages: [{ role: "user", content: message }] }),
     });
     return readResponse(response, provider, "anthropic");
   }
