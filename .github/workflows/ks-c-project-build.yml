@@ -129,6 +129,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: prepare-source
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -184,7 +185,7 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build Capacitor Android project
+      - name: Build Capacitor Android project as an unprivileged user
         env:
           SOURCE_PATH: ${{ needs.prepare-source.outputs.source_path }}
           SOURCE_REPOSITORY: ${{ needs.prepare-source.outputs.source_repository }}
@@ -193,13 +194,60 @@ jobs:
           APPLICATION_ID: ${{ needs.prepare-source.outputs.application_id }}
         run: |
           set -euo pipefail
-          python3 ksc/ks-c/scripts/build_capacitor_android.py \
-            --root "source/$SOURCE_PATH" \
-            --repository "$SOURCE_REPOSITORY" \
-            --commit-sha "$SOURCE_COMMIT_SHA" \
-            --app-name "$APP_NAME" \
-            --app-id "$APPLICATION_ID" \
-            --output-dir "$GITHUB_WORKSPACE/output"
+
+          # Keep trusted build tools outside the project tree and read-only.
+          TRUSTED_TOOLS="/opt/ks-c-trusted-tools"
+          BUILD_TOOLS="/opt/ks-c-build-tools"
+          BUILD_USER="ks-c-builder"
+          BUILD_HOME="/opt/ks-c-builder-home"
+          sudo install -d -o root -g root -m 755 "$TRUSTED_TOOLS" "$BUILD_TOOLS"
+          sudo cp -a ksc/ks-c/scripts/. "$TRUSTED_TOOLS/"
+          sudo chown -R root:root "$TRUSTED_TOOLS"
+          sudo chmod -R a-w, a+rX "$TRUSTED_TOOLS"
+          rm -rf ksc
+
+          # A separate UID prevents build code from reading the runner user's
+          # process environment and its private home directory.
+          sudo useradd --system --create-home --home-dir "$BUILD_HOME" --shell /usr/sbin/nologin "$BUILD_USER"
+          sudo chown -R "$BUILD_USER:$BUILD_USER" "$GITHUB_WORKSPACE/source"
+          sudo install -d -o "$BUILD_USER" -g "$BUILD_USER" -m 755 "$GITHUB_WORKSPACE/output" "$BUILD_HOME"
+
+          NODE_BIN_DIR="$(dirname "$(command -v node)")"
+          BUN_BIN="$(command -v bun)"
+          GRADLE_BIN="$(readlink -f "$(command -v gradle)")"
+          GRADLE_SOURCE="$(dirname "$(dirname "$GRADLE_BIN")")"
+          test -x "$BUN_BIN"
+          test -x "$GRADLE_BIN"
+          if [ -d "$GRADLE_SOURCE/lib" ]; then
+            sudo cp -a "$GRADLE_SOURCE" "$BUILD_TOOLS/gradle"
+            sudo chown -R root:root "$BUILD_TOOLS/gradle"
+            sudo chmod -R a-w, a+rX "$BUILD_TOOLS/gradle"
+            GRADLE_PATH="$BUILD_TOOLS/gradle/bin"
+            GRADLE_HOME_FOR_BUILD="$BUILD_TOOLS/gradle"
+          else
+            GRADLE_PATH="$(dirname "$GRADLE_BIN")"
+            GRADLE_HOME_FOR_BUILD=""
+          fi
+          sudo install -m 0755 "$BUN_BIN" "$BUILD_TOOLS/bun"
+
+          BUILD_PATH="$BUILD_TOOLS:$GRADLE_PATH:$NODE_BIN_DIR:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:/usr/local/bin:/usr/bin:/bin"
+          sudo -u "$BUILD_USER" env -i \
+            PATH="$BUILD_PATH" \
+            HOME="$BUILD_HOME" \
+            USER="$BUILD_USER" \
+            LOGNAME="$BUILD_USER" \
+            CI=true \
+            ANDROID_HOME="$ANDROID_HOME" \
+            ANDROID_SDK_ROOT="$ANDROID_HOME" \
+            JAVA_HOME="$JAVA_HOME" \
+            GRADLE_HOME="$GRADLE_HOME_FOR_BUILD" \
+            python3 "$TRUSTED_TOOLS/build_capacitor_android.py" \
+              --root "$GITHUB_WORKSPACE/source/$SOURCE_PATH" \
+              --repository "$SOURCE_REPOSITORY" \
+              --commit-sha "$SOURCE_COMMIT_SHA" \
+              --app-name "$APP_NAME" \
+              --app-id "$APPLICATION_ID" \
+              --output-dir "$GITHUB_WORKSPACE/output"
 
       - name: Publish APK and provenance
         uses: actions/upload-artifact@v4
