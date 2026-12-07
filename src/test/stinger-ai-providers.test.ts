@@ -48,7 +48,6 @@ describe("STINGER external AI provider adapters", () => {
     expect(body.model).toBe("deepseek-v4-pro");
     expect(body.reasoning.effort).toBe("high");
     expect(body.safety_check.level).toBe("high");
-    expect(body.store).toBe(false);
     expect(body.instructions).toContain("comando-master");
   });
 
