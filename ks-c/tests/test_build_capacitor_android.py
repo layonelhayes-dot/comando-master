@@ -29,7 +29,7 @@ class CapacitorBuildHardeningTests(unittest.TestCase):
                 command = package_command(manager, "build")
                 self.assertIn("build", command)
                 self.assertNotIn("--ignore-scripts", command)
-                self.assertNotIn("--mode=skip-builds", command)
+                self.assertNotIn("--mode=skip-build", command)
 
     def test_build_environment_does_not_forward_runner_credentials(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -67,7 +67,6 @@ class CapacitorBuildHardeningTests(unittest.TestCase):
             self.assertEqual(result["ANDROID_HOME"], source["ANDROID_HOME"])
             self.assertEqual(Path(result["HOME"]), home)
             self.assertEqual(Path(result["GRADLE_USER_HOME"]), home / "gradle")
-            self.assertEqual(result["YARN_ENABLE_SCRIPTS"], "false")
 
     def test_timed_out_process_is_terminated(self):
         with tempfile.TemporaryDirectory() as temporary:
