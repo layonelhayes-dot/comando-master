@@ -73,6 +73,7 @@ describe("STINGER durable task contracts", () => {
   it("allows foreground execution only for queued tasks and due retries", () => {
     const now = Date.parse("2026-12-06T12:00:00.000Z");
     expect(isStingerTaskRunnable("queued", null, now)).toBe(true);
+    expect(isStingerTaskRunnable("checkpointed", null, now)).toBe(true);
     expect(isStingerTaskRunnable("retry_wait", "2026-12-06T11:59:00.000Z", now)).toBe(true);
     expect(isStingerTaskRunnable("retry_wait", "2026-12-06T12:01:00.000Z", now)).toBe(false);
     expect(isStingerTaskRunnable("retry_wait", "invalid", now)).toBe(false);
