@@ -257,7 +257,7 @@ export function KsiApp() {
 
   useEffect(() => {
     let active = true;
-    void loadKsiSnapshot().then((snapshot) => {
+    void loadKsiSnapshot().then(async (snapshot) => {
       if (!active) return;
       if (snapshot) {
         setMode(snapshot.mode);
