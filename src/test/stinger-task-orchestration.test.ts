@@ -8,6 +8,7 @@ import {
   validateStingerCheckpoint,
   validateStingerTaskInput,
   normalizeStingerTaskProvider,
+  parseStingerCommitCheckpoint,
   resolveStingerTaskProvider,
 } from "../../supabase/functions/command-center/task-orchestration";
 
@@ -73,6 +74,23 @@ describe("STINGER durable task contracts", () => {
     expect(canTransitionStingerTask("completed", "running")).toBe(false);
     expect(buildStingerTaskTransition("running", "checkpointed")).toBe("checkpointed");
     expect(() => buildStingerTaskTransition("completed", "running")).toThrow("Transição");
+  });
+
+  it("recognizes only a valid commit-created checkpoint for safe publication resume", () => {
+    const sha = "A".repeat(40);
+    expect(parseStingerCommitCheckpoint({
+      stage: "commit_created",
+      commitSha: sha,
+      changedFiles: ["src/index.ts", "src/index.test.ts"],
+    })).toEqual({
+      commitSha: "a".repeat(40),
+      changedFiles: ["src/index.ts", "src/index.test.ts"],
+    });
+
+    expect(parseStingerCommitCheckpoint({ stage: "files_validated", commitSha: sha, changedFiles: [] })).toBeNull();
+    expect(parseStingerCommitCheckpoint({ stage: "commit_created", commitSha: "main", changedFiles: [] })).toBeNull();
+    expect(parseStingerCommitCheckpoint({ stage: "commit_created", commitSha: sha, changedFiles: ["x".repeat(241)] })).toBeNull();
+    expect(parseStingerCommitCheckpoint(null)).toBeNull();
   });
 
   it("rejects secret-shaped checkpoint keys and oversized checkpoints", () => {
