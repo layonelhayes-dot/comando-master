@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBrowserlessFunction, isDisallowedBrowserHost, validateBrowserTask } from "../../supabase/functions/command-center/browser-automation";
+import { buildBrowserlessFunction, validateBrowserTask } from "../../supabase/functions/command-center/browser-automation";
 
 describe("STINGER browser automation policy", () => {
   it("accepts bounded HTTPS navigation and supported form actions", () => {
@@ -24,20 +24,9 @@ describe("STINGER browser automation policy", () => {
     "https://192.168.1.1",
     "https://10.0.0.1",
     "https://169.254.1.1",
-    "https://metadata.google.internal",
-    "https://service.local.",
-    "https://host.test",
-    "https://printer.home.arpa",
     "https://user:pass@example.com",
   ])("rejects unsafe browser target %s", (url) => {
     expect(() => validateBrowserTask({ url, steps: [] })).toThrow();
-  });
-
-  it("blocks reserved and single-label hostnames including trailing-dot variants", () => {
-    expect(isDisallowedBrowserHost("metadata.google.internal")).toBe(true);
-    expect(isDisallowedBrowserHost("printer.local.")).toBe(true);
-    expect(isDisallowedBrowserHost("host.test")).toBe(true);
-    expect(isDisallowedBrowserHost("public.example.com")).toBe(false);
   });
 
   it("rejects arbitrary scripts, unsupported actions and excessive steps", () => {

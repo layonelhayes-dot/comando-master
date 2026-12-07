@@ -13,10 +13,10 @@ export type BrowserTask = { url: string; steps: BrowserStep[] };
 const RESERVED_HOST_SUFFIXES = [".localhost", ".local", ".internal", ".test", ".example", ".invalid", ".onion", ".home.arpa", ".lan"];
 
 export function isDisallowedBrowserHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   return !host || host === "localhost" || !host.includes(".") ||
     RESERVED_HOST_SUFFIXES.some(suffix => host.endsWith(suffix)) ||
-    /^(?:0|10|127|169\\.254|192\\.168|172\\.(?:1[6-9]|2\\d|3[01]))\\./.test(host) ||
+    /^(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./.test(host) ||
     /^[0-9.]+$/.test(host) || host.includes(":");
 }
 
@@ -26,7 +26,7 @@ export function validateBrowserTask(input: unknown): BrowserTask {
   if (typeof task.url !== "string" || task.url.length > 2048) throw new Error("Informe uma URL HTTPS válida.");
   let url: URL;
   try { url = new URL(task.url); } catch { throw new Error("URL inválida."); }
-  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (url.protocol !== "https:" || url.username || url.password || isDisallowedBrowserHost(host)) {
     throw new Error("O navegador aceita somente endereços HTTPS públicos, sem credenciais embutidas.");
   }
