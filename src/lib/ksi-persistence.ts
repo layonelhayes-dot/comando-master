@@ -314,8 +314,22 @@ export function mergeKsiProjectChatHistory(
   local: KsiDurableChatMessage[],
 ): KsiDurableChatMessage[] {
   if (!remote.length) return [...local];
+  if (!local.length) return [...remote];
   const same = (left: KsiDurableChatMessage, right: KsiDurableChatMessage) =>
     left.role === right.role && left.text === right.text && (left.agent ?? "") === (right.agent ?? "");
+  const containsTranscript = (container: KsiDurableChatMessage[], candidate: KsiDurableChatMessage[]) => {
+    if (candidate.length > container.length) return false;
+    for (let start = 0; start <= container.length - candidate.length; start++) {
+      if (candidate.every((message, index) => same(message, container[start + index]))) return true;
+    }
+    return false;
+  };
+
+  // One transcript may simply be an older contiguous snapshot of the other.
+  // In that case keep the longer source without manufacturing a conflict.
+  if (containsTranscript(remote, local)) return [...remote];
+  if (containsTranscript(local, remote)) return [...local];
+
   const maximumOverlap = Math.min(remote.length, local.length);
   for (let overlap = maximumOverlap; overlap > 0; overlap--) {
     const remoteTail = remote.slice(-overlap);
@@ -323,9 +337,23 @@ export function mergeKsiProjectChatHistory(
       return [...remote, ...local.slice(overlap)];
     }
   }
-  // With no provable common boundary, prefer the remote transcript over a
-  // potentially stale offline snapshot; this avoids duplicating old history.
-  return [...remote];
+
+  // If there is no provable sequential boundary, preserve both branches of
+  // the conversation. Never silently discard offline messages; mark the
+  // divergence so a person can identify the point where the histories split.
+  let commonPrefix = 0;
+  while (commonPrefix < maximumOverlap && same(remote[commonPrefix], local[commonPrefix])) {
+    commonPrefix++;
+  }
+  return [
+    ...remote,
+    {
+      role: "assistant",
+      agent: "KSI — CONFLITO DE SINCRONIZAÇÃO",
+      text: "O histórico local e o remoto divergiram e não possuem uma sequência comum comprovável. A cópia local foi preservada abaixo para evitar perda de mensagens.",
+    },
+    ...local.slice(commonPrefix),
+  ];
 }
 
 /** Reconcile the active local transcript after connectivity returns. */
