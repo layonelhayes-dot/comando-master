@@ -614,7 +614,7 @@ A branch principal não foi alterada automaticamente.`,
       `/repos/${repo.repository}/pulls`, {
         method: "POST",
         body: JSON.stringify({
-          title: `STINGER: retomada da tarefa ${taskId.slice(0,8)}`,
+          title: `STINGER: retomada da tarefa ${taskBranch.replace("ksi/stinger-task-", "").slice(0,8)}`,
           head: taskBranch,
           base: repo.branch,
           body: `## Tarefa retomada pelo STINGER
