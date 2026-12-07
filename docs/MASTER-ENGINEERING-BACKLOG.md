@@ -105,3 +105,11 @@ This is the persistent execution register. It records remaining work, acceptance
 ## Lovable-managed schema handoff
 
 Schema changes are intentionally blocked from STINGER-generated patches. The exact activation plan and owner-only RLS requirements are recorded in docs/LOVABLE-SCHEMA-ACTIVATION.md. Do not edit or apply SQL migrations directly from the engineering agent.
+
+
+## Status snapshot — commit 2914e49 and subsequent strict-mode change
+
+- **Implemented in code:** fixed mode routing; backend no longer calls Gemini in Analisar; Criar requires a successful non-empty Gemini review before ChatGPT synthesis; owner UUID gate on authenticated actions and internal task execution; high/critical Security Guard blocking; reserved browser hostname blocking; STINGER cannot read, create or edit Lovable-managed migration directories.
+- **Automated validation:** commit 2914e494 passed all three CI jobs (web tests/build, Edge Function type-check and Android standalone template build). The strict Gemini requirement in the next commit requires a fresh CI run.
+- **Partial:** task checkpoints resume commit/PR publication but not all pre-commit stages; browser hostname checks do not replace network egress isolation; Android template build is not a real external-project build; task/chat memory integration remains blocked on schema.
+- **External blockers:** Lovable schema activation and owner-only RLS; KSI_OWNER_USER_ID secret and owner role assignment; live provider credentials/model validation; real Capacitor project and physical devices; Apple signing and Windows packaging.

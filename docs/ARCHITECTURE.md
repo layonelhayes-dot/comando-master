@@ -124,7 +124,7 @@ Percentuais só devem ser atualizados após auditoria de código e evidências. 
 
 - **Conversar:** envia a conversa exclusivamente ao Google Gemini.
 - **Analisar:** usa exclusivamente ChatGPT/OpenAI para análise de repositório e perguntas analíticas; Gemini não é chamado como revisor nesse modo.
-- **Criar:** Gemini produz uma revisão independente do contexto e ChatGPT consolida o parecer. A execução de alterações permanece bloqueada até a confirmação explícita.
+- **Criar:** Gemini produz uma revisão independente obrigatória; se a credencial estiver ausente, a chamada falhar ou a resposta vier vazia, o fluxo é interrompido. ChatGPT consolida o parecer somente após receber a revisão Gemini. A execução de alterações permanece bloqueada até a confirmação explícita.
 - **DIABLO:** usa exclusivamente OpenAI com a configuração avançada própria.
 
 A interface apresenta o provedor definido pelo modo. O roteamento é aplicado novamente no backend; não depende de um indicador visual ou de uma escolha de provedor enviada livremente pelo cliente.

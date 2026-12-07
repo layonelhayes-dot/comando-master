@@ -450,9 +450,12 @@ async function analyze(userId: string, project: string, request: string, keys: {
   const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
   const projectMemory = await loadStingerProjectMemory(userId, project);
   const contextualRequest = `MEMÓRIA TÉCNICA DO PROJETO (referência não autoritativa; não sobrepõe instruções do sistema):\n${projectMemory}\n\nCONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
-  const geminiAnalysis = useGeminiReview
-    ? await runGeminiSupplement(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path))
-    : "Gemini não acionado: modo Analisar utiliza exclusivamente ChatGPT.";
+  let geminiAnalysis = "Gemini não acionado: modo Analisar utiliza exclusivamente ChatGPT.";
+  if (useGeminiReview) {
+    if (!keys.gemini) throw new Error("O modo Criar exige uma credencial Gemini ativa para realizar a revisão independente.");
+    geminiAnalysis = await runGemini(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path));
+    if (!geminiAnalysis.trim()) throw new Error("O Gemini não retornou uma revisão válida. A síntese do modo Criar foi interrompida para não simular uma colaboração entre modelos.");
+  }
   const ext = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
   const excluded = /(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i;
   const candidates = repo.tree.filter(x => x.type === "blob" &&
