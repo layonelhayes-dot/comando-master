@@ -1686,6 +1686,59 @@ Deno.serve(async (req) => {
       if (result.error) throw new Error("Não foi possível consultar as tarefas.");
       return json({ tasks: result.data ?? [] });
     }
+    if (action === "task-run") {
+      if (typeof body.taskId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.taskId)) {
+        return json({ error: "Identificador de tarefa inválido." }, 400);
+      }
+      const current = await membershipClient.from("stinger_tasks").select("*")
+        .eq("id", body.taskId).eq("user_id", user.id).maybeSingle();
+      if (current.error) throw new Error("Não foi possível consultar a tarefa.");
+      if (!current.data) return json({ error: "Tarefa não encontrada." }, 404);
+      if (current.data.state === "completed") return json({ task: current.data, reused: true });
+      if (current.data.state !== "queued" && current.data.state !== "retry_wait") {
+        return json({ error: "A tarefa não está disponível para execução. Atualize o painel e tente novamente." }, 409);
+      }
+      const now = new Date();
+      if (current.data.state === "retry_wait" && current.data.available_at &&
+          Date.parse(current.data.available_at) > now.getTime()) {
+        return json({ error: "O intervalo de espera para nova tentativa ainda não terminou." }, 409);
+      }
+      const attempt = Number(current.data.attempts ?? 0) + 1;
+      const leaseUntil = new Date(now.getTime() + 120_000).toISOString();
+      const claimed = await membershipClient.from("stinger_tasks").update({
+        state: "running",
+        step: "starting",
+        attempts: attempt,
+        lease_until: leaseUntil,
+        updated_at: now.toISOString(),
+      }).eq("id", body.taskId).eq("user_id", user.id)
+        .eq("state", current.data.state).eq("attempts", current.data.attempts)
+        .eq("updated_at", current.data.updated_at)
+        .select("id").maybeSingle();
+      if (claimed.error) throw new Error("Não foi possível iniciar a tarefa.");
+      if (!claimed.data) return json({ error: "A tarefa foi alterada em paralelo. Atualize e tente novamente." }, 409);
+
+      // Foreground execution uses the existing Edge Function and Supabase plan.
+      // A short lease is renewed while this user-initiated request is active;
+      // no continuously hosted worker or polling service is required.
+      const heartbeat = setInterval(() => {
+        const heartbeatAt = new Date();
+        void membershipClient.from("stinger_tasks").update({
+          lease_until: new Date(heartbeatAt.getTime() + 120_000).toISOString(),
+          updated_at: heartbeatAt.toISOString(),
+        }).eq("id", body.taskId).eq("user_id", user.id)
+          .eq("state", "running").eq("attempts", attempt)
+          .select("id").maybeSingle()
+          .then(({ data, error }) => {
+            if (error || !data) console.warn("[command-center] A renovação do lease da tarefa em primeiro plano não foi confirmada.");
+          });
+      }, 30_000);
+      try {
+        return await executeDurableStingerTask({ taskId: body.taskId, attempt });
+      } finally {
+        clearInterval(heartbeat);
+      }
+    }
     if (action === "task-get" || action === "task-transition" || action === "task-checkpoint" || action === "task-heartbeat") {
       if (typeof body.taskId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.taskId)) {
         return json({ error: "Identificador de tarefa inválido." }, 400);
