@@ -14,7 +14,7 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { runExternalStingerProvider, type ExternalStingerProvider } from "./ai-providers.ts";
 import { hasCriticalConfirmation, hasRecentAuthentication, requiresCriticalConfirmation } from "./operation-policy.ts";
-import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskState, normalizeStingerTaskProvider, parseStingerCommitCheckpoint, resolveStingerTaskProvider, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput, type StingerEngineeringProvider } from "./task-orchestration.ts";
+import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskRunnable, isStingerTaskState, normalizeStingerTaskProvider, parseStingerCommitCheckpoint, resolveStingerTaskProvider, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput, type StingerEngineeringProvider } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -1695,13 +1695,9 @@ Deno.serve(async (req) => {
       if (current.error) throw new Error("Não foi possível consultar a tarefa.");
       if (!current.data) return json({ error: "Tarefa não encontrada." }, 404);
       if (current.data.state === "completed") return json({ task: current.data, reused: true });
-      if (current.data.state !== "queued" && current.data.state !== "retry_wait") {
-        return json({ error: "A tarefa não está disponível para execução. Atualize o painel e tente novamente." }, 409);
-      }
       const now = new Date();
-      if (current.data.state === "retry_wait" && current.data.available_at &&
-          Date.parse(current.data.available_at) > now.getTime()) {
-        return json({ error: "O intervalo de espera para nova tentativa ainda não terminou." }, 409);
+      if (!isStingerTaskRunnable(current.data.state, current.data.available_at, now.getTime())) {
+        return json({ error: "A tarefa não está disponível para execução. Aguarde o prazo de nova tentativa ou atualize o painel." }, 409);
       }
       const attempt = Number(current.data.attempts ?? 0) + 1;
       const leaseUntil = new Date(now.getTime() + 120_000).toISOString();
