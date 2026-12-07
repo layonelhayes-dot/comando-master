@@ -950,7 +950,7 @@ export function KsiApp() {
           setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "AUTONOMIA ATIVADA. STINGER está executando a tarefa em branch separada e abrirá um Pull Request para revisão; a branch principal não será alterada automaticamente. Projeto: " + project + "..." }]);
           try {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
-            const queued = await createStingerTask(project,pendingRequest,"stinger:"+crypto.randomUUID(),executionContext);
+            const queued = await createStingerTask(project,pendingRequest,"stinger:"+crypto.randomUUID(),executionContext,mode === "DIABLO" ? "openai" : selectedProvider);
             setMessages(current => [...current,{role:"assistant",agent:"STINGER — EXECUÇÃO EM SEGUNDO PLANO",text:`Tarefa registrada (${queued.task.id}). O STINGER continuará trabalhando independentemente da interface da KSI. Você pode fechar o aplicativo; o resultado ficará salvo neste repositório.`}]);
             const completedTask = await waitForStingerTask(queued.task.id, current => setExecutionStep(current.step));
             const evidence = completedTask.evidence ?? {};
@@ -1034,7 +1034,7 @@ export function KsiApp() {
             </div>}
           </div>
           <div className="relative mode-picker" style={{display:"flex",alignItems:"center",gap:6}}>
-            <select aria-label="Selecionar provedor de IA para o modo Conversar" title="A seleção de provedor vale para Conversar. Criar e Analisar usam o pipeline de engenharia do STINGER." value={selectedProvider} disabled={isThinking || isExecuting || mode !== "Conversar"} onChange={(event) => setSelectedProvider(event.target.value as typeof selectedProvider)} style={{height:43,width:82,maxWidth:82,border:"1px solid #00ff66",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11}}>
+            <select aria-label="Selecionar provedor de IA para o modo Conversar" title="O provedor selecionado vale para Conversar e Criar. Analisar usa o pipeline padrão; DIABLO força OpenAI." value={selectedProvider} disabled={isThinking || isExecuting || mode === "Analisar" || mode === "DIABLO"} onChange={(event) => setSelectedProvider(event.target.value as typeof selectedProvider)} style={{height:43,width:82,maxWidth:82,border:"1px solid #00ff66",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11}}>
               <option value="auto">AUTO</option><option value="openai">OPENAI</option><option value="gemini">GEMINI</option><option value="anthropic">CLAUDE</option><option value="deepseek">DEEPSEEK</option><option value="xai">GROK</option>
             </select>
             <button className="mode-pill" style={{width:"auto",minWidth:0,flex:1,padding:"0 9px"}} type="button" aria-expanded={modeOpen} aria-label="Selecionar modo de operação" onClick={() => setModeOpen(!modeOpen)}>
