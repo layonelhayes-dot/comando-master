@@ -1363,15 +1363,24 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
     if (progressError || !progress) throw new Error("STINGER_TASK_LEASE_LOST");
   };
   try {
-    const [githubToken,openai,gemini] = await Promise.all([
+    const requestedProvider = normalizeStingerTaskProvider(task.checkpoint?.provider);
+    const primaryProvider = requestedProvider === "auto" ? "openai" : requestedProvider;
+    const [githubToken,primaryKey,openai,gemini] = await Promise.all([
       readProviderApiKey(task.user_id,task.project,"github"),
+      readProviderApiKey(task.user_id,task.project,primaryProvider),
       readProviderApiKey(task.user_id,task.project,"openai"),
       readProviderApiKey(task.user_id,task.project,"gemini"),
     ]);
-    if (!githubToken || !openai) throw new Error("Configure as credenciais GitHub e OpenAI no cofre KSI antes de executar tarefas em segundo plano.");
+    if (!githubToken || !primaryKey) throw new Error("Configure as credenciais GitHub e " + primaryProvider.toUpperCase() + " no cofre KSI antes de executar tarefas em segundo plano.");
     // Resolve the repository default branch at execution time. A fixed legacy branch
     // can silently point STINGER at an outdated snapshot after project evolution.
-    const result = await execute(task.user_id,task.project,task.request,{github:githubToken,openai,gemini},context,undefined,taskId,assertTaskLease,persistTaskProgress);
+    const result = await execute(task.user_id,task.project,task.request,{
+      github:githubToken,
+      openai:openai ?? (primaryProvider === "openai" ? primaryKey : ""),
+      gemini:gemini ?? (primaryProvider === "gemini" ? primaryKey : ""),
+      primaryProvider,
+      primaryKey,
+    },context,undefined,taskId,assertTaskLease,persistTaskProgress);
     await assertTaskLease();
     const evidence = {summary:redactLogSecrets(result.summary).slice(0,4000),changedFiles:result.changedFiles.slice(0,40),commitSha:result.commitSha,pullRequestUrl:result.pullRequestUrl,pullRequestNumber:result.pullRequestNumber,note:redactLogSecrets(result.note).slice(0,2000)};
     const completedAt = new Date().toISOString();
