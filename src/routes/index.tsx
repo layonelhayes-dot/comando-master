@@ -9,6 +9,7 @@ import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { supabase } from "@/integrations/supabase/client";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
+import { reauthenticateKsiUser } from "@/lib/ksi-critical-auth";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
@@ -288,16 +289,7 @@ export function KsiApp() {
     setCriticalBusy(true);
     setCriticalError("");
     try {
-      const { data: current, error: currentError } = await supabase.auth.getUser();
-      if (currentError || !current.user?.email) throw new Error("Não foi possível identificar a conta autenticada.");
-      const expectedUserId = current.user.id;
-      const { data: reauthenticated, error: authError } = await supabase.auth.signInWithPassword({
-        email: current.user.email,
-        password: criticalPassword,
-      });
-      if (authError || !reauthenticated.user || reauthenticated.user.id !== expectedUserId) {
-        throw new Error("Senha incorreta ou reautenticação não autorizada.");
-      }
+      await reauthenticateKsiUser(supabase.auth, criticalPassword);
       const resolve = criticalResolver.current;
       criticalResolver.current = null;
       setCriticalPrompt(null);
