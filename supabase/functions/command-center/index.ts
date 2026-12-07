@@ -1721,7 +1721,6 @@ Deno.serve(async (req) => {
         const heartbeatAt = new Date();
         void membershipClient.from("stinger_tasks").update({
           lease_until: new Date(heartbeatAt.getTime() + 120_000).toISOString(),
-          updated_at: heartbeatAt.toISOString(),
         }).eq("id", body.taskId).eq("user_id", user.id)
           .eq("state", "running").eq("attempts", attempt)
           .select("id").maybeSingle()
