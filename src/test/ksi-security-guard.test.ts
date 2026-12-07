@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { auditSecurityFiles, hasBlockingSecurityFindings } from "../../supabase/functions/command-center/security-guard";
+import { isKsiOwner } from "../../supabase/functions/command-center/authorization";
 
 describe("KSI Security Guard", () => {
+  it("enforces a configured immutable owner UUID and fails closed", () => {
+    const owner = "123e4567-e89b-42d3-a456-426614174000";
+    expect(isKsiOwner(owner, owner)).toBe(true);
+    expect(isKsiOwner("123e4567-e89b-42d3-a456-426614174001", owner)).toBe(false);
+    expect(isKsiOwner(owner, "")).toBe(false);
+    expect(isKsiOwner("invalid", owner)).toBe(false);
+  });
+
+  it("blocks high findings without inventing a missing gitignore for a partial scan", () => {
+    const high = auditSecurityFiles([{ path: ".gitignore", content: "node_modules" }]);
+    expect(hasBlockingSecurityFindings(high)).toBe(true);
+    const isolated = auditSecurityFiles([{ path: "src/new-module.ts", content: "export const safe = true;" }]);
+    expect(hasBlockingSecurityFindings(isolated)).toBe(false);
+  });
+
   it("blocks exposed provider credentials and private keys", () => {
     const findings = auditSecurityFiles([
       { path: "src/config.ts", content: 'const key = "sk-ant-' + "a".repeat(32) + '";' },

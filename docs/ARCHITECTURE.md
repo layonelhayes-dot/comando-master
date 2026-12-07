@@ -118,3 +118,13 @@ A implementação existente contém um workflow Android híbrido, infraestrutura
 A tipagem atual de build e a interface de build ainda estão centradas em Android (hybrid e native-android). O pipeline iOS e o adaptador Windows ainda precisam ser implementados e validados. Nenhuma dessas plataformas deve ser marcada como concluída antes de workflows reais e evidências de artefatos.
 
 Percentuais só devem ser atualizados após auditoria de código e evidências. A meta global é **90% de capacidade implementada, integrada e validada por componente**; os 10% finais ficam reservados aos testes práticos com contas, certificados e dispositivos reais.
+
+
+## Contrato de roteamento dos modos KSI
+
+- **Conversar:** envia a conversa exclusivamente ao Google Gemini.
+- **Analisar:** usa exclusivamente ChatGPT/OpenAI para análise de repositório e perguntas analíticas; Gemini não é chamado como revisor nesse modo.
+- **Criar:** Gemini produz uma revisão independente obrigatória; se a credencial estiver ausente, a chamada falhar ou a resposta vier vazia, o fluxo é interrompido. ChatGPT consolida o parecer somente após receber a revisão Gemini. A execução de alterações permanece bloqueada até a confirmação explícita.
+- **DIABLO:** usa exclusivamente OpenAI com a configuração avançada própria.
+
+A interface apresenta o provedor definido pelo modo. O roteamento é aplicado novamente no backend; não depende de um indicador visual ou de uma escolha de provedor enviada livremente pelo cliente.

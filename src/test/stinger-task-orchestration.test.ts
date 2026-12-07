@@ -8,7 +8,10 @@ import {
   validateStingerCheckpoint,
   validateStingerTaskInput,
   normalizeStingerTaskProvider,
+  parseStingerCommitCheckpoint,
   resolveStingerTaskProvider,
+  isStingerTaskRunnable,
+  hasStingerTaskAttemptsRemaining,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -68,11 +71,58 @@ describe("STINGER durable task contracts", () => {
     })).toThrow("3 e 8.000");
   });
 
+  it("enforces the configured maximum number of task attempts", () => {
+    expect(hasStingerTaskAttemptsRemaining(0, 3)).toBe(true);
+    expect(hasStingerTaskAttemptsRemaining(2, 3)).toBe(true);
+    expect(hasStingerTaskAttemptsRemaining(3, 3)).toBe(false);
+    expect(hasStingerTaskAttemptsRemaining(-1, 3)).toBe(false);
+    expect(hasStingerTaskAttemptsRemaining("2", 3)).toBe(false);
+    expect(hasStingerTaskAttemptsRemaining(1, 0)).toBe(false);
+  });
+
+  it("allows foreground execution only for queued, checkpointed, due retries, or expired leases", () => {
+    const now = Date.parse("2026-12-06T12:00:00.000Z");
+    expect(isStingerTaskRunnable("queued", null, now)).toBe(true);
+    expect(isStingerTaskRunnable("checkpointed", null, now)).toBe(true);
+    expect(isStingerTaskRunnable("retry_wait", "2026-12-06T11:59:00.000Z", now)).toBe(true);
+    expect(isStingerTaskRunnable("retry_wait", "2026-12-06T12:01:00.000Z", now)).toBe(false);
+    expect(isStingerTaskRunnable("retry_wait", "invalid", now)).toBe(false);
+    expect(isStingerTaskRunnable("running", null, now, "2026-12-06T12:01:00.000Z")).toBe(false);
+    expect(isStingerTaskRunnable("running", null, now, "2026-12-06T11:59:00.000Z")).toBe(true);
+    expect(isStingerTaskRunnable("running", null, now, null)).toBe(true);
+    expect(isStingerTaskRunnable("completed", null, now)).toBe(false);
+  });
+
   it("enforces explicit state transitions and terminal states", () => {
     expect(canTransitionStingerTask("queued", "planning")).toBe(true);
     expect(canTransitionStingerTask("completed", "running")).toBe(false);
     expect(buildStingerTaskTransition("running", "checkpointed")).toBe("checkpointed");
     expect(() => buildStingerTaskTransition("completed", "running")).toThrow("Transição");
+  });
+
+  it("recognizes valid commit-created and PR-publication checkpoints for safe resume", () => {
+    const sha = "A".repeat(40);
+    expect(parseStingerCommitCheckpoint({
+      stage: "commit_created",
+      commitSha: sha,
+      changedFiles: ["src/index.ts", "src/index.test.ts"],
+    })).toEqual({
+      commitSha: "a".repeat(40),
+      changedFiles: ["src/index.ts", "src/index.test.ts"],
+    });
+
+    expect(parseStingerCommitCheckpoint({ stage: "files_validated", commitSha: sha, changedFiles: [] })).toBeNull();
+    expect(parseStingerCommitCheckpoint({
+      stage: "opening_pull_request",
+      commitSha: sha,
+      changedFiles: ["src/index.ts"],
+    })).toEqual({
+      commitSha: "a".repeat(40),
+      changedFiles: ["src/index.ts"],
+    });
+    expect(parseStingerCommitCheckpoint({ stage: "commit_created", commitSha: "main", changedFiles: [] })).toBeNull();
+    expect(parseStingerCommitCheckpoint({ stage: "commit_created", commitSha: sha, changedFiles: ["x".repeat(241)] })).toBeNull();
+    expect(parseStingerCommitCheckpoint(null)).toBeNull();
   });
 
   it("rejects secret-shaped checkpoint keys and oversized checkpoints", () => {

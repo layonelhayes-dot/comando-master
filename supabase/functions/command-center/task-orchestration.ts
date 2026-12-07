@@ -56,6 +56,34 @@ export function canTransitionStingerTask(from: StingerTaskState, to: StingerTask
   return transitions[from].includes(to);
 }
 
+/** Only queued work, a checkpoint, or a due retry may be started in the foreground. */
+export function hasStingerTaskAttemptsRemaining(attempts: unknown, maxAttempts: unknown): boolean {
+  return typeof attempts === "number" && Number.isInteger(attempts) && attempts >= 0 &&
+    typeof maxAttempts === "number" && Number.isInteger(maxAttempts) && maxAttempts > 0 &&
+    attempts < maxAttempts;
+}
+
+export function isStingerTaskRunnable(
+  state: StingerTaskState,
+  availableAt: unknown,
+  nowMs = Date.now(),
+  leaseUntil?: unknown,
+): boolean {
+  if (state === "queued" || state === "checkpointed") return true;
+  if (state === "retry_wait") {
+    if (typeof availableAt !== "string") return false;
+    const scheduledAt = Date.parse(availableAt);
+    return Number.isFinite(scheduledAt) && scheduledAt <= nowMs;
+  }
+  if (state === "running") {
+    if (leaseUntil == null) return true;
+    if (typeof leaseUntil !== "string") return false;
+    const expiresAt = Date.parse(leaseUntil);
+    return Number.isFinite(expiresAt) && expiresAt <= nowMs;
+  }
+  return false;
+}
+
 
 export type StingerEngineeringProvider = Exclude<StingerTaskProvider, "auto">;
 
@@ -87,6 +115,31 @@ export function validateStingerTaskInput(input: {
     throw new Error("A chave de idempotência deve conter de 16 a 128 caracteres seguros.");
   }
   return { project, request, idempotencyKey };
+}
+
+export type StingerCommitCheckpoint = {
+  commitSha: string;
+  changedFiles: string[];
+};
+
+/**
+ * Extracts a validated commit checkpoint that can safely resume branch/PR publication.
+ * Earlier stages are intentionally not treated as resumable until their
+ * intermediate artifacts are persisted independently.
+ */
+export function parseStingerCommitCheckpoint(value: unknown): StingerCommitCheckpoint | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const checkpoint = value as Record<string, unknown>;
+  if ((checkpoint.stage !== "commit_created" && checkpoint.stage !== "opening_pull_request") || typeof checkpoint.commitSha !== "string" ||
+      !/^[a-f0-9]{40}$/i.test(checkpoint.commitSha)) return null;
+  if (!Array.isArray(checkpoint.changedFiles) || checkpoint.changedFiles.length > 35 ||
+      !checkpoint.changedFiles.every(path => typeof path === "string" && path.length > 0 && path.length <= 240)) {
+    return null;
+  }
+  return {
+    commitSha: checkpoint.commitSha.toLowerCase(),
+    changedFiles: checkpoint.changedFiles as string[],
+  };
 }
 
 export function validateStingerCheckpoint(value: unknown): Record<string, unknown> {

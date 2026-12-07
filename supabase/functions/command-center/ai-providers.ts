@@ -80,7 +80,6 @@ export async function runExternalStingerProvider(
         max_output_tokens: Math.min(8192, Math.max(256, maxOutputTokens)),
         reasoning: { effort: "high" },
         safety_check: { level: "high" },
-        store: false,
       }),
     });
     return readResponse(response, provider, "responses");

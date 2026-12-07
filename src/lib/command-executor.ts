@@ -8,6 +8,7 @@ type RequestData = {
   context?: string;
   branch?: string;
   accessKey?: string;
+  useGeminiReview?: boolean;
 };
 
 async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T> {
@@ -172,6 +173,7 @@ export type StingerDurableTask = {
   title: string;
   request: string;
   state: "queued" | "planning" | "awaiting_confirmation" | "running" | "checkpointed" | "retry_wait" | "completed" | "failed" | "cancelled";
+  lease_until?: string | null;
   step: string;
   checkpoint: Record<string, unknown>;
   evidence: Record<string, unknown>;
@@ -184,6 +186,17 @@ export type StingerDurableTask = {
 /** Registra uma tarefa durável e idempotente, isolada por usuário e projeto. */
 export async function createStingerTask(project: string, request: string, idempotencyKey: string, context = "", provider: "auto" | "openai" | "gemini" | "anthropic" | "deepseek" | "xai" = "auto"): Promise<{task: StingerDurableTask; reused: boolean}> {
   return invokeCommandCenter({ action: "task-create", project, request, idempotencyKey, context, provider });
+}
+/** Executa uma tarefa explicitamente iniciada pelo usuário, mantendo a requisição em primeiro plano. */
+export async function runStingerTask(taskId: string): Promise<{task: Pick<StingerDurableTask, "id" | "state" | "updated_at"> & Partial<StingerDurableTask>; result?: {
+  summary: string;
+  changedFiles: string[];
+  commitSha: string;
+  pullRequestUrl: string;
+  pullRequestNumber: number;
+  note: string;
+}; reused?: boolean}> {
+  return invokeCommandCenter({ action: "task-run", taskId });
 }
 /** Lista somente tarefas pertencentes ao usuário autenticado. */
 export async function listStingerTasks(project?: string): Promise<{tasks: StingerDurableTask[]}> {
