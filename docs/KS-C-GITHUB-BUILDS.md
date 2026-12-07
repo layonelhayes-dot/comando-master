@@ -28,6 +28,20 @@ For private source repositories, configure a repository Actions secret named \`K
 
 The build job receives only the validated source artifact. No source-read token, deployment token, API key or signing key is made available to package installation or build scripts.
 
+## Build execution hardening
+
+The generic Android builder applies defense in depth before running project-controlled code:
+
+- The build job has read-only repository permissions and receives no source-read token, deploy token, signing key or provider API key.
+- The validated source is built under a dedicated unprivileged Linux UID, not the GitHub runner account. The project process therefore cannot read the runner user's private home or its process environment through same-UID process inspection.
+- Trusted KS-C scripts are copied to a root-owned, read-only directory outside the project tree. The original trusted checkout is removed from the workspace before the project build starts.
+- The child process receives a small allowlisted environment containing only toolchain paths and Android/Java settings. GitHub Actions, OIDC, cache, artifact and credential environment variables are not forwarded.
+- Dependency lifecycle scripts are disabled during installation (`npm/pnpm/bun --ignore-scripts`; Yarn `--mode=skip-builds`). Only the project's explicit `build` script is invoked afterward.
+- Node/Corepack, Gradle and Android user caches/configuration are redirected to a temporary build-user home. Build steps have bounded timeouts, and timeout cleanup terminates the process group.
+- The job has a 45-minute upper bound and publishes only the APK and provenance file after package/application-ID verification.
+
+**Residual risk:** this is a credential-minimized, unprivileged build on an ephemeral GitHub-hosted runner, not a fully isolated no-network sandbox. Project build scripts still need network access for dependencies and may consume runner CPU/memory until the timeout. Projects that require dependency install lifecycle scripts may not build under the secure default; those packages need explicit review before any exception is considered.
+
 ## Current limitations
 
 - This initial workflow produces Android **debug APK** only.
