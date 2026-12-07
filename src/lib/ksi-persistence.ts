@@ -142,7 +142,7 @@ export async function loadKsiSnapshot(): Promise<KsiSnapshot | null> {
 export async function saveKsiSnapshot(input: Omit<KsiSnapshot, "version" | "updatedAt">): Promise<void> {
   installKsiSyncListeners();
   const snapshot = normalizeSnapshot({ ...input, version: 2, updatedAt: new Date().toISOString() });
-  if (!snapshot) throw new Error("Os dados locais excederam o limite de segurança de 150 KB.");
+  if (!snapshot) throw new Error("Os dados locais excederam o limite de segurança de 1 MB.");
   await writeLocal(snapshot); await syncKsiSnapshot(snapshot);
 }
 
