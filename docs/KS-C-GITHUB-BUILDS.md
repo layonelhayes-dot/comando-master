@@ -36,7 +36,7 @@ The generic Android builder applies defense in depth before running project-cont
 - The validated source is built under a dedicated unprivileged Linux UID, not the GitHub runner account. The project process therefore cannot read the runner user's private home or its process environment through same-UID process inspection.
 - Trusted KS-C scripts are copied to a root-owned, read-only directory outside the project tree. The original trusted checkout is removed from the workspace before the project build starts.
 - The child process receives a small allowlisted environment containing only toolchain paths and Android/Java settings. GitHub Actions, OIDC, cache, artifact and credential environment variables are not forwarded.
-- Dependency lifecycle scripts are disabled during installation (`npm/pnpm/bun --ignore-scripts`; Yarn `--mode=skip-builds`). Only the project's explicit `build` script is invoked afterward.
+- Dependency lifecycle scripts are disabled during installation (`npm/pnpm/bun --ignore-scripts`; Yarn `--mode=skip-build`). Only the project's explicit `build` script is invoked afterward.
 - Node/Corepack, Gradle and Android user caches/configuration are redirected to a temporary build-user home. Build steps have bounded timeouts, and timeout cleanup terminates the process group.
 - The job has a 45-minute upper bound and publishes only the APK and provenance file after package/application-ID verification.
 
