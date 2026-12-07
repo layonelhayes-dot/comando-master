@@ -121,7 +121,7 @@ export function getStingerRetryPolicy(message: string, attempt: number, maxAttem
   shouldRetry: boolean;
   retryDelaySeconds: number;
 } {
-  const retryable = /(?:\\b429\\b|\\b5\\d\\d\\b|timeout|temporar|rate.?limit|network|fetch failed|connection reset|econn)/i.test(message);
+  const retryable = /(?:\b429\b|\b5\d\d\b|timeout|temporar|rate.?limit|network|fetch failed|connection reset|econn)/i.test(message);
   const shouldRetry = retryable && Number.isInteger(attempt) && Number.isInteger(maxAttempts) && attempt > 0 && attempt < maxAttempts;
   return {
     retryable,
