@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, loadKsiProjectChat, saveKsiProjectChat, reconcileKsiProjectChat, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, createStingerTask, getStingerTask, listStingerTasks, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, createStingerTask, getStingerTask, listStingerTasks, transitionStingerTask, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile, type StingerDurableTask } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import diabloLogo from "../../branding/stinger-diablo-icon.svg";
@@ -113,6 +113,11 @@ export function KsiApp() {
   const [integrationTestBusy, setIntegrationTestBusy] = useState(false);
   const [integrationTestMessage, setIntegrationTestMessage] = useState("");
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const [stingerTasks, setStingerTasks] = useState<StingerDurableTask[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [tasksError, setTasksError] = useState("");
+  const [taskActionBusy, setTaskActionBusy] = useState<string | null>(null);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
 
@@ -159,6 +164,57 @@ export function KsiApp() {
     }).finally(() => { if (active) setGithubBusy(false); });
     return () => { active = false; };
   }, [explorerOpen, project]);
+
+  const refreshStingerTasks = async () => {
+    setTasksLoading(true);
+    setTasksError("");
+    try {
+      const result = await listStingerTasks(project);
+      setStingerTasks(result.tasks);
+    } catch (error) {
+      setTasksError(error instanceof Error ? error.message : "Não foi possível consultar as tarefas persistentes.");
+    } finally {
+      setTasksLoading(false);
+    }
+  };
+
+  const updateStingerTaskState = async (task: StingerDurableTask, next: "cancelled" | "queued") => {
+    setTaskActionBusy(task.id);
+    setTasksError("");
+    try {
+      await transitionStingerTask(task.id, next);
+      await refreshStingerTasks();
+    } catch (error) {
+      setTasksError(error instanceof Error ? error.message : "Não foi possível atualizar a tarefa.");
+    } finally {
+      setTaskActionBusy(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!tasksOpen) return;
+    let active = true;
+    const load = async () => {
+      try {
+        const result = await listStingerTasks(project);
+        if (active) {
+          setStingerTasks(result.tasks);
+          setTasksError("");
+        }
+      } catch (error) {
+        if (active) setTasksError(error instanceof Error ? error.message : "Não foi possível consultar as tarefas persistentes.");
+      } finally {
+        if (active) setTasksLoading(false);
+      }
+    };
+    setTasksLoading(true);
+    void load();
+    const timer = window.setInterval(() => void load(), 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [tasksOpen, project]);
 
   useEffect(() => {
     let mounted = true;
@@ -1033,6 +1089,17 @@ export function KsiApp() {
               {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando...</p>}
             </div>}
           </div>
+          <button
+            className="project-pill"
+            type="button"
+            onClick={() => setTasksOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={tasksOpen}
+            title="Ver tarefas persistentes deste repositório"
+            style={{ minWidth: 74, padding: "0 10px", borderColor: "#00ff6680" }}
+          >
+            TAREFAS
+          </button>
           <div className="relative mode-picker" style={{display:"flex",alignItems:"center",gap:6}}>
             <select aria-label="Selecionar provedor de IA para Conversar e Criar" title="O provedor selecionado vale para Conversar e Criar. Analisar usa o pipeline padrão; DIABLO força OpenAI." value={selectedProvider} disabled={isThinking || isExecuting || mode === "Analisar" || mode === "DIABLO"} onChange={(event) => setSelectedProvider(event.target.value as typeof selectedProvider)} style={{height:43,width:82,maxWidth:82,border:"1px solid #00ff66",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11}}>
               <option value="auto">AUTO</option><option value="openai">OPENAI</option><option value="gemini">GEMINI</option><option value="anthropic">CLAUDE</option><option value="deepseek">DEEPSEEK</option><option value="xai">GROK</option>
@@ -1059,6 +1126,92 @@ export function KsiApp() {
         </div>
         <div className="dock-caption"><span><Activity size={11}/> AMBIENTE DE ORQUESTRAÇÃO</span></div>
       </section>
+
+      {tasksOpen && <div className="modal-backdrop" onClick={() => setTasksOpen(false)}>
+        <section
+          className="settings-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="stinger-tasks-title"
+          onClick={event => event.stopPropagation()}
+        >
+          <div className="modal-title">
+            <div><Activity size={19}/> <span id="stinger-tasks-title">TAREFAS DO STINGER · {project}</span></div>
+            <button type="button" onClick={() => setTasksOpen(false)} aria-label="Fechar tarefas"><X/></button>
+          </div>
+          <p className="settings-copy">
+            As tarefas são persistidas por repositório. O worker continua executando mesmo quando a KSI está fechada; esta tela apenas acompanha e controla as tarefas do projeto selecionado.
+          </p>
+          <div className="connection-row">
+            <span>{stingerTasks.filter(task => ["queued","planning","awaiting_confirmation","running","checkpointed","retry_wait"].includes(task.state)).length} ativa(s) · {stingerTasks.filter(task => task.state === "completed").length} concluída(s)</span>
+            <button className="save-settings" type="button" disabled={tasksLoading} onClick={() => void refreshStingerTasks()}>
+              {tasksLoading ? "ATUALIZANDO..." : "ATUALIZAR"}
+            </button>
+          </div>
+          {tasksError && <p role="alert" className="audit-alert-empty">{tasksError}</p>}
+          {tasksLoading && stingerTasks.length === 0 && <p className="menu-note">Carregando tarefas persistentes...</p>}
+          {!tasksLoading && !tasksError && stingerTasks.length === 0 && <p className="audit-alert-empty">Nenhuma tarefa registrada neste repositório.</p>}
+          <div style={{ display: "grid", gap: 10, maxHeight: "52vh", overflowY: "auto", paddingRight: 3 }}>
+            {stingerTasks.map(task => {
+              const active = ["queued","planning","awaiting_confirmation","running","checkpointed","retry_wait"].includes(task.state);
+              const failed = task.state === "failed";
+              const title = task.title?.trim() || task.request.slice(0, 100);
+              const statusLabel: Record<StingerDurableTask["state"], string> = {
+                queued: "NA FILA",
+                planning: "PLANEJANDO",
+                awaiting_confirmation: "AGUARDANDO CONFIRMAÇÃO",
+                running: "EXECUTANDO",
+                checkpointed: "CHECKPOINT SALVO",
+                retry_wait: "AGUARDANDO NOVA TENTATIVA",
+                completed: "CONCLUÍDA",
+                failed: "FALHOU",
+                cancelled: "CANCELADA",
+              };
+              return <article key={task.id} className="connection-row" style={{ alignItems: "flex-start", gap: 12, padding: 12, border: "1px solid #ffffff18", borderRadius: 10 }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <strong style={{ display: "block", color: "#effff3", fontSize: 13, overflowWrap: "anywhere" }}>{title}</strong>
+                  <small style={{ display: "block", color: active ? "#aaffbf" : failed ? "#ffaaaa" : "#aebbb2", marginTop: 5 }}>
+                    {statusLabel[task.state]} · {task.step.replaceAll("_", " ").toUpperCase()}
+                  </small>
+                  <small style={{ display: "block", color: "#7f9586", marginTop: 4 }}>
+                    Tentativa {task.attempts}/{task.max_attempts} · {new Date(task.updated_at).toLocaleString("pt-BR")}
+                  </small>
+                  <small style={{ display: "block", color: "#7f9586", marginTop: 3, overflowWrap: "anywhere" }}>
+                    ID: {task.id}
+                  </small>
+                  {typeof task.evidence?.error === "string" && <small style={{ display: "block", color: "#ffb0b0", marginTop: 6, overflowWrap: "anywhere" }}>
+                    {task.evidence.error.slice(0, 220)}
+                  </small>}
+                  {typeof task.evidence?.pullRequestUrl === "string" && <a href={task.evidence.pullRequestUrl} target="_blank" rel="noreferrer" style={{ display: "inline-block", color: "#9bffb8", marginTop: 7, fontSize: 12, textDecoration: "underline" }}>
+                    Abrir Pull Request
+                  </a>}
+                </div>
+                <div style={{ display: "grid", gap: 6, flexShrink: 0 }}>
+                  {active && <button
+                    className="save-settings"
+                    type="button"
+                    disabled={taskActionBusy !== null}
+                    onClick={() => void updateStingerTaskState(task, "cancelled")}
+                    style={{ minWidth: 88, padding: "7px 9px", fontSize: 10 }}
+                  >
+                    {taskActionBusy === task.id ? "AGUARDE..." : "CANCELAR"}
+                  </button>}
+                  {failed && <button
+                    className="save-settings"
+                    type="button"
+                    disabled={taskActionBusy !== null}
+                    onClick={() => void updateStingerTaskState(task, "queued")}
+                    style={{ minWidth: 88, padding: "7px 9px", fontSize: 10 }}
+                  >
+                    {taskActionBusy === task.id ? "AGUARDE..." : "TENTAR NOVAMENTE"}
+                  </button>}
+                </div>
+              </article>;
+            })}
+          </div>
+          <button className="save-settings" type="button" onClick={() => setTasksOpen(false)}>FECHAR</button>
+        </section>
+      </div>}
 
       {explorerOpen && <div className="modal-backdrop" onClick={() => { setExplorerOpen(false); setGithubFileContent(null); }}>
         <div className="settings-modal github-explorer-modal" onClick={(e) => e.stopPropagation()}>
