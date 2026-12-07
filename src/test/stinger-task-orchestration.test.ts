@@ -8,6 +8,7 @@ import {
   validateStingerCheckpoint,
   validateStingerTaskInput,
   normalizeStingerTaskProvider,
+  resolveStingerTaskProvider,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -32,6 +33,10 @@ describe("STINGER durable task contracts", () => {
       expect(normalizeStingerTaskProvider(provider)).toBe(provider);
     }
     expect(() => normalizeStingerTaskProvider("unknown-provider")).toThrow("Provedor de IA");
+    expect(resolveStingerTaskProvider("auto", ["gemini", "deepseek"])).toBe("gemini");
+    expect(resolveStingerTaskProvider("auto", ["xai"])).toBe("xai");
+    expect(resolveStingerTaskProvider("auto", [])).toBe("openai");
+    expect(resolveStingerTaskProvider("anthropic", ["openai"])).toBe("anthropic");
   });
 
   it("compares worker secrets without early byte mismatch exit", () => {
