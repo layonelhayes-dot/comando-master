@@ -466,11 +466,11 @@ async function analyze(userId: string, project: string, request: string, keys: {
   for (let i = 0; i < units.length; i += 3) {
     const batch = units.slice(i, i + 3);
     const payload = batch.map(x => `===== ${x.path} =====\n${x.content}`).join("\n\n");
-    reports.push(await askOpenAI(keys.openai,
+    reports.push(await askStingerEngineeringModel(keys,
       "Você é analista sênior do KSI. Analise somente os arquivos e metadados reais enviados. Identidade correta: KSI = Kinetic Solutions Interface; STINGER é o agente master; KS-C é o empacotador multiplataforma baseado em Capacitor, que recebe projetos do STINGER no GitHub e gera pacotes nativos; Gemini e ChatGPT são provedores/agentes auxiliares; Supabase é backend e GitHub é repositório/CI. Repositório padrão do produto: layonelhayes-dot/comando-master. Não confunda com molde-master. Não invente módulos, tarefas, commits, integrações, erros HTTP ou resultados de testes. Não afirme que tarefas foram registradas: não há gerenciador de tarefas comprovado neste fluxo. Diferencie claramente dados lidos, inferências e itens não verificados. Dê evidências concretas por caminho/símbolo, gravidade, impacto e correção. Não invente testes. Responda em português brasileiro.",
       `Repositório ${repo.repository}. Contexto compartilhado e pedido atual: ${contextualRequest}. Lote ${Math.floor(i/3)+1}.\n\n${payload}`, 3000));
   }
-  const report = await askOpenAI(keys.openai,
+  const report = await askStingerEngineeringModel(keys,
     "Consolide os achados sem descartar problemas distintos. Faça um relatório técnico em português brasileiro com resumo, arquivos efetivamente lidos, funcionamento, pontos positivos, erros e riscos com gravidade/evidências, melhorias priorizadas e parecer final. Não declare status de integrações externas, tarefas, builds ou testes sem evidência fornecida. Identifique limitações da cobertura. Não diga que executou testes.",
     `Repositório: ${repo.repository}\nContexto compartilhado: ${contextualRequest}\nPedido: ${request}\nParecer inicial do Gemini:\n${geminiAnalysis}\n\nArquivos lidos: ${[...new Set(units.map(x=>x.path))].join(", ")}\nArquivos inacessíveis: ${unreadable.join("; ") || "nenhum"}\n\n${reports.join("\n\n")}`, 6500);
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
@@ -723,7 +723,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
     `/repos/${repo.repository}/git/trees/${commit.tree.sha}?recursive=1`);
   if (tree.truncated) throw new Error("A árvore da branch da PR foi truncada pelo GitHub; correção cancelada.");
   const candidates = tree.tree.filter(item => item.type === "blob" && isStingerRepairCandidatePath(item.path));
-  const planner = await askOpenAI(keys.openai,
+  const planner = await askStingerEngineeringModel(keys,
     'Você é o planejador de correção do STINGER. Retorne apenas JSON {"paths":["caminho"]}. Selecione até 20 arquivos existentes que correspondam diretamente aos diagnósticos do CI. Nunca invente caminhos.',
     JSON.stringify({repository:repo.repository,pullRequest:pullRequestNumber,failedEvidence:evidence,availablePaths:candidates.map(item=>item.path)}), 1800, true);
   const selection = parseStingerModelJson<{paths?:string[]}>(planner, "planejamento de correção");
@@ -744,7 +744,7 @@ async function repairPullRequest(project: string, pullRequestNumber: number, key
   const diagnosis = evidence.join("\n");
   const geminiAnalysis = await runGeminiSupplement(keys.gemini,project,
     `Corrija somente as falhas de CI desta Pull Request. Evidências:\n${diagnosis}`,files.map(file=>file.path));
-  const raw = await askOpenAI(keys.openai,
+  const raw = await askStingerEngineeringModel(keys,
     'Você é engenheiro de correção do STINGER. Retorne apenas JSON {"summary":"...","files":[{"path":"...","content":"arquivo completo"}]}. Corrija somente os erros demonstrados nos diagnósticos. Edite apenas arquivos fornecidos. Não crie arquivos, não altere workflows, não remova testes, não reduza segurança, não inclua segredos. Se não houver correção comprovada, retorne files vazio.',
     JSON.stringify({repository:repo.repository,pullRequest:pullRequestNumber,failedEvidence:evidence,geminiAnalysis,currentFiles:files}),8000,true);
   const result = parseStingerModelJson<{summary?:string;files?:Array<{path:string;content:string}>}>(raw, "geração da correção");
