@@ -490,8 +490,11 @@ export function KsiApp() {
         const detail = typeof task.evidence?.error === "string" ? task.evidence.error : task.step;
         setMessages(current => [...current, { role: "assistant", agent: "STINGER — TAREFA", text: "A última execução terminou sem sucesso: " + (detail || task.state) }]);
         setPendingRequest("");
-      } else if (task.state === "queued" || task.state === "retry_wait" || task.state === "running") {
-        setMessages(current => [...current, { role: "assistant", agent: "STINGER — TAREFA", text: "Existe uma tarefa registrada (" + task.state + "). A execução não é autônoma: inicie ou repita a execução pela KSI em primeiro plano." }]);
+      } else if (task.state === "queued" || task.state === "retry_wait") {
+        setMessages(current => [...current, { role: "assistant", agent: "STINGER — TAREFA", text: "Existe uma tarefa aguardando execução (" + task.state + "). Abra o painel de tarefas e toque em EXECUTAR para iniciá-la em primeiro plano." }]);
+        setPendingRequest("");
+      } else if (task.state === "running" || task.state === "checkpointed") {
+        setMessages(current => [...current, { role: "assistant", agent: "STINGER — TAREFA", text: "A tarefa consta como " + task.state + ". Atualize o painel para conferir o estado antes de iniciar outra tentativa." }]);
         setPendingRequest("");
       }
     }).catch(() => {
