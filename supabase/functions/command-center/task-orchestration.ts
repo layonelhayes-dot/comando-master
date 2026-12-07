@@ -115,3 +115,17 @@ export function constantTimeSecretEqual(expected: string, supplied: string): boo
   }
   return difference === 0;
 }
+
+export function getStingerRetryPolicy(message: string, attempt: number, maxAttempts: number): {
+  retryable: boolean;
+  shouldRetry: boolean;
+  retryDelaySeconds: number;
+} {
+  const retryable = /(?:\\b429\\b|\\b5\\d\\d\\b|timeout|temporar|rate.?limit|network|fetch failed|connection reset|econn)/i.test(message);
+  const shouldRetry = retryable && Number.isInteger(attempt) && Number.isInteger(maxAttempts) && attempt > 0 && attempt < maxAttempts;
+  return {
+    retryable,
+    shouldRetry,
+    retryDelaySeconds: shouldRetry ? Math.min(300, 15 * (2 ** Math.max(0, attempt - 1))) : 0,
+  };
+}
