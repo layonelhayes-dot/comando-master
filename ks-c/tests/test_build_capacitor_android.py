@@ -159,6 +159,10 @@ class CapacitorBuildHardeningTests(unittest.TestCase):
                 "print(\"package: name='com.example.app'\\n\")\n",
             )
 
+            sdk_aapt = android_home / "build-tools" / "35.0.0" / "aapt"
+            sdk_aapt.write_text((bin_dir / "aapt").read_text(encoding="utf-8"), encoding="utf-8")
+            sdk_aapt.chmod(0o755)
+
             argv = [
                 "build_capacitor_android.py",
                 "--root", str(root),
