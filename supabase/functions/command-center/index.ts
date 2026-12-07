@@ -158,6 +158,7 @@ type StingerEngineeringKeys = {
   gemini: string;
   primaryProvider?: StingerEngineeringProvider;
   primaryKey?: string;
+  fallbackProviders?: Array<{ provider: StingerEngineeringProvider; apiKey: string }>;
 };
 
 async function askGeminiEngineering(apiKey: string, system: string, user: string, maxTokens: number, jsonMode: boolean): Promise<string> {
@@ -195,9 +196,21 @@ async function askStingerEngineeringModel(
   const provider = keys.primaryProvider ?? "openai";
   const apiKey = keys.primaryKey || keys.openai;
   if (!apiKey) throw new Error("A chave do provedor de engenharia selecionado não está configurada.");
-  if (provider === "openai") return askOpenAI(apiKey, system, user, maxTokens, jsonMode);
-  if (provider === "gemini") return askGeminiEngineering(apiKey, system, user, maxTokens, jsonMode);
-  return runExternalStingerProvider(provider, apiKey, system + "\n\n" + user, context, project, maxTokens);
+  const runProvider = (selected: StingerEngineeringProvider, selectedKey: string) => {
+    if (selected === "openai") return askOpenAI(selectedKey, system, user, maxTokens, jsonMode);
+    if (selected === "gemini") return askGeminiEngineering(selectedKey, system, user, maxTokens, jsonMode);
+    return runExternalStingerProvider(selected, selectedKey, system + "\n\n" + user, context, project, maxTokens);
+  };
+  const candidates = [{ provider, apiKey }, ...(keys.fallbackProviders ?? [])];
+  const runCandidate = (index: number): Promise<string> => {
+    const candidate = candidates[index];
+    return runWithProviderFallback(
+      () => runProvider(candidate.provider, candidate.apiKey),
+      index + 1 < candidates.length ? () => runCandidate(index + 1) : null,
+      () => console.warn("[command-center] Provedor primário indisponível; tentando o próximo provedor configurado."),
+    );
+  };
+  return runCandidate(0);
 }
 
 async function runOpenAIChat(apiKey: string, message: string, context = "", project = "") {
@@ -1385,6 +1398,11 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
       gemini:gemini ?? "",
       primaryProvider,
       primaryKey,
+      fallbackProviders: requestedProvider === "auto"
+        ? configuredProviders.filter(provider => provider !== primaryProvider).map(provider => ({
+            provider, apiKey: availableKeys[provider] ?? "",
+          }))
+        : [],
     },context,undefined,taskId,assertTaskLease,persistTaskProgress);
     await assertTaskLease();
     const evidence = {summary:redactLogSecrets(result.summary).slice(0,4000),changedFiles:result.changedFiles.slice(0,40),commitSha:result.commitSha,pullRequestUrl:result.pullRequestUrl,pullRequestNumber:result.pullRequestNumber,note:redactLogSecrets(result.note).slice(0,2000)};
