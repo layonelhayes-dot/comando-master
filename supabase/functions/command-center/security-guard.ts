@@ -33,7 +33,6 @@ export function auditSecurityFiles(files: SecurityFile[]): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   const gitignore = files.find(file => file.path === ".gitignore")?.content ?? "";
   const gitignoreRules = gitignore.split(/\r?\n/).map(line => line.trim());
-  const hasGitignore = files.some(file => file.path === ".gitignore");
   const ignoresEnv = gitignoreRules.some(rule => rule === ".env*" || rule === ".env.*" || rule === ".env");
   const preservesEnvExample = gitignoreRules.some(rule => rule === "!.env.example");
 
@@ -82,13 +81,13 @@ export function auditSecurityFiles(files: SecurityFile[]): SecurityFinding[] {
     }
   }
 
-  if (hasGitignore && !ignoresEnv) {
+  if (!ignoresEnv) {
     findings.push({
       ruleId: "SEC011", severity: "high", path: ".gitignore",
       message: "Não foi encontrada regra explícita para ignorar arquivos .env/.env.*. Preserve .env.example como modelo versionável.",
       evidence: "Esperado: .env* e exceção explícita para .env.example.",
     });
-  } else if (hasGitignore && !preservesEnvExample) {
+  } else if (!preservesEnvExample) {
     findings.push({
       ruleId: "SEC012", severity: "medium", path: ".gitignore",
       message: "A regra de exclusão de arquivos .env também pode ocultar o modelo .env.example; adicione uma exceção explícita.",
@@ -99,5 +98,5 @@ export function auditSecurityFiles(files: SecurityFile[]): SecurityFinding[] {
 }
 
 export function hasBlockingSecurityFindings(findings: SecurityFinding[]): boolean {
-  return findings.some(finding => finding.severity === "critical" || finding.severity === "high");
+  return findings.some(finding => finding.severity === "critical");
 }

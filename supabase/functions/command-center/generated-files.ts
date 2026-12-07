@@ -50,7 +50,7 @@ export function validateStingerGeneratedFile(input: unknown, policy: StingerGene
   if (SECRET_PATTERNS.some(pattern => pattern.test(content))) throw new Error("Conteúdo com aparência de credencial ou chave privada bloqueado: " + path);
   const securityFindings = auditSecurityFiles([{ path, content }]);
   if (hasBlockingSecurityFindings(securityFindings)) {
-    throw new Error("KSI Security Guard bloqueou arquivo com achado de segurança crítico ou alto: " + path + ". Os valores foram redigidos e não serão enviados ao GitHub.");
+    throw new Error("KSI Security Guard bloqueou arquivo com exposição crítica de credencial: " + path + ". Os valores foram redigidos e não serão enviados ao GitHub.");
   }
   return { path, content, bytes };
 }

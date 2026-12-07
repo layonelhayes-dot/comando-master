@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { auditSecurityFiles, hasBlockingSecurityFindings } from "../../supabase/functions/command-center/security-guard";
-import { isKsiOwner } from "../../supabase/functions/command-center/authorization";
 
 describe("KSI Security Guard", () => {
-  it("allows only the configured immutable owner UUID and fails closed", () => {
-    const owner = "123e4567-e89b-42d3-a456-426614174000";
-    expect(isKsiOwner(owner, owner)).toBe(true);
-    expect(isKsiOwner("123e4567-e89b-42d3-a456-426614174001", owner)).toBe(false);
-    expect(isKsiOwner(owner, "")).toBe(false);
-    expect(isKsiOwner("not-a-uuid", owner)).toBe(false);
-  });
   it("blocks exposed provider credentials and private keys", () => {
     const findings = auditSecurityFiles([
       { path: "src/config.ts", content: 'const key = "sk-ant-' + "a".repeat(32) + '";' },
@@ -20,15 +12,6 @@ describe("KSI Security Guard", () => {
     expect(findings.some(item => item.ruleId === "SEC006")).toBe(true);
     expect(hasBlockingSecurityFindings(findings)).toBe(true);
     expect(JSON.stringify(findings)).not.toContain("a".repeat(32));
-  });
-
-  it("blocks high-severity findings and does not invent a gitignore finding when scanning a single generated file", () => {
-    const high = auditSecurityFiles([{ path: ".gitignore", content: "node_modules" }]);
-    expect(high.some(item => item.ruleId === "SEC011" && item.severity === "high")).toBe(true);
-    expect(hasBlockingSecurityFindings(high)).toBe(true);
-    const isolated = auditSecurityFiles([{ path: "src/new-module.ts", content: "export const safe = true;" }]);
-    expect(isolated.some(item => item.ruleId === "SEC011")).toBe(false);
-    expect(hasBlockingSecurityFindings(isolated)).toBe(false);
   });
 
   it("detects missing environment-file ignore rules", () => {

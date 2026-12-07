@@ -79,7 +79,6 @@ export function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
   const [projectOpen, setProjectOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState<"auto" | "openai" | "gemini" | "anthropic" | "deepseek" | "xai">("auto");
   const [project, setProject] = useState("layonelhayes-dot/comando-master");
   const [githubRepos, setGithubRepos] = useState<GitHubRepository[]>([]);
   const [githubReposError, setGithubReposError] = useState("");
@@ -1001,7 +1000,7 @@ export function KsiApp() {
           setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "EXECUÇÃO INICIADA. STINGER está trabalhando nesta sessão, em branch separada, e abrirá um Pull Request para revisão. Mantenha a KSI aberta até a conclusão; a branch principal não será alterada automaticamente. Projeto: " + project + "..." }]);
           try {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
-            const queued = await createStingerTask(project,pendingRequest,"stinger:"+crypto.randomUUID(),executionContext,mode === "DIABLO" ? "openai" : selectedProvider);
+            const queued = await createStingerTask(project,pendingRequest,"stinger:"+crypto.randomUUID(),executionContext,modeRouting.provider);
             setMessages(current => [...current,{role:"assistant",agent:"STINGER — EXECUÇÃO EM PRIMEIRO PLANO",text:`Tarefa registrada (${queued.task.id}). A execução será realizada nesta sessão da KSI. Mantenha o aplicativo aberto até a conclusão; não há worker contínuo em segundo plano.`}]);
             await runStingerTask(queued.task.id);
             const completedTask = await getStingerTask(queued.task.id).then(value => value.task);
@@ -1099,9 +1098,7 @@ export function KsiApp() {
             TAREFAS
           </button>
           <div className="relative mode-picker" style={{display:"flex",alignItems:"center",gap:6}}>
-            <select aria-label="Selecionar provedor de IA para Conversar e Criar" title="O provedor selecionado vale para Conversar e Criar. Analisar usa o pipeline padrão; DIABLO força OpenAI." value={selectedProvider} disabled={isThinking || isExecuting || mode === "Analisar" || mode === "DIABLO"} onChange={(event) => setSelectedProvider(event.target.value as typeof selectedProvider)} style={{height:43,width:82,maxWidth:82,border:"1px solid #00ff66",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11}}>
-              <option value="auto">AUTO</option><option value="openai">OPENAI</option><option value="gemini">GEMINI</option><option value="anthropic">CLAUDE</option><option value="deepseek">DEEPSEEK</option><option value="xai">GROK</option>
-            </select>
+            <div role="status" aria-label={"Provedor definido pelo modo: " + modeRouting.provider} title="O provedor é definido pelo modo de operação." style={{height:43,minWidth:82,display:"flex",alignItems:"center",justifyContent:"center",border:"1px solid #00ff6680",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11,fontWeight:700}}>{modeRouting.provider === "openai" ? "CHATGPT" : "GEMINI"}</div>
             <button className="mode-pill" style={{width:"auto",minWidth:0,flex:1,padding:"0 9px"}} type="button" aria-expanded={modeOpen} aria-label="Selecionar modo de operação" onClick={() => setModeOpen(!modeOpen)}>
               {mode === "DIABLO" && <img src={diabloLogo} alt="" style={{width:22,height:22,objectFit:"contain"}}/>}<span>{mode}</span><ChevronDown size={18}/>
             </button>
