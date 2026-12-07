@@ -77,7 +77,8 @@ describe("STINGER durable task contracts", () => {
     expect(isStingerTaskRunnable("retry_wait", "2026-12-06T11:59:00.000Z", now)).toBe(true);
     expect(isStingerTaskRunnable("retry_wait", "2026-12-06T12:01:00.000Z", now)).toBe(false);
     expect(isStingerTaskRunnable("retry_wait", "invalid", now)).toBe(false);
-    expect(isStingerTaskRunnable("running", null, now)).toBe(false);
+    expect(isStingerTaskRunnable("running", null, now, "2026-12-06T12:01:00.000Z")).toBe(false);
+    expect(isStingerTaskRunnable("running", null, now, "2026-12-06T11:59:00.000Z")).toBe(true);
     expect(isStingerTaskRunnable("completed", null, now)).toBe(false);
   });
 
