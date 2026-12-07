@@ -47,9 +47,10 @@ function downloadGeneratedFile(base64: string, mimeType: string, filename: strin
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-async function waitForStingerTask(taskId: string) {
+async function waitForStingerTask(taskId: string, onUpdate?: (task: Awaited<ReturnType<typeof getStingerTask>>["task"]) => void) {
   for (let attempt = 0; attempt < 240; attempt++) {
     const { task } = await getStingerTask(taskId);
+    onUpdate?.(task);
     if (task.state === "completed") return task;
     if (task.state === "failed" || task.state === "cancelled") {
       const detail = typeof task.evidence?.error === "string" ? task.evidence.error : task.step;
@@ -187,6 +188,7 @@ export function KsiApp() {
   const [planReady, setPlanReady] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
+  const [executionStep, setExecutionStep] = useState("queued");
   // STINGER owns the flow: ChatGPT is the primary conversational provider; Gemini is the fallback and secondary reviewer for repository work.
   const modeAgents = mode === "Conversar" || mode === "DIABLO" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
@@ -410,7 +412,7 @@ export function KsiApp() {
         return;
       }
       try {
-        const completed = task.state === "completed" ? task : await waitForStingerTask(task.id);
+        const completed = task.state === "completed" ? task : await waitForStingerTask(task.id, current => setExecutionStep(current.step));
         if (!active) return;
         const evidence = completed.evidence ?? {};
         const summary = typeof evidence.summary === "string" ? evidence.summary : "Tarefa concluída.";
@@ -923,7 +925,7 @@ export function KsiApp() {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
             const queued = await createStingerTask(project,pendingRequest,"stinger:"+crypto.randomUUID(),executionContext);
             setMessages(current => [...current,{role:"assistant",agent:"STINGER — EXECUÇÃO EM SEGUNDO PLANO",text:`Tarefa registrada (${queued.task.id}). O STINGER continuará trabalhando independentemente da interface da KSI. Você pode fechar o aplicativo; o resultado ficará salvo neste repositório.`}]);
-            const completedTask = await waitForStingerTask(queued.task.id);
+            const completedTask = await waitForStingerTask(queued.task.id, current => setExecutionStep(current.step));
             const evidence = completedTask.evidence ?? {};
             const result = {
               summary:typeof evidence.summary === "string" ? evidence.summary : "Tarefa concluída.",
@@ -988,7 +990,7 @@ export function KsiApp() {
             {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "STINGER"}</div>}
             {m.imageId && generatedImages[m.imageId] && <img src={generatedImages[m.imageId]} alt="Imagem gerada pelo STINGER" loading="lazy" style={{ display:"block", width:"100%", maxWidth:420, height:"auto", borderRadius:12, marginTop:8, border:"1px solid #00ff6655" }} />}<p>{renderChatLinks(m.text)}</p>
           </article>)}
-          {isThinking && <div className="thinking"><span className="online-dot"/> {"STINGER PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
+          {isThinking && <div className="thinking"><span className="online-dot"/> {"STINGER PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> STINGER · {executionStep.replaceAll("_", " ").toUpperCase()}...</div>}
         </div>
       </section>}
 
