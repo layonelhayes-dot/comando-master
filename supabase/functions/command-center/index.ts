@@ -152,6 +152,55 @@ async function runGemini(apiKey: string, project: string, request: string, paths
   return data.candidates?.[0]?.content?.parts?.map((part: {text?: string}) => part.text ?? "").join("\n") ?? "";
 }
 
+type StingerEngineeringProvider = "openai" | "gemini" | "anthropic" | "deepseek" | "xai";
+type StingerEngineeringKeys = {
+  github: string;
+  openai: string;
+  gemini: string;
+  primaryProvider?: StingerEngineeringProvider;
+  primaryKey?: string;
+};
+
+async function askGeminiEngineering(apiKey: string, system: string, user: string, maxTokens: number, jsonMode: boolean): Promise<string> {
+  const response = await fetchModelWithTimeout(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: system + "\n\n" + user }] }],
+        generationConfig: {
+          temperature: 0.15,
+          maxOutputTokens: Math.min(8192, Math.max(256, maxTokens)),
+          ...(jsonMode ? { responseMimeType: "application/json" } : {}),
+        },
+      }),
+    },
+  );
+  if (!response.ok) throw new Error("Gemini (" + response.status + ") falhou durante a engenharia do STINGER.");
+  const data = await response.json();
+  const answer = data.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("\n").trim() ?? "";
+  if (!answer) throw new Error("Gemini retornou uma resposta vazia para a tarefa de engenharia.");
+  return answer;
+}
+
+async function askStingerEngineeringModel(
+  keys: StingerEngineeringKeys,
+  system: string,
+  user: string,
+  maxTokens = 3500,
+  jsonMode = false,
+  context = "",
+  project = "",
+): Promise<string> {
+  const provider = keys.primaryProvider ?? "openai";
+  const apiKey = keys.primaryKey || keys.openai;
+  if (!apiKey) throw new Error("A chave do provedor de engenharia selecionado não está configurada.");
+  if (provider === "openai") return askOpenAI(apiKey, system, user, maxTokens, jsonMode);
+  if (provider === "gemini") return askGeminiEngineering(apiKey, system, user, maxTokens, jsonMode);
+  return runExternalStingerProvider(provider, apiKey, system + "\n\n" + user, context, project, maxTokens);
+}
+
 async function runOpenAIChat(apiKey: string, message: string, context = "", project = "") {
   const response = await fetchModelWithTimeout("https://api.openai.com/v1/chat/completions", {
     method: "POST",
