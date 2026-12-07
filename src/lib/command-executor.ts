@@ -172,6 +172,7 @@ export type StingerDurableTask = {
   title: string;
   request: string;
   state: "queued" | "planning" | "awaiting_confirmation" | "running" | "checkpointed" | "retry_wait" | "completed" | "failed" | "cancelled";
+  lease_until?: string | null;
   step: string;
   checkpoint: Record<string, unknown>;
   evidence: Record<string, unknown>;
