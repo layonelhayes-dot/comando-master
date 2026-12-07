@@ -17,8 +17,20 @@ O worker consulta uma RPC global de reserva atômica, `ksi_claim_next_stinger_ta
 - Chats de outros repositórios permanecem separados.
 - `ksi_project_chats` armazena a conversa do repositório e `ksi_project_chat_messages` armazena mensagens ordenadas por ordinal.
 - As tabelas possuem RLS, políticas por operação e restrição a membros KSI aprovados.
-- A KSI carrega o histórico remoto paginado, grava mensagens em lotes idempotentes e reconcilia a cauda local após reconexão, procurando uma sobreposição comprovável para evitar duplicações.
+- A KSI carrega o histórico remoto paginado e grava mensagens em lotes idempotentes.
+- Na reconciliação offline, um transcript que seja um trecho contíguo mais antigo de outro é descartado em favor do mais completo; caudas locais com sobreposição comprovada são anexadas sem duplicação.
+- Quando os históricos realmente divergem e não há sequência comum comprovável, a cópia local é preservada com um marcador explícito `KSI — CONFLITO DE SINCRONIZAÇÃO`, em vez de ser descartada silenciosamente.
+- Limitação ainda pendente: a gravação remota por ordinais ainda não possui compare-and-swap/versionamento transacional para concorrência entre dispositivos e processos; o fechamento desse problema exige função/transação de banco via fluxo de schema gerenciado pelo Lovable.
 - O snapshot local continua sendo fallback offline: até 50 sessões arquivadas, 60 mensagens por sessão e limite total de 1 MB. O banco é a fonte durável do histórico completo.
+
+## Painel de tarefas da KSI
+
+- A tela de tarefas lista até 100 registros recentes do repositório selecionado.
+- Atualiza a lista a cada 15 segundos enquanto o painel está aberto.
+- Permite cancelar tarefas ainda ativas; a transição encerra o lease para que worker/executor detectem a perda de propriedade.
+- Permite recolocar uma tarefa com falha na fila, preservando os checkpoints para retomada segura quando disponíveis.
+- Exibe etapa, tentativas, erro sanitizado e link da Pull Request quando houver.
+
 
 ## Worker
 
