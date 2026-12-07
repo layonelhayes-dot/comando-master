@@ -493,6 +493,7 @@ async function execute(userId: string, project: string, request: string, keys: S
   const repo = await getRepository(keys.github, project, requestedBranch);
   await persistProgress?.("repository_inspected", { branch: repo.branch, baseSha: repo.headSha, treeEntries: repo.tree.length });
   const taskBranch = taskId ? `ksi/stinger-task-${taskId}` : null;
+  const commitCheckpoint = taskId ? parseStingerCommitCheckpoint(initialCheckpoint) : null;
   if (taskBranch) {
     await assertTaskLease?.();
     let existingBranch: {object:{sha:string}} | null = null;
@@ -504,10 +505,36 @@ async function execute(userId: string, project: string, request: string, keys: S
     if (existingBranch) {
       const existingPulls = await github<Array<{number:number;html_url:string}>>(keys.github,
         `/repos/${repo.repository}/pulls?state=all&head=${encodeURIComponent(OWNER + ":" + taskBranch)}&base=${encodeURIComponent(repo.branch)}`);
+      if (commitCheckpoint) {
+        const existingCommit = await github<{sha:string;parents?:Array<{sha:string}>}>(keys.github,
+          `/repos/${repo.repository}/git/commits/${commitCheckpoint.commitSha}`);
+        const latestBase = await github<{object:{sha:string}}>(keys.github,
+          `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(repo.branch)}`);
+        if (existingBranch.object.sha !== commitCheckpoint.commitSha ||
+            existingCommit.sha !== commitCheckpoint.commitSha ||
+            existingCommit.parents?.[0]?.sha !== repo.headSha ||
+            latestBase.object.sha !== repo.headSha) {
+          throw new Error("A branch determinística ou sua base não corresponde ao checkpoint imutável. A publicação foi bloqueada para evitar alterações obsoletas.");
+        }
+      } else if (!existingPulls[0]) {
+        throw new Error("A branch determinística existe sem PR nem checkpoint de commit verificável. A execução foi bloqueada para revisão segura.");
+      }
+
       if (existingPulls[0]) {
         const pull = existingPulls[0];
-        return {success:true,summary:"Execução recuperada: a Pull Request desta tarefa já existe.",analysis:"Execução reconciliada por identificador determinístico da tarefa.",changedFiles:[],commitSha:existingBranch.object.sha,pullRequestUrl:pull.html_url,pullRequestNumber:pull.number,note:"A mesma Pull Request foi recuperada; nenhuma nova branch ou PR foi criada."};
+        return {
+          success:true,
+          summary:"Execução recuperada: a Pull Request desta tarefa já existe.",
+          analysis:"Branch determinística reconciliada; quando disponível, o SHA foi comparado ao checkpoint persistido.",
+          changedFiles:commitCheckpoint?.changedFiles ?? [],
+          commitSha:existingBranch.object.sha,
+          pullRequestUrl:pull.html_url,
+          pullRequestNumber:pull.number,
+          note:"A mesma Pull Request foi recuperada; nenhuma nova branch ou PR foi criada.",
+        };
       }
+      if (!commitCheckpoint) throw new Error("Não há checkpoint suficiente para publicar uma PR da branch determinística existente.");
+
       await assertTaskLease?.();
       const recoveredPull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
         method:"POST",
@@ -517,19 +544,29 @@ async function execute(userId: string, project: string, request: string, keys: S
           base:repo.branch,
           body:`## Tarefa retomada pelo STINGER
 
-Esta PR foi reconciliada a partir da branch determinística da tarefa ${taskId}.
+Esta PR foi reconciliada a partir do commit imutável ${commitCheckpoint.commitSha} da tarefa ${taskId}.
 
 Solicitação original (sanitizada):
 
 ${redactLogSecrets(request).slice(0,4000)}
 
+Arquivos no commit: ${commitCheckpoint.changedFiles.join(", ")}
+
 A branch principal não foi alterada automaticamente.`,
         }),
       });
-      return {success:true,summary:"Pull Request recuperada após interrupção da execução.",analysis:"Branch determinística existente reconciliada sem duplicar a PR.",changedFiles:[],commitSha:existingBranch.object.sha,pullRequestUrl:recoveredPull.html_url,pullRequestNumber:recoveredPull.number,note:"A execução foi retomada a partir da branch já criada."};
+      return {
+        success:true,
+        summary:"Pull Request recuperada após interrupção da execução.",
+        analysis:"Commit determinístico validado contra o checkpoint e a branch-base atual.",
+        changedFiles:commitCheckpoint.changedFiles,
+        commitSha:existingBranch.object.sha,
+        pullRequestUrl:recoveredPull.html_url,
+        pullRequestNumber:recoveredPull.number,
+        note:"A execução foi retomada a partir da branch e do commit já criados.",
+      };
     }
   }
-  const commitCheckpoint = taskId ? parseStingerCommitCheckpoint(initialCheckpoint) : null;
   if (taskBranch && commitCheckpoint) {
     // A prior attempt already created the Git commit. Resume publication from
     // that immutable object instead of paying to reread and regenerate files.
