@@ -70,6 +70,19 @@ class CapacitorBuildHardeningTests(unittest.TestCase):
             self.assertEqual(Path(result["HOME"]), home)
             self.assertEqual(Path(result["GRADLE_USER_HOME"]), home / "gradle")
 
+    def test_generic_build_workflow_uses_unprivileged_credential_limited_job(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        workflow = (repository_root / ".github" / "workflows" / "ks-c-project-build.yml").read_text(encoding="utf-8")
+        build_job = workflow.split("  build-android:", 1)[1]
+        self.assertIn("permissions:", build_job)
+        self.assertIn("contents: read", build_job)
+        self.assertIn("sudo useradd --system --user-group", build_job)
+        self.assertIn("env -i", build_job)
+        self.assertIn("Build Capacitor Android project as an unprivileged user", build_job)
+        self.assertNotIn("secrets.", build_job)
+        self.assertNotIn("GITHUB_TOKEN", build_job)
+        self.assertNotIn("ACTIONS_RUNTIME_TOKEN", build_job)
+
     def test_timed_out_process_is_terminated(self):
         with tempfile.TemporaryDirectory() as temporary:
             started = time.monotonic()
