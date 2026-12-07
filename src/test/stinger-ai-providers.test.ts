@@ -27,7 +27,7 @@ describe("STINGER external AI provider adapters", () => {
       "anthropic-version": "2023-06-01",
     });
     const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
-    expect(body.model).toBe("claude-sonnet-5");
+    expect(body.model).toBe("claude-sonnet-5-5");
     expect(body.system).toContain("owner/repo");
   });
 
