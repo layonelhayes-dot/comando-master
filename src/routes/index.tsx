@@ -1052,6 +1052,7 @@ export function KsiApp() {
           } catch (error) {
             const message = error instanceof Error ? error.message : "Falha inesperada na execução.";
             setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL APLICAR AS ALTERAÇÕES. " + message }]);
+            setPendingRequest("");
           } finally {
             setIsExecuting(false);
           }
