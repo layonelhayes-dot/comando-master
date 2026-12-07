@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { loadKsiSnapshot, saveKsiSnapshot, loadKsiProjectChat, saveKsiProjectChat, type KsiSnapshot } from "@/lib/ksi-persistence";
+import { loadKsiSnapshot, saveKsiSnapshot, loadKsiProjectChat, saveKsiProjectChat, reconcileKsiProjectChat, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { analyzeProjectIdea, createStingerTask, getStingerTask, listStingerTasks, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
@@ -370,6 +370,33 @@ export function KsiApp() {
     pendingRequestRef.current = pendingRequest;
     attachmentsRef.current = attachments;
   }, [persistenceReady, project, messages, pendingRequest, attachments]);
+
+  // Reconcile the active repository transcript when the device reconnects.
+  // The local transcript may contain messages written while the app was offline.
+  useEffect(() => {
+    if (!persistenceReady || hydratedProjectRef.current !== project || !messages.length) return;
+    let active = true;
+    const reconcile = () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const localMessages = messages;
+      void reconcileKsiProjectChat(project, localMessages).then(merged => {
+        if (!active || activeProjectRef.current !== project || messagesRef.current !== localMessages) return;
+        if (merged.length !== localMessages.length || merged.some((message, index) =>
+          message.role !== localMessages[index]?.role || message.text !== localMessages[index]?.text || message.agent !== localMessages[index]?.agent
+        )) {
+          messagesRef.current = merged;
+          setMessages(merged);
+        }
+      }).catch(error => console.warn("[KSI chat] Falha ao reconciliar o histórico offline.", error));
+    };
+    window.addEventListener("online", reconcile);
+    document.addEventListener("visibilitychange", reconcile);
+    return () => {
+      active = false;
+      window.removeEventListener("online", reconcile);
+      document.removeEventListener("visibilitychange", reconcile);
+    };
+  }, [persistenceReady, project, messages]);
 
   // Mantém a conversa na mensagem mais recente, inclusive ao reabrir o app.
   useEffect(() => {
