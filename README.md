@@ -1,33 +1,41 @@
 # KSI — Kinetic Solutions Interface
 
-**KSI — Kinetic Solutions Interface // Plataforma integrada de desenvolvimento e execução**
+**Plataforma integrada de desenvolvimento, execução e empacotamento de aplicações.**
 
-KSI é a plataforma principal do ecossistema. Ela reúne o agente de desenvolvimento STINGER e a camada de empacotamento nativo KS-C, integrando projetos, persistência local, backend e serviços externos.
+A KSI é a interface principal do ecossistema. Ela integra o agente de engenharia STINGER, o mecanismo de builds KS-C, o histórico de trabalho por repositório e os serviços externos autorizados.
 
-## Arquitetura do ecossistema
+## Componentes
 
-- **KSI:** plataforma principal e ambiente de integração/execução.
-- **STINGER:** agente de desenvolvimento. Interpreta solicitações, planeja, cria e modifica código, configura integrações e APIs autorizadas, executa testes, diagnostica falhas e corrige projetos. O objetivo é que consiga conduzir o ciclo completo de desenvolvimento de um aplicativo.
-- **KS-C:** pipeline de empacotamento multiplataforma baseado em Capacitor. Recebe do STINGER o projeto publicado no GitHub e gera pacotes nativos: APK/AAB para Android, IPA para iOS e instalador Windows por meio de um adaptador desktop como Tauri ou Electron. Não cria a aplicação nem substitui o STINGER.
+- **KSI:** interface de operação, seleção de repositórios, conversas, persistência local e painel de tarefas.
+- **STINGER:** agente de engenharia que interpreta solicitações, analisa repositórios, planeja alterações, edita arquivos, executa validações e publica mudanças em branches e Pull Requests.
+- **KS-C:** mecanismo de empacotamento de projetos. O pipeline Android usa Capacitor, fixa o build em um SHA completo do GitHub e produz APK de depuração com arquivo de proveniência.
 
-O fluxo-alvo é: **usuário → STINGER (planejar, desenvolver, testar e publicar no GitHub) → KS-C (fixar o commit, empacotar e validar por plataforma) → aplicativo instalável**. Android e iOS usam Capacitor; Windows exige um adaptador desktop. STINGER pode iterar com testes e correções antes de solicitar o build final.
+## Fluxo de engenharia
 
-Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para responsabilidades, limites de segurança e critérios de conclusão.
+`KSI → STINGER → branch isolada no GitHub → Pull Request → KS-C → artefato e proveniência`
 
-## Aplicativo Android
+O STINGER não deve fazer merge automático nem publicar diretamente na branch principal. A execução atual é iniciada pela KSI e ocorre em primeiro plano: mantenha a KSI aberta até a requisição terminar. Fechar o app ou perder a conexão pode interromper a execução; tarefas persistidas podem ser recuperadas pelo painel quando houver checkpoint válido.
 
-O aplicativo Android é empacotado com Capacitor. A interface web é compilada localmente e carregada do próprio pacote instalado; o build e a execução não dependem de uma plataforma externa de criação ou preview.
+Cada repositório deve manter seu próprio contexto e histórico compartilhado entre KSI, STINGER e KS-C. Isso depende de o schema correspondente estar habilitado no backend.
 
-> A conexão com Supabase, GitHub e provedores de IA ainda exige internet. Chaves privadas e tokens de integração devem permanecer no servidor ou em cofres seguros, nunca embutidos no APK.
+## Estado técnico e limitações conhecidas
 
-## Tecnologias
+- O CI valida testes web, lint direcionado, build web, verificações da Edge Function STINGER e compilação do template Android.
+- O pipeline Android genérico foi endurecido para reduzir exposição de credenciais e gerar proveniência SHA-256. O build de template não comprova compatibilidade de qualquer projeto externo.
+- O pipeline atual documentado produz APK de depuração Android. Builds release/AAB, assinatura e testes em dispositivos reais ainda exigem configuração e validação próprias.
+- iOS requer pipeline macOS/Xcode e credenciais de assinatura Apple.
+- Windows requer adaptador desktop, como Tauri ou Electron, e workflow próprio.
+- A retomada STINGER é parcial: checkpoints após criação do commit permitem reconciliar branch e Pull Request; etapas anteriores ainda podem precisar ser repetidas.
+- Histórico offline preserva divergências locais, mas a sincronização entre dispositivos ainda precisa de compare-and-swap/transação no banco.
+- As tabelas de tarefas, memória e chats por repositório precisam ser ativadas pelo fluxo de schema gerenciado pelo Lovable. A existência de migrations na branch não significa que estejam aplicadas no Supabase ativo.
+- Identificadores de modelos e contratos de provedores precisam de validação documental atual e chamadas reais antes de serem considerados operacionais.
+- O catálogo de plugins não deve ser confundido com um runtime dinâmico de plugins isolados.
+- O worker contínuo hospedado foi deliberadamente adiado. Não há promessa de execução autônoma com a KSI fechada.
 
-- React e TypeScript
-- Vite e TanStack Start com plugins oficiais
-- Nitro para o runtime de servidor
-- Capacitor para Android e iOS; adaptador desktop para Windows
-- Supabase para serviços de backend
-- GitHub Actions para automação de build
+Consulte:
+- [Arquitetura](docs/ARCHITECTURE.md)
+- [Execução STINGER e tarefas](docs/STINGER-BACKGROUND-WORKER.md)
+- [Builds GitHub do KS-C](docs/KS-C-GITHUB-BUILDS.md)
 
 ## Desenvolvimento local
 
@@ -40,22 +48,18 @@ npm install
 npm run dev
 ```
 
-## Gerar o pacote web para Android
+## Android — template nativo
 
-A partir da raiz do projeto:
-
-```sh
-cd android-wrapper
-npm install
-npm run android:bundle
-```
-
-O fluxo de CI do GitHub Actions também pode compilar o APK de depuração. Consulte a aba **Actions** do repositório para acompanhar a execução e baixar o artefato quando o workflow terminar com sucesso.
+O workflow de CI compila e verifica o template Android standalone. Para o pipeline de um projeto Capacitor externo, consulte [docs/KS-C-GITHUB-BUILDS.md](docs/KS-C-GITHUB-BUILDS.md).
 
 ## Configuração segura
 
-Configure as variáveis e secrets exigidos pelos workflows e pelo backend diretamente nos ambientes correspondentes (GitHub Actions e Supabase). Não publique arquivos `.env`, chaves de API, tokens pessoais ou credenciais de serviço no repositório.
+Configure variáveis e secrets diretamente nos ambientes correspondentes, como GitHub Actions e Supabase/Lovable. Não publique arquivos `.env`, chaves de API, tokens pessoais ou credenciais de serviço no repositório. Builds de código externo devem receber somente o ambiente mínimo necessário.
 
-## Estado do projeto
+## Regras de contribuição e segurança
 
-A branch `android/local-native-app` concentra o trabalho de empacotamento Android e integração do backend. A publicação e os testes de ponta a ponta dos serviços devem ser concluídos antes de considerar a integração pronta para produção.
+- Trabalhe em branches de feature e Pull Requests.
+- Não reescreva histórico já publicado em branches conectadas ao Lovable.
+- Não altere `main`, não faça merge nem deploy de produção sem autorização explícita.
+- Não edite nem aplique migrations manualmente: o `AGENTS.md` determina que alterações de schema sejam solicitadas ao Lovable.
+- Não inclua segredos em código, logs, checkpoints, artefatos ou mensagens.
