@@ -58,7 +58,9 @@ A Edge Function persiste a etapa e metadados sanitizados no registro da tarefa, 
 
 Os checkpoints incluem branch-base, SHA e caminhos selecionados/alterados, respeitando o limite de 32 KB e sem armazenar credenciais. A KSI exibe a etapa atual durante o acompanhamento.
 
-**Limitação importante:** os checkpoints atuais melhoram observabilidade e permitem identificar a última etapa registrada, mas a execução ainda é uma única chamada `worker-execute` para a Edge Function. Uma nova tentativa pode repetir análise e geração; ainda não existe retomada granular de cada etapa a partir do checkpoint. Isso não deve ser descrito como execução ilimitada ou retomada integral.
+**Retomada parcial implementada na PR #12:** quando um checkpoint válido registra `commit_created` ou `opening_pull_request`, a nova tentativa valida o commit imutável, confirma que seu parent corresponde à mesma branch-base e retoma a publicação/reconciliação da branch e da PR sem repetir leitura e geração de arquivos. Se a branch-base avançou ou a branch determinística não corresponde ao SHA salvo, a retomada é bloqueada para evitar publicar código obsoleto.
+
+**Limitação ainda existente:** antes do checkpoint `commit_created`, a execução ainda pode repetir análise, leitura, planejamento, geração e validação após interrupção. A chamada de engenharia continua sendo uma única chamada `worker-execute` para a Edge Function. Portanto, esta melhoria não equivale a retomada granular completa nem a execução ilimitada.
 
 ## Limite operacional conhecido
 
@@ -98,7 +100,8 @@ Ainda não operacional:
 - Worker não provisionado na Render.
 - Secrets privados não configurados.
 - Testes reais de concorrência/reinício ainda pendentes.
-- Execução granular retomável ainda pendente.
+- Retomada após criação do commit implementada no código da PR #12, ainda aguardando CI e validação operacional.
+- Retomada granular das etapas anteriores à criação do commit ainda pendente.
 - Nenhum deploy, merge ou alteração de `main` foi realizado.
 
 A conclusão exige evidência de CI, testes de banco/RLS, worker ativo, execução com KSI fechada e recuperação após reinício.
