@@ -1675,8 +1675,10 @@ Deno.serve(async (req) => {
     }
     if (action === "task-list") {
       const project = typeof body.project === "string" ? body.project : "";
+      // Return a useful working set for the KSI task panel while keeping
+      // the query bounded for accounts with long task histories.
       let query = membershipClient.from("stinger_tasks").select("*")
-        .eq("user_id", user.id).order("updated_at", { ascending: false }).limit(30);
+        .eq("user_id", user.id).order("updated_at", { ascending: false }).limit(100);
       if (project) query = query.eq("project", project);
       const result = await query;
       if (result.error) throw new Error("Não foi possível consultar as tarefas.");
