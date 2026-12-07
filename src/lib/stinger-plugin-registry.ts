@@ -24,8 +24,8 @@ export type StingerPluginDefinition = {
 };
 
 export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
-  { id:"openai", name:"OpenAI", description:"Raciocínio principal e geração de imagens", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
-  { id:"gemini", name:"Google Gemini", description:"Modelo auxiliar e contingência", credentialProvider:"gemini", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"openai", name:"OpenAI", description:"ChatGPT no modo Analisar, síntese no modo Criar e geração de imagens", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"gemini", name:"Google Gemini", description:"Gemini no modo Conversar e revisão independente no modo Criar", credentialProvider:"gemini", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"anthropic", name:"Anthropic Claude", description:"Provedor de IA selecionável para conversas e tarefas de raciocínio", credentialProvider:"anthropic", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"deepseek", name:"DeepSeek", description:"Provedor de IA selecionável para conversas e tarefas de raciocínio", credentialProvider:"deepseek", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"xai", name:"xAI Grok", description:"Provedor de IA selecionável para conversas e tarefas de raciocínio", credentialProvider:"xai", requiresConfirmation:"critical-actions-only", availability:"implemented" },

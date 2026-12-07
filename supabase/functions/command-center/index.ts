@@ -1463,6 +1463,9 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
   const client = createClient(Deno.env.get("SUPABASE_URL") ?? "",serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:task,error:taskError} = await client.from("stinger_tasks").select("*").eq("id",taskId).maybeSingle();
   if (taskError || !task) return json({error:"Tarefa não encontrada."},404);
+  const configuredOwnerId = Deno.env.get("KSI_OWNER_USER_ID") ?? "";
+  if (!configuredOwnerId) return json({error:"A autorização do proprietário não está configurada no servidor."},503);
+  if (!isKsiOwner(task.user_id, configuredOwnerId)) return json({error:"A tarefa não pertence ao proprietário desta instalação KSI."},403);
   const now = new Date();
   if (task.state !== "running" || task.attempts !== attempt || !task.lease_until || Date.parse(task.lease_until) <= now.getTime()) {
     return json({error:"A reserva desta tarefa expirou ou pertence a outra tentativa."},409);
