@@ -57,6 +57,12 @@ export function canTransitionStingerTask(from: StingerTaskState, to: StingerTask
 }
 
 /** Only queued work, a checkpoint, or a due retry may be started in the foreground. */
+export function hasStingerTaskAttemptsRemaining(attempts: unknown, maxAttempts: unknown): boolean {
+  return typeof attempts === "number" && Number.isInteger(attempts) && attempts >= 0 &&
+    typeof maxAttempts === "number" && Number.isInteger(maxAttempts) && maxAttempts > 0 &&
+    attempts < maxAttempts;
+}
+
 export function isStingerTaskRunnable(
   state: StingerTaskState,
   availableAt: unknown,
