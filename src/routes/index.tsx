@@ -1192,7 +1192,7 @@ export function KsiApp() {
                   >
                     {taskActionBusy === task.id ? "AGUARDE..." : "CANCELAR"}
                   </button>}
-                  {((task.state === "queued" || task.state === "retry_wait" || task.state === "checkpointed") || (task.state === "running" && !!task.lease_until && Date.parse(task.lease_until) <= Date.now())) && <button
+                  {((task.state === "queued" || task.state === "retry_wait" || task.state === "checkpointed") || (task.state === "running" && (!task.lease_until || Date.parse(task.lease_until) <= Date.now()))) && <button
                     className="save-settings"
                     type="button"
                     disabled={taskActionBusy !== null}
