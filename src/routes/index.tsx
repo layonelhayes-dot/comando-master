@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
+import { loadKsiSnapshot, saveKsiSnapshot, loadKsiProjectChat, saveKsiProjectChat, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { analyzeProjectIdea, createStingerTask, getStingerTask, listStingerTasks, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
@@ -150,8 +150,8 @@ export function KsiApp() {
     let active = true;
     setGithubBusy(true);
     setGithubExplorerError("");
-    const requestedBranch = project === "layonelhayes-dot/comando-master" ? "android/local-native-app" : undefined;
-    void listGitHubTree(project, requestedBranch).then(result => {
+    // Follow the selected repository default branch instead of a retired project-specific branch.
+    void listGitHubTree(project).then(result => {
       if (active) { setGithubFiles(result.files); setGithubExplorerBranch(result.branch); }
     }).catch(error => {
       if (active) setGithubExplorerError(error instanceof Error ? error.message : "Falha ao carregar arquivos.");
@@ -203,6 +203,7 @@ export function KsiApp() {
   const [persistenceReady, setPersistenceReady] = useState(false);
   const projectSessionsRef = useRef<KsiSnapshot["projectSessions"]>({});
   const activeProjectRef = useRef(project);
+  const hydratedProjectRef = useRef("");
   const messagesRef = useRef(messages);
   const pendingRequestRef = useRef(pendingRequest);
   const attachmentsRef = useRef(attachments);
@@ -259,19 +260,41 @@ export function KsiApp() {
       if (snapshot) {
         setMode(snapshot.mode);
         // Restore each project's isolated history and draft; never mix messages
-        // from molde-master, KSI or another repository into the active context.
+        // from another repository into the active context.
         const restoredProject = snapshot.project.includes("/") ? snapshot.project : `layonelhayes-dot/${snapshot.project}`;
         projectSessionsRef.current = { ...snapshot.projectSessions };
         delete projectSessionsRef.current[restoredProject];
         activeProjectRef.current = restoredProject;
-        messagesRef.current = snapshot.messages.length ? snapshot.messages : initialProjectMessages.map(message => ({ ...message }));
+        let restoredMessages = snapshot.messages.length ? snapshot.messages : initialProjectMessages.map(message => ({ ...message }));
+        try {
+          const durableMessages = await loadKsiProjectChat(restoredProject);
+          if (durableMessages.length) restoredMessages = durableMessages;
+        } catch (error) {
+          console.warn("[KSI chat] Nuvem indisponível; usando o snapshot local.", error);
+        }
+        if (!active) return;
+        messagesRef.current = restoredMessages;
+        hydratedProjectRef.current = restoredProject;
         pendingRequestRef.current = snapshot.pendingRequest;
         pendingSetupRequest.current = snapshot.pendingSetupRequest ?? "";
         attachmentsRef.current = [];
         setProject(restoredProject);
         setChatVisible(snapshot.chatVisible);
-        setMessages(messagesRef.current);
+        setMessages(restoredMessages);
         setPendingRequest(snapshot.pendingRequest);
+      } else {
+        const defaultProject = activeProjectRef.current;
+        try {
+          const durableMessages = await loadKsiProjectChat(defaultProject);
+          if (durableMessages.length) {
+            messagesRef.current = durableMessages;
+            setMessages(durableMessages);
+          }
+        } catch (error) {
+          console.warn("[KSI chat] Não foi possível recuperar o histórico remoto.", error);
+        }
+        if (!active) return;
+        hydratedProjectRef.current = defaultProject;
       }
       setPersistenceReady(true);
     }).catch((error) => {
@@ -288,6 +311,10 @@ export function KsiApp() {
     if (!persistenceReady) return;
     if (activeProjectRef.current !== project) {
       const previousProject = activeProjectRef.current;
+      void saveKsiProjectChat(previousProject, messagesRef.current).catch(error => {
+        console.warn("[KSI chat] Não foi possível salvar o histórico anterior.", error);
+      });
+      hydratedProjectRef.current = "";
       const transition = switchKsiProjectSession(
         projectSessionsRef.current,
         previousProject,
@@ -322,7 +349,20 @@ export function KsiApp() {
       setIntegrationStatusError("");
       setAuditAlerts([]);
       setAlertsError("");
-      return;
+      let active = true;
+      void loadKsiProjectChat(project).then(durableMessages => {
+        if (!active || activeProjectRef.current !== project) return;
+        if (durableMessages.length) {
+          messagesRef.current = durableMessages;
+          setMessages(durableMessages);
+        }
+        hydratedProjectRef.current = project;
+      }).catch(error => {
+        if (!active) return;
+        console.warn("[KSI chat] Não foi possível recuperar o histórico remoto.", error);
+        hydratedProjectRef.current = project;
+      });
+      return () => { active = false; };
     }
     messagesRef.current = messages;
     pendingRequestRef.current = pendingRequest;
@@ -341,10 +381,13 @@ export function KsiApp() {
   }, [persistenceReady, chatVisible, messages, isThinking, isExecuting]);
 
   useEffect(() => {
-    if (!persistenceReady || messagesRef.current !== messages || pendingRequestRef.current !== pendingRequest) return;
+    if (!persistenceReady || hydratedProjectRef.current !== project || messagesRef.current !== messages || pendingRequestRef.current !== pendingRequest) return;
     const timer = window.setTimeout(() => {
-      void saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current, pendingSetupRequest: pendingSetupRequest.current }).catch((error) => {
-        console.warn("[KSI storage] Não foi possível salvar a sessão.", error);
+      void Promise.all([
+        saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current, pendingSetupRequest: pendingSetupRequest.current }),
+        saveKsiProjectChat(project, messages),
+      ]).catch((error) => {
+        console.warn("[KSI storage] Não foi possível salvar a sessão completa.", error);
       });
     }, 700);
     return () => window.clearTimeout(timer);
