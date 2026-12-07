@@ -89,6 +89,31 @@ export function validateStingerTaskInput(input: {
   return { project, request, idempotencyKey };
 }
 
+export type StingerCommitCheckpoint = {
+  commitSha: string;
+  changedFiles: string[];
+};
+
+/**
+ * Extracts the last safe, published-commit checkpoint from durable task state.
+ * Earlier stages are intentionally not treated as resumable until their
+ * intermediate artifacts are persisted independently.
+ */
+export function parseStingerCommitCheckpoint(value: unknown): StingerCommitCheckpoint | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const checkpoint = value as Record<string, unknown>;
+  if (checkpoint.stage !== "commit_created" || typeof checkpoint.commitSha !== "string" ||
+      !/^[a-f0-9]{40}$/i.test(checkpoint.commitSha)) return null;
+  if (!Array.isArray(checkpoint.changedFiles) || checkpoint.changedFiles.length > 35 ||
+      !checkpoint.changedFiles.every(path => typeof path === "string" && path.length > 0 && path.length <= 240)) {
+    return null;
+  }
+  return {
+    commitSha: checkpoint.commitSha.toLowerCase(),
+    changedFiles: checkpoint.changedFiles as string[],
+  };
+}
+
 export function validateStingerCheckpoint(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Checkpoint deve ser um objeto JSON.");
