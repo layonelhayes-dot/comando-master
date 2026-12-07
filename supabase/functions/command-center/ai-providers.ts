@@ -92,7 +92,7 @@ export async function runExternalStingerProvider(
     body: JSON.stringify({
       model: "grok-4.7",
       input: [{ role: "system", content: system }, { role: "user", content: message }],
-      max_output_tokens: 4000,
+      max_output_tokens: Math.min(8192, Math.max(256, maxOutputTokens)),
       reasoning: { effort: "high" },
       store: false,
     }),
