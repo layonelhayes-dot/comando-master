@@ -56,7 +56,7 @@ export function canTransitionStingerTask(from: StingerTaskState, to: StingerTask
   return transitions[from].includes(to);
 }
 
-/** Only queued work or a due retry may be started by a foreground request. */
+/** Only queued work, a checkpoint, or a due retry may be started in the foreground. */
 export function isStingerTaskRunnable(
   state: StingerTaskState,
   availableAt: unknown,
