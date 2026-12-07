@@ -1,6 +1,6 @@
 import { auditSecurityFiles, hasBlockingSecurityFindings } from "./security-guard.ts";
 export type StingerGeneratedFile = { path: string; content: string; bytes: number };
-export type StingerGeneratedFilePolicy = { existingPaths: Iterable<string>; suppliedPaths: Iterable<string>; allowedExistingRoots?: readonly string[]; allowNewSourceFiles?: boolean };
+export type StingerGeneratedFilePolicy = { existingPaths: Iterable<string>; suppliedPaths: Iterable<string>; allowedExistingRoots?: readonly string[]; allowedExistingPaths?: readonly string[]; allowedNewRoots?: readonly string[]; allowNewSourceFiles?: boolean };
 
 const ALLOWED_SOURCE_EXTENSION = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|sql|md|ya?ml|toml|java|kt|swift|py|go|rs|sh)$/i;
 const FORBIDDEN_PATH_SEGMENT = /^(?:\.env(?:\..*)?|node_modules|dist|build|coverage|\.git|vendor|target)$/i;
@@ -30,13 +30,17 @@ export function validateStingerGeneratedFile(input: unknown, policy: StingerGene
   const existing = new Set(policy.existingPaths);
   const supplied = new Set(policy.suppliedPaths);
   const allowedRoots = policy.allowedExistingRoots ?? ["src/", "supabase/functions/"];
+  const allowedExistingPaths = new Set(policy.allowedExistingPaths ?? []);
+  const allowedNewRoots = policy.allowedNewRoots ?? [];
   const safeSegments = path.split("/");
   const safePath = Boolean(path) && path.length <= 500 && !path.startsWith("/") && !path.includes("\\") && !path.includes("//") &&
     safeSegments.every(segment => Boolean(segment) && segment !== "." && segment !== ".." && !FORBIDDEN_PATH_SEGMENT.test(segment));
   const allowedExistingRoot = allowedRoots.some(root => path.startsWith(root));
-  const isSelectedExistingFile = existing.has(path) && supplied.has(path) && allowedExistingRoot;
+  const isSelectedExistingFile = existing.has(path) && supplied.has(path) && (allowedExistingRoot || allowedExistingPaths.has(path));
   const isAllowedNewSourceFile = !existing.has(path) && policy.allowNewSourceFiles === true && path.startsWith("src/");
-  const safeTarget = isSelectedExistingFile || isAllowedNewSourceFile;
+  const isAllowedNewRootFile = !existing.has(path) && allowedNewRoots.some(root => path.startsWith(root));
+  const isValidNewMigration = !existing.has(path) && path.startsWith("supabase/migrations/") && /^supabase\\/migrations\\/\\d{12,14}_[a-z0-9_]+\\.sql$/i.test(path);
+  const safeTarget = isSelectedExistingFile || isAllowedNewSourceFile || isAllowedNewRootFile || isValidNewMigration;
   const safeName = safeSegments.every(segment => !FORBIDDEN_FILE_NAME.test(segment));
   if (!safePath || !safeTarget || !safeName || !ALLOWED_SOURCE_EXTENSION.test(path) || typeof content !== "string" || !content.trim() || content.length > 100000 || content.includes("\0")) {
     throw new Error("Arquivo gerado não permitido: " + (path || "(vazio)"));
