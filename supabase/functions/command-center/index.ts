@@ -13,7 +13,7 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { runExternalStingerProvider, type ExternalStingerProvider } from "./ai-providers.ts";
 import { hasCriticalConfirmation, hasRecentAuthentication, requiresCriticalConfirmation } from "./operation-policy.ts";
-import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskState, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
+import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskState, normalizeStingerTaskProvider, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -1430,6 +1430,7 @@ Deno.serve(async (req) => {
         request: body.request,
         idempotencyKey: body.idempotencyKey,
       });
+      const provider = normalizeStingerTaskProvider(body.provider);
       const existing = await membershipClient.from("stinger_tasks")
         .select("*").eq("user_id", user.id).eq("project", input.project)
         .eq("idempotency_key", input.idempotencyKey).maybeSingle();
@@ -1448,6 +1449,7 @@ Deno.serve(async (req) => {
         idempotency_key: input.idempotencyKey,
         checkpoint: validateStingerCheckpoint({
           context: typeof body.context === "string" ? new TextDecoder().decode(new TextEncoder().encode(redactLogSecrets(body.context)).slice(-24000)) : "",
+          provider,
         }),
         state: "queued",
         step: "queued",
