@@ -36,7 +36,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ks-c-project-android-${ inputs.source_repository || github.ref_name }-${ inputs.source_commit_sha || github.sha }
+  group: ks-c-project-android-${{ inputs.source_repository || github.ref_name }}-${{ inputs.source_commit_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
