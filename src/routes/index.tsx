@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, loadKsiProjectChat, saveKsiProjectChat, reconcileKsiProjectChat, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, createStingerTask, getStingerTask, listStingerTasks, transitionStingerTask, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile, type StingerDurableTask } from "@/lib/command-executor";
+import { analyzeProjectIdea, createStingerTask, getStingerTask, listStingerTasks, runStingerTask, transitionStingerTask, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile, type StingerDurableTask } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import diabloLogo from "../../branding/stinger-diablo-icon.svg";
@@ -46,20 +46,6 @@ function downloadGeneratedFile(base64: string, mimeType: string, filename: strin
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
-async function waitForStingerTask(taskId: string, onUpdate?: (task: Awaited<ReturnType<typeof getStingerTask>>["task"]) => void) {
-  for (let attempt = 0; attempt < 240; attempt++) {
-    const { task } = await getStingerTask(taskId);
-    onUpdate?.(task);
-    if (task.state === "completed") return task;
-    if (task.state === "failed" || task.state === "cancelled") {
-      const detail = typeof task.evidence?.error === "string" ? task.evidence.error : task.step;
-      throw new Error(detail || "A tarefa do STINGER não foi concluída.");
-    }
-    await new Promise(resolve => window.setTimeout(resolve, 5000));
-  }
-  throw new Error("O acompanhamento desta tarefa excedeu 20 minutos. Ela continua registrada e pode ser consultada novamente.");
 }
 
 const initialProjectMessages: Message[] = [
@@ -184,9 +170,11 @@ export function KsiApp() {
     setTasksError("");
     try {
       await transitionStingerTask(task.id, next);
+      if (next === "queued") await runStingerTask(task.id);
       await refreshStingerTasks();
     } catch (error) {
-      setTasksError(error instanceof Error ? error.message : "Não foi possível atualizar a tarefa.");
+      setTasksError(error instanceof Error ? error.message : "Não foi possível atualizar/executar a tarefa.");
+      await refreshStingerTasks();
     } finally {
       setTaskActionBusy(null);
     }
@@ -470,35 +458,30 @@ export function KsiApp() {
     return () => window.clearTimeout(timer);
   }, [persistenceReady, mode, project, chatVisible, messages, pendingRequest]);
 
-  // Reconcile a pending repository request with its durable STINGER task after
-  // KSI is reopened. The worker itself is independent of this component.
+  // Recover only the persisted result; execution is user-initiated and foreground.
   useEffect(() => {
-    if (!persistenceReady || isExecuting) return;
+    if (!persistenceReady || isExecuting || !pendingRequest.trim()) return;
     let active = true;
-    void listStingerTasks(project).then(async ({tasks}) => {
+    void listStingerTasks(project).then(({ tasks }) => {
       if (!active) return;
-      const activeStates = new Set(["queued","planning","awaiting_confirmation","running","checkpointed","retry_wait"]);
-      const task = pendingRequest.trim() ? tasks.find(item => item.request === pendingRequest) : tasks.find(item => activeStates.has(item.state));
+      const task = tasks.find(item => item.request === pendingRequest);
       if (!task) return;
-      if (task.state === "failed" || task.state === "cancelled") {
-        const detail = typeof task.evidence?.error === "string" ? task.evidence.error : task.step;
-        setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA EM SEGUNDO PLANO",text:"A tarefa anterior terminou sem sucesso: " + (detail || task.state)}]);
-        setPendingRequest("");
-        return;
-      }
-      try {
-        const completed = task.state === "completed" ? task : await waitForStingerTask(task.id, current => setExecutionStep(current.step));
-        if (!active) return;
-        const evidence = completed.evidence ?? {};
+      if (task.state === "completed") {
+        const evidence = task.evidence ?? {};
         const summary = typeof evidence.summary === "string" ? evidence.summary : "Tarefa concluída.";
         const url = typeof evidence.pullRequestUrl === "string" ? evidence.pullRequestUrl : "";
-        setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA RECUPERADA",text:summary + (url ? "\n\nPull Request: " + url : "")}]);
+        setMessages(current => [...current, { role: "assistant", agent: "STINGER — RESULTADO RECUPERADO", text: summary + (url ? "\n\nPull Request: " + url : "") }]);
         setPendingRequest("");
-      } catch (error) {
-        if (active) setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA EM SEGUNDO PLANO",text:error instanceof Error ? error.message : "Não foi possível recuperar o estado da tarefa."}]);
+      } else if (task.state === "failed" || task.state === "cancelled") {
+        const detail = typeof task.evidence?.error === "string" ? task.evidence.error : task.step;
+        setMessages(current => [...current, { role: "assistant", agent: "STINGER — TAREFA", text: "A última execução terminou sem sucesso: " + (detail || task.state) }]);
+        setPendingRequest("");
+      } else if (task.state === "queued" || task.state === "retry_wait" || task.state === "running") {
+        setMessages(current => [...current, { role: "assistant", agent: "STINGER — TAREFA", text: "Existe uma tarefa registrada (" + task.state + "). A execução não é autônoma: inicie ou repita a execução pela KSI em primeiro plano." }]);
+        setPendingRequest("");
       }
     }).catch(() => {
-      if (active) setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFAS",text:"Não foi possível consultar as tarefas persistentes deste repositório agora."}]);
+      if (active) setMessages(current => [...current, { role: "assistant", agent: "STINGER — TAREFAS", text: "Não foi possível consultar as tarefas persistentes deste repositório agora." }]);
     });
     return () => { active = false; };
   }, [persistenceReady, project, pendingRequest, isExecuting]);
@@ -999,8 +982,9 @@ export function KsiApp() {
           try {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
             const queued = await createStingerTask(project,pendingRequest,"stinger:"+crypto.randomUUID(),executionContext,mode === "DIABLO" ? "openai" : selectedProvider);
-            setMessages(current => [...current,{role:"assistant",agent:"STINGER — EXECUÇÃO EM SEGUNDO PLANO",text:`Tarefa registrada (${queued.task.id}). O STINGER continuará trabalhando independentemente da interface da KSI. Você pode fechar o aplicativo; o resultado ficará salvo neste repositório.`}]);
-            const completedTask = await waitForStingerTask(queued.task.id, current => setExecutionStep(current.step));
+            setMessages(current => [...current,{role:"assistant",agent:"STINGER — EXECUÇÃO EM PRIMEIRO PLANO",text:`Tarefa registrada (${queued.task.id}). A execução será realizada nesta sessão da KSI. Mantenha o aplicativo aberto até a conclusão; não há worker contínuo em segundo plano.`}]);
+            await runStingerTask(queued.task.id);
+            const completedTask = await getStingerTask(queued.task.id).then(value => value.task);
             const evidence = completedTask.evidence ?? {};
             const result = {
               summary:typeof evidence.summary === "string" ? evidence.summary : "Tarefa concluída.",
@@ -1132,7 +1116,7 @@ export function KsiApp() {
             <button type="button" onClick={() => setTasksOpen(false)} aria-label="Fechar tarefas"><X/></button>
           </div>
           <p className="settings-copy">
-            As tarefas são persistidas por repositório. O worker continua executando mesmo quando a KSI está fechada; esta tela apenas acompanha e controla as tarefas do projeto selecionado.
+            As tarefas são persistidas por repositório. A execução é iniciada pela KSI em primeiro plano; mantenha o aplicativo aberto até terminar. Não há worker contínuo nem processamento autônomo quando a KSI está fechada.
           </p>
           <div className="connection-row">
             <span>{stingerTasks.filter(task => ["queued","planning","awaiting_confirmation","running","checkpointed","retry_wait"].includes(task.state)).length} ativa(s) · {stingerTasks.filter(task => task.state === "completed").length} concluída(s)</span>
