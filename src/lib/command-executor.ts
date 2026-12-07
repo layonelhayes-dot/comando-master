@@ -186,7 +186,7 @@ export async function createStingerTask(project: string, request: string, idempo
   return invokeCommandCenter({ action: "task-create", project, request, idempotencyKey, context, provider });
 }
 /** Executa uma tarefa explicitamente iniciada pelo usuário, mantendo a requisição em primeiro plano. */
-export async function runStingerTask(taskId: string): Promise<{task: StingerDurableTask; result?: {
+export async function runStingerTask(taskId: string): Promise<{task: Pick<StingerDurableTask, "id" | "state" | "updated_at"> & Partial<StingerDurableTask>; result?: {
   summary: string;
   changedFiles: string[];
   commitSha: string;
