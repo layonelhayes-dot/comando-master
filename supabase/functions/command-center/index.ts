@@ -1,7 +1,7 @@
 import { getStingerDiabloRequestConfig, isStingerReasoningMode } from "../../../src/lib/stinger-diablo-config.ts";
 import { buildStingerOpenAIRequest, extractStingerOpenAIResponse, STINGER_OPENAI_CHAT_MODEL } from "../../../src/lib/stinger-openai.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { isApprovedKsiMember } from "./authorization.ts";
+import { isApprovedKsiMember, isKsiOwner } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ks-c-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
 import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, isStingerTestPath, normalizePullRequestChecks } from "./pr-checks.ts";
@@ -1597,8 +1597,12 @@ Deno.serve(async (req) => {
     if (authError || !user?.id) {
       return json({error: "Sessão inválida ou expirada. Entre novamente no KSI."}, 401);
     }
-    // All KSI capabilities are equal for every approved member. The membership
-    // check is server-side and uses the service role; client metadata is never trusted.
+    // KSI is a single-owner installation. The immutable Auth user ID is configured
+    // as a server secret; email/client metadata and approved membership are not enough.
+    const configuredOwnerId = Deno.env.get("KSI_OWNER_USER_ID") ?? "";
+    if (!configuredOwnerId) return json({error:"A autorização do proprietário não está configurada no servidor (KSI_OWNER_USER_ID)."},503);
+    if (!isKsiOwner(user.id, configuredOwnerId)) return json({error:"Esta instalação KSI é privada e aceita somente a conta proprietária."},403);
+    // Membership remains a second, server-side authorization check.
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
     if (!serviceKey) return json({ error: "A autorização de membros não está configurada no servidor." }, 503);
     const membershipClient = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, {
