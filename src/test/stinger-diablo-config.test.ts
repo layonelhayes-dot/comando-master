@@ -8,9 +8,9 @@ describe("STINGER DIABLO request configuration", () => {
   it("selects the documented high-capability model and maximum reasoning effort", () => {
     expect(getStingerDiabloRequestConfig()).toEqual({
       model: "gpt-6.2-astra",
-      reasoning: { effort: "max" },
+      reasoning: { effort: "max", mode: "pro" },
       service_tier: "fast",
-      max_output_tokens: 5000,
+      max_output_tokens: 25_000,
     });
   });
 
