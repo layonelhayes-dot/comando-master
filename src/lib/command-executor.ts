@@ -185,6 +185,17 @@ export type StingerDurableTask = {
 export async function createStingerTask(project: string, request: string, idempotencyKey: string, context = "", provider: "auto" | "openai" | "gemini" | "anthropic" | "deepseek" | "xai" = "auto"): Promise<{task: StingerDurableTask; reused: boolean}> {
   return invokeCommandCenter({ action: "task-create", project, request, idempotencyKey, context, provider });
 }
+/** Executa uma tarefa explicitamente iniciada pelo usuário, mantendo a requisição em primeiro plano. */
+export async function runStingerTask(taskId: string): Promise<{task: StingerDurableTask; result?: {
+  summary: string;
+  changedFiles: string[];
+  commitSha: string;
+  pullRequestUrl: string;
+  pullRequestNumber: number;
+  note: string;
+}; reused?: boolean}> {
+  return invokeCommandCenter({ action: "task-run", taskId });
+}
 /** Lista somente tarefas pertencentes ao usuário autenticado. */
 export async function listStingerTasks(project?: string): Promise<{tasks: StingerDurableTask[]}> {
   return invokeCommandCenter({ action: "task-list", ...(project ? { project } : {}) });
