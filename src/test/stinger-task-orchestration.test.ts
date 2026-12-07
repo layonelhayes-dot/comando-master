@@ -76,7 +76,7 @@ describe("STINGER durable task contracts", () => {
     expect(() => buildStingerTaskTransition("completed", "running")).toThrow("Transição");
   });
 
-  it("recognizes only a valid commit-created checkpoint for safe publication resume", () => {
+  it("recognizes valid commit-created and PR-publication checkpoints for safe resume", () => {
     const sha = "A".repeat(40);
     expect(parseStingerCommitCheckpoint({
       stage: "commit_created",
