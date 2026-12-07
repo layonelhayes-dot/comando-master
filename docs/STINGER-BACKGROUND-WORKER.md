@@ -40,7 +40,7 @@ A reserva é validada novamente antes de efeitos externos e gravação final. Ca
 - Lista até 100 registros recentes do repositório selecionado.
 - Atualiza a lista a cada 15 segundos enquanto o painel está aberto.
 - Permite cancelar tarefas ativas.
-- Permite executar tarefas na fila, repetir falhas e retomar tentativas agendadas quando o backoff vencer.
+- Permite executar tarefas na fila, repetir falhas, retomar checkpoints e recuperar tarefas em execução quando o lease expirar ou estiver ausente.
 - Exibe etapa, tentativas, erro sanitizado e link da Pull Request quando disponível.
 - A listagem e o histórico não significam que exista um executor autônomo.
 
