@@ -10,6 +10,7 @@ import {
   normalizeStingerTaskProvider,
   parseStingerCommitCheckpoint,
   resolveStingerTaskProvider,
+  isStingerTaskRunnable,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -67,6 +68,16 @@ describe("STINGER durable task contracts", () => {
       request: "x",
       idempotencyKey: "request:0123456789",
     })).toThrow("3 e 8.000");
+  });
+
+  it("allows foreground execution only for queued tasks and due retries", () => {
+    const now = Date.parse("2026-12-06T12:00:00.000Z");
+    expect(isStingerTaskRunnable("queued", null, now)).toBe(true);
+    expect(isStingerTaskRunnable("retry_wait", "2026-12-06T11:59:00.000Z", now)).toBe(true);
+    expect(isStingerTaskRunnable("retry_wait", "2026-12-06T12:01:00.000Z", now)).toBe(false);
+    expect(isStingerTaskRunnable("retry_wait", "invalid", now)).toBe(false);
+    expect(isStingerTaskRunnable("running", null, now)).toBe(false);
+    expect(isStingerTaskRunnable("completed", null, now)).toBe(false);
   });
 
   it("enforces explicit state transitions and terminal states", () => {
