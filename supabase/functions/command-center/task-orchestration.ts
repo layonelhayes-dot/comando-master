@@ -56,6 +56,19 @@ export function canTransitionStingerTask(from: StingerTaskState, to: StingerTask
   return transitions[from].includes(to);
 }
 
+
+export type StingerEngineeringProvider = Exclude<StingerTaskProvider, "auto">;
+
+export function resolveStingerTaskProvider(
+  requested: unknown,
+  configuredProviders: readonly StingerEngineeringProvider[],
+): StingerEngineeringProvider {
+  const provider = normalizeStingerTaskProvider(requested);
+  if (provider !== "auto") return provider;
+  const priority: StingerEngineeringProvider[] = ["openai", "gemini", "anthropic", "deepseek", "xai"];
+  return priority.find(candidate => configuredProviders.includes(candidate)) ?? "openai";
+}
+
 export function validateStingerTaskInput(input: {
   project: unknown;
   request: unknown;
