@@ -1310,6 +1310,30 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
     const {data:updated,error:updateError} = await client.from("stinger_tasks").update({state:"completed",step:"completed",evidence,lease_until:null,updated_at:completedAt})
       .eq("id",taskId).eq("user_id",task.user_id).eq("attempts",attempt).eq("state","running").gt("lease_until",completedAt).select("id,state,updated_at").maybeSingle();
     if (updateError || !updated) return json({error:"A tarefa perdeu a reserva antes da confirmação final."},409);
+
+    // Consolidate a concise, sanitized execution record into the repository's
+    // technical memory. Memory failure must never undo a successfully completed task.
+    try {
+      const memoryContent = sanitizeStingerProjectMemory([
+        "Última execução concluída pelo STINGER.",
+        "Resumo: " + evidence.summary,
+        "Arquivos alterados: " + evidence.changedFiles.join(", "),
+        "Commit: " + evidence.commitSha,
+        "Pull Request: " + evidence.pullRequestUrl,
+        "Observação: " + evidence.note,
+      ].join("\n").slice(0, 7900));
+      const memoryResult = await client.from("stinger_project_memory").upsert({
+        user_id: task.user_id,
+        project: task.project,
+        memory_key: "last_execution",
+        content: memoryContent,
+        source_task_id: taskId,
+        updated_at: completedAt,
+      }, { onConflict: "user_id,project,memory_key" });
+      if (memoryResult.error) console.warn("[command-center] Memória automática indisponível após conclusão da tarefa.");
+    } catch {
+      console.warn("[command-center] Não foi possível consolidar a memória automática da tarefa.");
+    }
     return json({task:{id:taskId,state:"completed",updated_at:updated.updated_at},result});
   } catch (error) {
     if (error instanceof Error && error.message === "STINGER_TASK_LEASE_LOST") return json({error:"A tentativa perdeu a reserva; nenhuma confirmação final foi gravada."},409);
