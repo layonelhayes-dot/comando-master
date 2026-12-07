@@ -1,15 +1,20 @@
 # KSI owner-only authorization
 
-The Command Center enforces a single-owner installation using the immutable Supabase Auth user UUID.
+The Command Center enforces a single-owner installation using the protected `public.ksi_members` row.
 
-## Required server secret
+## Source of truth
 
-Configure KSI_OWNER_USER_ID in the Lovable-managed Edge Function secrets. Its value must be the UUID of the owner's row in Supabase Dashboard → Authentication → Users. Do not use an email address and do not place the UUID in frontend variables, repository files, logs or chat.
+The authenticated Supabase user is looked up by immutable Auth UUID through the service-role client. Access is granted only when that exact row has both:
+
+- `status = 'approved'`
+- `role = 'owner'`
+
+The `role` column is not writable by the authenticated client. The single-owner partial unique index prevents a second owner row. No separate `KSI_OWNER_USER_ID` Edge Function secret is required.
 
 The backend fails closed:
-- Missing or malformed owner UUID: HTTP 503.
-- Authenticated user UUID differs from the configured owner: HTTP 403.
-- Matching owner still needs a valid Supabase session and an approved ksi_members record.
-- After Lovable activates the owner role column/policies, the owner's ksi_members row must have both status=approved and role=owner. Other approved accounts must not receive owner role. The Edge Function UUID secret and database owner role must identify the same Auth user.
+- Missing membership: HTTP 403.
+- Pending or rejected membership: HTTP 403.
+- Approved member without `role = 'owner'`: HTTP 403.
+- Database membership lookup failure or missing service-role configuration: HTTP 503.
 
-Configure this secret before deploying the branch's Edge Function. No production secret was changed by this code update.
+The STINGER foreground task runner and its worker execution path apply the same database-backed owner check. Keep role changes restricted to trusted database administration; never expose owner assignment through the client.
