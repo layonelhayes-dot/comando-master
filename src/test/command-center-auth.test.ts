@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isApprovedKsiMember } from "../../supabase/functions/command-center/authorization";
+import { isApprovedKsiMember, isKsiOwner } from "../../supabase/functions/command-center/authorization";
 
 describe("KSI Command Center membership authorization", () => {
   it("allows every member whose server-side membership is approved", () => {
@@ -13,9 +13,19 @@ describe("KSI Command Center membership authorization", () => {
     },
   );
 
+  it("grants owner access only to an approved row with role=owner and a valid user UUID", () => {
+    const ownerId = "00000000-0000-4000-8000-000000000001";
+    expect(isKsiOwner(ownerId, { status: "approved", role: "owner" })).toBe(true);
+    expect(isKsiOwner(ownerId, { status: "approved", role: "member" })).toBe(false);
+    expect(isKsiOwner(ownerId, { status: "pending", role: "owner" })).toBe(false);
+    expect(isKsiOwner("not-a-uuid", { status: "approved", role: "owner" })).toBe(false);
+    expect(isKsiOwner(ownerId, null)).toBe(false);
+  });
+
   it("fails closed when the membership row is missing or malformed", () => {
     expect(isApprovedKsiMember(null)).toBe(false);
     expect(isApprovedKsiMember({})).toBe(false);
     expect(isApprovedKsiMember({ status: true })).toBe(false);
+    expect(isKsiOwner(null, { status: "approved", role: "owner" })).toBe(false);
   });
 });
