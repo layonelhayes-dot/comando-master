@@ -1192,14 +1192,14 @@ export function KsiApp() {
                   >
                     {taskActionBusy === task.id ? "AGUARDE..." : "CANCELAR"}
                   </button>}
-                  {(task.state === "queued" || task.state === "retry_wait" || task.state === "checkpointed") && <button
+                  {((task.state === "queued" || task.state === "retry_wait" || task.state === "checkpointed") || (task.state === "running" && !!task.lease_until && Date.parse(task.lease_until) <= Date.now())) && <button
                     className="save-settings"
                     type="button"
                     disabled={taskActionBusy !== null}
                     onClick={() => void executeExistingStingerTask(task)}
                     style={{ minWidth: 88, padding: "7px 9px", fontSize: 10 }}
                   >
-                    {taskActionBusy === task.id ? "AGUARDE..." : "EXECUTAR"}
+                    {taskActionBusy === task.id ? "AGUARDE..." : task.state === "running" ? "RETOMAR" : "EXECUTAR"}
                   </button>}\n                  {failed && <button
                     className="save-settings"
                     type="button"
