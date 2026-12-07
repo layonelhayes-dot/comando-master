@@ -13,7 +13,7 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { runExternalStingerProvider, type ExternalStingerProvider } from "./ai-providers.ts";
 import { hasCriticalConfirmation, hasRecentAuthentication, requiresCriticalConfirmation } from "./operation-policy.ts";
-import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskState, normalizeStingerTaskProvider, resolveStingerTaskProvider, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput, type StingerEngineeringProvider } from "./task-orchestration.ts";
+import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskState, normalizeStingerTaskProvider, parseStingerCommitCheckpoint, resolveStingerTaskProvider, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput, type StingerEngineeringProvider } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -489,7 +489,7 @@ async function analyze(userId: string, project: string, request: string, keys: {
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
 }
 
-async function execute(userId: string, project: string, request: string, keys: StingerEngineeringKeys, context = "", requestedBranch?: string, taskId?: string, assertTaskLease?: () => Promise<void>, persistProgress?: (step: string, details?: Record<string, unknown>) => Promise<void>) {
+async function execute(userId: string, project: string, request: string, keys: StingerEngineeringKeys, context = "", requestedBranch?: string, taskId?: string, assertTaskLease?: () => Promise<void>, persistProgress?: (step: string, details?: Record<string, unknown>) => Promise<void>, initialCheckpoint: Record<string, unknown> = {}) {
   const repo = await getRepository(keys.github, project, requestedBranch);
   await persistProgress?.("repository_inspected", { branch: repo.branch, baseSha: repo.headSha, treeEntries: repo.tree.length });
   const taskBranch = taskId ? `ksi/stinger-task-${taskId}` : null;
@@ -529,6 +529,82 @@ A branch principal não foi alterada automaticamente.`,
       return {success:true,summary:"Pull Request recuperada após interrupção da execução.",analysis:"Branch determinística existente reconciliada sem duplicar a PR.",changedFiles:[],commitSha:existingBranch.object.sha,pullRequestUrl:recoveredPull.html_url,pullRequestNumber:recoveredPull.number,note:"A execução foi retomada a partir da branch já criada."};
     }
   }
+  const commitCheckpoint = taskId ? parseStingerCommitCheckpoint(initialCheckpoint) : null;
+  if (taskBranch && commitCheckpoint) {
+    // A prior attempt already created the Git commit. Resume publication from
+    // that immutable object instead of paying to reread and regenerate files.
+    await assertTaskLease?.();
+    const savedCommit = await github<{sha:string;parents?:Array<{sha:string}>;message?:string}>(
+      keys.github, `/repos/${repo.repository}/git/commits/${commitCheckpoint.commitSha}`,
+    );
+    if (savedCommit.sha !== commitCheckpoint.commitSha || savedCommit.parents?.[0]?.sha !== repo.headSha) {
+      throw new Error("O commit salvo não pertence à base atual desta tarefa. A retomada foi interrompida para evitar publicar alterações obsoletas.");
+    }
+    const latestBase = await github<{object:{sha:string}}>(
+      keys.github, `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(repo.branch)}`,
+    );
+    if (latestBase.object.sha !== repo.headSha) {
+      throw new Error("A branch-base mudou desde a criação do commit salvo. A retomada foi interrompida para evitar uma PR baseada em código desatualizado.");
+    }
+
+    await assertTaskLease?.();
+    try {
+      await github(keys.github, `/repos/${repo.repository}/git/refs`, {
+        method: "POST",
+        body: JSON.stringify({ref: `refs/heads/${taskBranch}`, sha: commitCheckpoint.commitSha}),
+      });
+    } catch (error) {
+      // A retry may race another worker that created the deterministic ref.
+      if (!(error instanceof Error) || !error.message.includes("(422)")) throw error;
+      const existing = await github<{object:{sha:string}}>(
+        keys.github, `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(taskBranch)}`,
+      );
+      if (existing.object.sha !== commitCheckpoint.commitSha) {
+        throw new Error("A branch determinística já existe com outro commit; a retomada foi bloqueada.");
+      }
+    }
+
+    await assertTaskLease?.();
+    await persistProgress?.("opening_pull_request", {
+      commitSha: commitCheckpoint.commitSha,
+      branch: taskBranch,
+      baseBranch: repo.branch,
+      changedFiles: commitCheckpoint.changedFiles,
+    });
+    const matchingPulls = await github<Array<{number:number;html_url:string}>>(keys.github,
+      `/repos/${repo.repository}/pulls?state=all&head=${encodeURIComponent(OWNER + ":" + taskBranch)}&base=${encodeURIComponent(repo.branch)}`);
+    const pull = matchingPulls[0] ?? await github<{number:number;html_url:string}>(keys.github,
+      `/repos/${repo.repository}/pulls`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: `STINGER: retomada da tarefa ${taskId.slice(0,8)}`,
+          head: taskBranch,
+          base: repo.branch,
+          body: `## Tarefa retomada pelo STINGER
+
+Esta PR foi continuada a partir de um commit imutável já criado em uma tentativa anterior.
+
+Solicitação original (sanitizada):
+
+${redactLogSecrets(request).slice(0,4000)}
+
+Arquivos no commit: ${commitCheckpoint.changedFiles.join(", ") || "não disponíveis no checkpoint"}
+
+A branch principal não foi alterada automaticamente.`,
+        }),
+      });
+    return {
+      success: true,
+      summary: "Publicação retomada a partir do commit já criado; a análise e a geração de arquivos não foram repetidas.",
+      analysis: "Checkpoint commit_created validado contra a branch-base atual.",
+      changedFiles: commitCheckpoint.changedFiles,
+      commitSha: commitCheckpoint.commitSha,
+      pullRequestUrl: pull.html_url,
+      pullRequestNumber: pull.number,
+      note: "A retomada continuou da etapa de publicação do commit imutável.",
+    };
+  }
+
   const paths = repo.tree.map(x => x.path);
   const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
   const projectMemory = await loadStingerProjectMemory(userId, project);
@@ -1404,7 +1480,10 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
             provider, apiKey: availableKeys[provider] ?? "",
           }))
         : [],
-    },context,undefined,taskId,assertTaskLease,persistTaskProgress);
+    },context,undefined,taskId,assertTaskLease,persistTaskProgress,
+    task.checkpoint && typeof task.checkpoint === "object" && !Array.isArray(task.checkpoint)
+      ? task.checkpoint as Record<string, unknown>
+      : {});
     await assertTaskLease();
     const evidence = {summary:redactLogSecrets(result.summary).slice(0,4000),changedFiles:result.changedFiles.slice(0,40),commitSha:result.commitSha,pullRequestUrl:result.pullRequestUrl,pullRequestNumber:result.pullRequestNumber,note:redactLogSecrets(result.note).slice(0,2000)};
     const completedAt = new Date().toISOString();
