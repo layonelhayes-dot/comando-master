@@ -6,6 +6,18 @@ export const STINGER_TASK_STATES = [
 ] as const;
 
 export type StingerTaskState = typeof STINGER_TASK_STATES[number];
+
+export const STINGER_TASK_PROVIDERS = ["auto", "openai", "gemini", "anthropic", "deepseek", "xai"] as const;
+export type StingerTaskProvider = typeof STINGER_TASK_PROVIDERS[number];
+
+export function normalizeStingerTaskProvider(value: unknown): StingerTaskProvider {
+  if (value == null || value === "") return "auto";
+  if (typeof value === "string" && (STINGER_TASK_PROVIDERS as readonly string[]).includes(value)) {
+    return value as StingerTaskProvider;
+  }
+  throw new Error("Provedor de IA não permitido para a tarefa STINGER.");
+}
+
 export type StingerTask = {
   id: string;
   user_id: string;
