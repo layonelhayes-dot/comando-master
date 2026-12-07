@@ -1468,15 +1468,9 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
   const client = createClient(Deno.env.get("SUPABASE_URL") ?? "",serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:task,error:taskError} = await client.from("stinger_tasks").select("*").eq("id",taskId).maybeSingle();
   if (taskError || !task) return json({error:"Tarefa não encontrada."},404);
-  const configuredOwnerId = Deno.env.get("KSI_OWNER_USER_ID") ?? "";
-  if (!configuredOwnerId) return json({error:"A autorização do proprietário não está configurada no servidor."},503);
-  if (!isKsiOwner(task.user_id, configuredOwnerId)) return json({error:"A tarefa não pertence ao proprietário desta instalação KSI."},403);
-  const now = new Date();
-  if (task.state !== "running" || task.attempts !== attempt || !task.lease_until || Date.parse(task.lease_until) <= now.getTime()) {
-    return json({error:"A reserva desta tarefa expirou ou pertence a outra tentativa."},409);
-  }
-  const {data:membership,error:membershipError} = await client.from("ksi_members").select("status").eq("user_id",task.user_id).maybeSingle();
-  if (membershipError || !isApprovedKsiMember(membership)) {
+  const {data:membership,error:membershipError} = await client.from("ksi_members").select("status,role").eq("user_id",task.user_id).maybeSingle();
+  if (membershipError || !isApprovedKsiMember(membership) || !isKsiOwner(task.user_id, membership)) {
+    const now = new Date();
     await client.from("stinger_tasks").update({state:"failed",step:"member_not_approved",lease_until:null,updated_at:now.toISOString()})
       .eq("id",taskId).eq("user_id",task.user_id).eq("attempts",attempt).eq("state","running");
     return json({error:"O proprietário da tarefa não possui acesso KSI aprovado."},403);
@@ -1605,17 +1599,15 @@ Deno.serve(async (req) => {
     if (authError || !user?.id) {
       return json({error: "Sessão inválida ou expirada. Entre novamente no KSI."}, 401);
     }
-    const configuredOwnerId = Deno.env.get("KSI_OWNER_USER_ID") ?? "";
-    if (!configuredOwnerId) return json({error:"A autorização do proprietário não está configurada no servidor (KSI_OWNER_USER_ID)."},503);
-    if (!isKsiOwner(user.id, configuredOwnerId)) return json({error:"Esta instalação KSI é privada e aceita somente a conta proprietária."},403);
-    // Membership remains a second server-side authorization check.
+    // The owner role is authoritative in the database; no separately maintained
+    // KSI_OWNER_USER_ID secret is required.
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
     if (!serviceKey) return json({ error: "A autorização de membros não está configurada no servidor." }, 503);
     const membershipClient = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: membership, error: membershipError } = await membershipClient
-      .from("ksi_members").select("status").eq("user_id", user.id).maybeSingle();
+      .from("ksi_members").select("status,role").eq("user_id", user.id).maybeSingle();
     if (membershipError) {
       console.error("[command-center] Falha ao verificar associação KSI.", membershipError);
       return json({ error: "Não foi possível verificar a autorização desta conta." }, 503);
@@ -1624,6 +1616,9 @@ Deno.serve(async (req) => {
       return json({ error: membership?.status === "rejected"
         ? "A solicitação de acesso ao KSI foi rejeitada."
         : "Sua conta ainda aguarda aprovação para acessar o KSI." }, 403);
+    }
+    if (!isKsiOwner(user.id, membership)) {
+      return json({ error: "Esta instalação KSI é privada e aceita somente a conta proprietária." }, 403);
     }
 
     if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
