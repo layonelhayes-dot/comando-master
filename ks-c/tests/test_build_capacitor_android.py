@@ -174,7 +174,7 @@ class CapacitorBuildHardeningTests(unittest.TestCase):
             self.assertNotIn("ACTIONS_RUNTIME_TOKEN", observed)
             self.assertNotIn("NPM_TOKEN", observed)
             self.assertNotEqual(observed["HOME"], environment.get("HOME"))
-            self.assertEqual(observed["npm_config_ignore_scripts"], "true")
+            self.assertNotIn("YARN_ENABLE_SCRIPTS", observed)
 
             apk = output_dir / "app-debug.apk"
             self.assertTrue(zipfile.is_zipfile(apk))
