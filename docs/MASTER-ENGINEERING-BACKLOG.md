@@ -96,10 +96,6 @@ This is the persistent execution register. It records remaining work, acceptance
 74. Document threat model, capabilities, approvals and residual risks.
 75. Final regression, performance and security audit with measured completion per component.
 
-## Owner configuration required before deployment
-
-Set the Edge Function secret KSI_OWNER_USER_ID to the immutable UUID of the owner's Supabase Auth user (not an email address). Obtain the UUID from Supabase Dashboard → Authentication → Users, then configure it through the Lovable-managed secrets workflow. The function intentionally returns HTTP 503 when the secret is missing and HTTP 403 for any other account. The owner must also have an approved ksi_members record. Do not place the UUID in frontend code, commits, or chat.
-
 ## Current evidence baseline
 - GitHub Actions run 47742916264 passed web tests/build, STINGER Edge Function type-check, and KS-C Android template build.
 - This does not prove live provider credentials, Supabase task/memory/chat schema, external Capacitor builds, iOS/Windows builds or physical-device installation.
