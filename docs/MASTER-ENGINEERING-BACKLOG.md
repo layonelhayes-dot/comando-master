@@ -100,3 +100,8 @@ This is the persistent execution register. It records remaining work, acceptance
 - GitHub Actions run 47742916264 passed web tests/build, STINGER Edge Function type-check, and KS-C Android template build.
 - This does not prove live provider credentials, Supabase task/memory/chat schema, external Capacitor builds, iOS/Windows builds or physical-device installation.
 - The connected Supabase project does not yet contain the task, memory or per-repository chat tables; schema activation is blocked on the Lovable-managed workflow.
+
+
+## Lovable-managed schema handoff
+
+Schema changes are intentionally blocked from STINGER-generated patches. The exact activation plan and owner-only RLS requirements are recorded in docs/LOVABLE-SCHEMA-ACTIVATION.md. Do not edit or apply SQL migrations directly from the engineering agent.

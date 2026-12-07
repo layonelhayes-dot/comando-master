@@ -39,8 +39,8 @@ export function validateStingerGeneratedFile(input: unknown, policy: StingerGene
   const isSelectedExistingFile = existing.has(path) && supplied.has(path) && (allowedExistingRoot || allowedExistingPaths.has(path));
   const isAllowedNewSourceFile = !existing.has(path) && policy.allowNewSourceFiles === true && path.startsWith("src/");
   const isAllowedNewRootFile = !existing.has(path) && allowedNewRoots.some(root => path.startsWith(root));
-  const isValidNewMigration = !existing.has(path) && path.startsWith("supabase/migrations/") && /^supabase\/migrations\/\d{12,14}_[a-z0-9_]+\.sql$/i.test(path);
-  const safeTarget = isSelectedExistingFile || isAllowedNewSourceFile || isAllowedNewRootFile || isValidNewMigration;
+  const isForbiddenSchemaPath = /^(?:supabase\/migrations|drizzle)(?:\/|$)/i.test(path);
+  const safeTarget = !isForbiddenSchemaPath && (isSelectedExistingFile || isAllowedNewSourceFile || isAllowedNewRootFile);
   const safeName = safeSegments.every(segment => !FORBIDDEN_FILE_NAME.test(segment));
   if (!safePath || !safeTarget || !safeName || !ALLOWED_SOURCE_EXTENSION.test(path) || typeof content !== "string" || !content.trim() || content.length > 100000 || content.includes("\0")) {
     throw new Error("Arquivo gerado não permitido: " + (path || "(vazio)"));
