@@ -1364,20 +1364,27 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
   };
   try {
     const requestedProvider = normalizeStingerTaskProvider(task.checkpoint?.provider);
-    const primaryProvider = requestedProvider === "auto" ? "openai" : requestedProvider;
-    const [githubToken,primaryKey,openai,gemini] = await Promise.all([
+    const [githubToken,openai,gemini,anthropic,deepseek,xai] = await Promise.all([
       readProviderApiKey(task.user_id,task.project,"github"),
-      readProviderApiKey(task.user_id,task.project,primaryProvider),
       readProviderApiKey(task.user_id,task.project,"openai"),
       readProviderApiKey(task.user_id,task.project,"gemini"),
+      readProviderApiKey(task.user_id,task.project,"anthropic"),
+      readProviderApiKey(task.user_id,task.project,"deepseek"),
+      readProviderApiKey(task.user_id,task.project,"xai"),
     ]);
+    const availableKeys: Record<StingerEngineeringProvider, string | null> = { openai, gemini, anthropic, deepseek, xai };
+    const providerOrder: StingerEngineeringProvider[] = ["openai", "gemini", "anthropic", "deepseek", "xai"];
+    const primaryProvider: StingerEngineeringProvider = requestedProvider === "auto"
+      ? providerOrder.find(provider => Boolean(availableKeys[provider])) ?? "openai"
+      : requestedProvider;
+    const primaryKey = availableKeys[primaryProvider];
     if (!githubToken || !primaryKey) throw new Error("Configure as credenciais GitHub e " + primaryProvider.toUpperCase() + " no cofre KSI antes de executar tarefas em segundo plano.");
     // Resolve the repository default branch at execution time. A fixed legacy branch
     // can silently point STINGER at an outdated snapshot after project evolution.
     const result = await execute(task.user_id,task.project,task.request,{
       github:githubToken,
-      openai:openai ?? (primaryProvider === "openai" ? primaryKey : ""),
-      gemini:gemini ?? (primaryProvider === "gemini" ? primaryKey : ""),
+      openai:openai ?? "",
+      gemini:gemini ?? "",
       primaryProvider,
       primaryKey,
     },context,undefined,taskId,assertTaskLease,persistTaskProgress);
