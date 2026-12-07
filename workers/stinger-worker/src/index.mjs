@@ -32,30 +32,12 @@ function log(event, fields = {}) {
   process.stdout.write(JSON.stringify({ timestamp: new Date().toISOString(), event, ...fields }) + "\n");
 }
 
-async function getCandidateUserIds() {
-  const { data, error } = await supabase
-    .from("stinger_tasks")
-    .select("user_id,state,lease_until")
-    .in("state", ["queued", "retry_wait", "checkpointed", "running"])
-    .order("created_at", { ascending: true })
-    .limit(250);
-
-  if (error) throw new Error("Unable to inspect the durable STINGER task queue.");
-  return [...new Set((data ?? []).filter(row => row.state !== "running" || (row.lease_until && Date.parse(row.lease_until) <= Date.now())).map(row => row.user_id).filter(Boolean))];
-}
-
 async function claimNextTask() {
-  const userIds = await getCandidateUserIds();
-  for (const userId of userIds) {
-    const { data, error } = await supabase.rpc("ksi_claim_stinger_task", {
-      p_user_id: userId,
-      p_lease_seconds: leaseSeconds,
-    });
-    if (error) throw new Error("Unable to claim a durable STINGER task.");
-    const task = Array.isArray(data) ? data[0] : null;
-    if (task) return task;
-  }
-  return null;
+  const { data, error } = await supabase.rpc("ksi_claim_next_stinger_task", {
+    p_lease_seconds: leaseSeconds,
+  });
+  if (error) throw new Error("Unable to claim a durable STINGER task.");
+  return Array.isArray(data) ? data[0] ?? null : null;
 }
 
 async function renewLease(task) {
