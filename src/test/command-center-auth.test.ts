@@ -14,7 +14,7 @@ describe("KSI Command Center membership authorization", () => {
   );
 
   it("grants owner access only to an approved row with role=owner and a valid user UUID", () => {
-    const ownerId = "deccfef8-ad67-4fdc-a74f-7e5b13c85cc0";
+    const ownerId = "00000000-0000-4000-8000-000000000001";
     expect(isKsiOwner(ownerId, { status: "approved", role: "owner" })).toBe(true);
     expect(isKsiOwner(ownerId, { status: "approved", role: "member" })).toBe(false);
     expect(isKsiOwner(ownerId, { status: "pending", role: "owner" })).toBe(false);
