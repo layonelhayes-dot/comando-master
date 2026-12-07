@@ -68,10 +68,35 @@ describe("KSI snapshot persistence and offline outbox", () => {
     ]);
   });
 
-  it("prefers the remote transcript when an offline snapshot has no provable overlap", async () => {
+  it("preserves a divergent local transcript with an explicit synchronization conflict marker", async () => {
     const persistence = await loadPersistence();
-    const remote = [{ role: "user" as const, text: "Histórico remoto" }];
-    const local = [{ role: "user" as const, text: "Snapshot antigo incompatível" }];
+    const remote = [
+      { role: "user" as const, text: "Início comum" },
+      { role: "assistant" as const, text: "Continuação remota", agent: "STINGER" },
+    ];
+    const local = [
+      { role: "user" as const, text: "Início comum" },
+      { role: "assistant" as const, text: "Continuação offline", agent: "STINGER" },
+    ];
+    expect(persistence.mergeKsiProjectChatHistory(remote, local)).toEqual([
+      ...remote,
+      {
+        role: "assistant",
+        agent: "KSI — CONFLITO DE SINCRONIZAÇÃO",
+        text: "O histórico local e o remoto divergiram e não possuem uma sequência comum comprovável. A cópia local foi preservada abaixo para evitar perda de mensagens.",
+      },
+      local[1],
+    ]);
+  });
+
+  it("prefers the longer transcript when an older offline snapshot is fully contained in it", async () => {
+    const persistence = await loadPersistence();
+    const remote = [
+      { role: "user" as const, text: "Pedido inicial" },
+      { role: "assistant" as const, text: "Resposta", agent: "STINGER" },
+      { role: "user" as const, text: "Mensagem remota recente" },
+    ];
+    const local = remote.slice(0, 2);
     expect(persistence.mergeKsiProjectChatHistory(remote, local)).toEqual(remote);
   });
 
