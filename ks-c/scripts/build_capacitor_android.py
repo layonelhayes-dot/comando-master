@@ -37,8 +37,6 @@ def build_environment(base_env: dict[str, str], isolated_home: Path) -> dict[str
         "CI": "true",
         "npm_config_audit": "false",
         "npm_config_fund": "false",
-        "npm_config_ignore_scripts": "true",
-        "YARN_ENABLE_SCRIPTS": "false",
         "COREPACK_HOME": str(corepack_home),
         "GRADLE_USER_HOME": str(gradle_home),
         "ANDROID_USER_HOME": str(android_user_home),
@@ -100,7 +98,7 @@ def package_command(manager: str, operation: str) -> list[str]:
         return {
             "npm": ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
             "pnpm": ["corepack", "pnpm", "install", "--frozen-lockfile", "--ignore-scripts"],
-            "yarn": ["corepack", "yarn", "install", "--immutable", "--mode=skip-builds"],
+            "yarn": ["corepack", "yarn", "install", "--immutable", "--mode=skip-build"],
             "bun": ["bun", "install", "--frozen-lockfile", "--ignore-scripts"],
         }[manager]
     if operation == "build":
