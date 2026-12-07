@@ -102,7 +102,7 @@ export type StingerCommitCheckpoint = {
 export function parseStingerCommitCheckpoint(value: unknown): StingerCommitCheckpoint | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const checkpoint = value as Record<string, unknown>;
-  if (checkpoint.stage !== "commit_created" || typeof checkpoint.commitSha !== "string" ||
+  if ((checkpoint.stage !== "commit_created" && checkpoint.stage !== "opening_pull_request") || typeof checkpoint.commitSha !== "string" ||
       !/^[a-f0-9]{40}$/i.test(checkpoint.commitSha)) return null;
   if (!Array.isArray(checkpoint.changedFiles) || checkpoint.changedFiles.length > 35 ||
       !checkpoint.changedFiles.every(path => typeof path === "string" && path.length > 0 && path.length <= 240)) {
