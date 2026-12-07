@@ -658,7 +658,8 @@ A branch principal não foi alterada automaticamente.`,
      x.path.startsWith(".github/workflows/") ||
      /^(README\.md|AGENTS\.md|\.gitignore|render\.yaml|vite\.config\.[^/]+|tsconfig[^/]*\.json)$/i.test(x.path)) &&
     /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|sql|md|ya?ml|toml|prisma|java|kt|swift|py|go|rs|sh)$/i.test(x.path) &&
-    !/(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i.test(x.path));
+    !/(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i.test(x.path)) &&
+    !x.path.startsWith("supabase/migrations/") && !x.path.startsWith("drizzle/"));
   // STINGER escolhe os arquivos pelo pedido e pela árvore real, em vez de usar
   // os primeiros 24 caminhos em ordem alfabética (que podiam não ter relação).
   const selectionRaw = await askStingerEngineeringModel(keys,
