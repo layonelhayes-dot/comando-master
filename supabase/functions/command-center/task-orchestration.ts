@@ -62,7 +62,7 @@ export function isStingerTaskRunnable(
   availableAt: unknown,
   nowMs = Date.now(),
 ): boolean {
-  if (state === "queued") return true;
+  if (state === "queued" || state === "checkpointed") return true;
   if (state !== "retry_wait" || typeof availableAt !== "string") return false;
   const scheduledAt = Date.parse(availableAt);
   return Number.isFinite(scheduledAt) && scheduledAt <= nowMs;
