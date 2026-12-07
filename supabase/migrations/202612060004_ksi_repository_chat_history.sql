@@ -48,41 +48,41 @@ grant select, insert, update, delete on public.ksi_project_chat_messages to auth
 drop policy if exists ksi_project_chats_select_own on public.ksi_project_chats;
 create policy ksi_project_chats_select_own on public.ksi_project_chats
   for select to authenticated
-  using ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id and exists (select 1 from public.ksi_members m where m.user_id = (select auth.uid()) and m.status = 'approved'));
 
 drop policy if exists ksi_project_chats_insert_own on public.ksi_project_chats;
 create policy ksi_project_chats_insert_own on public.ksi_project_chats
   for insert to authenticated
-  with check ((select auth.uid()) = user_id);
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.ksi_members m where m.user_id = (select auth.uid()) and m.status = 'approved'));
 
 drop policy if exists ksi_project_chats_update_own on public.ksi_project_chats;
 create policy ksi_project_chats_update_own on public.ksi_project_chats
   for update to authenticated
   using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.ksi_members m where m.user_id = (select auth.uid()) and m.status = 'approved'));
 
 drop policy if exists ksi_project_chats_delete_own on public.ksi_project_chats;
 create policy ksi_project_chats_delete_own on public.ksi_project_chats
   for delete to authenticated
-  using ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id and exists (select 1 from public.ksi_members m where m.user_id = (select auth.uid()) and m.status = 'approved'));
 
 drop policy if exists ksi_project_chat_messages_select_own on public.ksi_project_chat_messages;
 create policy ksi_project_chat_messages_select_own on public.ksi_project_chat_messages
   for select to authenticated
-  using ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id and exists (select 1 from public.ksi_members m where m.user_id = (select auth.uid()) and m.status = 'approved'));
 
 drop policy if exists ksi_project_chat_messages_insert_own on public.ksi_project_chat_messages;
 create policy ksi_project_chat_messages_insert_own on public.ksi_project_chat_messages
   for insert to authenticated
-  with check ((select auth.uid()) = user_id);
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.ksi_members m where m.user_id = (select auth.uid()) and m.status = 'approved'));
 
 drop policy if exists ksi_project_chat_messages_update_own on public.ksi_project_chat_messages;
 create policy ksi_project_chat_messages_update_own on public.ksi_project_chat_messages
   for update to authenticated
   using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.ksi_members m where m.user_id = (select auth.uid()) and m.status = 'approved'));
 
 drop policy if exists ksi_project_chat_messages_delete_own on public.ksi_project_chat_messages;
 create policy ksi_project_chat_messages_delete_own on public.ksi_project_chat_messages
   for delete to authenticated
-  using ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id and exists (select 1 from public.ksi_members m where m.user_id = (select auth.uid()) and m.status = 'approved'));
