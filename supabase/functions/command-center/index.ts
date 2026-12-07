@@ -1,5 +1,5 @@
-import { getStingerDiabloRequestConfig, isStingerReasoningMode } from "../../../src/lib/stinger-diablo-config.ts";
-import { buildStingerOpenAIRequest, extractStingerOpenAIResponse, STINGER_OPENAI_CHAT_MODEL } from "../../../src/lib/stinger-openai.ts";
+import { getStingerDiabloRequestConfig, isStingerReasoningMode } from "./stinger-diablo-config.ts";
+import { buildStingerOpenAIRequest, extractStingerOpenAIResponse, STINGER_OPENAI_CHAT_MODEL } from "./stinger-openai.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isApprovedKsiMember, isKsiOwner } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ks-c-spec.ts";
