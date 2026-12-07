@@ -1,4 +1,8 @@
 -- Global, fairer task claiming for the STINGER worker.
+
+create index if not exists stinger_tasks_expired_lease_idx
+  on public.stinger_tasks(lease_until, available_at, created_at)
+  where state = 'running';
 -- The worker must not enumerate a bounded list of user IDs: doing so can starve
 -- tasks owned by users outside the first page of the queue.
 create or replace function public.ksi_claim_next_stinger_task(
