@@ -28,7 +28,7 @@ begin
   where attempts >= max_attempts
     and (
       state in ('queued','retry_wait','checkpointed')
-      or (state = 'running' and lease_until < now())
+      or (state = 'running' and (lease_until is null or lease_until < now()))
     );
 
   select id into claimed_id
