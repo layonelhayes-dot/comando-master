@@ -491,7 +491,6 @@ async function analyze(userId: string, project: string, request: string, keys: {
 
 async function execute(userId: string, project: string, request: string, keys: StingerEngineeringKeys, context = "", requestedBranch?: string, taskId?: string, assertTaskLease?: () => Promise<void>, persistProgress?: (step: string, details?: Record<string, unknown>) => Promise<void>, initialCheckpoint: Record<string, unknown> = {}) {
   const repo = await getRepository(keys.github, project, requestedBranch);
-  await persistProgress?.("repository_inspected", { branch: repo.branch, baseSha: repo.headSha, treeEntries: repo.tree.length });
   const taskBranch = taskId ? `ksi/stinger-task-${taskId}` : null;
   const commitCheckpoint = taskId ? parseStingerCommitCheckpoint(initialCheckpoint) : null;
   if (taskBranch) {
@@ -640,6 +639,13 @@ A branch principal não foi alterada automaticamente.`,
       pullRequestNumber: pull.number,
       note: "A retomada continuou da etapa de publicação do commit imutável.",
     };
+  }
+
+  // Do not overwrite a recoverable commit checkpoint before the branch/PR
+  // reconciliation path above has consumed it. A crash in that window must
+  // leave the immutable commit SHA available for the next worker attempt.
+  if (!commitCheckpoint) {
+    await persistProgress?.("repository_inspected", { branch: repo.branch, baseSha: repo.headSha, treeEntries: repo.tree.length });
   }
 
   const paths = repo.tree.map(x => x.path);
