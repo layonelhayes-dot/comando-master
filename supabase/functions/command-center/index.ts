@@ -13,7 +13,7 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { runExternalStingerProvider, type ExternalStingerProvider } from "./ai-providers.ts";
 import { hasCriticalConfirmation, hasRecentAuthentication, requiresCriticalConfirmation } from "./operation-policy.ts";
-import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskState, normalizeStingerTaskProvider, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
+import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskState, normalizeStingerTaskProvider, resolveStingerTaskProvider, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput, type StingerEngineeringProvider } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -152,7 +152,6 @@ async function runGemini(apiKey: string, project: string, request: string, paths
   return data.candidates?.[0]?.content?.parts?.map((part: {text?: string}) => part.text ?? "").join("\n") ?? "";
 }
 
-type StingerEngineeringProvider = "openai" | "gemini" | "anthropic" | "deepseek" | "xai";
 type StingerEngineeringKeys = {
   github: string;
   openai: string;
@@ -1373,10 +1372,9 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
       readProviderApiKey(task.user_id,task.project,"xai"),
     ]);
     const availableKeys: Record<StingerEngineeringProvider, string | null> = { openai, gemini, anthropic, deepseek, xai };
-    const providerOrder: StingerEngineeringProvider[] = ["openai", "gemini", "anthropic", "deepseek", "xai"];
-    const primaryProvider: StingerEngineeringProvider = requestedProvider === "auto"
-      ? providerOrder.find(provider => Boolean(availableKeys[provider])) ?? "openai"
-      : requestedProvider;
+    const configuredProviders = (["openai", "gemini", "anthropic", "deepseek", "xai"] as const)
+      .filter(provider => Boolean(availableKeys[provider]));
+    const primaryProvider = resolveStingerTaskProvider(requestedProvider, configuredProviders);
     const primaryKey = availableKeys[primaryProvider];
     if (!githubToken || !primaryKey) throw new Error("Configure as credenciais GitHub e " + primaryProvider.toUpperCase() + " no cofre KSI antes de executar tarefas em segundo plano.");
     // Resolve the repository default branch at execution time. A fixed legacy branch
