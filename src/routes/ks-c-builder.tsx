@@ -40,6 +40,10 @@ function KsicBuilderPage() {
   const [sourceCommitSha, setSourceCommitSha] = useState("");
   const [sourcePath, setSourcePath] = useState(".");
   const [projectBuildBusy, setProjectBuildBusy] = useState(false);
+  const [criticalBuildMode, setCriticalBuildMode] = useState<"capacitor" | "native" | null>(null);
+  const [reauthPassword, setReauthPassword] = useState("");
+  const [criticalConfirmBusy, setCriticalConfirmBusy] = useState(false);
+  const [criticalConfirmError, setCriticalConfirmError] = useState("");
   let previewScreens: Array<{ id: string; title: string; message?: string; actions?: Array<{ label: string; type: string }> }> = [];
   try {
     const preview = JSON.parse(appSpec);
@@ -79,6 +83,25 @@ function KsicBuilderPage() {
       setError(validation.errors.join(" "));
       return;
     }
+    setCriticalBuildMode("capacitor");
+    setReauthPassword("");
+    setCriticalConfirmError("");
+  };
+
+  const executeCapacitorProject = async () => {
+    const validation = validateKsiProjectBuildRequest({
+      sourceRepository,
+      sourceCommitSha,
+      sourcePath,
+      platform: "android",
+      variant: "debug",
+      appName,
+      applicationId,
+    });
+    if (!validation.valid || !validation.normalized) {
+      setError(validation.errors.join(" "));
+      return;
+    }
     setProjectBuildBusy(true);
     try {
       const { data: workflowData, error: workflowError } = await supabase.functions.invoke("command-center", {
@@ -93,6 +116,7 @@ function KsicBuilderPage() {
         body: {
           action: "github-dispatch",
           project: REPOSITORY,
+          confirmedCritical: true,
           workflowId: workflow.id,
           inputs: {
             source_repository: validation.normalized.sourceRepository,
@@ -171,6 +195,13 @@ function KsicBuilderPage() {
       setError(cause instanceof Error ? cause.message : "Especificação JSON inválida.");
       return;
     }
+    setCriticalBuildMode("native");
+    setReauthPassword("");
+    setCriticalConfirmError("");
+    return;
+  };
+
+  const executeNativeBuild = async () => {
     setBusy(true);
     try {
       const { data: workflowData, error: workflowError } = await supabase.functions.invoke("command-center", {
@@ -185,6 +216,7 @@ function KsicBuilderPage() {
         body: {
           action: "github-dispatch",
           project: REPOSITORY,
+          confirmedCritical: true,
           workflowId: workflow.id,
           
           inputs: {
@@ -208,6 +240,38 @@ function KsicBuilderPage() {
       setError(cause instanceof Error ? cause.message : "Não foi possível iniciar o build. Confira a conexão GitHub do KSI.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const confirmCriticalBuild = async () => {
+    if (!criticalBuildMode) return;
+    setCriticalConfirmBusy(true);
+    setCriticalConfirmError("");
+    try {
+      const { data: current, error: currentError } = await supabase.auth.getUser();
+      if (currentError) throw currentError;
+      if (!current.user?.email) throw new Error("Não foi possível identificar a conta KSI autenticada.");
+
+      // Signing in again refreshes auth_time. The backend independently checks
+      // the JWT age and the explicit confirmedCritical flag before dispatch.
+      const { data: reauthenticated, error: reauthError } = await supabase.auth.signInWithPassword({
+        email: current.user.email,
+        password: reauthPassword,
+      });
+      if (reauthError) throw new Error("Reautenticação não concluída. Confira sua senha e tente novamente.");
+      if (!reauthenticated.session || reauthenticated.user?.id !== current.user.id) {
+        throw new Error("A reautenticação não corresponde à conta KSI atual.");
+      }
+
+      const selectedBuild = criticalBuildMode;
+      setCriticalBuildMode(null);
+      setReauthPassword("");
+      if (selectedBuild === "capacitor") await executeCapacitorProject();
+      else await executeNativeBuild();
+    } catch (cause) {
+      setCriticalConfirmError(cause instanceof Error ? cause.message : "Não foi possível confirmar a operação crítica.");
+    } finally {
+      setCriticalConfirmBusy(false);
     }
   };
 
@@ -346,6 +410,59 @@ function KsicBuilderPage() {
           </div>
 
           {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-200">{error}</p>}
+          {criticalBuildMode && (
+            <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4" role="presentation">
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="ksc-critical-confirm-title"
+                className="w-full max-w-md space-y-4 rounded-2xl border border-amber-400/40 bg-[#07100a] p-5 shadow-2xl"
+              >
+                <div className="space-y-2">
+                  <p className="text-xs font-bold tracking-[0.2em] text-amber-300">AUTORIZAÇÃO CRÍTICA</p>
+                  <h2 id="ksc-critical-confirm-title" className="text-lg font-bold text-white">Confirmar disparo do GitHub Actions</h2>
+                  <p className="text-sm leading-relaxed text-white/70">
+                    Você está autorizando o KS-C a iniciar {criticalBuildMode === "capacitor" ? "um build Android Capacitor do repositório e commit informados" : "um build do protótipo Android nativo com a especificação JSON atual"}.
+                    Isso criará uma execução e artefatos no GitHub Actions. Nenhuma branch será mesclada.
+                  </p>
+                </div>
+                <label className="block space-y-2 text-sm">
+                  <span className="text-emerald-100/80">Confirme sua senha atual da conta KSI para reautenticar</span>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={reauthPassword}
+                    onChange={event => setReauthPassword(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === "Enter" && reauthPassword && !criticalConfirmBusy) void confirmCriticalBuild();
+                    }}
+                    className={fieldClass}
+                    autoFocus
+                  />
+                </label>
+                {criticalConfirmError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-xs text-red-200">{criticalConfirmError}</p>}
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => { setCriticalBuildMode(null); setReauthPassword(""); setCriticalConfirmError(""); }}
+                    disabled={criticalConfirmBusy}
+                    className="flex-1 rounded-lg border border-white/15 px-3 py-3 text-sm text-white/70 disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void confirmCriticalBuild()}
+                    disabled={!reauthPassword || criticalConfirmBusy}
+                    className="flex-1 rounded-lg bg-amber-300 px-3 py-3 text-sm font-bold text-black disabled:opacity-50"
+                  >
+                    {criticalConfirmBusy ? "REAUTENTICANDO..." : "CONFIRMAR E INICIAR"}
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
+
           {status && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-950/40 p-3 text-sm text-emerald-100">{status}</p>}
 
           <button onClick={() => void build()} disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-4 font-bold text-black disabled:opacity-50" style={{ backgroundColor: accentColor }}>
