@@ -69,7 +69,9 @@ export function isStingerTaskRunnable(
     const scheduledAt = Date.parse(availableAt);
     return Number.isFinite(scheduledAt) && scheduledAt <= nowMs;
   }
-  if (state === "running" && typeof leaseUntil === "string") {
+  if (state === "running") {
+    if (leaseUntil == null) return true;
+    if (typeof leaseUntil !== "string") return false;
     const expiresAt = Date.parse(leaseUntil);
     return Number.isFinite(expiresAt) && expiresAt <= nowMs;
   }
