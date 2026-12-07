@@ -180,6 +180,20 @@ export function KsiApp() {
     }
   };
 
+  const executeExistingStingerTask = async (task: StingerDurableTask) => {
+    setTaskActionBusy(task.id);
+    setTasksError("");
+    try {
+      await runStingerTask(task.id);
+      await refreshStingerTasks();
+    } catch (error) {
+      setTasksError(error instanceof Error ? error.message : "Não foi possível executar a tarefa.");
+      await refreshStingerTasks();
+    } finally {
+      setTaskActionBusy(null);
+    }
+  };
+
   useEffect(() => {
     if (!tasksOpen) return;
     let active = true;
@@ -978,7 +992,7 @@ export function KsiApp() {
           setApproved(false);
           setPlanReady(false);
           setIsExecuting(true);
-          setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "AUTONOMIA ATIVADA. STINGER está executando a tarefa em branch separada e abrirá um Pull Request para revisão; a branch principal não será alterada automaticamente. Projeto: " + project + "..." }]);
+          setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "EXECUÇÃO INICIADA. STINGER está trabalhando nesta sessão, em branch separada, e abrirá um Pull Request para revisão. Mantenha a KSI aberta até a conclusão; a branch principal não será alterada automaticamente. Projeto: " + project + "..." }]);
           try {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
             const queued = await createStingerTask(project,pendingRequest,"stinger:"+crypto.randomUUID(),executionContext,mode === "DIABLO" ? "openai" : selectedProvider);
@@ -1172,7 +1186,7 @@ export function KsiApp() {
                   >
                     {taskActionBusy === task.id ? "AGUARDE..." : "CANCELAR"}
                   </button>}
-                  {failed && <button
+                  {(task.state === "queued" || task.state === "retry_wait") && <button\n                    className="save-settings"\n                    type="button"\n                    disabled={taskActionBusy !== null}\n                    onClick={() => void executeExistingStingerTask(task)}\n                    style={{ minWidth: 88, padding: "7px 9px", fontSize: 10 }}\n                  >\n                    {taskActionBusy === task.id ? "AGUARDE..." : "EXECUTAR"}\n                  </button>}\n                  {failed && <button
                     className="save-settings"
                     type="button"
                     disabled={taskActionBusy !== null}
