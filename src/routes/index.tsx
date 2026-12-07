@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
+import { loadKsiSnapshot, saveKsiSnapshot, loadKsiProjectChat, saveKsiProjectChat, reconcileKsiProjectChat, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, createStingerTask, getStingerTask, listStingerTasks, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import diabloLogo from "../../branding/stinger-diablo-icon.svg";
@@ -45,6 +45,20 @@ function downloadGeneratedFile(base64: string, mimeType: string, filename: strin
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function waitForStingerTask(taskId: string, onUpdate?: (task: Awaited<ReturnType<typeof getStingerTask>>["task"]) => void) {
+  for (let attempt = 0; attempt < 240; attempt++) {
+    const { task } = await getStingerTask(taskId);
+    onUpdate?.(task);
+    if (task.state === "completed") return task;
+    if (task.state === "failed" || task.state === "cancelled") {
+      const detail = typeof task.evidence?.error === "string" ? task.evidence.error : task.step;
+      throw new Error(detail || "A tarefa do STINGER não foi concluída.");
+    }
+    await new Promise(resolve => window.setTimeout(resolve, 5000));
+  }
+  throw new Error("O acompanhamento desta tarefa excedeu 20 minutos. Ela continua registrada e pode ser consultada novamente.");
 }
 
 const initialProjectMessages: Message[] = [
@@ -137,8 +151,8 @@ export function KsiApp() {
     let active = true;
     setGithubBusy(true);
     setGithubExplorerError("");
-    const requestedBranch = project === "layonelhayes-dot/comando-master" ? "android/local-native-app" : undefined;
-    void listGitHubTree(project, requestedBranch).then(result => {
+    // Follow the selected repository default branch instead of a retired project-specific branch.
+    void listGitHubTree(project).then(result => {
       if (active) { setGithubFiles(result.files); setGithubExplorerBranch(result.branch); }
     }).catch(error => {
       if (active) setGithubExplorerError(error instanceof Error ? error.message : "Falha ao carregar arquivos.");
@@ -174,6 +188,7 @@ export function KsiApp() {
   const [planReady, setPlanReady] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
+  const [executionStep, setExecutionStep] = useState("queued");
   // STINGER owns the flow: ChatGPT is the primary conversational provider; Gemini is the fallback and secondary reviewer for repository work.
   const modeAgents = mode === "Conversar" || mode === "DIABLO" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
@@ -190,6 +205,7 @@ export function KsiApp() {
   const [persistenceReady, setPersistenceReady] = useState(false);
   const projectSessionsRef = useRef<KsiSnapshot["projectSessions"]>({});
   const activeProjectRef = useRef(project);
+  const hydratedProjectRef = useRef("");
   const messagesRef = useRef(messages);
   const pendingRequestRef = useRef(pendingRequest);
   const attachmentsRef = useRef(attachments);
@@ -241,24 +257,46 @@ export function KsiApp() {
 
   useEffect(() => {
     let active = true;
-    void loadKsiSnapshot().then((snapshot) => {
+    void loadKsiSnapshot().then(async (snapshot) => {
       if (!active) return;
       if (snapshot) {
         setMode(snapshot.mode);
         // Restore each project's isolated history and draft; never mix messages
-        // from molde-master, KSI or another repository into the active context.
+        // from another repository into the active context.
         const restoredProject = snapshot.project.includes("/") ? snapshot.project : `layonelhayes-dot/${snapshot.project}`;
         projectSessionsRef.current = { ...snapshot.projectSessions };
         delete projectSessionsRef.current[restoredProject];
         activeProjectRef.current = restoredProject;
-        messagesRef.current = snapshot.messages.length ? snapshot.messages : initialProjectMessages.map(message => ({ ...message }));
+        let restoredMessages = snapshot.messages.length ? snapshot.messages : initialProjectMessages.map(message => ({ ...message }));
+        try {
+          const durableMessages = await loadKsiProjectChat(restoredProject);
+          if (durableMessages.length) restoredMessages = durableMessages;
+        } catch (error) {
+          console.warn("[KSI chat] Nuvem indisponível; usando o snapshot local.", error);
+        }
+        if (!active) return;
+        messagesRef.current = restoredMessages;
+        hydratedProjectRef.current = restoredProject;
         pendingRequestRef.current = snapshot.pendingRequest;
         pendingSetupRequest.current = snapshot.pendingSetupRequest ?? "";
         attachmentsRef.current = [];
         setProject(restoredProject);
         setChatVisible(snapshot.chatVisible);
-        setMessages(messagesRef.current);
+        setMessages(restoredMessages);
         setPendingRequest(snapshot.pendingRequest);
+      } else {
+        const defaultProject = activeProjectRef.current;
+        try {
+          const durableMessages = await loadKsiProjectChat(defaultProject);
+          if (durableMessages.length) {
+            messagesRef.current = durableMessages;
+            setMessages(durableMessages);
+          }
+        } catch (error) {
+          console.warn("[KSI chat] Não foi possível recuperar o histórico remoto.", error);
+        }
+        if (!active) return;
+        hydratedProjectRef.current = defaultProject;
       }
       setPersistenceReady(true);
     }).catch((error) => {
@@ -275,6 +313,10 @@ export function KsiApp() {
     if (!persistenceReady) return;
     if (activeProjectRef.current !== project) {
       const previousProject = activeProjectRef.current;
+      void saveKsiProjectChat(previousProject, messagesRef.current).catch(error => {
+        console.warn("[KSI chat] Não foi possível salvar o histórico anterior.", error);
+      });
+      hydratedProjectRef.current = "";
       const transition = switchKsiProjectSession(
         projectSessionsRef.current,
         previousProject,
@@ -309,12 +351,52 @@ export function KsiApp() {
       setIntegrationStatusError("");
       setAuditAlerts([]);
       setAlertsError("");
-      return;
+      let active = true;
+      void loadKsiProjectChat(project).then(durableMessages => {
+        if (!active || activeProjectRef.current !== project) return;
+        if (durableMessages.length) {
+          messagesRef.current = durableMessages;
+          setMessages(durableMessages);
+        }
+        hydratedProjectRef.current = project;
+      }).catch(error => {
+        if (!active) return;
+        console.warn("[KSI chat] Não foi possível recuperar o histórico remoto.", error);
+        hydratedProjectRef.current = project;
+      });
+      return () => { active = false; };
     }
     messagesRef.current = messages;
     pendingRequestRef.current = pendingRequest;
     attachmentsRef.current = attachments;
   }, [persistenceReady, project, messages, pendingRequest, attachments]);
+
+  // Reconcile the active repository transcript when the device reconnects.
+  // The local transcript may contain messages written while the app was offline.
+  useEffect(() => {
+    if (!persistenceReady || hydratedProjectRef.current !== project || !messages.length) return;
+    let active = true;
+    const reconcile = () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const localMessages = messages;
+      void reconcileKsiProjectChat(project, localMessages).then(merged => {
+        if (!active || activeProjectRef.current !== project || messagesRef.current !== localMessages) return;
+        if (merged.length !== localMessages.length || merged.some((message, index) =>
+          message.role !== localMessages[index]?.role || message.text !== localMessages[index]?.text || message.agent !== localMessages[index]?.agent
+        )) {
+          messagesRef.current = merged;
+          setMessages(merged);
+        }
+      }).catch(error => console.warn("[KSI chat] Falha ao reconciliar o histórico offline.", error));
+    };
+    window.addEventListener("online", reconcile);
+    document.addEventListener("visibilitychange", reconcile);
+    return () => {
+      active = false;
+      window.removeEventListener("online", reconcile);
+      document.removeEventListener("visibilitychange", reconcile);
+    };
+  }, [persistenceReady, project, messages]);
 
   // Mantém a conversa na mensagem mais recente, inclusive ao reabrir o app.
   useEffect(() => {
@@ -328,14 +410,50 @@ export function KsiApp() {
   }, [persistenceReady, chatVisible, messages, isThinking, isExecuting]);
 
   useEffect(() => {
-    if (!persistenceReady || messagesRef.current !== messages || pendingRequestRef.current !== pendingRequest) return;
+    if (!persistenceReady || hydratedProjectRef.current !== project || messagesRef.current !== messages || pendingRequestRef.current !== pendingRequest) return;
     const timer = window.setTimeout(() => {
-      void saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current, pendingSetupRequest: pendingSetupRequest.current }).catch((error) => {
-        console.warn("[KSI storage] Não foi possível salvar a sessão.", error);
+      void Promise.all([
+        saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current, pendingSetupRequest: pendingSetupRequest.current }),
+        saveKsiProjectChat(project, messages),
+      ]).catch((error) => {
+        console.warn("[KSI storage] Não foi possível salvar a sessão completa.", error);
       });
     }, 700);
     return () => window.clearTimeout(timer);
   }, [persistenceReady, mode, project, chatVisible, messages, pendingRequest]);
+
+  // Reconcile a pending repository request with its durable STINGER task after
+  // KSI is reopened. The worker itself is independent of this component.
+  useEffect(() => {
+    if (!persistenceReady || isExecuting) return;
+    let active = true;
+    void listStingerTasks(project).then(async ({tasks}) => {
+      if (!active) return;
+      const activeStates = new Set(["queued","planning","awaiting_confirmation","running","checkpointed","retry_wait"]);
+      const task = pendingRequest.trim() ? tasks.find(item => item.request === pendingRequest) : tasks.find(item => activeStates.has(item.state));
+      if (!task) return;
+      if (task.state === "failed" || task.state === "cancelled") {
+        const detail = typeof task.evidence?.error === "string" ? task.evidence.error : task.step;
+        setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA EM SEGUNDO PLANO",text:"A tarefa anterior terminou sem sucesso: " + (detail || task.state)}]);
+        setPendingRequest("");
+        return;
+      }
+      try {
+        const completed = task.state === "completed" ? task : await waitForStingerTask(task.id, current => setExecutionStep(current.step));
+        if (!active) return;
+        const evidence = completed.evidence ?? {};
+        const summary = typeof evidence.summary === "string" ? evidence.summary : "Tarefa concluída.";
+        const url = typeof evidence.pullRequestUrl === "string" ? evidence.pullRequestUrl : "";
+        setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA RECUPERADA",text:summary + (url ? "\n\nPull Request: " + url : "")}]);
+        setPendingRequest("");
+      } catch (error) {
+        if (active) setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFA EM SEGUNDO PLANO",text:error instanceof Error ? error.message : "Não foi possível recuperar o estado da tarefa."}]);
+      }
+    }).catch(() => {
+      if (active) setMessages(current => [...current,{role:"assistant",agent:"STINGER — TAREFAS",text:"Não foi possível consultar as tarefas persistentes deste repositório agora."}]);
+    });
+    return () => { active = false; };
+  }, [persistenceReady, project, pendingRequest, isExecuting]);
 
   // Offline retries are centralized in ksi-persistence; avoid enqueuing a
   // second snapshot from a stale React closure when connectivity returns.
@@ -707,7 +825,7 @@ export function KsiApp() {
         const conversationalQuestion = isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
         const result = conversationalQuestion
           ? await converseWithStinger({ data: { message: request, context: conversationContext, project, provider: selectedProvider } }).then((reply) => ({ report: reply.reply }))
-          : await analyzeProjectIdea({ data: { project, request, context: conversationContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
+          : await analyzeProjectIdea({ data: { project, request, context: conversationContext } });
         setMessages((m) => [...m, {
           role: "assistant",
           agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : "STINGER — PARECER CONSOLIDADO",
@@ -832,7 +950,17 @@ export function KsiApp() {
           setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "AUTONOMIA ATIVADA. STINGER está executando a tarefa em branch separada e abrirá um Pull Request para revisão; a branch principal não será alterada automaticamente. Projeto: " + project + "..." }]);
           try {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
-            const result = await executeProjectChanges({ data: { project, request: pendingRequest, context: executionContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
+            const queued = await createStingerTask(project,pendingRequest,"stinger:"+crypto.randomUUID(),executionContext,mode === "DIABLO" ? "openai" : selectedProvider);
+            setMessages(current => [...current,{role:"assistant",agent:"STINGER — EXECUÇÃO EM SEGUNDO PLANO",text:`Tarefa registrada (${queued.task.id}). O STINGER continuará trabalhando independentemente da interface da KSI. Você pode fechar o aplicativo; o resultado ficará salvo neste repositório.`}]);
+            const completedTask = await waitForStingerTask(queued.task.id, current => setExecutionStep(current.step));
+            const evidence = completedTask.evidence ?? {};
+            const result = {
+              summary:typeof evidence.summary === "string" ? evidence.summary : "Tarefa concluída.",
+              changedFiles:Array.isArray(evidence.changedFiles) ? evidence.changedFiles.filter((item): item is string => typeof item === "string") : [],
+              pullRequestUrl:typeof evidence.pullRequestUrl === "string" ? evidence.pullRequestUrl : "",
+              pullRequestNumber:typeof evidence.pullRequestNumber === "number" ? evidence.pullRequestNumber : 0,
+              note:typeof evidence.note === "string" ? evidence.note : "Resultado recuperado da execução persistente.",
+            };
             let ciSummary = "Verificação da Pull Request ainda não consultada.";
             try {
               let checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
@@ -870,6 +998,7 @@ export function KsiApp() {
               ciSummary = "\n\nA PR foi criada, mas não consegui consultar os checks agora: " + (checkError instanceof Error ? checkError.message : "erro desconhecido") + ".";
             }
             setApproved(true);
+            setPendingRequest("");
             setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "PROPOSTA CRIADA. " + result.summary + "\n\nArquivos propostos:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nPull Request: " + result.pullRequestUrl + ciSummary + "\n" + result.note }]);
           } catch (error) {
             const message = error instanceof Error ? error.message : "Falha inesperada na execução.";
@@ -888,7 +1017,7 @@ export function KsiApp() {
             {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "STINGER"}</div>}
             {m.imageId && generatedImages[m.imageId] && <img src={generatedImages[m.imageId]} alt="Imagem gerada pelo STINGER" loading="lazy" style={{ display:"block", width:"100%", maxWidth:420, height:"auto", borderRadius:12, marginTop:8, border:"1px solid #00ff6655" }} />}<p>{renderChatLinks(m.text)}</p>
           </article>)}
-          {isThinking && <div className="thinking"><span className="online-dot"/> {"STINGER PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
+          {isThinking && <div className="thinking"><span className="online-dot"/> {"STINGER PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> STINGER · {executionStep.replaceAll("_", " ").toUpperCase()}...</div>}
         </div>
       </section>}
 
@@ -905,7 +1034,7 @@ export function KsiApp() {
             </div>}
           </div>
           <div className="relative mode-picker" style={{display:"flex",alignItems:"center",gap:6}}>
-            <select aria-label="Selecionar provedor de IA para o modo Conversar" title="A seleção de provedor vale para Conversar. Criar e Analisar usam o pipeline de engenharia do STINGER." value={selectedProvider} disabled={isThinking || isExecuting || mode !== "Conversar"} onChange={(event) => setSelectedProvider(event.target.value as typeof selectedProvider)} style={{height:43,width:82,maxWidth:82,border:"1px solid #00ff66",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11}}>
+            <select aria-label="Selecionar provedor de IA para Conversar e Criar" title="O provedor selecionado vale para Conversar e Criar. Analisar usa o pipeline padrão; DIABLO força OpenAI." value={selectedProvider} disabled={isThinking || isExecuting || mode === "Analisar" || mode === "DIABLO"} onChange={(event) => setSelectedProvider(event.target.value as typeof selectedProvider)} style={{height:43,width:82,maxWidth:82,border:"1px solid #00ff66",borderRadius:24,background:"rgba(2,12,6,.96)",color:"#eaffef",padding:"0 8px",fontSize:11}}>
               <option value="auto">AUTO</option><option value="openai">OPENAI</option><option value="gemini">GEMINI</option><option value="anthropic">CLAUDE</option><option value="deepseek">DEEPSEEK</option><option value="xai">GROK</option>
             </select>
             <button className="mode-pill" style={{width:"auto",minWidth:0,flex:1,padding:"0 9px"}} type="button" aria-expanded={modeOpen} aria-label="Selecionar modo de operação" onClick={() => setModeOpen(!modeOpen)}>
@@ -940,7 +1069,7 @@ export function KsiApp() {
           {!githubBusy && !githubExplorerError && <div className="github-file-list">
             {githubFiles.slice(0,250).map(file => <button key={file.path} onClick={async () => {
               setGithubBusy(true); setGithubExplorerError("");
-              try { setGithubFileContent(await readGitHubFile(project,file.path, project === "layonelhayes-dot/comando-master" ? "android/local-native-app" : undefined)); }
+              try { setGithubFileContent(await readGitHubFile(project,file.path, githubExplorerBranch || undefined)); }
               catch(error) { setGithubExplorerError(error instanceof Error ? error.message : "Falha ao ler arquivo."); }
               finally { setGithubBusy(false); }
             }}><Code2 size={14}/><span>{file.path}</span></button>)}
@@ -990,9 +1119,7 @@ export function KsiApp() {
                     return;
                   }
                 }
-                const targetRef = project === "layonelhayes-dot/comando-master" && isNativeBuilder
-                  ? "android/local-native-app"
-                  : (githubRepos.find(r=>r.fullName===project)?.defaultBranch || undefined);
+                const targetRef = githubRepos.find(r=>r.fullName===project)?.defaultBranch || githubExplorerBranch || undefined;
                 const generationSummary = generatedSpec
                   ? "\nEspecificação gerada: " + generatedSpec.screenCount + " tela(s). " + generatedSpec.summary +
                     (generatedSpec.limitations.length ? "\nLimitações identificadas: " + generatedSpec.limitations.join("; ") : "")

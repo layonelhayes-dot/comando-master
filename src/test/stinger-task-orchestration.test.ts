@@ -1,13 +1,51 @@
 import { describe, expect, it } from "vitest";
 import {
   buildStingerTaskTransition,
+  constantTimeSecretEqual,
+  getStingerRetryPolicy,
   canTransitionStingerTask,
   sanitizeStingerProjectMemory,
   validateStingerCheckpoint,
   validateStingerTaskInput,
+  normalizeStingerTaskProvider,
+  resolveStingerTaskProvider,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
+  it("retries only transient failures with bounded exponential backoff", () => {
+    expect(getStingerRetryPolicy("HTTP 429 rate limit", 1, 3)).toEqual({
+      retryable: true, shouldRetry: true, retryDelaySeconds: 15,
+    });
+    expect(getStingerRetryPolicy("temporary network timeout", 2, 3)).toEqual({
+      retryable: true, shouldRetry: true, retryDelaySeconds: 30,
+    });
+    expect(getStingerRetryPolicy("HTTP 503 upstream unavailable", 3, 3)).toEqual({
+      retryable: true, shouldRetry: false, retryDelaySeconds: 0,
+    });
+    expect(getStingerRetryPolicy("GitHub HTTP 422 validation failed", 1, 3)).toEqual({
+      retryable: false, shouldRetry: false, retryDelaySeconds: 0,
+    });
+  });
+
+  it("normalizes and validates providers for durable engineering tasks", () => {
+    expect(normalizeStingerTaskProvider(undefined)).toBe("auto");
+    for (const provider of ["auto", "openai", "gemini", "anthropic", "deepseek", "xai"]) {
+      expect(normalizeStingerTaskProvider(provider)).toBe(provider);
+    }
+    expect(() => normalizeStingerTaskProvider("unknown-provider")).toThrow("Provedor de IA");
+    expect(resolveStingerTaskProvider("auto", ["gemini", "deepseek"])).toBe("gemini");
+    expect(resolveStingerTaskProvider("auto", ["xai"])).toBe("xai");
+    expect(resolveStingerTaskProvider("auto", [])).toBe("openai");
+    expect(resolveStingerTaskProvider("anthropic", ["openai"])).toBe("anthropic");
+  });
+
+  it("compares worker secrets without early byte mismatch exit", () => {
+    expect(constantTimeSecretEqual("worker-secret", "worker-secret")).toBe(true);
+    expect(constantTimeSecretEqual("worker-secret", "worker-secreu")).toBe(false);
+    expect(constantTimeSecretEqual("worker-secret", "worker-secret-extra")).toBe(false);
+    expect(constantTimeSecretEqual("", "")).toBe(true);
+  });
+
   it("validates repository, request and idempotency key", () => {
     expect(validateStingerTaskInput({
       project: "owner/repository",

@@ -2,11 +2,11 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Hammer, Loader2, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { validateKsiProjectBuildRequest } from "@/lib/ks-c/builds";
 
 export const Route = createFileRoute("/ks-c-builder")({ component: KsicBuilderPage });
 
 const REPOSITORY = "comando-master";
-const BUILD_BRANCH = "android/local-native-app";
 const WORKFLOW_PATH = ".github/workflows/ks-c-native-android.yml";
 
 type BuildRun = {
@@ -33,9 +33,13 @@ function KsicBuilderPage() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [workflowUrl] = useState("https://github.com/layonelhayes-dot/comando-master/actions/workflows/ks-c-native-android.yml");
+  const [workflowUrl] = useState("https://github.com/layonelhayes-dot/comando-master/actions/workflows/ks-c-project-build.yml");
   const [runs, setRuns] = useState<BuildRun[]>([]);
   const [loadingRuns, setLoadingRuns] = useState(false);
+  const [sourceRepository, setSourceRepository] = useState("layonelhayes-dot/comando-master");
+  const [sourceCommitSha, setSourceCommitSha] = useState("");
+  const [sourcePath, setSourcePath] = useState(".");
+  const [projectBuildBusy, setProjectBuildBusy] = useState(false);
   let previewScreens: Array<{ id: string; title: string; message?: string; actions?: Array<{ label: string; type: string }> }> = [];
   try {
     const preview = JSON.parse(appSpec);
@@ -51,11 +55,62 @@ function KsicBuilderPage() {
         body: { action: "github-runs", project: REPOSITORY },
       });
       if (error) throw error;
-      setRuns((data?.runs ?? []).filter((run: BuildRun) => run.name === "KS-C Native Android Builder").slice(0, 8));
+      setRuns((data?.runs ?? []).filter((run: BuildRun) => /KS-C (GitHub Project|Native) Android Builder/i.test(run.name)).slice(0, 8));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível carregar o histórico de builds.");
     } finally {
       setLoadingRuns(false);
+    }
+  };
+
+  const buildCapacitorProject = async () => {
+    setError("");
+    setStatus("");
+    const validation = validateKsiProjectBuildRequest({
+      sourceRepository,
+      sourceCommitSha,
+      sourcePath,
+      platform: "android",
+      variant: "debug",
+      appName,
+      applicationId,
+    });
+    if (!validation.valid || !validation.normalized) {
+      setError(validation.errors.join(" "));
+      return;
+    }
+    setProjectBuildBusy(true);
+    try {
+      const { data: workflowData, error: workflowError } = await supabase.functions.invoke("command-center", {
+        body: { action: "github-workflows", project: REPOSITORY },
+      });
+      if (workflowError) throw workflowError;
+      const workflow = (workflowData?.workflows ?? []).find((item: { id: number; path: string; state: string }) =>
+        item.path === ".github/workflows/ks-c-project-build.yml" && item.state === "active"
+      );
+      if (!workflow?.id) throw new Error("O workflow genérico Capacitor do KS-C não está ativo no GitHub.");
+      const { data, error: dispatchError } = await supabase.functions.invoke("command-center", {
+        body: {
+          action: "github-dispatch",
+          project: REPOSITORY,
+          workflowId: workflow.id,
+          inputs: {
+            source_repository: validation.normalized.sourceRepository,
+            source_commit_sha: validation.normalized.sourceCommitSha,
+            source_path: validation.normalized.sourcePath ?? ".",
+            app_name: validation.normalized.appName,
+            application_id: validation.normalized.applicationId,
+          },
+        },
+      });
+      if (dispatchError) throw dispatchError;
+      if (!data?.success) throw new Error(data?.error || "O GitHub não confirmou o início do empacotamento.");
+      setStatus("Build Capacitor enviado ao GitHub Actions para o commit " + validation.normalized.sourceCommitSha.slice(0, 12) + ". O artefato e a proveniência serão anexados à execução.");
+      void refreshRuns();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível iniciar o build genérico do KS-C.");
+    } finally {
+      setProjectBuildBusy(false);
     }
   };
 
@@ -131,7 +186,7 @@ function KsicBuilderPage() {
           action: "github-dispatch",
           project: REPOSITORY,
           workflowId: workflow.id,
-          ref: BUILD_BRANCH,
+          
           inputs: {
             app_name: appName.trim(),
             application_id: applicationId.trim(),
@@ -167,7 +222,7 @@ function KsicBuilderPage() {
         <header className="space-y-2">
           <p className="text-xs font-semibold tracking-[0.28em] text-emerald-400">KSI · FERRAMENTA INTERNA</p>
           <h1 className="text-3xl font-bold tracking-wide">KS-C App Builder</h1>
-          <p className="text-sm text-emerald-100/65">Gere de 1 a 12 telas Android nativas a partir de uma especificação JSON, com navegação e ações locais, sem WebView ou Capacitor.</p>
+          <p className="text-sm text-emerald-100/65">Empacote projetos reais do GitHub com Capacitor usando repositório e SHA imutáveis. O construtor JSON abaixo é um protótipo nativo legado, separado do pipeline genérico.</p>
         </header>
 
         <section className="space-y-5 rounded-2xl border border-emerald-500/25 bg-emerald-950/20 p-5">
@@ -188,6 +243,30 @@ function KsicBuilderPage() {
             <span className="text-emerald-100/80">Identificador Android</span>
             <input value={applicationId} onChange={event => setApplicationId(event.target.value)} maxLength={150} autoCapitalize="none" className={`${fieldClass} font-mono`} />
           </label>
+
+          <div className="space-y-4 rounded-xl border border-emerald-400/30 bg-black/30 p-4">
+            <div>
+              <h3 className="text-sm font-semibold text-emerald-300">Empacotar projeto existente · Capacitor</h3>
+              <p className="mt-1 text-xs text-emerald-100/55">O KS-C baixa um commit imutável do GitHub, valida o projeto Capacitor e gera o APK Android com proveniência. Não usa a especificação JSON legada.</p>
+            </div>
+            <label className="block space-y-2 text-sm">
+              <span className="text-emerald-100/80">Repositório de origem</span>
+              <input value={sourceRepository} onChange={event => setSourceRepository(event.target.value)} maxLength={205} placeholder="proprietario/repositorio" className={`${fieldClass} font-mono`} />
+            </label>
+            <label className="block space-y-2 text-sm">
+              <span className="text-emerald-100/80">Commit SHA completo (40 caracteres)</span>
+              <input value={sourceCommitSha} onChange={event => setSourceCommitSha(event.target.value.trim())} maxLength={40} placeholder="40 caracteres hexadecimais" spellCheck={false} className={`${fieldClass} font-mono text-xs`} />
+            </label>
+            <label className="block space-y-2 text-sm">
+              <span className="text-emerald-100/80">Diretório do projeto dentro do repositório</span>
+              <input value={sourcePath} onChange={event => setSourcePath(event.target.value)} maxLength={200} placeholder="." className={`${fieldClass} font-mono`} />
+            </label>
+            <p className="text-[11px] text-white/45">Plataforma disponível neste workflow: Android debug. iOS, Windows, AAB e assinatura release ainda não estão habilitados neste pipeline.</p>
+            <button type="button" onClick={() => void buildCapacitorProject()} disabled={projectBuildBusy} className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/40 px-4 py-3 text-sm font-bold text-emerald-100 disabled:opacity-50">
+              {projectBuildBusy ? <Loader2 size={16} className="animate-spin" /> : <Hammer size={16} />}
+              {projectBuildBusy ? "VALIDANDO E ENVIANDO..." : "EMPACOTAR PROJETO CAPACITOR"}
+            </button>
+          </div>
 
           <div className="space-y-3 rounded-xl border border-white/10 p-4">
             <h3 className="text-sm font-semibold text-emerald-300">Tela 1 · Início</h3>
@@ -219,7 +298,7 @@ function KsicBuilderPage() {
 
           <div className="space-y-3 rounded-xl border border-emerald-400/20 p-4">
             <div>
-              <h3 className="text-sm font-semibold text-emerald-300">Construtor de telas e fluxos</h3>
+              <h3 className="text-sm font-semibold text-emerald-300">Protótipo nativo legado · JSON</h3>
               <p className="mt-1 text-xs text-emerald-100/55">Defina de 1 a 12 telas e ações em JSON. O KS-C valida IDs, destinos e tipos de ação antes de compilar o APK.</p>
             </div>
             <textarea

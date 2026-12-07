@@ -1,8 +1,8 @@
 import type { KsiProjectSession } from "./ksi-persistence";
 
-const MAX_ARCHIVED_PROJECTS = 5;
-const MAX_ARCHIVED_MESSAGES = 8;
-const MAX_ARCHIVED_MESSAGE_LENGTH = 1_000;
+const MAX_ARCHIVED_PROJECTS = 50;
+const MAX_ARCHIVED_MESSAGES = 60;
+const MAX_ARCHIVED_MESSAGE_LENGTH = 8_000;
 
 export function switchKsiProjectSession(
   sessions: Record<string, KsiProjectSession>,

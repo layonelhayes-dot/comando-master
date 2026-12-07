@@ -13,14 +13,21 @@ describe("STINGER primary and fallback provider routing", () => {
     expect(onFallback).not.toHaveBeenCalled();
   });
 
-  it("uses the fallback provider when the primary fails", async () => {
-    const primary = vi.fn().mockRejectedValue(new Error("primary unavailable"));
+  it("uses the fallback provider when the primary fails transiently", async () => {
+    const primary = vi.fn().mockRejectedValue(new Error("HTTP 503 temporary upstream failure"));
     const fallback = vi.fn().mockResolvedValue("resposta auxiliar");
     const onFallback = vi.fn();
 
     await expect(runWithProviderFallback(primary, fallback, onFallback)).resolves.toBe("resposta auxiliar");
     expect(fallback).toHaveBeenCalledOnce();
     expect(onFallback).toHaveBeenCalledOnce();
+  });
+
+  it("does not hide permanent authentication or validation failures with a fallback", async () => {
+    const primary = vi.fn().mockRejectedValue(new Error("HTTP 401 invalid API key"));
+    const fallback = vi.fn().mockResolvedValue("resposta auxiliar");
+    await expect(runWithProviderFallback(primary, fallback)).rejects.toThrow("HTTP 401");
+    expect(fallback).not.toHaveBeenCalled();
   });
 
   it("uses the fallback when the primary is not configured", async () => {

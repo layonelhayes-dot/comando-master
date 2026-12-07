@@ -51,6 +51,30 @@ describe("KSI snapshot persistence and offline outbox", () => {
     projectSessions: {},
   };
 
+  it("merges an offline local chat tail onto the remote history without duplicates", async () => {
+    const persistence = await loadPersistence();
+    const remote = [
+      { role: "user" as const, text: "Pedido inicial" },
+      { role: "assistant" as const, text: "Primeira resposta", agent: "STINGER" },
+      { role: "user" as const, text: "Pedido offline" },
+    ];
+    const local = [
+      { role: "user" as const, text: "Pedido offline" },
+      { role: "assistant" as const, text: "Resposta offline", agent: "STINGER" },
+    ];
+    expect(persistence.mergeKsiProjectChatHistory(remote, local)).toEqual([
+      ...remote,
+      local[1],
+    ]);
+  });
+
+  it("prefers the remote transcript when an offline snapshot has no provable overlap", async () => {
+    const persistence = await loadPersistence();
+    const remote = [{ role: "user" as const, text: "Histórico remoto" }];
+    const local = [{ role: "user" as const, text: "Snapshot antigo incompatível" }];
+    expect(persistence.mergeKsiProjectChatHistory(remote, local)).toEqual(remote);
+  });
+
   it("migrates version-one snapshots without inventing other project histories", async () => {
     const persistence = await loadPersistence();
     const legacy = {
@@ -193,12 +217,19 @@ describe("KSI snapshot persistence and offline outbox", () => {
     await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(0);
   });
 
-  it("rejects snapshots that exceed the storage safety limit", async () => {
+  it("rejects snapshots that exceed the expanded one-megabyte storage safety limit", async () => {
     const persistence = await loadPersistence();
+    const projectSessions = Object.fromEntries(Array.from({ length: 50 }, (_, projectIndex) => [
+      `owner/project-${projectIndex}`,
+      {
+        messages: Array.from({ length: 60 }, () => ({ role: "user" as const, text: "x".repeat(8000) })),
+        pendingRequest: "",
+        attachments: [],
+      },
+    ]));
     await expect(persistence.saveKsiSnapshot({
       ...snapshot,
-      messages: Array.from({ length: 60 }, () => ({ role: "user" as const, text: "x".repeat(8000) })),
-      pendingRequest: "y".repeat(8000),
-    })).rejects.toThrow("150 KB");
+      projectSessions,
+    })).rejects.toThrow("1 MB");
   });
 });

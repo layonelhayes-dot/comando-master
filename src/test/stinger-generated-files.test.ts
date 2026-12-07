@@ -19,6 +19,21 @@ describe("STINGER generated file safety", () => {
     expect(() => validateStingerGeneratedFile({ path: "supabase/functions/new.ts", content: "export {};" }, policy)).toThrow("não permitido");
   });
 
+  it("allows controlled edits in additional project modules and timestamped migrations", () => {
+    const extendedPolicy = {
+      existingPaths: ["workers/stinger-worker/src/index.mjs", "ks-c/scripts/build.py", ".github/workflows/ksi.yml"],
+      suppliedPaths: ["workers/stinger-worker/src/index.mjs", "ks-c/scripts/build.py", ".github/workflows/ksi.yml"],
+      allowedExistingRoots: ["workers/", "ks-c/", ".github/workflows/"],
+      allowedNewRoots: ["workers/", "ks-c/", "android-wrapper/", "docs/"],
+      allowNewSourceFiles: true,
+    };
+    expect(validateStingerGeneratedFile({ path: "workers/stinger-worker/src/index.mjs", content: "export {};" }, extendedPolicy).path).toContain("workers/");
+    expect(validateStingerGeneratedFile({ path: "ks-c/scripts/build.py", content: "print('ok')" }, extendedPolicy).path).toContain("ks-c/");
+    expect(validateStingerGeneratedFile({ path: "supabase/migrations/202612060005_add_example.sql", content: "select 1;" }, extendedPolicy).path).toContain("202612060005");
+    expect(() => validateStingerGeneratedFile({ path: "supabase/migrations/new.sql", content: "select 1;" }, extendedPolicy)).toThrow("não permitido");
+    expect(() => validateStingerGeneratedFile({ path: ".github/workflows/new.yml", content: "name: unsafe" }, extendedPolicy)).toThrow("não permitido");
+  });
+
   it("rejects existing files that were not supplied to the model", () => {
     expect(() => validateStingerGeneratedFile({ path: "src/private.ts", content: "export {};" }, policy)).toThrow("não permitido");
   });

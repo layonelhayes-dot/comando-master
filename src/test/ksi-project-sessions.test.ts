@@ -24,7 +24,7 @@ describe("KSI project session isolation", () => {
     expect(Object.keys(result.sessions)).toEqual(["owner-a/project-a"]);
   });
 
-  it("bounds archived messages, text, drafts and attachment names", () => {
+  it("keeps a useful offline history while bounding individual message and attachment sizes", () => {
     const large: KsiProjectSession = {
       messages: Array.from({ length: 20 }, (_, index) => ({ role: "user" as const, text: String(index) + "x".repeat(2_000) })),
       pendingRequest: "d".repeat(2_000),
@@ -33,12 +33,12 @@ describe("KSI project session isolation", () => {
     };
     const result = switchKsiProjectSession({}, "owner-a/project-a", "owner-b/project-b", large);
     const archived = result.sessions["owner-a/project-a"];
-    expect(archived.messages).toHaveLength(8);
-    expect(archived.messages.every(message => message.text.length <= 1_000)).toBe(true);
-    expect(archived.pendingRequest).toHaveLength(1_000);
+    expect(archived.messages).toHaveLength(20);
+    expect(archived.messages.every(message => message.text.length <= 8_000)).toBe(true);
+    expect(archived.pendingRequest).toHaveLength(2_000);
     expect(archived.attachments).toHaveLength(10);
     expect(archived.attachments.every(name => name.length <= 200)).toBe(true);
-    expect(archived.pendingSetupRequest).toHaveLength(1_000);
+    expect(archived.pendingSetupRequest).toHaveLength(2_000);
   });
 
   it("preserves a pending provider setup task only in its originating project", () => {
@@ -48,16 +48,16 @@ describe("KSI project session isolation", () => {
     expect(result.activeSession).toBeNull();
   });
 
-  it("keeps only the five most recently archived projects", () => {
+  it("retains at least fifty recent project sessions without the former five-project cap", () => {
     let sessions: Record<string, KsiProjectSession> = {};
-    for (let index = 0; index < 7; index++) {
+    for (let index = 0; index < 60; index++) {
       const current = "owner/project-" + index;
       const next = "owner/project-" + (index + 1);
       sessions = switchKsiProjectSession(sessions, current, next, session("history-" + index)).sessions;
     }
-    expect(Object.keys(sessions)).toHaveLength(5);
+    expect(Object.keys(sessions)).toHaveLength(50);
     expect(sessions).not.toHaveProperty("owner/project-0");
-    expect(sessions).toHaveProperty("owner/project-6");
+    expect(sessions).toHaveProperty("owner/project-59");
   });
 
   it("does not mutate the supplied history map", () => {

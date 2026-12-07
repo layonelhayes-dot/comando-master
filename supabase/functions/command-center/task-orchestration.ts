@@ -6,6 +6,18 @@ export const STINGER_TASK_STATES = [
 ] as const;
 
 export type StingerTaskState = typeof STINGER_TASK_STATES[number];
+
+export const STINGER_TASK_PROVIDERS = ["auto", "openai", "gemini", "anthropic", "deepseek", "xai"] as const;
+export type StingerTaskProvider = typeof STINGER_TASK_PROVIDERS[number];
+
+export function normalizeStingerTaskProvider(value: unknown): StingerTaskProvider {
+  if (value == null || value === "") return "auto";
+  if (typeof value === "string" && (STINGER_TASK_PROVIDERS as readonly string[]).includes(value)) {
+    return value as StingerTaskProvider;
+  }
+  throw new Error("Provedor de IA não permitido para a tarefa STINGER.");
+}
+
 export type StingerTask = {
   id: string;
   user_id: string;
@@ -42,6 +54,19 @@ export function isStingerTaskState(value: unknown): value is StingerTaskState {
 
 export function canTransitionStingerTask(from: StingerTaskState, to: StingerTaskState): boolean {
   return transitions[from].includes(to);
+}
+
+
+export type StingerEngineeringProvider = Exclude<StingerTaskProvider, "auto">;
+
+export function resolveStingerTaskProvider(
+  requested: unknown,
+  configuredProviders: readonly StingerEngineeringProvider[],
+): StingerEngineeringProvider {
+  const provider = normalizeStingerTaskProvider(requested);
+  if (provider !== "auto") return provider;
+  const priority: StingerEngineeringProvider[] = ["openai", "gemini", "anthropic", "deepseek", "xai"];
+  return priority.find(candidate => configuredProviders.includes(candidate)) ?? "openai";
 }
 
 export function validateStingerTaskInput(input: {
@@ -102,4 +127,30 @@ export function buildStingerTaskTransition(
     throw new Error(`Transição de tarefa inválida: ${current} -> ${next}.`);
   }
   return next;
+}
+
+/** Compare shared secrets without exiting on the first mismatched byte. */
+export function constantTimeSecretEqual(expected: string, supplied: string): boolean {
+  const left = new TextEncoder().encode(expected);
+  const right = new TextEncoder().encode(supplied);
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index++) {
+    difference |= (left[index] ?? 0) ^ (right[index] ?? 0);
+  }
+  return difference === 0;
+}
+
+export function getStingerRetryPolicy(message: string, attempt: number, maxAttempts: number): {
+  retryable: boolean;
+  shouldRetry: boolean;
+  retryDelaySeconds: number;
+} {
+  const retryable = /(?:\b429\b|\b5\d\d\b|timeout|temporar|rate.?limit|network|fetch failed|connection reset|econn)/i.test(message);
+  const shouldRetry = retryable && Number.isInteger(attempt) && Number.isInteger(maxAttempts) && attempt > 0 && attempt < maxAttempts;
+  return {
+    retryable,
+    shouldRetry,
+    retryDelaySeconds: shouldRetry ? Math.min(300, 15 * (2 ** Math.max(0, attempt - 1))) : 0,
+  };
 }
