@@ -11,6 +11,7 @@ import {
   parseStingerCommitCheckpoint,
   resolveStingerTaskProvider,
   isStingerTaskRunnable,
+  hasStingerTaskAttemptsRemaining,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -70,7 +71,16 @@ describe("STINGER durable task contracts", () => {
     })).toThrow("3 e 8.000");
   });
 
-  it("allows foreground execution only for queued tasks and due retries", () => {
+  it("enforces the configured maximum number of task attempts", () => {
+    expect(hasStingerTaskAttemptsRemaining(0, 3)).toBe(true);
+    expect(hasStingerTaskAttemptsRemaining(2, 3)).toBe(true);
+    expect(hasStingerTaskAttemptsRemaining(3, 3)).toBe(false);
+    expect(hasStingerTaskAttemptsRemaining(-1, 3)).toBe(false);
+    expect(hasStingerTaskAttemptsRemaining("2", 3)).toBe(false);
+    expect(hasStingerTaskAttemptsRemaining(1, 0)).toBe(false);
+  });
+
+  it("allows foreground execution only for queued, checkpointed, due retries, or expired leases", () => {
     const now = Date.parse("2026-12-06T12:00:00.000Z");
     expect(isStingerTaskRunnable("queued", null, now)).toBe(true);
     expect(isStingerTaskRunnable("checkpointed", null, now)).toBe(true);
