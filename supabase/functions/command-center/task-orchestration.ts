@@ -95,7 +95,7 @@ export type StingerCommitCheckpoint = {
 };
 
 /**
- * Extracts the last safe, published-commit checkpoint from durable task state.
+ * Extracts a validated commit checkpoint that can safely resume branch/PR publication.
  * Earlier stages are intentionally not treated as resumable until their
  * intermediate artifacts are persisted independently.
  */
