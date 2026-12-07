@@ -80,7 +80,8 @@ async function renewLease(task) {
 }
 
 async function executeTask(task) {
-  activeTask = task;
+  const controller = new AbortController();
+  activeTask = { id: task.id, controller };
   log("task_claimed", { taskId: task.id, project: task.project, attempt: task.attempts });
 
   let heartbeatBusy = false;
@@ -92,6 +93,7 @@ async function executeTask(task) {
     } catch {
       log("task_lease_lost", { taskId: task.id, attempt: task.attempts });
       clearInterval(heartbeat);
+      controller.abort(new Error("STINGER task lease lost"));
     } finally {
       heartbeatBusy = false;
     }
@@ -111,6 +113,7 @@ async function executeTask(task) {
         taskId: task.id,
         attempt: task.attempts,
       }),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -125,10 +128,13 @@ async function executeTask(task) {
       state: result?.task?.state ?? "unknown",
     });
   } catch {
-    // A lost connection is ambiguous: the Edge Function may still have completed
-    // a GitHub operation. The deterministic task branch makes the next attempt
-    // reconcile before creating another pull request.
-    log("task_execution_transport_error", { taskId: task.id, attempt: task.attempts });
+    // Abort immediately when lease ownership is lost or the service is shutting
+    // down. The task remains recoverable after lease expiry; the deterministic
+    // task branch lets the next attempt reconcile ambiguous GitHub operations.
+    log(controller.signal.aborted ? "task_execution_aborted" : "task_execution_transport_error", {
+      taskId: task.id,
+      attempt: task.attempts,
+    });
   } finally {
     clearInterval(heartbeat);
     activeTask = null;
@@ -155,7 +161,11 @@ async function run() {
 async function shutdown(signal) {
   if (stopping) return;
   stopping = true;
-  log("shutdown_requested", { signal, activeTaskId: activeTask?.id ?? null });
+  const activeTaskId = activeTask?.id ?? null;
+  if (activeTask?.controller && !activeTask.controller.signal.aborted) {
+    activeTask.controller.abort(new Error("STINGER worker is shutting down"));
+  }
+  log("shutdown_requested", { signal, activeTaskId });
 }
 
 process.on("SIGTERM", () => { void shutdown("SIGTERM"); });
