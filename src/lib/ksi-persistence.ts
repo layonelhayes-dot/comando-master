@@ -13,9 +13,9 @@ let syncRequestedWhileBusy = false;
 let outboxMutation: Promise<void> = Promise.resolve();
 let syncListenersInstalled = false;
 const MAX_MESSAGES = 60;
-const MAX_HISTORY_PROJECTS = 5;
-const MAX_HISTORY_MESSAGES = 8;
-const MAX_HISTORY_MESSAGE_LENGTH = 1_000;
+const MAX_HISTORY_PROJECTS = 50;
+const MAX_HISTORY_MESSAGES = 60;
+const MAX_HISTORY_MESSAGE_LENGTH = 8_000;
 
 function installKsiSyncListeners(): void {
   if (syncListenersInstalled || typeof window === "undefined") return;
@@ -28,7 +28,7 @@ function installKsiSyncListeners(): void {
   });
 }
 const MAX_MESSAGE_LENGTH = 8_000;
-const MAX_SNAPSHOT_BYTES = 150_000;
+const MAX_SNAPSHOT_BYTES = 1_000_000;
 
 function normalizeMessages(value: unknown, maxMessages: number, maxLength: number): KsiMessage[] {
   if (!Array.isArray(value)) return [];
