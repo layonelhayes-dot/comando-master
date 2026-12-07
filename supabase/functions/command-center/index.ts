@@ -1313,9 +1313,20 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
   } catch (error) {
     if (error instanceof Error && error.message === "STINGER_TASK_LEASE_LOST") return json({error:"A tentativa perdeu a reserva; nenhuma confirmação final foi gravada."},409);
     const message = redactLogSecrets(error instanceof Error ? error.message : "Falha interna ao executar tarefa.").slice(0,1000);
-    await client.from("stinger_tasks").update({state:"failed",step:"execution_failed",evidence:{error:message},lease_until:null,updated_at:new Date().toISOString()})
-      .eq("id",taskId).eq("user_id",task.user_id).eq("attempts",attempt).eq("state","running");
-    return json({error:message},500);
+    const retryable = /(?:\\b429\\b|\\b5\\d\\d\\b|timeout|temporar|rate.?limit|network|fetch failed|connection reset|econn)/i.test(message);
+    const shouldRetry = retryable && attempt < task.max_attempts;
+    const retryDelaySeconds = Math.min(300, 15 * (2 ** Math.max(0, attempt - 1)));
+    const failedAt = new Date();
+    const retryAt = new Date(failedAt.getTime() + retryDelaySeconds * 1000);
+    await client.from("stinger_tasks").update({
+      state: shouldRetry ? "retry_wait" : "failed",
+      step: shouldRetry ? "retry_wait" : "execution_failed",
+      evidence: { error: message, retryable, ...(shouldRetry ? { retryDelaySeconds } : {}) },
+      available_at: shouldRetry ? retryAt.toISOString() : failedAt.toISOString(),
+      lease_until: null,
+      updated_at: failedAt.toISOString(),
+    }).eq("id",taskId).eq("user_id",task.user_id).eq("attempts",attempt).eq("state","running");
+    return json({error:message,retryScheduled:shouldRetry,retryAt:shouldRetry ? retryAt.toISOString() : null},shouldRetry ? 503 : 500);
   }
 }
 
