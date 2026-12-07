@@ -306,3 +306,35 @@ export async function saveKsiProjectChat(repository: string, messages: KsiDurabl
   }
   return true;
 }
+
+
+/** Merge a local offline tail onto the authoritative remote transcript without duplicating the overlap. */
+export function mergeKsiProjectChatHistory(
+  remote: KsiDurableChatMessage[],
+  local: KsiDurableChatMessage[],
+): KsiDurableChatMessage[] {
+  if (!remote.length) return [...local];
+  const same = (left: KsiDurableChatMessage, right: KsiDurableChatMessage) =>
+    left.role === right.role && left.text === right.text && (left.agent ?? "") === (right.agent ?? "");
+  const maximumOverlap = Math.min(remote.length, local.length);
+  for (let overlap = maximumOverlap; overlap > 0; overlap--) {
+    const remoteTail = remote.slice(-overlap);
+    if (remoteTail.every((message, index) => same(message, local[index]))) {
+      return [...remote, ...local.slice(overlap)];
+    }
+  }
+  // With no provable common boundary, prefer the remote transcript over a
+  // potentially stale offline snapshot; this avoids duplicating old history.
+  return [...remote];
+}
+
+/** Reconcile the active local transcript after connectivity returns. */
+export async function reconcileKsiProjectChat(
+  repository: string,
+  localMessages: KsiDurableChatMessage[],
+): Promise<KsiDurableChatMessage[]> {
+  const remoteMessages = await loadKsiProjectChat(repository);
+  const merged = mergeKsiProjectChatHistory(remoteMessages, localMessages);
+  if (merged.length) await saveKsiProjectChat(repository, merged);
+  return merged;
+}
