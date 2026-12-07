@@ -1040,7 +1040,7 @@ export function KsiApp() {
           {!githubBusy && !githubExplorerError && <div className="github-file-list">
             {githubFiles.slice(0,250).map(file => <button key={file.path} onClick={async () => {
               setGithubBusy(true); setGithubExplorerError("");
-              try { setGithubFileContent(await readGitHubFile(project,file.path, project === "layonelhayes-dot/comando-master" ? "android/local-native-app" : undefined)); }
+              try { setGithubFileContent(await readGitHubFile(project,file.path, githubExplorerBranch || undefined)); }
               catch(error) { setGithubExplorerError(error instanceof Error ? error.message : "Falha ao ler arquivo."); }
               finally { setGithubBusy(false); }
             }}><Code2 size={14}/><span>{file.path}</span></button>)}
@@ -1090,9 +1090,7 @@ export function KsiApp() {
                     return;
                   }
                 }
-                const targetRef = project === "layonelhayes-dot/comando-master" && isNativeBuilder
-                  ? "android/local-native-app"
-                  : (githubRepos.find(r=>r.fullName===project)?.defaultBranch || undefined);
+                const targetRef = githubRepos.find(r=>r.fullName===project)?.defaultBranch || githubExplorerBranch || undefined;
                 const generationSummary = generatedSpec
                   ? "\nEspecificação gerada: " + generatedSpec.screenCount + " tela(s). " + generatedSpec.summary +
                     (generatedSpec.limitations.length ? "\nLimitações identificadas: " + generatedSpec.limitations.join("; ") : "")
