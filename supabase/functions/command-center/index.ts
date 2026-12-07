@@ -1297,6 +1297,7 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
       .eq("id",taskId).eq("user_id",task.user_id).eq("attempts",attempt).eq("state","running");
     return json({error:"O proprietário da tarefa não possui acesso KSI aprovado."},403);
   }
+  const context = task.checkpoint && typeof task.checkpoint.context === "string" ? task.checkpoint.context : "";
   const assertTaskLease = async () => {
     const {data:current,error} = await client.from("stinger_tasks").select("state,attempts,lease_until").eq("id",taskId).eq("user_id",task.user_id).maybeSingle();
     if (error || !current || current.state !== "running" || current.attempts !== attempt || !current.lease_until || Date.parse(current.lease_until) <= Date.now()) {
@@ -1322,7 +1323,6 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
       readProviderApiKey(task.user_id,task.project,"gemini"),
     ]);
     if (!githubToken || !openai) throw new Error("Configure as credenciais GitHub e OpenAI no cofre KSI antes de executar tarefas em segundo plano.");
-    const context = task.checkpoint && typeof task.checkpoint.context === "string" ? task.checkpoint.context : "";
     // Resolve the repository default branch at execution time. A fixed legacy branch
     // can silently point STINGER at an outdated snapshot after project evolution.
     const result = await execute(task.user_id,task.project,task.request,{github:githubToken,openai,gemini},context,undefined,taskId,assertTaskLease,persistTaskProgress);
