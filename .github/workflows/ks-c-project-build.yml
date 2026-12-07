@@ -258,3 +258,106 @@ jobs:
             output/ks-c-build-provenance.json
           if-no-files-found: error
           retention-days: 14
+
+  report-build-result:
+    if: always() && github.event_name == 'workflow_dispatch'
+    needs:
+      - prepare-source
+      - build-android
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Download APK evidence when build succeeded
+        if: needs.build-android.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: ks-c-android-${{ needs.prepare-source.outputs.source_commit_sha }}
+          path: evidence
+
+      - name: Generate normalized KS-C result envelope
+        env:
+          SOURCE_REPOSITORY: ${{ needs.prepare-source.outputs.source_repository }}
+          SOURCE_COMMIT_SHA: ${{ needs.prepare-source.outputs.source_commit_sha }}
+          SOURCE_PATH: ${{ needs.prepare-source.outputs.source_path }}
+          APP_NAME: ${{ needs.prepare-source.outputs.app_name }}
+          APPLICATION_ID: ${{ needs.prepare-source.outputs.application_id }}
+          PREPARE_RESULT: ${{ needs.prepare-source.result }}
+          BUILD_RESULT: ${{ needs.build-android.result }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+          WORKFLOW_ATTEMPT: ${{ github.run_attempt }}
+          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPOSITORY: ${{ github.repository }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          apk = Path("evidence/app-debug.apk")
+          provenance_path = Path("evidence/ks-c-build-provenance.json")
+          provenance = None
+          if provenance_path.is_file():
+              provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+
+          result = {
+              "schemaVersion": "1.0",
+              "producer": "KS-C",
+              "event": "build.completed",
+              "status": "succeeded" if os.environ["BUILD_RESULT"] == "success" else "failed",
+              "source": {
+                  "repository": os.environ.get("SOURCE_REPOSITORY") or None,
+                  "commitSha": os.environ.get("SOURCE_COMMIT_SHA") or None,
+                  "path": os.environ.get("SOURCE_PATH") or None,
+              },
+              "application": {
+                  "name": os.environ.get("APP_NAME") or None,
+                  "applicationId": os.environ.get("APPLICATION_ID") or None,
+                  "platform": "android",
+                  "variant": "debug",
+              },
+              "stages": {
+                  "sourcePreparation": os.environ["PREPARE_RESULT"],
+                  "build": os.environ["BUILD_RESULT"],
+              },
+              "artifact": {
+                  "name": apk.name if apk.is_file() else None,
+                  "sha256": hashlib.sha256(apk.read_bytes()).hexdigest() if apk.is_file() else None,
+                  "provenance": provenance,
+              },
+              "execution": {
+                  "repository": os.environ["REPOSITORY"],
+                  "workflow": os.environ["WORKFLOW_NAME"],
+                  "runId": os.environ["WORKFLOW_RUN_ID"],
+                  "attempt": os.environ["WORKFLOW_ATTEMPT"],
+                  "url": os.environ["WORKFLOW_URL"],
+                  "completedAt": datetime.now(timezone.utc).isoformat(),
+              },
+              "failure": {
+                  "job": next((name for name, status in (
+                      ("prepare-source", os.environ["PREPARE_RESULT"]),
+                      ("build-android", os.environ["BUILD_RESULT"]),
+                  ) if status != "success"), None),
+                  "details": "Consulte os logs da execução vinculada em execution.url."
+                      if os.environ["BUILD_RESULT"] != "success" or os.environ["PREPARE_RESULT"] != "success"
+                      else None,
+              },
+          }
+          Path("ks-c-build-result.json").write_text(
+              json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Publish result envelope even when build fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ks-c-result-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ks-c-build-result.json
+          if-no-files-found: error
+          retention-days: 30
