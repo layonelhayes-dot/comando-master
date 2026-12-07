@@ -21,7 +21,7 @@ This is the persistent execution register. It records remaining work, acceptance
 9. Make GitHub commits, PRs and KS-C builds idempotent.
 10. Implement transactional/versioned chat synchronization.
 11. Complete KSI → STINGER → GitHub → KS-C → artifact → evidence loop.
-12. Return build status, source SHA, artifact hash, logs and errors to STINGER.
+12. [PARTIAL] KS-C now publishes a normalized result artifact on success/failure with source SHA, stage conclusions, run URL and APK hash when available; STINGER ingestion, task binding, log retrieval/redaction and repair/rebuild loop remain open.
 13. Test task concurrency, cancellation, timeouts, retries, lease loss and recovery.
 
 ## P1 — Intelligence, security and reliability
@@ -113,3 +113,10 @@ Schema changes are intentionally blocked from STINGER-generated patches. The exa
 - **Automated validation:** commit 2914e494 passed all three CI jobs (web tests/build, Edge Function type-check and Android standalone template build). The strict Gemini requirement in the next commit requires a fresh CI run.
 - **Partial:** task checkpoints resume commit/PR publication but not all pre-commit stages; browser hostname checks do not replace network egress isolation; Android template build is not a real external-project build; task/chat memory integration remains blocked on schema.
 - **External blockers:** Lovable schema activation and owner-only RLS; KSI_OWNER_USER_ID secret and owner role assignment; live provider credentials/model validation; real Capacitor project and physical devices; Apple signing and Windows packaging.
+
+
+## Update — KS-C evidence producer
+
+- Added `report-build-result` to `.github/workflows/ks-c-project-build.yml`. For manually dispatched Android builds, it runs with `always()` after source preparation/build and publishes `ks-c-build-result.json`, including failures and skipped stages.
+- Added `docs/KS-C-BUILD-RESULT-CONTRACT.md` describing producer guarantees and the authenticated STINGER consumer requirements.
+- **Partial only:** no STINGER ingestion endpoint, durable task evidence persistence, log retrieval/redaction, repair proposal or automatic rebuild is implemented yet. Those depend on backend work and Lovable-managed task schema activation.
