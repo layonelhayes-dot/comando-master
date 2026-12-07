@@ -88,6 +88,14 @@ describe("STINGER durable task contracts", () => {
     });
 
     expect(parseStingerCommitCheckpoint({ stage: "files_validated", commitSha: sha, changedFiles: [] })).toBeNull();
+    expect(parseStingerCommitCheckpoint({
+      stage: "opening_pull_request",
+      commitSha: sha,
+      changedFiles: ["src/index.ts"],
+    })).toEqual({
+      commitSha: "a".repeat(40),
+      changedFiles: ["src/index.ts"],
+    });
     expect(parseStingerCommitCheckpoint({ stage: "commit_created", commitSha: "main", changedFiles: [] })).toBeNull();
     expect(parseStingerCommitCheckpoint({ stage: "commit_created", commitSha: sha, changedFiles: ["x".repeat(241)] })).toBeNull();
     expect(parseStingerCommitCheckpoint(null)).toBeNull();
