@@ -1485,7 +1485,9 @@ Deno.serve(async (req) => {
         request: body.request,
         idempotencyKey: body.idempotencyKey,
       });
-      const provider = normalizeStingerTaskProvider(body.provider);
+      let provider: ReturnType<typeof normalizeStingerTaskProvider>;
+      try { provider = normalizeStingerTaskProvider(body.provider); }
+      catch { return json({ error: "Provedor de IA não permitido para a tarefa STINGER." }, 400); }
       const existing = await membershipClient.from("stinger_tasks")
         .select("*").eq("user_id", user.id).eq("project", input.project)
         .eq("idempotency_key", input.idempotencyKey).maybeSingle();
