@@ -13,7 +13,7 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { runExternalStingerProvider, type ExternalStingerProvider } from "./ai-providers.ts";
 import { hasCriticalConfirmation, hasRecentAuthentication, requiresCriticalConfirmation } from "./operation-policy.ts";
-import { buildStingerTaskTransition, constantTimeSecretEqual, isStingerTaskState, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
+import { buildStingerTaskTransition, constantTimeSecretEqual, getStingerRetryPolicy, isStingerTaskState, sanitizeStingerProjectMemory, validateStingerCheckpoint, validateStingerTaskInput } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -1313,9 +1313,8 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
   } catch (error) {
     if (error instanceof Error && error.message === "STINGER_TASK_LEASE_LOST") return json({error:"A tentativa perdeu a reserva; nenhuma confirmação final foi gravada."},409);
     const message = redactLogSecrets(error instanceof Error ? error.message : "Falha interna ao executar tarefa.").slice(0,1000);
-    const retryable = /(?:\\b429\\b|\\b5\\d\\d\\b|timeout|temporar|rate.?limit|network|fetch failed|connection reset|econn)/i.test(message);
-    const shouldRetry = retryable && attempt < task.max_attempts;
-    const retryDelaySeconds = Math.min(300, 15 * (2 ** Math.max(0, attempt - 1)));
+    const retryPolicy = getStingerRetryPolicy(message, attempt, task.max_attempts);
+    const { retryable, shouldRetry, retryDelaySeconds } = retryPolicy;
     const failedAt = new Date();
     const retryAt = new Date(failedAt.getTime() + retryDelaySeconds * 1000);
     await client.from("stinger_tasks").update({
