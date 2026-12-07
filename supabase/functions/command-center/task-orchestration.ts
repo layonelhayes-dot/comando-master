@@ -56,6 +56,18 @@ export function canTransitionStingerTask(from: StingerTaskState, to: StingerTask
   return transitions[from].includes(to);
 }
 
+/** Only queued work or a due retry may be started by a foreground request. */
+export function isStingerTaskRunnable(
+  state: StingerTaskState,
+  availableAt: unknown,
+  nowMs = Date.now(),
+): boolean {
+  if (state === "queued") return true;
+  if (state !== "retry_wait" || typeof availableAt !== "string") return false;
+  const scheduledAt = Date.parse(availableAt);
+  return Number.isFinite(scheduledAt) && scheduledAt <= nowMs;
+}
+
 
 export type StingerEngineeringProvider = Exclude<StingerTaskProvider, "auto">;
 
