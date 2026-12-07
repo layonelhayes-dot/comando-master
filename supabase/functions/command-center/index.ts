@@ -1696,7 +1696,7 @@ Deno.serve(async (req) => {
       if (!current.data) return json({ error: "Tarefa não encontrada." }, 404);
       if (current.data.state === "completed") return json({ task: current.data, reused: true });
       const now = new Date();
-      if (!isStingerTaskRunnable(current.data.state, current.data.available_at, now.getTime())) {
+      if (!isStingerTaskRunnable(current.data.state, current.data.available_at, now.getTime(), current.data.lease_until)) {
         return json({ error: "A tarefa não está disponível para execução. Aguarde o prazo de nova tentativa ou atualize o painel." }, 409);
       }
       const attempt = Number(current.data.attempts ?? 0) + 1;
