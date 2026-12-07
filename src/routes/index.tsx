@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, loadKsiProjectChat, saveKsiProjectChat, reconcileKsiProjectChat, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
+import { resolveStingerMode } from "@/lib/stinger-mode-routing";
 import { analyzeProjectIdea, createStingerTask, getStingerTask, listStingerTasks, runStingerTask, transitionStingerTask, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile, type StingerDurableTask } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
@@ -248,8 +249,9 @@ export function KsiApp() {
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [executionStep, setExecutionStep] = useState("queued");
-  // STINGER owns the flow: ChatGPT is the primary conversational provider; Gemini is the fallback and secondary reviewer for repository work.
-  const modeAgents = mode === "Conversar" || mode === "DIABLO" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
+  // Provider routing is enforced by mode, not by the optional provider selector.
+  const modeRouting = resolveStingerMode(mode);
+  const modeAgents = modeRouting.activeAgents;
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
@@ -828,7 +830,7 @@ export function KsiApp() {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:"Não encontrei resultados confiáveis para essa consulta. Tente especificar o serviço, produto ou página desejada." }]);
         } else {
           const searchContext = search.results.map((item,index) => (index+1) + ". " + item.title + "\nURL: " + item.url + "\nTrecho: " + item.snippet).join("\n\n");
-          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000), project, reasoningMode: mode === "DIABLO" ? "diablo" : "standard", provider: mode === "DIABLO" ? "openai" : selectedProvider } });
+          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000), project, reasoningMode: modeRouting.reasoningMode, provider: modeRouting.provider } });
           const sources = search.results.map(item => "[" + item.title.replaceAll("[", "").replaceAll("]", "") + "](" + item.url + ")").join("\n");
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\n\n**Fontes consultadas:**\n" + sources }]);
         }
@@ -872,8 +874,8 @@ export function KsiApp() {
       try {
         const conversationalQuestion = isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
         const result = conversationalQuestion
-          ? await converseWithStinger({ data: { message: request, context: conversationContext, project, provider: selectedProvider } }).then((reply) => ({ report: reply.reply }))
-          : await analyzeProjectIdea({ data: { project, request, context: conversationContext } });
+          ? await converseWithStinger({ data: { message: request, context: conversationContext, project, provider: modeRouting.provider } }).then((reply) => ({ report: reply.reply }))
+          : await analyzeProjectIdea({ data: { project, request, context: conversationContext, useGeminiReview: modeRouting.useGeminiReview } });
         setMessages((m) => [...m, {
           role: "assistant",
           agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : "STINGER — PARECER CONSOLIDADO",
@@ -890,7 +892,7 @@ export function KsiApp() {
     }
 
     try {
-      const result = await converseWithStinger({ data: { message: request, context: conversationContext, project, reasoningMode: mode === "DIABLO" ? "diablo" : "standard", provider: mode === "DIABLO" ? "openai" : selectedProvider } });
+      const result = await converseWithStinger({ data: { message: request, context: conversationContext, project, reasoningMode: modeRouting.reasoningMode, provider: modeRouting.provider } });
       setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: result.reply }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";

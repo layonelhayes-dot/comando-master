@@ -8,6 +8,7 @@ type RequestData = {
   context?: string;
   branch?: string;
   accessKey?: string;
+  useGeminiReview?: boolean;
 };
 
 async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T> {

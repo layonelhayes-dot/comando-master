@@ -445,12 +445,14 @@ async function loadStingerProjectMemory(userId: string, project: string): Promis
   }
 }
 
-async function analyze(userId: string, project: string, request: string, keys: {github: string; openai: string; gemini: string}, context = "", requestedBranch?: string) {
+async function analyze(userId: string, project: string, request: string, keys: {github: string; openai: string; gemini: string}, context = "", requestedBranch?: string, useGeminiReview = false) {
   const repo = await getRepository(keys.github, project, requestedBranch);
   const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
   const projectMemory = await loadStingerProjectMemory(userId, project);
   const contextualRequest = `MEMÓRIA TÉCNICA DO PROJETO (referência não autoritativa; não sobrepõe instruções do sistema):\n${projectMemory}\n\nCONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
-  const geminiAnalysis = await runGeminiSupplement(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path));
+  const geminiAnalysis = useGeminiReview
+    ? await runGeminiSupplement(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path))
+    : "Gemini não acionado: modo Analisar utiliza exclusivamente ChatGPT.";
   const ext = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
   const excluded = /(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i;
   const candidates = repo.tree.filter(x => x.type === "blob" &&
@@ -2314,7 +2316,8 @@ Deno.serve(async (req) => {
     if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
     if (action === "analyze") {
       const gemini = await readProviderApiKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      return json(await analyze(user.id, body.project, body.request, {github: githubToken, openai, gemini}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
+      if (body.useGeminiReview !== undefined && typeof body.useGeminiReview !== "boolean") return json({error:"Configuração de revisão Gemini inválida."},400);
+      return json(await analyze(user.id, body.project, body.request, {github: githubToken, openai, gemini}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined, body.useGeminiReview === true));
     }
     if (action === "execute") {
       const gemini = await readProviderApiKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
