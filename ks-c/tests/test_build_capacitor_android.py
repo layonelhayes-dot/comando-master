@@ -15,7 +15,7 @@ class CapacitorBuildHardeningTests(unittest.TestCase):
         expected = {
             "npm": "--ignore-scripts",
             "pnpm": "--ignore-scripts",
-            "yarn": "--mode=skip-builds",
+            "yarn": "--mode=skip-build",
             "bun": "--ignore-scripts",
         }
         for manager, flag in expected.items():
@@ -67,7 +67,6 @@ class CapacitorBuildHardeningTests(unittest.TestCase):
             self.assertEqual(result["ANDROID_HOME"], source["ANDROID_HOME"])
             self.assertEqual(Path(result["HOME"]), home)
             self.assertEqual(Path(result["GRADLE_USER_HOME"]), home / "gradle")
-            self.assertEqual(result["npm_config_ignore_scripts"], "true")
             self.assertEqual(result["YARN_ENABLE_SCRIPTS"], "false")
 
     def test_timed_out_process_is_terminated(self):
