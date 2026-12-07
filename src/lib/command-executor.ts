@@ -88,13 +88,13 @@ export const executeProjectChanges = createServerFn({ method: "POST" })
     accessKey: z.string().min(1).max(256),
   }))
   .handler(async ({ data }) => {
-    const executionKey = process.env.COMMAND_CENTER_EXECUTION_KEY;
+    const executionKey = process.env["COMMAND_CENTER_EXECUTION_KEY"];
     if (!executionKey || data.accessKey !== executionKey) {
       throw new Error("Acesso negado. Informe a chave de execução configurada no servidor.");
     }
-    const githubToken = process.env.GITHUB_TOKEN;
-    const geminiKey = process.env.GEMINI_API_KEY;
-    const openaiKey = process.env.OPENAI_API_KEY;
+    const githubToken = process.env["GITHUB_TOKEN"];
+    const geminiKey = process.env["GEMINI_API_KEY"];
+    const openaiKey = process.env["OPENAI_API_KEY"];
     const missing = [
       ...(!githubToken ? ["GITHUB_TOKEN"] : []),
       ...(!geminiKey ? ["GEMINI_API_KEY"] : []),
@@ -193,12 +193,12 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
     accessKey: z.string().min(1).max(256),
   }))
   .handler(async ({ data }) => {
-    const executionKey = process.env.COMMAND_CENTER_EXECUTION_KEY;
+    const executionKey = process.env["COMMAND_CENTER_EXECUTION_KEY"];
     if (!executionKey || data.accessKey !== executionKey) {
       throw new Error("Acesso negado. Informe a chave de execução configurada no servidor.");
     }
-    const githubToken = process.env.GITHUB_TOKEN;
-    const openaiKey = process.env.OPENAI_API_KEY;
+    const githubToken = process.env["GITHUB_TOKEN"];
+    const openaiKey = process.env["OPENAI_API_KEY"];
     if (!githubToken) throw new Error("Configure GITHUB_TOKEN no servidor para permitir a leitura do repositório.");
     if (!openaiKey) throw new Error("Configure OPENAI_API_KEY no servidor para gerar o relatório de análise.");
 
@@ -287,7 +287,7 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
     const batchReports: string[] = [];
     const batchSystem = "Você é um analista sênior de software. Analise profundamente o conteúdo real dos arquivos deste lote. Explique o que o código faz, identifique bugs e riscos com evidências concretas (arquivo, função, trecho ou símbolo), avalie segurança, desempenho, tratamento de erros, acessibilidade, UX, arquitetura, manutenção e testes. Relacione arquivos quando houver evidência neste lote. Separe fatos comprovados de hipóteses. Não invente testes nem afirme ter visto arquivos que não foram enviados. Arquivos em partes devem ser tratados como partes de um mesmo arquivo, sem concluir que o contexto ausente não existe. Responda em português brasileiro com achados específicos, impacto, gravidade e correção sugerida. Não altere código.";
     for (let index = 0; index < batches.length; index++) {
-      const batch = batches[index];
+      const batch = batches[index] ?? [];
       const payload = batch.map(unit =>
         "===== ARQUIVO: " + unit.path + " | PARTE " + unit.part + "/" + unit.totalParts + " =====\n" + unit.content
       ).join("\n\n");
@@ -325,7 +325,7 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
       for (let i = 0; i < groups.length; i++) {
         reduced.push(await askChatGPT(
           "Você é um revisor técnico que consolida relatórios de auditoria de software. Preserve todos os achados distintos, caminhos, evidências, gravidades e recomendações. Remova apenas duplicações. Não invente fatos nem descarte problemas específicos. Escreva em português brasileiro.",
-          "Consolide estes relatórios parciais do repositório " + repository + ", grupo " + (i + 1) + "/" + groups.length + ":\n\n" + groups[i].join("\n\n"),
+          "Consolide estes relatórios parciais do repositório " + repository + ", grupo " + (i + 1) + "/" + groups.length + ":\n\n" + (groups[i] ?? []).join("\n\n"),
           3500
         ));
       }
@@ -344,7 +344,7 @@ export const analyzeProjectIdea = createServerFn({ method: "POST" })
 
 export const listDailyAuditAlerts = createServerFn({ method: "GET" })
   .handler(async () => {
-    const githubToken = process.env.GITHUB_TOKEN;
+    const githubToken = process.env["GITHUB_TOKEN"];
     if (!githubToken) throw new Error("GITHUB_TOKEN não está configurado no servidor.");
     const issues = await github<Array<{
       number: number;

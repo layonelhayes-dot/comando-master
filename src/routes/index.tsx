@@ -15,13 +15,14 @@ type Message = { role: "user" | "assistant"; text: string; agent?: string };
 
 const projects = [
   "comando-master", "Controle", "molde-master", "pdv-loja-paqueta",
-];
+] as const;
+type Project = (typeof projects)[number];
 
 function Index() {
   const [mode, setMode] = useState<Mode>("Criar");
   const [modeOpen, setModeOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
-  const [project, setProject] = useState("comando-master");
+  const [project, setProject] = useState<Project>("comando-master");
   const [chatVisible, setChatVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -104,10 +105,8 @@ function Index() {
     window.setTimeout(() => {
       setMessages((m) => [...m, {
         role: "assistant",
-        agent: mode === "Conversar" ? "GEMINI" : "CHATGPT",
-        text: mode === "Analisar"
-          ? "Análise concluída. Posso aprofundar os pontos técnicos ou transformar as recomendações em uma ideia para revisão conjunta no modo Criar."
-          : "Entendido. Vamos explorar essa ideia sem modificar os arquivos do projeto."
+        agent: "GEMINI",
+        text: "Entendido. Vamos explorar essa ideia sem modificar os arquivos do projeto."
       }]);
       setIsThinking(false);
     }, 650);
@@ -121,8 +120,8 @@ function Index() {
     { id: "GITHUB", x: 700, y: 690, label: "GITHUB" },
   ];
   const lines = useMemo(() => {
-    const pairs = [[0,1],[0,2],[0,3],[0,4],[1,2],[1,3],[1,4],[2,3],[2,4],[3,4]];
-    return pairs.map(([a,b], i) => ({ a: nodes[a], b: nodes[b], i }));
+    const pairs: Array<[number, number]> = [[0,1],[0,2],[0,3],[0,4],[1,2],[1,3],[1,4],[2,3],[2,4],[3,4]];
+    return pairs.map(([a,b], i) => ({ a: nodes[a]!, b: nodes[b]!, i }));
   }, []);
 
   const brandLogos: Record<string, { src: string; alt: string; className?: string }> = {
@@ -142,6 +141,7 @@ function Index() {
       );
     }
     const logo = brandLogos[id];
+    if (!logo) return null;
     return <img className={`brand-logo ${logo.className || ""}`} src={logo.src} alt={logo.alt} loading="eager" style={{ width: 42, height: 42, maxWidth: "42px", maxHeight: "42px", minWidth: "42px", minHeight: "42px", objectFit: "contain", objectPosition: "center", display: "block", flex: "0 0 42px", margin: "0 auto", filter: id === "SUPABASE" ? "invert(69%) sepia(72%) saturate(527%) hue-rotate(91deg) brightness(94%) contrast(93%)" : id === "GITHUB" ? "brightness(0) invert(1)" : "none" }} />;
   };
 
