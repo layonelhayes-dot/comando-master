@@ -654,7 +654,8 @@ A branch principal não foi alterada automaticamente.`,
     pullRequestUrl: pull.html_url, pullRequestNumber: pull.number,
     note: "Pull Request criado. A branch principal não foi alterada; revise e mescle a proposta no GitHub."};
 }
-existing STINGER PR in place using only failed-check evidence.
+/**
+ * Repairs an existing STINGER PR in place using only failed-check evidence.
  * The branch is updated with a compare-before-write guard; the PR is never merged.
  */
 async function repairPullRequest(project: string, pullRequestNumber: number, keys: {github:string;openai:string;gemini:string}) {
