@@ -1301,8 +1301,9 @@ async function executeDurableStingerTask(body: Record<string, unknown>) {
     ]);
     if (!githubToken || !openai) throw new Error("Configure as credenciais GitHub e OpenAI no cofre KSI antes de executar tarefas em segundo plano.");
     const context = task.checkpoint && typeof task.checkpoint.context === "string" ? task.checkpoint.context : "";
-    const requestedBranch = task.project === "layonelhayes-dot/comando-master" ? "android/local-native-app" : undefined;
-    const result = await execute(task.user_id,task.project,task.request,{github:githubToken,openai,gemini},context,requestedBranch,taskId,assertTaskLease);
+    // Resolve the repository default branch at execution time. A fixed legacy branch
+    // can silently point STINGER at an outdated snapshot after project evolution.
+    const result = await execute(task.user_id,task.project,task.request,{github:githubToken,openai,gemini},context,undefined,taskId,assertTaskLease);
     await assertTaskLease();
     const evidence = {summary:redactLogSecrets(result.summary).slice(0,4000),changedFiles:result.changedFiles.slice(0,40),commitSha:result.commitSha,pullRequestUrl:result.pullRequestUrl,pullRequestNumber:result.pullRequestNumber,note:redactLogSecrets(result.note).slice(0,2000)};
     const completedAt = new Date().toISOString();
