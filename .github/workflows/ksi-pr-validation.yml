@@ -10,7 +10,6 @@ on:
       - feature/stinger-multi-ai
       - feature/ksi-security-guard
       - feature/ks-c-project-packaging
-      - feature/stinger-background-worker
     paths:
       - "src/**"
       - "supabase/**"
