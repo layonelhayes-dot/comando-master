@@ -7,6 +7,7 @@ import {
   sanitizeStingerProjectMemory,
   validateStingerCheckpoint,
   validateStingerTaskInput,
+  normalizeStingerTaskProvider,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -23,6 +24,14 @@ describe("STINGER durable task contracts", () => {
     expect(getStingerRetryPolicy("GitHub HTTP 422 validation failed", 1, 3)).toEqual({
       retryable: false, shouldRetry: false, retryDelaySeconds: 0,
     });
+  });
+
+  it("normalizes and validates providers for durable engineering tasks", () => {
+    expect(normalizeStingerTaskProvider(undefined)).toBe("auto");
+    for (const provider of ["auto", "openai", "gemini", "anthropic", "deepseek", "xai"]) {
+      expect(normalizeStingerTaskProvider(provider)).toBe(provider);
+    }
+    expect(() => normalizeStingerTaskProvider("unknown-provider")).toThrow("Provedor de IA");
   });
 
   it("compares worker secrets without early byte mismatch exit", () => {
