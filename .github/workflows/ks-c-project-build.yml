@@ -208,7 +208,7 @@ jobs:
 
           # A separate UID prevents build code from reading the runner user's
           # process environment and its private home directory.
-          sudo useradd --system --create-home --home-dir "$BUILD_HOME" --shell /usr/sbin/nologin "$BUILD_USER"
+          sudo useradd --system --user-group --create-home --home-dir "$BUILD_HOME" --shell /usr/sbin/nologin "$BUILD_USER"
           sudo chown -R "$BUILD_USER:$BUILD_USER" "$GITHUB_WORKSPACE/source"
           sudo install -d -o "$BUILD_USER" -g "$BUILD_USER" -m 755 "$GITHUB_WORKSPACE/output" "$BUILD_HOME"
 
