@@ -14,7 +14,80 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      ksi_project_chats: {
+        Row: {
+          id: string
+          user_id: string
+          repository: string
+          title: string
+          created_at: string
+          updated_at: string
+          last_message_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          repository: string
+          title?: string
+          created_at?: string
+          updated_at?: string
+          last_message_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          repository?: string
+          title?: string
+          created_at?: string
+          updated_at?: string
+          last_message_at?: string | null
+        }
+        Relationships: []
+      }
+      ksi_project_chat_messages: {
+        Row: {
+          id: string
+          chat_id: string
+          user_id: string
+          repository: string
+          ordinal: number
+          role: string
+          body: string
+          agent: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          chat_id: string
+          user_id: string
+          repository: string
+          ordinal: number
+          role: string
+          body: string
+          agent?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          chat_id?: string
+          user_id?: string
+          repository?: string
+          ordinal?: number
+          role?: string
+          body?: string
+          agent?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ksi_project_chat_messages_chat_id_user_id_repository_fkey"
+            columns: ["chat_id", "user_id", "repository"]
+            isOneToOne: false
+            referencedRelation: "ksi_project_chats"
+            referencedColumns: ["id", "user_id", "repository"]
+          }
+        ]
+      }
     }
     Views: {
       [_ in never]: never
