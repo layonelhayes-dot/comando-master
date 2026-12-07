@@ -21,10 +21,7 @@ describe("STINGER critical operation policy", () => {
 
   it("accepts only a recent, valid auth_time claim for critical operations", () => {
     const token = (authTime: number) => {
-      const payload = btoa(JSON.stringify({ auth_time: authTime }))
-        .replace(/=/g, "")
-        .replace(/\\+/g, "-")
-        .replace(/\\//g, "_");
+      const payload = btoa(JSON.stringify({ auth_time: authTime }));
       return "header." + payload + ".signature";
     };
 
