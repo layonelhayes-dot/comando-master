@@ -79,6 +79,35 @@ async function renewLease(task) {
   }
 }
 
+async function scheduleTransportRetry(task, reason) {
+  if (task.attempts >= task.max_attempts) return;
+  const delaySeconds = Math.min(300, 15 * (2 ** Math.max(0, task.attempts - 1)));
+  const availableAt = new Date(Date.now() + delaySeconds * 1000).toISOString();
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("stinger_tasks")
+    .update({
+      state: "retry_wait",
+      step: "retry_wait",
+      available_at: availableAt,
+      evidence: { error: reason, retryable: true, retryDelaySeconds: delaySeconds },
+      lease_until: null,
+      updated_at: now,
+    })
+    .eq("id", task.id)
+    .eq("user_id", task.user_id)
+    .eq("attempts", task.attempts)
+    .eq("state", "running")
+    .gt("lease_until", now)
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    log("task_retry_schedule_failed", { taskId: task.id, attempt: task.attempts });
+    return;
+  }
+  if (data) log("task_retry_scheduled", { taskId: task.id, attempt: task.attempts, delaySeconds });
+}
+
 async function executeTask(task) {
   const controller = new AbortController();
   activeTask = { id: task.id, controller };
@@ -118,6 +147,9 @@ async function executeTask(task) {
 
     if (!response.ok) {
       log("task_execution_rejected", { taskId: task.id, attempt: task.attempts, httpStatus: response.status });
+      if (response.status === 429 || response.status >= 500) {
+        await scheduleTransportRetry(task, `Worker execution HTTP ${response.status}`);
+      }
       return;
     }
 
@@ -135,6 +167,9 @@ async function executeTask(task) {
       taskId: task.id,
       attempt: task.attempts,
     });
+    if (!controller.signal.aborted) {
+      await scheduleTransportRetry(task, "Worker execution transport failure");
+    }
   } finally {
     clearInterval(heartbeat);
     activeTask = null;
