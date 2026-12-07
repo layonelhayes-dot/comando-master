@@ -753,7 +753,7 @@ export function KsiApp() {
         const conversationalQuestion = isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
         const result = conversationalQuestion
           ? await converseWithStinger({ data: { message: request, context: conversationContext, project, provider: selectedProvider } }).then((reply) => ({ report: reply.reply }))
-          : await analyzeProjectIdea({ data: { project, request, context: conversationContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
+          : await analyzeProjectIdea({ data: { project, request, context: conversationContext } });
         setMessages((m) => [...m, {
           role: "assistant",
           agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : "STINGER — PARECER CONSOLIDADO",
