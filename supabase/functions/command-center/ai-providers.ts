@@ -58,13 +58,14 @@ export async function runExternalStingerProvider(
   message: string,
   context = "",
   project = "",
+  maxOutputTokens = 4000,
 ): Promise<string> {
   const system = systemPrompt(project || "comando-master", context);
   if (provider === "anthropic") {
     const response = await fetchModelWithTimeout("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 2400, system, messages: [{ role: "user", content: message }] }),
+      body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: Math.min(8192, Math.max(256, maxOutputTokens)), system, messages: [{ role: "user", content: message }] }),
     });
     return readResponse(response, provider, "anthropic");
   }
@@ -76,7 +77,7 @@ export async function runExternalStingerProvider(
         model: "deepseek-v4-pro",
         instructions: system,
         input: message,
-        max_output_tokens: 4000,
+        max_output_tokens: Math.min(8192, Math.max(256, maxOutputTokens)),
         reasoning: { effort: "high" },
         safety_check: { level: "high" },
         store: false,
