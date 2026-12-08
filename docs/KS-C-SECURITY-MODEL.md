@@ -20,6 +20,7 @@
 ## Repository and supply-chain exposure
 - The GitHub repository is currently public. This audit found only public Supabase project identifiers/URL and publishable client keys in the tracked `.env`; no service-role, secret API or private key value was identified there. Public visibility still exposes all source code and commit history. The owner must decide whether to switch the repository to private; this audit did not change repository visibility.
 - The root `bun.lock` exists, but current CI install steps use `npm install`, which does not enforce that lockfile. The Android and Windows wrapper packages also lack committed lockfiles. Reproducible, frozen dependency installation remains a supply-chain hardening item.
+- Blocking npm audits now cover the application runtime dependency graph. The Android wrapper's current npm audit reports one high-severity `tar` advisory in the `@capacitor/cli` development/build dependency. The CI exception accepts it only when the lockfile confirms that `tar` is dev-only and the runtime dependency audit is clean; any additional vulnerability or movement into production dependencies fails CI. This is a temporary build-tool supply-chain exception, not a claim that the vulnerable package itself is patched.
 
 ## Supabase findings and external control
 - The four tables reported by the Supabase RLS linter without policies are not client-accessible: `anon` and `authenticated` have no table privileges; `service_role` has the required backend privileges. Keep them service-only.
