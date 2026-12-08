@@ -17,7 +17,7 @@ export interface KsiBuildValidation {
   errors: string[];
 }
 
-const APPLICATION_ID = /^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
+const APPLICATION_ID = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
 const TARGETS = new Set<KsiBuildTarget>(["hybrid", "native-android", "ios", "windows"]);
 
 /** Validates platform-neutral metadata before dispatching to a platform-specific runner. */
