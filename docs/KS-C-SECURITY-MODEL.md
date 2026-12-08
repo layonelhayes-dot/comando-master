@@ -23,7 +23,7 @@
 
 ## Supabase findings and external control
 - The four tables reported by the Supabase RLS linter without policies are not client-accessible: `anon` and `authenticated` have no table privileges; `service_role` has the required backend privileges. Keep them service-only.
-- Supabase Auth leaked-password protection is still disabled. It must be enabled in the project's Auth password-security settings by the project owner; no safe in-chat Auth configuration control is available in this workflow. This remains an explicit release prerequisite.
+- Supabase Auth leaked-password protection is still disabled. Supabase documents this feature as available on Pro plans and above; the linked organization is currently on the Free plan. Enabling it therefore requires an owner-approved plan upgrade, then turning on the control in Auth password-security settings. No plan change or billing action was taken. This remains an explicit release prerequisite.
 
 ## Required before production
 - Enable leaked-password protection and verify password policy in Supabase Auth.
