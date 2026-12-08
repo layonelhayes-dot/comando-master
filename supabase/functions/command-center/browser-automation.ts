@@ -107,7 +107,7 @@ export function buildBrowserlessFunction(task: BrowserTask): string {
         try {
           const target = new URL(request.url());
           if (target.protocol !== "https:") return await request.abort();
-          const hostname = target.hostname.toLowerCase().replace(/\.$/, "");
+          const hostname = target.hostname.toLowerCase().replace(/[.]$/, "");
           if (hostname === "metadata" || [".localhost", ".local", ".internal", ".home", ".lan", ".test", ".invalid", ".example", ".arpa"]
             .some(suffix => hostname === suffix.slice(1) || hostname.endsWith(suffix))) {
             return await request.abort();
