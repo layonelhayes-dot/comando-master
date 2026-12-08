@@ -58,7 +58,7 @@ jobs:
         run: |
           npm audit fix --no-fund
           npm audit --audit-level=high
-          npm audit fix --prefix android-wrapper --no-fund
+          npm audit fix --prefix android-wrapper --force --no-fund
           npm audit --prefix android-wrapper --audit-level=high
       - name: Validate Supabase public configuration
         env:
@@ -125,7 +125,7 @@ jobs:
         run: |
           npm audit fix --no-fund
           npm audit --audit-level=high
-          npm audit fix --prefix desktop-wrapper --no-fund
+          npm audit fix --prefix desktop-wrapper --force --no-fund
           npm audit --prefix desktop-wrapper --audit-level=high
       - name: Validate Supabase public configuration
         env:
