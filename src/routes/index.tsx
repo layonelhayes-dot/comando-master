@@ -169,7 +169,6 @@ export function KsiApp() {
   }, [project]);
   const [draft, setDraft] = useState("");
   const chatScrollRef = useRef<HTMLElement | null>(null);
-  const executionButtonRef = useRef<HTMLButtonElement | null>(null);
   const [messages, setMessages] = useState<Message[]>(initialProjectMessages.map(message => ({ ...message })));
   const [generatedImages, setGeneratedImages] = useState<Record<string, string>>({});
   const [planReady, setPlanReady] = useState(false);
@@ -288,15 +287,8 @@ export function KsiApp() {
     return () => window.clearTimeout(timer);
   }, [persistenceReady, mode, project, chatVisible, messages, pendingRequest]);
 
-  // Offline retries are centralized in ksi-persistence; avoid enqueuing a
-  // second snapshot from a stale React closure when connectivity returns.
-  // Authorized creation work runs automatically in an isolated branch and opens a PR.
-  // Production-impacting actions use the separate critical-confirmation gate.
-  useEffect(() => {
-    if (!persistenceReady || mode !== "Criar" || !planReady || !pendingRequest.trim() || isExecuting) return;
-    const timer = window.setTimeout(() => executionButtonRef.current?.click(), 0);
-    return () => window.clearTimeout(timer);
-  }, [persistenceReady, mode, planReady, pendingRequest, isExecuting]);
+  // Analysis produces a proposal only. Repository changes require an explicit
+  // owner click on CONFIRMAR after reviewing the consolidated plan.
 
   const send = async (overrideRequest?: string, resumedFromSetup = false) => {
     const value = (overrideRequest ?? draft).trim();
@@ -769,7 +761,7 @@ export function KsiApp() {
 
       <section className="agent-layer" aria-label="Rede de agentes">
         {nodes.map((n) => <button key={n.id} className={`agent-hit agent-${n.id.toLowerCase()} ${activeAgents.includes(n.id) ? "is-active" : ""}`} aria-label={n.label}>{nodeIcon(n.id)}</button>)}
-        <button ref={executionButtonRef} className={`confirm-button ${planReady ? "ready" : ""} ${approved ? "approved" : ""}`} title="Execução automática em branch isolada; confirmação apenas para ações críticas" aria-label="Executar trabalho autorizado" disabled={!planReady || isExecuting} onClick={async () => {
+        <button className={`confirm-button ${planReady ? "ready" : ""} ${approved ? "approved" : ""}`} title="Revisar o plano e confirmar explicitamente a execução" aria-label="Confirmar execução planejada" disabled={!planReady || isExecuting} onClick={async () => {
           if (!pendingRequest.trim()) return;
           setApproved(false);
           setPlanReady(false);

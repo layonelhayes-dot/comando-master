@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { isApprovedKsiMember } from "../../supabase/functions/command-center/authorization";
+import { isKsiOwner } from "../../supabase/functions/command-center/authorization";
 
-describe("KSI Command Center membership authorization", () => {
-  it("allows every member whose server-side membership is approved", () => {
-    expect(isApprovedKsiMember({ status: "approved" })).toBe(true);
+describe("KSI owner authorization", () => {
+  it("allows only a server-side owner membership", () => {
+    expect(isKsiOwner({ role: "owner" })).toBe(true);
   });
 
-  it.each(["pending", "rejected", "unknown", null, undefined])(
-    "denies membership status %s",
-    status => {
-      expect(isApprovedKsiMember(status === null || status === undefined ? status : { status })).toBe(false);
+  it.each(["member", "pending", "approved", "rejected", "unknown", null, undefined])(
+    "denies role %s",
+    role => {
+      expect(isKsiOwner(role === null || role === undefined ? role : { role })).toBe(false);
     },
   );
 
-  it("fails closed when the membership row is missing or malformed", () => {
-    expect(isApprovedKsiMember(null)).toBe(false);
-    expect(isApprovedKsiMember({})).toBe(false);
-    expect(isApprovedKsiMember({ status: true })).toBe(false);
+  it("fails closed when membership is missing or malformed", () => {
+    expect(isKsiOwner(null)).toBe(false);
+    expect(isKsiOwner({})).toBe(false);
+    expect(isKsiOwner({ role: true })).toBe(false);
   });
 });

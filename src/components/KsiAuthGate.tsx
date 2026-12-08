@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ShieldCheck, Mail, ArrowLeft, UserPlus } from "lucide-react";
+import { ShieldCheck, ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Session } from "@supabase/supabase-js";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
-import { KsiSharedChat } from "@/components/KsiSharedChat";
 
 const KSI_RECOVERY_REDIRECT = "com.commandcenter.mobile://auth/callback";
 const fieldStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 9, border: "1px solid #00ff6655", background: "#020704", color: "#fff", fontSize: 16 };
@@ -21,7 +20,6 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
-  const [signupMode, setSignupMode] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [accessCheckFailed, setAccessCheckFailed] = useState(false);
   const accessCheckSequence = useRef(0);
@@ -31,15 +29,15 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     if (!next) { setSession(null); setAccessCheckFailed(false); return false; }
     const membershipDb = supabase as unknown as {
       from: (table: "ksi_members") => {
-        select: (columns: "status") => {
+        select: (columns: "role") => {
           eq: (column: "user_id", value: string) => {
-            maybeSingle: () => PromiseLike<{ data: { status: string } | null; error: { message: string } | null }>;
+            maybeSingle: () => PromiseLike<{ data: { role: string } | null; error: { message: string } | null }>;
           };
         };
       };
     };
     const { data: member, error: memberError } = await membershipDb.from("ksi_members")
-      .select("status").eq("user_id", next.user.id).maybeSingle();
+      .select("role").eq("user_id", next.user.id).maybeSingle();
     // Ignore a result from an older session check (for example, a request that
     // finishes after the user has already signed out or changed accounts).
     if (requestId !== accessCheckSequence.current) return false;
@@ -53,12 +51,10 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
       setNotice("");
       return false;
     }
-    if (member?.status !== "approved") {
+    if (member?.role !== "owner") {
       setSession(null);
       setAccessCheckFailed(false);
-      setNotice(member?.status === "rejected"
-        ? "Sua solicitação de acesso foi rejeitada. Entre em contato com a administração."
-        : "Sua solicitação está pendente de aprovação. Você receberá um e-mail quando houver uma decisão.");
+      setNotice("Esta conta não possui a função de proprietário necessária para acessar a KSI.");
       await supabase.auth.signOut();
       return false;
     }
@@ -163,22 +159,6 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     } finally { setBusy(false); }
   };
 
-  const signUp = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
-    try {
-      const { data, error: signupError } = await supabase.functions.invoke("ksi-access", {
-        body: { action: "signup", email: email.trim(), password },
-      });
-      if (signupError) throw signupError;
-      if (data?.error) throw new Error(data.error);
-      setPassword("");
-      setSignupMode(false);
-      setNotice(data?.message ?? "Solicitação enviada. Aguarde a aprovação por e-mail.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível solicitar acesso.");
-    } finally { setBusy(false); }
-  };
-
   const requestPasswordReset = async () => {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -215,12 +195,12 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     {notice && <p role="status" style={{ color: "#9dffb8", fontSize: 12 }}>{notice}</p>}
     <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "SALVANDO..." : "SALVAR NOVA SENHA"}</button>
   </form></main>;
-  if (!session) return <main style={gateStyle}><form onSubmit={signupMode ? signUp : forgotMode ? event => { event.preventDefault(); void requestPasswordReset(); } : signIn} style={cardStyle}>
+  if (!session) return <main style={gateStyle}><form onSubmit={forgotMode ? event => { event.preventDefault(); void requestPasswordReset(); } : signIn} style={cardStyle}>
     <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 112, height: 112, objectFit: "contain" }}/></div>
-    <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> {signupMode ? "SOLICITAR ACESSO AO KSI" : "ACESSO AO KSI"}</div>
-    <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>{signupMode ? "Crie sua conta. O acesso será liberado após aprovação por e-mail." : "Entre com sua conta aprovada ou solicite acesso à plataforma."}</p>
+    <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> ACESSO AO KSI</div>
+    <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>Entre com a conta de proprietário cadastrada na KSI.</p>
     <label style={labelStyle}>E-MAIL<input style={fieldStyle} type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required/></label>
-    {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete={signupMode ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} required minLength={signupMode ? 8 : undefined}/></label>}
+    {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required/></label>}
     {error && <p role="alert" style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }}>{error}</p>}
     {accessCheckFailed && <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" disabled={busy} onClick={() => void retryAccessCheck()}>{busy ? "VERIFICANDO..." : "TENTAR NOVAMENTE"}</button>}
     {notice && <p role="status" style={{ color: "#9dffb8", fontSize: 12, lineHeight: 1.6 }}>{notice}</p>}
@@ -228,12 +208,9 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
       <button style={buttonStyle} type="button" disabled={busy} onClick={() => void requestPasswordReset()}>{busy ? "ENVIANDO..." : "ENVIAR LINK DE RECUPERAÇÃO"}</button>
       <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setForgotMode(false); setError(""); setNotice(""); }}><ArrowLeft size={14}/> VOLTAR AO LOGIN</button>
     </> : <>
-      <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "AGUARDE..." : signupMode ? "ENVIAR SOLICITAÇÃO" : "ENTRAR"}</button>
-      {!signupMode && <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setForgotMode(true); setError(""); setNotice(""); }}>ESQUECI MINHA SENHA</button>}
-      <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setSignupMode(value => !value); setError(""); setNotice(""); setPassword(""); }}>
-        {signupMode ? <><ArrowLeft size={14}/> VOLTAR AO LOGIN</> : <><UserPlus size={14}/> CRIAR CONTA / SOLICITAR ACESSO</>}
-      </button>
+      <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "AGUARDE..." : "ENTRAR"}</button>
+      <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setForgotMode(true); setError(""); setNotice(""); }}>ESQUECI MINHA SENHA</button>
     </>}
   </form></main>;
-  return <>{children}<KsiSharedChat/></>;
+  return <>{children}</>;
 }

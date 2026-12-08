@@ -1,12 +1,12 @@
 export type KsiMembership = {
-  status?: unknown;
+  role?: unknown;
 };
 
 /**
- * The Command Center is available to every approved KSI member.
- * Callers must fetch membership by the authenticated user's immutable ID
- * using the service role before applying this status check.
+ * KSI is private to its owner. Membership is fetched server-side by the
+ * authenticated user's immutable ID; client metadata and email are not
+ * authorization inputs.
  */
-export function isApprovedKsiMember(membership: KsiMembership | null | undefined): boolean {
-  return membership?.status === "approved";
+export function isKsiOwner(membership: KsiMembership | null | undefined): boolean {
+  return membership?.role === "owner";
 }

@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { isApprovedKsiMember } from "./authorization.ts";
+import { isKsiOwner } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ks-c-spec.ts";
 import { validateIntegrationProject } from "./integration-project.ts";
 import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, isStingerTestPath, normalizePullRequestChecks } from "./pr-checks.ts";
@@ -1133,23 +1133,21 @@ Deno.serve(async (req) => {
     }
     const body = await parseJsonRequest(req, 8 * 1024 * 1024);
     const action = body.action;
-    // All KSI capabilities are equal for every approved member. The membership
-    // check is server-side and uses the service role; client metadata is never trusted.
+    // KSI is owner-operated. Resolve the authenticated immutable user ID
+    // against the server-side membership table; never trust client metadata.
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
     if (!serviceKey) return json({ error: "A autorização de membros não está configurada no servidor." }, 503);
     const membershipClient = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: membership, error: membershipError } = await membershipClient
-      .from("ksi_members").select("status").eq("user_id", user.id).maybeSingle();
+      .from("ksi_members").select("role").eq("user_id", user.id).maybeSingle();
     if (membershipError) {
       console.error("[command-center] Falha ao verificar associação KSI.", membershipError);
       return json({ error: "Não foi possível verificar a autorização desta conta." }, 503);
     }
-    if (!isApprovedKsiMember(membership)) {
-      return json({ error: membership?.status === "rejected"
-        ? "A solicitação de acesso ao KSI foi rejeitada."
-        : "Sua conta ainda aguarda aprovação para acessar o KSI." }, 403);
+    if (!isKsiOwner(membership)) {
+      return json({ error: "Acesso restrito ao proprietário da KSI." }, 403);
     }
 
     if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
