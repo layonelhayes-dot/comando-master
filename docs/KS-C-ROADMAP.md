@@ -1,6 +1,6 @@
 # KS-C — Roadmap do pipeline de empacotamento multiplataforma
 
-**Produto:** KSI — Kinetic Solutions Interface  
+**Produto:** KSI — Kinetic Synthesis Interface  
 **Componente:** KS-C — KSI Capacitor  
 **Responsabilidade:** receber projetos criados pelo STINGER no GitHub e gerar pacotes nativos por plataforma.
 
