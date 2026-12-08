@@ -4,4 +4,4 @@ project_id = "yhesbpspjprmeuehxwyp"
 verify_jwt = true
 
 [functions.ksi-access]
-verify_jwt = false
+verify_jwt = true
