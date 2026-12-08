@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "desktop:bundle": "vite build --config vite.config.ts",
-    "tauri:build": "tauri build --bundles msi"
+    "tauri:build": "tauri build --bundles msi",
+    "desktop:dev": "vite --config vite.config.ts --host 127.0.0.1 --port 1420"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.5.0",
