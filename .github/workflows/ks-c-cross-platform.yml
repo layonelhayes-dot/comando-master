@@ -1,0 +1,120 @@
+name: KS-C Cross-platform Packaging
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to package
+        required: true
+        type: choice
+        options:
+          - ios
+          - windows
+          - both
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ks-c-cross-platform-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios:
+    if: inputs.platform == 'ios' || inputs.platform == 'both'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            android-wrapper/package-lock.json
+      - name: Install KSI dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Install Capacitor platform dependencies
+        working-directory: android-wrapper
+        run: npm install --no-audit --no-fund
+      - name: Validate Supabase public configuration
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node --input-type=module -e 'if (!process.env.VITE_SUPABASE_PUBLISHABLE_KEY) throw new Error("VITE_SUPABASE_PUBLISHABLE_KEY ausente."); if (new URL(process.env.VITE_SUPABASE_URL).hostname !== "yhesbpspjprmeuehxwyp.supabase.co") throw new Error("Projeto Supabase incorreto.");'
+      - name: Bundle KSI locally for iOS
+        working-directory: android-wrapper
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run android:bundle
+      - name: Generate and sync Capacitor iOS project
+        working-directory: android-wrapper
+        run: |
+          npx cap add ios
+          npx cap sync ios
+      - name: Compile unsigned iOS archive
+        run: |
+          set -o pipefail
+          xcodebuild -project android-wrapper/ios/App/App.xcodeproj -scheme App -sdk iphoneos -configuration Release -archivePath "$RUNNER_TEMP/KSI.xcarchive" CODE_SIGNING_ALLOWED=NO archive
+      - name: Verify iOS archive identity
+        run: |
+          APP="$RUNNER_TEMP/KSI.xcarchive/Products/Applications/App.app"
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -Fx 'com.commandcenter.mobile'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$APP/Info.plist"
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/KSI.xcarchive" "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip"
+          shasum -a 256 "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip" | tee "$RUNNER_TEMP/KSI-iOS-SHA256.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ksi-ios-unsigned-archive
+          path: |
+            ${{ runner.temp }}/KSI-iOS-unsigned.xcarchive.zip
+            ${{ runner.temp }}/KSI-iOS-SHA256.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    if: inputs.platform == 'windows' || inputs.platform == 'both'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust Windows target
+        run: rustup target add x86_64-pc-windows-msvc
+      - name: Install KSI Windows dependencies
+        working-directory: desktop-wrapper
+        run: npm install --no-audit --no-fund
+      - name: Validate Supabase public configuration
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node --input-type=module -e 'if (!process.env.VITE_SUPABASE_PUBLISHABLE_KEY) throw new Error("VITE_SUPABASE_PUBLISHABLE_KEY ausente."); if (new URL(process.env.VITE_SUPABASE_URL).hostname !== "yhesbpspjprmeuehxwyp.supabase.co") throw new Error("Projeto Supabase incorreto.");'
+      - name: Build Windows MSI
+        working-directory: desktop-wrapper
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run tauri:build
+      - name: Verify Windows installer
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem "desktop-wrapper/src-tauri/target/release/bundle/msi/*.msi" | Select-Object -First 1
+          if (-not $msi) { throw "Windows MSI não foi gerado." }
+          Get-FileHash $msi.FullName -Algorithm SHA256 | Format-List | Out-File "$env:RUNNER_TEMP/KSI-Windows-SHA256.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ksi-windows-msi
+          path: |
+            desktop-wrapper/src-tauri/target/release/bundle/msi/*.msi
+            ${{ runner.temp }}/KSI-Windows-SHA256.txt
+          if-no-files-found: error
+          retention-days: 14
