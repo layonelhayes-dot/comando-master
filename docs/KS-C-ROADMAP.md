@@ -20,7 +20,7 @@ KS-C não é responsável por interpretar requisitos nem por escrever a aplicaç
 
 ## 3. iOS — Capacitor + Xcode
 
-A automação de CI para iOS e Windows foi adicionada na Fase 3; os resultados dos runners desta branch determinam a validação de código. Assinatura e instalação física permanecem reservadas à etapa operacional final.
+A automação de CI para iOS e Windows foi adicionada na Fase 3; o runner iOS compila pelo workspace do CocoaPods e os resultados dos runners desta branch determinam a validação de código. Assinatura e instalação física permanecem reservadas à etapa operacional final.
 **Objetivo:** compilar o projeto web, adicionar/sincronizar Capacitor iOS e produzir archive/IPA.
 
 **Estado após a Fase 3:** workflow macOS/Xcode criado; @capacitor/ios instalado; gera XCArchive sem assinatura e valida bundle ID. O adaptador usa os plugins Capacitor para dispositivo, rede, câmera, arquivos, Preferences e notificações.
