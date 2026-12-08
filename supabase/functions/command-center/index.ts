@@ -1131,8 +1131,6 @@ Deno.serve(async (req) => {
     if (authError || !user?.id) {
       return json({error: "Sessão inválida ou expirada. Entre novamente no KSI."}, 401);
     }
-    const body = await parseJsonRequest(req, 8 * 1024 * 1024);
-    const action = body.action;
     // KSI is owner-operated. Resolve the authenticated immutable user ID
     // against the server-side membership table; never trust client metadata.
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
@@ -1141,7 +1139,7 @@ Deno.serve(async (req) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: membership, error: membershipError } = await membershipClient
-      .from("ksi_members").select("role").eq("user_id", user.id).maybeSingle();
+      .from("ksi_members").select("role,status").eq("user_id", user.id).maybeSingle();
     if (membershipError) {
       console.error("[command-center] Falha ao verificar associação KSI.", membershipError);
       return json({ error: "Não foi possível verificar a autorização desta conta." }, 503);
@@ -1149,6 +1147,10 @@ Deno.serve(async (req) => {
     if (!isKsiOwner(membership)) {
       return json({ error: "Acesso restrito ao proprietário da KSI." }, 403);
     }
+
+    // Buffer large JSON/file payloads only after the authenticated owner check.
+    const body = await parseJsonRequest(req, 8 * 1024 * 1024);
+    const action = body.action;
 
     if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
       return json({ error:"Esta operação pode causar impacto crítico e exige confirmação explícita no KSI." }, 409);
