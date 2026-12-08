@@ -15,6 +15,9 @@ describe("STINGER browser automation policy", () => {
     expect(task.steps).toHaveLength(4);
     expect(buildBrowserlessFunction(task)).toContain("page.$");
     expect(buildBrowserlessFunction(task)).not.toContain("eval(");
+    expect(buildBrowserlessFunction(task)).toContain("node:dns/promises");
+    expect(buildBrowserlessFunction(task)).toContain("isPublicAddress");
+    expect(buildBrowserlessFunction(task)).toContain("addresses.some");
   });
 
   it.each([
@@ -24,6 +27,12 @@ describe("STINGER browser automation policy", () => {
     "https://192.168.1.1",
     "https://10.0.0.1",
     "https://169.254.1.1",
+    "https://100.64.0.1",
+    "https://192.0.2.1",
+    "https://198.18.0.1",
+    "https://0.0.0.0",
+    "https://metadata.google.internal",
+    "https://printer.local",
     "https://user:pass@example.com",
   ])("rejects unsafe browser target %s", (url) => {
     expect(() => validateBrowserTask({ url, steps: [] })).toThrow();
