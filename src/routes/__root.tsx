@@ -11,7 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import ksiLogo from "../../branding/ksi-logo.png";
+import ksiLogo from "../../branding/ksi-logo.svg";
 import "../lib/ks-c/bootstrap";
 import { bootKsCRuntime } from "../lib/ks-c";
 
@@ -93,7 +93,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: ksiLogo, type: "image/png" },
+      { rel: "icon", href: ksiLogo, type: "image/svg+xml" },
     ],
   }),
   shellComponent: RootShell,
