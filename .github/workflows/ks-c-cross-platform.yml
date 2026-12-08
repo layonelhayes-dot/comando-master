@@ -1,6 +1,24 @@
 name: KS-C Cross-platform Packaging
 
 on:
+  push:
+    branches:
+      - android/local-native-app
+    paths:
+      - "desktop-wrapper/**"
+      - "android-wrapper/**"
+      - "src/**"
+      - "ks-c/**"
+      - ".github/workflows/ks-c-cross-platform.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "desktop-wrapper/**"
+      - "android-wrapper/**"
+      - "src/**"
+      - "ks-c/**"
+      - ".github/workflows/ks-c-cross-platform.yml"
   workflow_dispatch:
     inputs:
       platform:
@@ -22,7 +40,7 @@ concurrency:
 
 jobs:
   ios:
-    if: inputs.platform == 'ios' || inputs.platform == 'both'
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'ios' || inputs.platform == 'both'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -52,6 +70,10 @@ jobs:
         run: |
           npx cap add ios
           npx cap sync ios
+      - name: Configure iOS camera privacy description
+        run: |
+          PLIST="android-wrapper/ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :NSCameraUsageDescription string "A KSI usa a câmera somente quando você solicita a captura de uma foto."' "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Set :NSCameraUsageDescription "A KSI usa a câmera somente quando você solicita a captura de uma foto."' "$PLIST"
       - name: Compile unsigned iOS archive
         run: |
           set -o pipefail
@@ -64,17 +86,19 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$APP/Info.plist"
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/KSI.xcarchive" "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip"
           shasum -a 256 "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip" | tee "$RUNNER_TEMP/KSI-iOS-SHA256.txt"
+          printf "commit=%s\\nbundle_id=com.commandcenter.mobile\\nplatform=ios\\n" "$GITHUB_SHA" > "$RUNNER_TEMP/KSI-iOS-build-metadata.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: ksi-ios-unsigned-archive
           path: |
             ${{ runner.temp }}/KSI-iOS-unsigned.xcarchive.zip
             ${{ runner.temp }}/KSI-iOS-SHA256.txt
+            ${{ runner.temp }}/KSI-iOS-build-metadata.txt
           if-no-files-found: error
           retention-days: 14
 
   windows:
-    if: inputs.platform == 'windows' || inputs.platform == 'both'
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'windows' || inputs.platform == 'both'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -108,11 +132,13 @@ jobs:
           $msi = Get-ChildItem "desktop-wrapper/src-tauri/target/release/bundle/msi/*.msi" | Select-Object -First 1
           if (-not $msi) { throw "Windows MSI não foi gerado." }
           Get-FileHash $msi.FullName -Algorithm SHA256 | Format-List | Out-File "$env:RUNNER_TEMP/KSI-Windows-SHA256.txt"
+          "commit=$env:GITHUB_SHA`nplatform=windows`ninstaller=$($msi.Name)" | Out-File "$env:RUNNER_TEMP/KSI-Windows-build-metadata.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: ksi-windows-msi
           path: |
             desktop-wrapper/src-tauri/target/release/bundle/msi/*.msi
             ${{ runner.temp }}/KSI-Windows-SHA256.txt
+            ${{ runner.temp }}/KSI-Windows-build-metadata.txt
           if-no-files-found: error
           retention-days: 14
