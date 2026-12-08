@@ -78,6 +78,8 @@ jobs:
           npm audit --audit-level=high
           npm audit fix --prefix android-wrapper --no-fund
           npm ls tar --all --prefix android-wrapper || true
+          npm explain tar --prefix android-wrapper || true
+          npm view tar version
           npm audit --json --prefix android-wrapper > "$RUNNER_TEMP/ksi-android-audit.json" || true
           node -e 'const a=require(process.argv[1]); console.log(JSON.stringify(a.vulnerabilities?.tar ?? null, null, 2))' "$RUNNER_TEMP/ksi-android-audit.json"
           npm audit --prefix android-wrapper --audit-level=high
