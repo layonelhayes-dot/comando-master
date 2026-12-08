@@ -36,7 +36,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ks-c-cross-platform-${{ github.ref }}
+  group: ks-c-cross-platform-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
