@@ -19,12 +19,13 @@ jobs:
     timeout-minutes: 55
     steps:
       - name: Baixar o Command Center
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Executar auditoria somente leitura
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
+          package-manager-cache: false
 
       - name: Analisar todos os repositórios e publicar alertas
         env:
