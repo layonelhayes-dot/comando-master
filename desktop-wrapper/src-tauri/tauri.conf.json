@@ -5,7 +5,7 @@
   "identifier": "com.commandcenter.ksi",
   "build": {
     "beforeBuildCommand": "npm run desktop:bundle",
-    "beforeDevCommand": "npm run desktop:bundle -- --watch",
+    "beforeDevCommand": "npm run desktop:dev",
     "devUrl": "http://127.0.0.1:1420",
     "frontendDist": "../www"
   },
