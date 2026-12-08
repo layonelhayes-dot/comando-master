@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "KSI",
+  "version": "1.0.0",
+  "identifier": "com.commandcenter.ksi",
+  "build": {
+    "beforeBuildCommand": "npm run desktop:bundle",
+    "beforeDevCommand": "npm run desktop:bundle -- --watch",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../www"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "KSI — Kinetic Synthesis Interface",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 640,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' asset: http://asset.localhost; connect-src ipc: http://ipc.localhost https://*.supabase.co wss://*.supabase.co https://api.openai.com https://generativelanguage.googleapis.com; img-src 'self' asset: http://asset.localhost data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi"],
+    "windows": {
+      "wix": {
+        "language": ["pt-BR", "en-US"]
+      }
+    }
+  }
+}
