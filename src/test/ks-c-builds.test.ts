@@ -44,6 +44,8 @@ describe("KS-C app manifest and capability policy", () => {
 
   it("accepts a well-formed manifest and rejects unknown capabilities", () => {
     expect(validateKsiAppManifest(validManifest)).toBe(true);
+    expect(validateKsiAppManifest({ ...validManifest, target: "ios" })).toBe(true);
+    expect(validateKsiAppManifest({ ...validManifest, target: "windows" })).toBe(true);
     expect(validateKsiAppManifest({ ...validManifest, requestedCapabilities: ["root.access"] })).toBe(false);
   });
 
