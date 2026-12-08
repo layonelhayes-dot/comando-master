@@ -9,6 +9,7 @@ on:
       - "android-wrapper/**"
       - "src/**"
       - "ks-c/**"
+      - "scripts/**"
       - "docs/KS-C-ROADMAP.md"
       - ".github/workflows/ks-c-cross-platform.yml"
   pull_request:
@@ -19,6 +20,7 @@ on:
       - "android-wrapper/**"
       - "src/**"
       - "ks-c/**"
+      - "scripts/**"
       - ".github/workflows/ks-c-cross-platform.yml"
   workflow_dispatch:
     inputs:
