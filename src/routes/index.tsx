@@ -5,6 +5,7 @@ import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, conver
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
+import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
@@ -1132,6 +1133,7 @@ export function KsiApp() {
 .message,.message-user,.message-ai{font-size:13px;padding:10px 12px}.mode-picker{flex-basis:39%}
 }
       `}</style>
+      <KsiSharedChat />
     </main>
   );
 }
