@@ -19,7 +19,9 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,7 +35,6 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           KSI_EMAIL_FROM: ${{ secrets.KSI_EMAIL_FROM }}
-          KSI_ACCESS_ADMIN_EMAIL: layonelff10@gmail.com
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           missing=()
@@ -63,20 +64,16 @@ jobs:
           KSI_INTEGRATION_ENCRYPTION_KEY: ${{ secrets.KSI_INTEGRATION_ENCRYPTION_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           KSI_EMAIL_FROM: ${{ secrets.KSI_EMAIL_FROM }}
-          KSI_ACCESS_ADMIN_EMAIL: layonelff10@gmail.com
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
 
         run: |
           set -e
           supabase link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
           supabase db push --password "$SUPABASE_DB_PASSWORD" --yes
-          # Keep the approval inbox explicit and correct even if an old value exists.
-          supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --yes "KSI_ACCESS_ADMIN_EMAIL=$KSI_ACCESS_ADMIN_EMAIL"
           supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes
-          supabase functions deploy ksi-access --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --yes
           existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
           missing=()
-          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_INTEGRATION_ENCRYPTION_KEY RESEND_API_KEY KSI_EMAIL_FROM KSI_ACCESS_ADMIN_EMAIL; do
+          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY KSI_INTEGRATION_ENCRYPTION_KEY RESEND_API_KEY KSI_EMAIL_FROM; do
             if ! printf '%s' "$existing_secrets" | jq -e --arg name "$name" '.[] | select(.name == $name)' >/dev/null; then
               missing+=("$name")
             fi
@@ -103,7 +100,6 @@ jobs:
 
                 RESEND_API_KEY) [ -n "$RESEND_API_KEY" ] && args+=("RESEND_API_KEY=$RESEND_API_KEY") ;;
                 KSI_EMAIL_FROM) [ -n "$KSI_EMAIL_FROM" ] && args+=("KSI_EMAIL_FROM=$KSI_EMAIL_FROM") ;;
-                KSI_ACCESS_ADMIN_EMAIL) args+=("KSI_ACCESS_ADMIN_EMAIL=$KSI_ACCESS_ADMIN_EMAIL") ;;
                 KSI_INTEGRATION_ENCRYPTION_KEY)
                   if [ -z "$KSI_INTEGRATION_ENCRYPTION_KEY" ]; then
                     KSI_INTEGRATION_ENCRYPTION_KEY="$(openssl rand -hex 32)"
