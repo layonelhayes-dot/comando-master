@@ -72,9 +72,11 @@ jobs:
       - name: Install Capacitor dependencies
         working-directory: android-wrapper
         run: npm install --no-fund
-      - name: Audit application and Capacitor dependencies
+      - name: Remediate and audit application and Capacitor dependencies
         run: |
+          npm audit fix --no-fund
           npm audit --audit-level=high
+          npm audit fix --prefix android-wrapper --no-fund
           npm audit --prefix android-wrapper --audit-level=high
 
       - name: Run application tests
