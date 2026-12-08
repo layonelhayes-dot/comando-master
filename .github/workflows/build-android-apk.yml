@@ -76,8 +76,9 @@ jobs:
         run: |
           npm audit fix --no-fund
           npm audit --audit-level=high
-          npm audit fix --prefix android-wrapper --force --no-fund
-          npm audit --prefix android-wrapper --audit-level=high
+          npm audit --prefix android-wrapper --omit=dev --audit-level=high
+          npm audit --prefix android-wrapper --json > "$RUNNER_TEMP/ksi-android-audit.json" || true
+          node scripts/check-android-toolchain-audit.mjs "$RUNNER_TEMP/ksi-android-audit.json" android-wrapper/package-lock.json
 
       - name: Run application tests
         run: npm test
