@@ -103,7 +103,7 @@ export function KsiSharedChat() {
     }
   };
 
-  return <div className="ksi-shared-chat-launcher" style={open ? { position: "fixed", inset: 0, zIndex: 130, color: "#eaffef", fontFamily: "system-ui,sans-serif", background: "rgba(2,8,4,.985)", padding: "max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom))", display: "flex", flexDirection: "column" } : { position: "fixed", right: 14, bottom: 14, zIndex: 120, color: "#eaffef", fontFamily: "system-ui,sans-serif" }}>
+  return <div className={`ksi-shared-chat-launcher${open ? " is-open" : ""}`} style={open ? { position: "fixed", inset: 0, zIndex: 130, color: "#eaffef", fontFamily: "system-ui,sans-serif", background: "rgba(2,8,4,.985)", padding: "max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom))", display: "flex", flexDirection: "column" } : { position: "fixed", right: 14, bottom: 14, zIndex: 120, color: "#eaffef", fontFamily: "system-ui,sans-serif" }}>
     {open && <section style={{ width: "100%", height: "100%", minHeight: 0, display: "flex", flexDirection: "column", border: "1px solid #00ff6680", borderRadius: 16, background: "rgba(4,15,8,.98)", boxShadow: "0 0 24px #00ff6630", overflow: "hidden", flex: 1 }}>
       <header style={{ padding: "12px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #00ff6630", color: "#9dffb8", fontWeight: 700, fontSize: 12, letterSpacing: 1 }}>
         <span>CHAT COMPARTILHADO KSI</span><button onClick={() => setOpen(false)} aria-label="Fechar chat" style={{ border: 0, background: "transparent", color: "#baffd0" }}><X size={18}/></button>
@@ -121,8 +121,8 @@ export function KsiSharedChat() {
         <button type="submit" disabled={busy || !draft.trim()} aria-label="Enviar mensagem" style={{ width: 40, borderRadius: 9, border: "1px solid #00ff66", background: "#063817", color: "#caffd7" }}><Send size={16}/></button>
       </form>
     </section>}
-    <button onClick={() => setOpen(value => !value)} title={open ? "Fechar chat da equipe" : "Abrir chat da equipe"} aria-label={open ? "Fechar chat da equipe" : "Abrir chat da equipe"} style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", border: "1px solid #00ff66", borderRadius: 24, padding: "10px 14px", background: "#052512", color: "#caffd7", boxShadow: "0 0 14px #00ff6630", fontSize: 11, fontWeight: 700 }}>
+    {!open && <button onClick={() => setOpen(true)} title="Abrir chat da equipe" aria-label={open ? "Fechar chat da equipe" : "Abrir chat da equipe"} style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", border: "1px solid #00ff66", borderRadius: 24, padding: "10px 14px", background: "#052512", color: "#caffd7", boxShadow: "0 0 14px #00ff6630", fontSize: 11, fontWeight: 700 }}>
       <MessageCircle size={17}/> <span className="ksi-chat-label">{open ? "FECHAR CHAT" : "CHAT DA EQUIPE"}</span>
-    </button>
+    </button>}
   </div>;
 }
