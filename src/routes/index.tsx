@@ -1124,7 +1124,7 @@ export function KsiApp() {
 .mic-button{width:34px;height:38px}.mic-button svg{width:21px;height:21px}
 .send-button{width:36px;height:36px}.send-button svg{width:18px;height:18px}
 .dock-caption{display:none}.floating-menu{max-width:min(280px,calc(100vw - 24px))}
-.ksi-shared-chat-launcher{right:174px!important;top:calc(env(safe-area-inset-top) + 64px)!important;bottom:auto!important;z-index:130!important}.ksi-shared-chat-launcher>button{width:38px;height:38px;justify-content:center;padding:0!important;border-radius:12px!important}.ksi-shared-chat-launcher>button .ksi-chat-label{display:none}
+.ksi-shared-chat-launcher{right:174px!important;top:calc(env(safe-area-inset-top) + 64px)!important;bottom:auto!important;z-index:130!important}.ksi-shared-chat-launcher.is-open{position:fixed!important;inset:0!important;right:0!important;top:0!important;bottom:0!important;z-index:130!important;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)!important;background:rgba(2,8,4,.985)!important}.ksi-shared-chat-launcher>button{width:38px;height:38px;justify-content:center;padding:0!important;border-radius:12px!important}.ksi-shared-chat-launcher>button .ksi-chat-label{display:none}
 }
 @media(max-width:380px){
 .header-brand-group>img{width:36px!important;height:36px!important;flex-basis:36px!important}
