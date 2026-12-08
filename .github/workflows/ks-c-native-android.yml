@@ -74,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout KS-C native template
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Validate configuration and generate screen specification
         shell: bash
@@ -103,7 +103,7 @@ jobs:
           python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -171,7 +171,7 @@ jobs:
           sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload native APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ks-c-native-debug-apk
           path: ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
