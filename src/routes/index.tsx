@@ -3,7 +3,7 @@ import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-pe
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
-import ksiLogo from "../../branding/ksi-logo.svg";
+import ksiLogo from "../../branding/ksi-logo.png";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
