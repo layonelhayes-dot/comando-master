@@ -1,25 +1,34 @@
-# KS-C security model — initial baseline
+# KS-C security model — Phase 4 hardening
 
 ## Trust boundaries
-- KSI is the platform; KS-C is an internal tool and runtime.
+- KSI is the owner-operated platform; KS-C is an internal runtime and packaging tool.
 - Generated applications are untrusted workloads and must declare requested capabilities.
 - The Android host is the only authority allowed to execute native operations.
-- Supabase and build services are remote trust boundaries; privileged credentials never ship in APKs.
+- Supabase and build services are remote trust boundaries; privileged credentials never ship in client bundles or APKs.
 
-## Initial controls in the repository
-- Android WebMessageListener is restricted to the bundled localhost origin and main frame.
-- Native methods use an allowlist and bounded request payloads.
-- App manifests are validated before they enter the planned package/build pipeline.
-- Capability checks are deny-by-default: a requested capability is not a grant.
-- Build inputs are validated and passed through workflow environment variables rather than interpolated into shell commands.
+## Enforced controls
+- KSI access requires an authenticated Supabase user whose server-side membership is both `role = owner` and `status = approved`. UI and Edge Function checks use the same rule; email and editable user metadata are not authorization inputs.
+- The Command Center verifies the Supabase user token and owner membership before buffering large JSON/file request bodies or invoking privileged integrations.
+- RLS is enabled on all KSI public data tables. Browser-facing membership/chat tables have owner-scoped policies. STINGER tasks, project memory, access requests and signup rate-limit records have no client grants and remain service-role-only; missing RLS policies on these four tables are intentional deny-by-privilege, not public access.
+- Private integration credentials remain in the private vault and server-side Edge Function secrets; the client uses only a publishable Supabase key.
+- The Android WebMessageListener is restricted to the bundled localhost origin and main frame; native bridge methods are allowlisted and input-bounded.
+- The Android wrapper applies a Content Security Policy that disallows object embedding and limits network connections to the KSI origin and Supabase.
+- STINGER browser automation accepts HTTPS only, rejects private/reserved hostnames and IP literals, and checks every browser request's DNS results to prevent navigation or redirects into private/reserved address ranges.
+- Request bodies, archive extraction, generated files, browser actions and diagnostic logs have explicit size/type limits; provider secrets are redacted before diagnostic logs are returned.
+- Critical external side effects require explicit confirmation in the authenticated KSI UI.
+
+## Supabase findings and external control
+- The four tables reported by the Supabase RLS linter without policies are not client-accessible: `anon` and `authenticated` have no table privileges; `service_role` has the required backend privileges. Keep them service-only.
+- Supabase Auth leaked-password protection is still disabled. It must be enabled in the project's Auth password-security settings by the project owner; no safe in-chat Auth configuration control is available in this workflow. This remains an explicit release prerequisite.
 
 ## Required before production
+- Enable leaked-password protection and verify password policy in Supabase Auth.
 - Signed package manifests and artifact hashes verified before install/update.
 - Per-app storage namespaces and explicit grants with revocation.
-- Content Security Policy, navigation restrictions, origin separation and IPC authorization.
-- Secret-free client builds; release signing via protected CI secrets.
+- Release signing via protected CI secrets.
 - Audit events that avoid recording private user content.
 - Penetration tests, dependency scanning and upgrade/rollback tests.
+- Physical installation and validation on target devices.
 
 ## Android isolation limit
 Apps hosted in one Android package normally share its Linux UID and OS permission boundary. WebView origins, storage namespaces and API capabilities provide logical isolation, not a separate Android UID. Strong OS-level isolation requires separately installed packages (or a separate process under a separately provisioned package/UID). KS-C must not promise UID isolation for apps running inside one host APK.
