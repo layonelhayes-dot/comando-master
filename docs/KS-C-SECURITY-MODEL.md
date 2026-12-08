@@ -11,6 +11,7 @@
 - The Command Center verifies the Supabase user token and owner membership before buffering large JSON/file request bodies or invoking privileged integrations.
 - RLS is enabled on all KSI public data tables. Browser-facing membership/chat tables have owner-scoped policies. STINGER tasks, project memory, access requests and signup rate-limit records have no client grants and remain service-role-only; missing RLS policies on these four tables are intentional deny-by-privilege, not public access.
 - Private integration credentials remain in the private vault and server-side Edge Function secrets; the client uses only a publishable Supabase key.
+- Supabase integration URLs are allowlisted to exact 20-character project references on `*.supabase.co` or `*.supabase.in`; credentials, custom ports, paths, query strings and deceptive suffixes are rejected before any server-side request.
 - The Android WebMessageListener is restricted to the bundled localhost origin and main frame; native bridge methods are allowlisted and input-bounded.
 - The Android wrapper applies a Content Security Policy that disallows object embedding and limits network connections to the KSI origin and Supabase.
 - STINGER browser automation accepts HTTPS only, rejects private/reserved hostnames and IP literals, and checks DNS answers for each browser request before allowing it. This is defense in depth, not a complete DNS-rebinding guarantee: production Browserless execution still needs network-level egress restrictions that block private, loopback, link-local and metadata ranges.
