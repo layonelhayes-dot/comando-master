@@ -632,7 +632,7 @@ export function KsiApp() {
       return;
     }
     const isSystemDiagnosisRequest = /diagn[oó]stic[oa]|estado atual (do|da) (sistema|ksi|integra[cç][oõ]es)|quais m[oó]dulos|integra[cç][oõ]es (do|da) ksi|sa[uú]de do sistema|auditoria geral/i.test(request);
-    if (mode === "Criar" || mode === "Analisar" || mode === "Planejar" || isSystemDiagnosisRequest) {
+    if (!diabloActive && (mode === "Criar" || mode === "Analisar" || mode === "Planejar" || isSystemDiagnosisRequest)) {
       // System diagnostics always use the repository-reading path, never a free-form chat answer.
       const isAnalysisMode = mode === "Analisar" || isSystemDiagnosisRequest;
       const isPlanningMode = mode === "Planejar";
