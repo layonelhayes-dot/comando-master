@@ -26,7 +26,7 @@ export function validateKsiAppManifest(value: unknown): value is KsiAppManifest 
     && typeof manifest.version === "string" && SEMVER.test(manifest.version)
     && typeof manifest.displayName === "string" && manifest.displayName.trim().length > 0
     && manifest.displayName.length <= 60
-    && (manifest.target === "hybrid" || manifest.target === "native-android")
+    && (["hybrid", "native-android", "ios", "windows"] as const).includes(manifest.target as "hybrid" | "native-android" | "ios" | "windows")
     && typeof manifest.minimumKsiApi === "string" && SEMVER.test(manifest.minimumKsiApi)
     && Array.isArray(manifest.requestedCapabilities)
     && manifest.requestedCapabilities.length <= CAPABILITIES.size
