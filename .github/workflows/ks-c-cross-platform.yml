@@ -9,6 +9,7 @@ on:
       - "android-wrapper/**"
       - "src/**"
       - "ks-c/**"
+      - "docs/KS-C-ROADMAP.md"
       - ".github/workflows/ks-c-cross-platform.yml"
   pull_request:
     branches:
