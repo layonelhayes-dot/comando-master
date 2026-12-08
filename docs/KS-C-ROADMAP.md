@@ -14,25 +14,25 @@ KS-C não é responsável por interpretar requisitos nem por escrever a aplicaç
 ## 2. Android — Capacitor
 **Objetivo:** compilar o projeto web, sincronizar com Capacitor Android e gerar APK/AAB.
 
-**Estado auditado:** existem configuração Capacitor, projeto Android e workflow de APK híbrido. O workflow Android nativo Kotlin/JSON também existe como protótipo separado. O contrato atual de build ainda não representa a ingestão genérica de qualquer repositório do STINGER.
+**Estado após a Fase 3:** existem builds debug de APK e AAB por Capacitor; o template Kotlin/JSON permanece isolado. O contrato KS-C reconhece os alvos hybrid, native-android, iOS e Windows. A ingestão genérica de qualquer repositório do STINGER ainda é uma integração posterior.
 
 **Pendências:** pipeline genérico por SHA, detecção/validação de framework, gestão de dependências, APK debug, AAB/release assinado, plugins por aplicativo, metadados e testes de instalação/atualização.
 
 ## 3. iOS — Capacitor + Xcode
 **Objetivo:** compilar o projeto web, adicionar/sincronizar Capacitor iOS e produzir archive/IPA.
 
-**Estado auditado:** não há workflow iOS completo nesta branch.
+**Estado após a Fase 3:** workflow macOS/Xcode criado; @capacitor/ios instalado; gera XCArchive sem assinatura e valida bundle ID. O adaptador usa os plugins Capacitor para dispositivo, rede, câmera, arquivos, Preferences e notificações.
 
-**Pendências:** runner macOS, Xcode, integração @capacitor/ios, configuração de bundle ID, permissões e entitlements, certificados, provisioning profiles, assinatura, exportação IPA e testes em simulador/dispositivo. Certificados e chaves devem permanecer em secrets protegidos.
+**Pendências operacionais:** certificados, provisioning profiles, assinatura, exportação IPA e testes em simulador/dispositivo. Certificados e chaves permanecem em secrets protegidos.
 
 ## 4. Windows — adaptador desktop
 **Objetivo:** empacotar o projeto web como aplicativo Windows instalável.
 
 Capacitor não oferece Windows como plataforma oficial do núcleo. O KS-C deve implementar um adaptador explícito, avaliando Tauri ou Electron. A integração comunitária Electron/Capacitor pode ser considerada, mas não deve ser confundida com suporte oficial.
 
-**Estado auditado:** não há workflow Windows completo nesta branch.
+**Estado após a Fase 3:** decisão técnica registrada por Tauri 2; adaptador desktop, shell Rust, runner Windows e workflow MSI criados. O MSI de CI é unsigned e sua integridade é registrada por SHA-256.
 
-**Pendências:** decisão técnica documentada, template/adaptador, runner Windows, configuração de permissões e integração nativa, instalador, assinatura e testes de instalação/atualização.
+**Pendências operacionais:** assinatura Authenticode, validação do instalador em Windows físico e equivalência de APIs nativas com Android/iOS.
 
 ## 5. Plugins e capacidades nativas
 **Objetivo:** habilitar plugins adequados a cada plataforma, com matriz de compatibilidade e permissões.
