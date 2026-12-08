@@ -29,15 +29,15 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     if (!next) { setSession(null); setAccessCheckFailed(false); return false; }
     const membershipDb = supabase as unknown as {
       from: (table: "ksi_members") => {
-        select: (columns: "role") => {
+        select: (columns: "role,status") => {
           eq: (column: "user_id", value: string) => {
-            maybeSingle: () => PromiseLike<{ data: { role: string } | null; error: { message: string } | null }>;
+            maybeSingle: () => PromiseLike<{ data: { role: string; status: string } | null; error: { message: string } | null }>;
           };
         };
       };
     };
     const { data: member, error: memberError } = await membershipDb.from("ksi_members")
-      .select("role").eq("user_id", next.user.id).maybeSingle();
+      .select("role,status").eq("user_id", next.user.id).maybeSingle();
     // Ignore a result from an older session check (for example, a request that
     // finishes after the user has already signed out or changed accounts).
     if (requestId !== accessCheckSequence.current) return false;
@@ -51,7 +51,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
       setNotice("");
       return false;
     }
-    if (member?.role !== "owner") {
+    if (member?.role !== "owner" || member?.status !== "approved") {
       setSession(null);
       setAccessCheckFailed(false);
       setNotice("Esta conta não possui a função de proprietário necessária para acessar a KSI.");
