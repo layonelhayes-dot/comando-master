@@ -20,13 +20,13 @@ KS-C é o pipeline de empacotamento multiplataforma do ecossistema KSI. Ele rece
 
 ## Matriz de plataformas
 
-| Plataforma | Base de empacotamento | Saída |
+| Plataforma | Base de empacotamento | Saída CI |
 |---|---|---|
-| Android | Capacitor Android | APK / AAB |
-| iOS | Capacitor iOS + Xcode | IPA / archive |
-| Windows | Adaptador desktop (Tauri ou Electron) | Instalador / pacote Windows |
+| Android | Capacitor Android | APK debug + AAB debug; release assinado depende de keystore protegido |
+| iOS | Capacitor iOS + Xcode | XCArchive sem assinatura; IPA assinado depende de certificado e provisioning profile |
+| Windows | Tauri 2 + Rust | MSI sem assinatura; assinatura Authenticode depende de certificado do proprietário |
 
-Capacitor suporta oficialmente Android e iOS. Windows exige uma camada desktop separada; não deve ser anunciado como suporte nativo oficial do Capacitor. Electron tem integração comunitária, e Tauri é outra opção a avaliar.
+Capacitor suporta oficialmente Android e iOS. Windows usa uma camada desktop separada baseada em Tauri 2; isso não é suporte nativo oficial do Capacitor.
 
 ## Arquitetura de suporte
 
@@ -38,9 +38,10 @@ O projeto Android nativo baseado em JSON e a interface experimental chamada App 
 
 - Há configuração Capacitor e workflow para build Android híbrido.
 - Há workflow e template Kotlin para build Android nativo experimental.
-- A interface/contrato de build existente ainda limita os alvos a hybrid e native-android.
-- Não há, no estado auditado desta branch, workflow completo de empacotamento iOS.
-- Não há, no estado auditado desta branch, adaptador/workflow completo de empacotamento Windows.
+- O contrato de build e os manifests aceitam agora hybrid, native-android, ios e windows.
+- O workflow `.github/workflows/ks-c-cross-platform.yml` compila o projeto Capacitor iOS em runner macOS e gera um XCArchive sem assinatura.
+- O adaptador `desktop-wrapper/` usa Tauri 2 e gera MSI Windows por workflow dedicado.
+- O workflow Android gera APK e AAB debug e verifica identidade e Activity do APK.
 - A integração genérica que recebe qualquer projeto criado pelo STINGER, fixa o commit SHA e despacha o alvo correto ainda precisa ser concluída e validada ponta a ponta.
 
 ## Regras de segurança
@@ -55,6 +56,6 @@ O projeto Android nativo baseado em JSON e a interface experimental chamada App 
 
 ## Critério de conclusão
 
-O KS-C só será considerado integrado quando receber um commit real do STINGER, produzir os artefatos de cada plataforma suportada, verificar os metadados e devolver resultados rastreáveis. Build verde isolado de template não comprova o fluxo completo.
+O KS-C só será considerado integrado quando receber um commit real do STINGER, produzir os artefatos de cada plataforma suportada, verificar os metadados e devolver resultados rastreáveis. Build verde isolado de template não comprova o fluxo completo. A CI de plataforma atual empacota a aplicação KSI deste repositório; a ingestão genérica de qualquer repositório/commit criado pelo STINGER, com callback de artefato para a KSI, continua sendo uma etapa de integração distinta.
 
 A meta do componente é **90% de capacidade implementada, integrada e validada**. Os 10% finais dependem de validação prática com certificados, contas e dispositivos reais.
