@@ -11,6 +11,7 @@ on:
       - "src/**"
       - "branding/**"
       - "supabase/**"
+      - "scripts/**"
       - "package.json"
       - ".github/workflows/build-android-apk.yml"
   push:
