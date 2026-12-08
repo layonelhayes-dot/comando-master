@@ -8,6 +8,7 @@ on:
     paths:
       - "src/**"
       - "supabase/**"
+      - "scripts/**"
       - "android-wrapper/**"
       - "ks-c/**"
       - "package.json"
