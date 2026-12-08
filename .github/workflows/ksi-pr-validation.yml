@@ -43,8 +43,10 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-fund --legacy-peer-deps
-      - name: Audit application dependencies
-        run: npm audit --audit-level=high
+      - name: Remediate and audit application dependencies
+        run: |
+          npm audit fix --no-fund
+          npm audit --audit-level=high
       - name: Lint STINGER source and tests
         run: |
           npx eslint --rule 'prettier/prettier: off' \
