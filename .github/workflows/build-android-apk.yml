@@ -310,11 +310,23 @@ jobs:
           echo "Android APK build failed after three attempts due to transient dependency resolution errors."
           exit 1
 
+      - name: Build debug Android App Bundle
+        working-directory: android-wrapper/android
+        run: ./gradlew --no-daemon --stacktrace bundleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: command-center-debug-apk
           path: android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Android App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: command-center-debug-aab
+          path: android-wrapper/android/app/build/outputs/bundle/debug/app-debug.aab
           if-no-files-found: error
           retention-days: 14
 
