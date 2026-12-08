@@ -78,7 +78,7 @@ jobs:
       - name: Compile unsigned iOS archive
         run: |
           set -o pipefail
-          xcodebuild -project android-wrapper/ios/App/App.xcodeproj -scheme App -sdk iphoneos -configuration Release -archivePath "$RUNNER_TEMP/KSI.xcarchive" CODE_SIGNING_ALLOWED=NO archive
+          xcodebuild -workspace android-wrapper/ios/App/App.xcworkspace -scheme App -sdk iphoneos -configuration Release -archivePath "$RUNNER_TEMP/KSI.xcarchive" CODE_SIGNING_ALLOWED=NO archive
       - name: Verify iOS archive identity
         run: |
           APP="$RUNNER_TEMP/KSI.xcarchive/Products/Applications/App.app"
