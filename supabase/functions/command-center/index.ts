@@ -9,6 +9,7 @@ import { githubActionsRunsPath, githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
+import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { hasCriticalConfirmation } from "./operation-policy.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
@@ -736,11 +737,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   const publishableKey = typeof input.publishableKey === "string" ? input.publishableKey : "";
   const secretKey = typeof input.secretKey === "string" ? input.secretKey : "";
   const managementToken = typeof input.managementToken === "string" ? input.managementToken : "";
-  let parsed: URL;
-  try { parsed = new URL(url); } catch { throw new Error("URL do Supabase inválida."); }
-  if (parsed.protocol !== "https:" || !(parsed.hostname.endsWith(".supabase.co") || parsed.hostname.endsWith(".supabase.in"))) {
-    throw new Error("A URL precisa pertencer a um projeto Supabase HTTPS.");
-  }
+  const parsed = validateSupabaseProjectUrl(url);
   if (!(publishableKey.startsWith("sb_publishable_") || publishableKey.startsWith("eyJ")) || publishableKey.length > 4096) {
     throw new Error("Chave pública do Supabase inválida.");
   }
@@ -797,10 +794,7 @@ async function testIntegration(userId: string, projectValue: unknown) {
   const ciphertext = Uint8Array.from(decodeBase64(stored.encrypted_payload)).buffer;
   const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
   const credentials = JSON.parse(new TextDecoder().decode(decrypted)) as { url: string; publishableKey: string };
-  const parsed = new URL(credentials.url);
-  if (parsed.protocol !== "https:" || !(parsed.hostname.endsWith(".supabase.co") || parsed.hostname.endsWith(".supabase.in"))) {
-    throw new Error("A URL armazenada não passou na validação de segurança.");
-  }
+  const parsed = validateSupabaseProjectUrl(credentials.url);
   const response = await fetch(new URL("/auth/v1/settings", parsed.origin), {
     headers: { apikey: credentials.publishableKey },
     signal: AbortSignal.timeout(12000),
@@ -861,9 +855,8 @@ async function configureSupabaseIntegration(userId: string, projectValue: unknow
   if (!credentials.managementToken) {
     throw new Error("O projeto está salvo, mas falta o token de gerenciamento Supabase com permissão para gravar secrets de Edge Functions.");
   }
-  const parsed = new URL(credentials.url);
+  const parsed = validateSupabaseProjectUrl(credentials.url);
   const projectRef = parsed.hostname.split(".")[0];
-  if (!/^[a-z0-9]{20}$/.test(projectRef)) throw new Error("A referência do projeto Supabase não passou na validação.");
   const values: Partial<Record<ApiProvider, string>> = {};
   for (const provider of Object.keys(INTEGRATION_PROVIDER_ENV) as ApiProvider[]) {
     const value = await readProviderApiKey(userId, projectValue, provider);
