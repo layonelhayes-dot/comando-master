@@ -37,7 +37,7 @@ const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("KSI root element was not found.");
 
 // Initialize the platform-owned KS-C runtime boundary before the UI starts.
-void bootKsiCRuntime()
+void bootKsCRuntime()
   .then((info) => console.info("[KS-C] Runtime pronto.", info))
   .catch((error) => console.error("[KS-C] Runtime iniciou em modo degradado.", error));
 
