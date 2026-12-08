@@ -47,10 +47,11 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Install KSI dependencies
         run: npm install --no-fund --legacy-peer-deps
       - name: Install Capacitor platform dependencies
@@ -97,7 +98,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/KSI.xcarchive" "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip"
           shasum -a 256 "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip" | tee "$RUNNER_TEMP/KSI-iOS-SHA256.txt"
           printf "commit=%s\\nbundle_id=com.commandcenter.mobile\\nplatform=ios\\n" "$GITHUB_SHA" > "$RUNNER_TEMP/KSI-iOS-build-metadata.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ksi-ios-unsigned-archive
           path: |
@@ -112,10 +113,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
+          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Rust Windows target
         run: rustup target add x86_64-pc-windows-msvc
@@ -152,7 +154,7 @@ jobs:
           if (-not $msi) { throw "Windows MSI não foi gerado." }
           Get-FileHash $msi.FullName -Algorithm SHA256 | Format-List | Out-File "$env:RUNNER_TEMP/KSI-Windows-SHA256.txt"
           "commit=$env:GITHUB_SHA`nplatform=windows`ninstaller=$($msi.Name)" | Out-File "$env:RUNNER_TEMP/KSI-Windows-build-metadata.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ksi-windows-msi
           path: |
