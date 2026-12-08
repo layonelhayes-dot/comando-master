@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -17,7 +17,7 @@ import {
 
 export const Route = createFileRoute("/")({ component: Index });
 
-type Mode = "Criar" | "Conversar" | "Analisar";
+type Mode = "Criar" | "Conversar" | "Analisar" | "Planejar";
 type Message = { role: "user" | "assistant"; text: string; agent?: string; imageId?: string };
 function encodeTextBase64(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -75,6 +75,9 @@ export function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
   const [projectOpen, setProjectOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [diabloActive, setDiabloActive] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [project, setProject] = useState("layonelhayes-dot/comando-master");
   const [githubRepos, setGithubRepos] = useState<GitHubRepository[]>([]);
   const [githubReposError, setGithubReposError] = useState("");
@@ -628,27 +631,30 @@ export function KsiApp() {
       return;
     }
     const isSystemDiagnosisRequest = /diagn[oó]stic[oa]|estado atual (do|da) (sistema|ksi|integra[cç][oõ]es)|quais m[oó]dulos|integra[cç][oõ]es (do|da) ksi|sa[uú]de do sistema|auditoria geral/i.test(request);
-    if (mode === "Criar" || mode === "Analisar" || isSystemDiagnosisRequest) {
+    if (mode === "Criar" || mode === "Analisar" || mode === "Planejar" || isSystemDiagnosisRequest) {
       // System diagnostics always use the repository-reading path, never a free-form chat answer.
       const isAnalysisMode = mode === "Analisar" || isSystemDiagnosisRequest;
+      const isPlanningMode = mode === "Planejar";
       setMessages((m) => [...m, {
         role: "assistant",
-        agent: isAnalysisMode ? "STINGER — ANÁLISE DO REPOSITÓRIO" : "STINGER",
+        agent: isAnalysisMode ? "STINGER — ANÁLISE DO REPOSITÓRIO" : isPlanningMode ? "STINGER — PLANEJAMENTO TÉCNICO" : "STINGER",
         text: isAnalysisMode
           ? "ANÁLISE INICIADA. Vou consultar o repositório no GitHub, ler os arquivos relevantes e avaliar o conteúdo antes de responder. Nenhum arquivo será alterado."
-          : "IDEIA RECEBIDA. STINGER fará a análise, revisão crítica e consolidação de um único parecer. Nenhum arquivo será alterado nesta etapa."
+          : isPlanningMode
+            ? "PLANEJAMENTO INICIADO. Vou estruturar etapas, dependências, riscos e critérios de validação. Nenhum arquivo será alterado."
+            : "IDEIA RECEBIDA. STINGER fará a análise, revisão crítica e consolidação de um único parecer. Nenhum arquivo será alterado nesta etapa."
       }]);
       try {
-        const conversationalQuestion = isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
+        const conversationalQuestion = !isPlanningMode && isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
         const result = conversationalQuestion
           ? await converseWithStinger({ data: { message: request, context: conversationContext, project } }).then((reply) => ({ report: reply.reply }))
-          : await analyzeProjectIdea({ data: { project, request, context: conversationContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
+          : await analyzeProjectIdea({ data: { project, request: isPlanningMode ? "Elabore um plano técnico executável, organizado por etapas, com dependências, riscos, arquivos/componentes envolvidos e critérios objetivos de validação. Não implemente nem altere arquivos. Solicitação: " + request : request, context: conversationContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
         setMessages((m) => [...m, {
           role: "assistant",
-          agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : "STINGER — PARECER CONSOLIDADO",
+          agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : isPlanningMode ? "STINGER — PLANO TÉCNICO" : "STINGER — PARECER CONSOLIDADO",
           text: result.report
         }]);
-        setPlanReady(!isAnalysisMode);
+        setPlanReady(!isAnalysisMode && !isPlanningMode);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha inesperada na análise.";
         setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE. " + message + "\n\nNenhuma alteração foi feita no repositório." }]);
@@ -659,8 +665,11 @@ export function KsiApp() {
     }
 
     try {
-      const result = await converseWithStinger({ data: { message: request, context: conversationContext, project } });
-      setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: result.reply }]);
+      const result = diabloActive
+        ? await converseWithChatGPT({ data: { message: request, context: (conversationContext + "\\n\\nMODO DIABLO: atue como agente especializado de análise crítica, procure falhas, contradições, riscos e pontos cegos. Seja rigoroso e objetivo.", project) } })
+        : await converseWithStinger({ data: { message: request, context: conversationContext, project } });
+      setMessages((m) => [...m, { role: "assistant", agent: diabloActive ? "DIABLO — ANÁLISE CRÍTICA" : "STINGER", text: result.reply }]);
+      setDiabloActive(false);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
       setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: "NÃO FOI POSSÍVEL CONCLUIR A RESPOSTA. " + message }]);
@@ -848,12 +857,20 @@ export function KsiApp() {
                 { mode: "Conversar" as Mode, agent: "STINGER", icon: <MessageCircle size={15}/> },
                 { mode: "Analisar" as Mode, agent: "STINGER", icon: <BarChart3 size={15}/> },
                 { mode: "Criar" as Mode, agent: "STINGER", icon: <Sparkles size={15}/> },
+                { mode: "Planejar" as Mode, agent: "STINGER", icon: <BarChart3 size={15}/> },
               ]).map((item) => <button key={item.mode} type="button" role="option" aria-selected={mode === item.mode} onClick={() => { setMode(item.mode); setModeOpen(false); }}>{item.icon}<span>{item.mode}</span><small>{item.agent}</small>{mode === item.mode && <Check size={14}/>}</button>)}
             </div>}
           </div>
         </div>
         <div className="composer">
-          <label className="attach-button" title="Anexar arquivos"><Plus size={34}/><input type="file" multiple accept=".json,.sql,.ts,.tsx,.js,.jsx,.py,.txt,.md,.csv,.xml,.html,.yml,.yaml,.toml,.png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.zip" onChange={(e) => { const files = Array.from(e.target.files || []); setAttachedFiles(files); setAttachments(files.map(f => f.name)); e.currentTarget.value = ""; }}/></label>
+          <div className="relative attach-control">
+            <button className="attach-button" type="button" title="Abrir menu de anexos" aria-label="Abrir menu de anexos" aria-expanded={attachMenuOpen} onClick={() => setAttachMenuOpen(value => !value)}><Plus size={34}/></button>
+            {attachMenuOpen && <div className="floating-menu attach-menu" role="menu" aria-label="Anexos e ferramentas">
+              <button type="button" role="menuitem" onClick={() => { setAttachMenuOpen(false); fileInputRef.current?.click(); }}><Folder size={16}/><span>Arquivos</span></button>
+              <button type="button" role="menuitem" onClick={() => { setAttachMenuOpen(false); setDiabloActive(true); setDraft(value => value || ""); }}><Zap size={16}/><span>DIABLO</span><small>ChatGPT</small></button>
+            </div>}
+            <input ref={fileInputRef} type="file" multiple hidden accept=".json,.sql,.ts,.tsx,.js,.jsx,.py,.txt,.md,.csv,.xml,.html,.yml,.yaml,.toml,.png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.zip" onChange={(e) => { const files = Array.from(e.target.files || []); setAttachedFiles(files); setAttachments(files.map(f => f.name)); e.currentTarget.value = ""; }}/>
+          </div>
           <textarea value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Escrever..." rows={1}/>
           {attachments.length > 0 && <span className="attachment-count"><Paperclip size={13}/>{attachments.length}</span>}
           <button className="mic-button" title="Entrada por voz (em breve)" onClick={() => setMessages(m => [...m, {role:"assistant",agent:"STINGER",text:"A entrada por voz ainda precisa de integração com o serviço de reconhecimento de fala."}])}><Mic size={25}/></button>
