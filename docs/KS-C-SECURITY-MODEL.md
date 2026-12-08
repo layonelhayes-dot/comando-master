@@ -15,6 +15,7 @@
 - The Android wrapper applies a Content Security Policy that disallows object embedding and limits network connections to the KSI origin and Supabase.
 - STINGER browser automation accepts HTTPS only, rejects private/reserved hostnames and IP literals, and checks DNS answers for each browser request before allowing it. This is defense in depth, not a complete DNS-rebinding guarantee: production Browserless execution still needs network-level egress restrictions that block private, loopback, link-local and metadata ranges.
 - Request bodies, archive extraction, generated files, browser actions and diagnostic logs have explicit size/type limits; provider secrets are redacted before diagnostic logs are returned.
+- GitHub Actions checkout, Node, Java and artifact actions were upgraded to Node 24-compatible major releases; setup-node automatic package caching is disabled in these workflows.
 - Critical external side effects require explicit confirmation in the authenticated KSI UI.
 
 ## Repository and supply-chain exposure
