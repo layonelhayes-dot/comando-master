@@ -13,9 +13,13 @@
 - Private integration credentials remain in the private vault and server-side Edge Function secrets; the client uses only a publishable Supabase key.
 - The Android WebMessageListener is restricted to the bundled localhost origin and main frame; native bridge methods are allowlisted and input-bounded.
 - The Android wrapper applies a Content Security Policy that disallows object embedding and limits network connections to the KSI origin and Supabase.
-- STINGER browser automation accepts HTTPS only, rejects private/reserved hostnames and IP literals, and checks every browser request's DNS results to prevent navigation or redirects into private/reserved address ranges.
+- STINGER browser automation accepts HTTPS only, rejects private/reserved hostnames and IP literals, and checks DNS answers for each browser request before allowing it. This is defense in depth, not a complete DNS-rebinding guarantee: production Browserless execution still needs network-level egress restrictions that block private, loopback, link-local and metadata ranges.
 - Request bodies, archive extraction, generated files, browser actions and diagnostic logs have explicit size/type limits; provider secrets are redacted before diagnostic logs are returned.
 - Critical external side effects require explicit confirmation in the authenticated KSI UI.
+
+## Repository and supply-chain exposure
+- The GitHub repository is currently public. This audit found only public Supabase project identifiers/URL and publishable client keys in the tracked `.env`; no service-role, secret API or private key value was identified there. Public visibility still exposes all source code and commit history. The owner must decide whether to switch the repository to private; this audit did not change repository visibility.
+- The root `bun.lock` exists, but current CI install steps use `npm install`, which does not enforce that lockfile. The Android and Windows wrapper packages also lack committed lockfiles. Reproducible, frozen dependency installation remains a supply-chain hardening item.
 
 ## Supabase findings and external control
 - The four tables reported by the Supabase RLS linter without policies are not client-accessible: `anon` and `authenticated` have no table privileges; `service_role` has the required backend privileges. Keep them service-only.
