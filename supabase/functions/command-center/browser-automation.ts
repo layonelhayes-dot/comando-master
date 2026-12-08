@@ -16,7 +16,7 @@ export function validateBrowserTask(input: unknown): BrowserTask {
   if (typeof task.url !== "string" || task.url.length > 2048) throw new Error("Informe uma URL HTTPS válida.");
   let url: URL;
   try { url = new URL(task.url); } catch { throw new Error("URL inválida."); }
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\\.$/, "");
   const ipv4 = host.split(".").map(Number);
   const isIpv4Literal = ipv4.length === 4 && ipv4.every(part => Number.isInteger(part) && part >= 0 && part <= 255);
   const [a, b, c] = ipv4;
