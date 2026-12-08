@@ -30,10 +30,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            android-wrapper/package-lock.json
       - name: Install KSI dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: Install Capacitor platform dependencies
@@ -89,6 +85,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Rust Windows target
         run: rustup target add x86_64-pc-windows-msvc
+      - name: Install KSI application dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: Install KSI Windows dependencies
         working-directory: desktop-wrapper
         run: npm install --no-audit --no-fund
