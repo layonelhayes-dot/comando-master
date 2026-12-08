@@ -23,5 +23,9 @@
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
     "typescript": "^5.8.3"
+  },
+  "packageManager": "npm@10.9.4",
+  "engines": {
+    "node": ">=22"
   }
 }
