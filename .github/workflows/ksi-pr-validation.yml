@@ -77,7 +77,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Test STINGER file processing helpers
-        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts
+        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts supabase/functions/command-center/supabase-project-url.deno.test.ts
       - name: Check Command Center Edge Function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
 
