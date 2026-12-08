@@ -7,7 +7,12 @@ Windows packaging adapter owned by KS-C. The desktop shell uses Tauri 2 and bund
 Requires Node.js 22, Rust stable, and the Microsoft C++ Build Tools / WebView2 runtime.
 
 ```powershell
-npm install
+# Na raiz do repositório, instale as dependências da aplicação KSI.
+npm install --no-audit --no-fund --legacy-peer-deps
+
+# Depois instale as dependências do adaptador Windows.
+cd desktop-wrapper
+npm install --no-audit --no-fund
 npm run tauri:build
 ```
 
