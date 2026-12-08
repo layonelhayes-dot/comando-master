@@ -12,8 +12,8 @@ describe("KS-C build request validation", () => {
     expect(validateKsiBuildRequest({ appName: 42, applicationId: null, target: "hybrid" } as never).valid).toBe(false);
   });
 
-  it("accepts hybrid and native Android build targets", () => {
-    for (const target of ["hybrid", "native-android"] as const) {
+  it("accepts all supported KS-C platform targets", () => {
+    for (const target of ["hybrid", "native-android", "ios", "windows"] as const) {
       expect(validateKsiBuildRequest({
         appName: "Meu Aplicativo",
         applicationId: "com.exemplo.app",
@@ -22,12 +22,13 @@ describe("KS-C build request validation", () => {
     }
   });
 
-  it("rejects invalid app names and Android identifiers", () => {
-    expect(validateKsiBuildRequest({
-      appName: " ",
-      applicationId: "com",
-      target: "native-android",
-    }).valid).toBe(false);
+  it("rejects invalid app names and reverse-DNS identifiers", () => {
+    expect(validateKsiBuildRequest({ appName: " ", applicationId: "com", target: "native-android" }).valid).toBe(false);
+  });
+
+  it("requires a full immutable source revision when one is supplied", () => {
+    expect(validateKsiBuildRequest({ appName: "App", applicationId: "com.example.app", target: "ios", sourceRevision: "main" }).valid).toBe(false);
+    expect(validateKsiBuildRequest({ appName: "App", applicationId: "com.example.app", target: "windows", sourceRevision: "0123456789abcdef0123456789abcdef01234567" }).valid).toBe(true);
   });
 });
 
