@@ -16,11 +16,24 @@ export function validateBrowserTask(input: unknown): BrowserTask {
   if (typeof task.url !== "string" || task.url.length > 2048) throw new Error("Informe uma URL HTTPS válida.");
   let url: URL;
   try { url = new URL(task.url); } catch { throw new Error("URL inválida."); }
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  const privateIpv4 = /^(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./;
-  if (url.protocol !== "https:" || url.username || url.password || host === "localhost" ||
-      host.endsWith(".localhost") || host.endsWith(".local") || privateIpv4.test(host) ||
-      /^[0-9.]+$/.test(host) || host.includes(":")) {
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const ipv4 = host.split(".").map(Number);
+  const isIpv4Literal = ipv4.length === 4 && ipv4.every(part => Number.isInteger(part) && part >= 0 && part <= 255);
+  const [a, b, c] = ipv4;
+  const blockedIpv4Literal = isIpv4Literal && (
+    a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && (b === 0 || b === 168)) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+    (a === 203 && b === 0 && c === 113)
+  );
+  const reservedHost = host === "metadata" || [".localhost", ".local", ".internal", ".home", ".lan", ".test", ".invalid", ".example", ".arpa"]
+    .some(suffix => host === suffix.slice(1) || host.endsWith(suffix));
+  if (url.protocol !== "https:" || url.username || url.password || reservedHost ||
+      blockedIpv4Literal || /^[0-9.]+$/.test(host) || host.includes(":")) {
     throw new Error("O navegador aceita somente endereços HTTPS públicos, sem credenciais embutidas.");
   }
   if (!Array.isArray(task.steps) || task.steps.length > 20) throw new Error("Informe até 20 etapas de navegação.");
@@ -61,19 +74,55 @@ export function buildBrowserlessFunction(task: BrowserTask): string {
   return `export default async ({ page }) => {
     const task = ${encoded};
     await page.setDefaultTimeout(8000);
+    const { lookup } = await import("node:dns/promises");
+    const { isIP } = await import("node:net");
+    const isPublicAddress = (address) => {
+      const family = isIP(address);
+      if (family === 4) {
+        const [a, b, c, d] = address.split(".").map(Number);
+        if (![a,b,c,d].every(value => Number.isInteger(value) && value >= 0 && value <= 255)) return false;
+        return !(
+          a === 0 || a === 10 || a === 127 || a >= 224 ||
+          (a === 100 && b >= 64 && b <= 127) ||
+          (a === 169 && b === 254) ||
+          (a === 172 && b >= 16 && b <= 31) ||
+          (a === 192 && (b === 0 || b === 168)) ||
+          (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+          (a === 203 && b === 0 && c === 113)
+        );
+      }
+      if (family === 6) {
+        const normalized = address.toLowerCase().split("%")[0];
+        const firstGroup = parseInt(normalized.split(":")[0] || "0", 16);
+        return firstGroup >= 0x2000 && firstGroup <= 0x3fff &&
+          !normalized.startsWith("2001:db8:") &&
+          !normalized.startsWith("2001:0:") &&
+          !normalized.startsWith("2002:");
+      }
+      return false;
+    };
     await page.setRequestInterception(true);
     page.on("request", request => {
-      try {
-        const target = new URL(request.url());
-        const hostname = target.hostname.toLowerCase();
-        const privateAddress = hostname === "localhost" || hostname.endsWith(".localhost") ||
-          hostname.endsWith(".local") || hostname.endsWith(".internal") ||
-          /^[0-9.]+$/.test(hostname) || hostname.includes(":");
-        if (target.protocol !== "https:" || privateAddress) return void request.abort();
-        void request.continue();
-      } catch {
-        void request.abort();
-      }
+      void (async () => {
+        try {
+          const target = new URL(request.url());
+          if (target.protocol !== "https:") return await request.abort();
+          const hostname = target.hostname.toLowerCase().replace(/\.$/, "");
+          if (hostname === "metadata" || [".localhost", ".local", ".internal", ".home", ".lan", ".test", ".invalid", ".example", ".arpa"]
+            .some(suffix => hostname === suffix.slice(1) || hostname.endsWith(suffix))) {
+            return await request.abort();
+          }
+          const addresses = isIP(hostname)
+            ? [{ address: hostname }]
+            : await lookup(hostname, { all: true, verbatim: true });
+          if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {
+            return await request.abort();
+          }
+          await request.continue();
+        } catch {
+          try { await request.abort(); } catch { /* Request may already be handled. */ }
+        }
+      })();
     });
     await page.setViewport({ width: 1365, height: 900, deviceScaleFactor: 1 });
     await page.goto(task.url, { waitUntil: "domcontentloaded", timeout: 20000 });
