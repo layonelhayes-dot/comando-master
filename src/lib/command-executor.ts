@@ -165,3 +165,54 @@ export async function listDailyAuditAlerts(project: string): Promise<{alerts: Ar
 }>}> {
   return invokeCommandCenter({ action: "alerts", project });
 }
+
+export type StingerDurableTask = {
+  id: string;
+  project: string;
+  title: string;
+  request: string;
+  state: "queued" | "planning" | "awaiting_confirmation" | "running" | "checkpointed" | "retry_wait" | "completed" | "failed" | "cancelled";
+  step: string;
+  checkpoint: Record<string, unknown>;
+  evidence: Record<string, unknown>;
+  attempts: number;
+  max_attempts: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Registra uma tarefa durável e idempotente, isolada por usuário e projeto. */
+export async function createStingerTask(project: string, request: string, idempotencyKey: string): Promise<{task: StingerDurableTask; reused: boolean}> {
+  return invokeCommandCenter({ action: "task-create", project, request, idempotencyKey });
+}
+/** Lista somente tarefas pertencentes ao usuário autenticado. */
+export async function listStingerTasks(project?: string): Promise<{tasks: StingerDurableTask[]}> {
+  return invokeCommandCenter({ action: "task-list", ...(project ? { project } : {}) });
+}
+/** Recupera uma tarefa própria pelo identificador. */
+export async function getStingerTask(taskId: string): Promise<{task: StingerDurableTask}> {
+  return invokeCommandCenter({ action: "task-get", taskId });
+}
+/** Reserva atomicamente uma tarefa própria para um worker autorizado. */
+export async function claimStingerTask(leaseSeconds = 120): Promise<{task: StingerDurableTask | null}> {
+  return invokeCommandCenter({ action: "task-claim", leaseSeconds });
+}
+/** Renova a reserva de uma tarefa ativa, limitada ao usuário autenticado. */
+export async function heartbeatStingerTask(taskId: string): Promise<{task: {id: string; state: string; lease_until: string}}> {
+  return invokeCommandCenter({ action: "task-heartbeat", taskId });
+}
+/** Persiste checkpoint sem permitir credenciais no payload. */
+export async function checkpointStingerTask(taskId: string, step: string, checkpoint: Record<string, unknown>): Promise<{task: StingerDurableTask}> {
+  return invokeCommandCenter({ action: "task-checkpoint", taskId, step, checkpoint });
+}
+/** Atualiza estado usando transição validada no servidor. */
+export async function transitionStingerTask(taskId: string, state: StingerDurableTask["state"]): Promise<{task: StingerDurableTask}> {
+  return invokeCommandCenter({ action: "task-transition", taskId, state });
+}
+/** Armazena memória técnica sanitizada, vinculada ao usuário e projeto. */
+export async function saveStingerProjectMemory(project: string, memoryKey: string, content: string, sourceTaskId?: string): Promise<{memory: {id: string; project: string; memory_key: string; content: string}}> {
+  return invokeCommandCenter({ action: "memory-upsert", project, memoryKey, content, ...(sourceTaskId ? { sourceTaskId } : {}) });
+}
+export async function listStingerProjectMemory(project: string): Promise<{memories: Array<{id: string; project: string; memory_key: string; content: string; updated_at: string}>}> {
+  return invokeCommandCenter({ action: "memory-list", project });
+}
