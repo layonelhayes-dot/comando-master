@@ -666,7 +666,7 @@ export function KsiApp() {
 
     try {
       const result = diabloActive
-        ? await converseWithChatGPT({ data: { message: request, context: (conversationContext + "\\n\\nMODO DIABLO: atue como agente especializado de análise crítica, procure falhas, contradições, riscos e pontos cegos. Seja rigoroso e objetivo.", project) } })
+        ? await converseWithChatGPT({ data: { message: request, context: conversationContext + "\n\nMODO DIABLO: atue como agente especializado de análise crítica, procure falhas, contradições, riscos e pontos cegos. Seja rigoroso e objetivo.", project } })
         : await converseWithStinger({ data: { message: request, context: conversationContext, project } });
       setMessages((m) => [...m, { role: "assistant", agent: diabloActive ? "DIABLO — ANÁLISE CRÍTICA" : "STINGER", text: result.reply }]);
       setDiabloActive(false);
