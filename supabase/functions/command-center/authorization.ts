@@ -1,5 +1,6 @@
 export type KsiMembership = {
   role?: unknown;
+  status?: unknown;
 };
 
 /**
@@ -8,5 +9,5 @@ export type KsiMembership = {
  * authorization inputs.
  */
 export function isKsiOwner(membership: KsiMembership | null | undefined): boolean {
-  return membership?.role === "owner";
+  return membership?.role === "owner" && membership?.status === "approved";
 }
