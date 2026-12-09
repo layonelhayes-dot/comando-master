@@ -72,6 +72,14 @@ describe("STINGER model API key intake", () => {
     expect(parsed?.sanitizedMessage).not.toContain(key);
   });
 
+  it("recognizes and redacts a labeled NVIDIA Nemotron API key", () => {
+    const key = "nvapi-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const parsed = extractIntegrationCredentials("NVIDIA_NEMOTRON_API_KEY=" + key);
+    expect(parsed?.provider).toBe("nvidia-nemotron");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
+
   it("does not mistake ordinary text for a provider key", () => {
     expect(extractIntegrationCredentials("Quero conectar o GitHub ao STINGER.")).toBeNull();
   });
@@ -117,6 +125,7 @@ describe("provider secret provisioning", () => {
     const entries = buildProviderSecretEntries({
       openai: "openai-secret",
       gemini: "gemini-secret",
+      "nvidia-nemotron": "nemotron-secret",
       github: "github-secret",
       tavily: "tavily-secret",
       vercel: "vercel-secret",
@@ -126,6 +135,7 @@ describe("provider secret provisioning", () => {
     expect(entries.map(({ name }) => name)).toEqual([
       "OPENAI_API_KEY",
       "GEMINI_API_KEY",
+      "NVIDIA_NEMOTRON_API_KEY",
       "COMMAND_CENTER_GITHUB_TOKEN",
       "TAVILY_API_KEY",
       "VERCEL_TOKEN",
@@ -246,6 +256,7 @@ describe("STINGER read-only provider health checks", () => {
   it.each([
     ["openai", "https://api.openai.com/v1/models", "Authorization"],
     ["gemini", "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", "x-goog-api-key"],
+    ["nvidia-nemotron", "https://integrate.api.nvidia.com/v1/models", "Authorization"],
     ["github", "https://api.github.com/user", "Authorization"],
     ["vercel", "https://api.vercel.com/v2/user", "Authorization"],
     ["render", "https://api.render.com/v1/services?limit=1", "Authorization"],
