@@ -202,6 +202,7 @@ describe("provider secret provisioning", () => {
     expect(buildDeploymentSecretEntries({
       openai: "openai-secret",
       gemini: "gemini-secret",
+      "nvidia-nemotron": "nemotron-control-plane-key",
       github: "github-control-plane-token",
       vercel: "vercel-admin-token",
       render: "render-admin-token",
