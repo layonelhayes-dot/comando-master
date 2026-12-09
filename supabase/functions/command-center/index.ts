@@ -709,12 +709,14 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
-  if (provider === "openai" || provider === "gemini" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
+  if (provider === "openai" || provider === "gemini" || provider === "nvidia-nemotron" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
     const input = rawCredentials as Record<string, unknown>;
     const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
-    const valid = provider === "openai"
-      ? /^sk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{20,500}$/.test(apiKey)
-      : provider === "gemini"
+    const valid = provider === "nvidia-nemotron"
+      ? /^nvapi-[A-Za-z0-9_-]{20,512}$/i.test(apiKey)
+      : provider === "openai"
+        ? /^sk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{20,500}$/.test(apiKey)
+        : provider === "gemini"
         ? /^AIza[0-9A-Za-z_-]{30,200}$/.test(apiKey)
         : provider === "github"
           ? /^(?:gh[pousr]_[A-Za-z0-9]{20,500}|github_pat_[A-Za-z0-9_]{20,500})$/.test(apiKey)
@@ -773,7 +775,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
-async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
+async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
   const item = await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
@@ -812,7 +814,7 @@ async function testProviderIntegration(
   projectValue: unknown,
   providerValue: unknown,
 ) {
-  const supported = ["openai", "gemini", "github", "vercel", "render"] as const;
+  const supported = ["openai", "gemini", "nvidia-nemotron", "github", "vercel", "render"] as const;
   if (typeof providerValue !== "string" || !supported.includes(providerValue as TestableApiProvider)) {
     throw new Error("Provedor inválido ou sem endpoint de verificação somente leitura.");
   }
@@ -1086,7 +1088,7 @@ async function configureExternalPlatformIntegration(
 
 async function listIntegrations(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
-  const providers:Array<"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","github","tavily","vercel","render","browserless"];
+  const providers:Array<"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","nvidia-nemotron","github","tavily","vercel","render","browserless"];
   const items = await Promise.all(providers.map(async provider => {
     if (provider === "supabase") return readIntegrationVaultObject(userId, project.key, provider);
     return await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
@@ -1094,6 +1096,7 @@ async function listIntegrations(userId: string, projectValue: unknown) {
   const serverProviders = new Set<string>([
     ...(Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
     ...(Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
+    ...(Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
     ...(Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") ? ["github"] : []),
     ...(Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
     ...(Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
