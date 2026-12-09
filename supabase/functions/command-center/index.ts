@@ -667,14 +667,14 @@ async function ensureIntegrationBucket(url: string, serviceKey: string) {
 
 type IntegrationVaultObject = {
   version:number;
-  provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless";
+  provider:"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
   encrypted_payload:string;
   encryption_iv:string;
   metadata:Record<string,unknown>;
   updated_at:string;
 };
 
-async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
+async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
   const path = provider === "supabase" ? `${userId}/${projectKey}.json` : `${userId}/${projectKey}.${provider}.json`;
