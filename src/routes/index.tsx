@@ -980,7 +980,7 @@ export function KsiApp() {
           <div className="settings-section-heading"><strong>CREDENCIAIS DESTE PROJETO</strong><span>{projectIntegrations.length} cadastrada(s)</span></div>
           {projectIntegrations.map((item) => <div className="connection-row" key={item.provider}>
             <span>{item.provider.toUpperCase()}<small style={{ display:"block", opacity:.7, fontSize:10 }}>{item.fields.join(" · ")} · atualizado {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
-            {(["openai", "gemini", "github", "vercel", "render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
+            {(["openai", "gemini", "nvidia-nemotron", "github", "vercel", "render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
               setIntegrationTestBusy(true);
               setIntegrationTestMessage("");
               try {
