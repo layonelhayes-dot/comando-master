@@ -24,7 +24,7 @@ export type StingerPluginDefinition = {
 export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   { id:"openai", name:"OpenAI", description:"Raciocínio principal e geração de imagens", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"gemini", name:"Google Gemini", description:"Modelo auxiliar e contingência", credentialProvider:"gemini", requiresConfirmation:"critical-actions-only", availability:"implemented" },
-  { id:"nvidia-nemotron", name:"NVIDIA Nemotron", description:"Credencial e teste de API preparados; inferência permanece desativada até validação e autorização", credentialProvider:"nvidia-nemotron", requiresConfirmation:"critical-actions-only", availability:"planned" },
+  { id:"nvidia-nemotron", name:"NVIDIA Nemotron 3 Ultra", description:"Inferência integrada ao roteamento STINGER como contingência e revisor técnico opcional; requer chave NVIDIA válida e ativação pelo owner", credentialProvider:"nvidia-nemotron", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"github", name:"GitHub", description:"Criar e consultar repositórios, ler arquivos, Pull Requests e CI", credentialProvider:"github", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"supabase", name:"Supabase", description:"Cofre criptografado e integração de projetos", credentialProvider:"supabase", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"image-generation", name:"Geração de imagens", description:"Criação de imagens no próprio chat usando OpenAI", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
