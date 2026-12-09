@@ -1,6 +1,7 @@
 export type StingerPluginId =
   | "openai"
   | "gemini"
+  | "nvidia-nemotron"
   | "github"
   | "supabase"
   | "image-generation"
@@ -15,7 +16,7 @@ export type StingerPluginDefinition = {
   id: StingerPluginId;
   name: string;
   description: string;
-  credentialProvider?: "openai" | "gemini" | "github" | "supabase" | "tavily" | "vercel" | "render" | "browserless";
+  credentialProvider?: "openai" | "gemini" | "nvidia-nemotron" | "github" | "supabase" | "tavily" | "vercel" | "render" | "browserless";
   requiresConfirmation: "never" | "critical-actions-only";
   availability: "implemented" | "planned";
 };
@@ -23,6 +24,7 @@ export type StingerPluginDefinition = {
 export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   { id:"openai", name:"OpenAI", description:"Raciocínio principal e geração de imagens", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"gemini", name:"Google Gemini", description:"Modelo auxiliar e contingência", credentialProvider:"gemini", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"nvidia-nemotron", name:"NVIDIA Nemotron", description:"Modelo de raciocínio candidato; conexão preparada, uso ainda desativado", credentialProvider:"nvidia-nemotron", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"github", name:"GitHub", description:"Criar e consultar repositórios, ler arquivos, Pull Requests e CI", credentialProvider:"github", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"supabase", name:"Supabase", description:"Cofre criptografado e integração de projetos", credentialProvider:"supabase", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"image-generation", name:"Geração de imagens", description:"Criação de imagens no próprio chat usando OpenAI", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
@@ -52,6 +54,7 @@ export const STINGER_PROVIDER_SETUP: Record<StingerCredentialProvider, {
   pasteFormat: string;
 }> = {
   openai: { name:"OpenAI", url:"https://platform.openai.com/api-keys", instruction:"Entre na sua conta, selecione Create new secret key e copie a chave.", pasteFormat:"OPENAI_API_KEY=sua_chave" },
+  "nvidia-nemotron": { name:"NVIDIA API Catalog", url:"https://build.nvidia.com/", instruction:"No catálogo NVIDIA, gere uma API key para o serviço Nemotron e copie-a. A KSI apenas guardará a chave; o modelo não será ativado automaticamente.", pasteFormat:"NVIDIA_NEMOTRON_API_KEY=sua_chave" },
   gemini: { name:"Google AI Studio", url:"https://aistudio.google.com/app/apikey", instruction:"Selecione Create API key, escolha um projeto e copie a chave.", pasteFormat:"GEMINI_API_KEY=sua_chave" },
   github: { name:"GitHub", url:"https://github.com/settings/personal-access-tokens/new", instruction:"Crie um fine-grained personal access token e conceda somente as permissões necessárias ao repositório.", pasteFormat:"GITHUB_TOKEN=seu_token" },
   supabase: { name:"Supabase", url:"https://supabase.com/dashboard/projects", instruction:"Abra o projeto, entre em Project Settings → API e copie a URL e as chaves necessárias. As credenciais Supabase são vinculadas ao projeto.", pasteFormat:"SUPABASE_URL=https://seu-projeto.supabase.co\nSUPABASE_PUBLISHABLE_KEY=sua_chave_publica\nSUPABASE_SECRET_KEY=sua_chave_secreta" },
@@ -64,6 +67,7 @@ export const STINGER_PROVIDER_SETUP: Record<StingerCredentialProvider, {
 export function detectStingerCredentialNeed(request: string): StingerCredentialProvider | null {
   const imageIntent = /\b(?:gerar|gere|criar|crie|produzir|produza|editar|edite|modificar|modifique|desenhar|desenhe|fazer|faça)\b[\s\S]{0,40}\b(?:imagem|ilustra[cç][aã]o|foto|arte)\b|\b(?:imagem|ilustra[cç][aã]o|foto)\b[\s\S]{0,40}\b(?:gerar|gere|criar|crie|produzir|produza|editar|edite|modificar|modifique|desenhar|desenhe|fazer|faça)\b/i;
   if (imageIntent.test(request)) return "openai";
+  if (/\b(?:nemotron|nvidia)\b/i.test(request) && /\b(?:usar|use|conectar|integrar|modelo|api|chave)\b/i.test(request)) return "nvidia-nemotron";
   if (/\bvercel\b/i.test(request) && /\b(?:deploy|projeto|projetos|hosped|dom[ií]nio|deployment|listar|consult)\b/i.test(request)) return "vercel";
   if (/\brender\b/i.test(request) && /\b(?:deploy|servi[cç]o|servi[cç]os|hosped|listar|consult|infraestrutura)\b/i.test(request)) return "render";
   if (/\b(?:github|reposit[oó]rio|pull request|workflow|branch|commit)\b/i.test(request)) return "github";
