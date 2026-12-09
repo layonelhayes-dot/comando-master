@@ -1,4 +1,4 @@
-export type TestableApiProvider = "openai" | "gemini" | "github" | "vercel" | "render";
+export type TestableApiProvider = "openai" | "gemini" | "nvidia-nemotron" | "github" | "vercel" | "render";
 
 export type ProviderHealthRequest = {
   url: string;
@@ -28,6 +28,11 @@ export function buildProviderHealthRequest(
       url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
       method: "GET",
       headers: { "x-goog-api-key": apiKey, Accept: "application/json" },
+    },
+    "nvidia-nemotron": {
+      url: "https://integrate.api.nvidia.com/v1/models",
+      method: "GET",
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
     },
     github: {
       url: "https://api.github.com/user",
