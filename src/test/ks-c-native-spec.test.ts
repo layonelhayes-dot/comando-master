@@ -59,15 +59,15 @@ describe("KS-C native specification security contract", () => {
 
   it("requires a nonempty title but accepts an omitted optional message", () => {
     const spec = validSpec();
-    delete spec.screens[0].message;
+    delete spec.screens[0]!.message;
     expect(validateKsiNativeSpec(spec)).toBe(true);
-    spec.screens[0].title = "";
+    spec.screens[0]!.title = "";
     expect(validateKsiNativeSpec(spec)).toBe(false);
   });
 
   it("rejects duplicate and malformed screen identifiers", () => {
     const spec = validSpec();
-    spec.screens[1].id = "home";
+    spec.screens[1]!.id = "home";
     expect(validateKsiNativeSpec(spec)).toBe(false);
   });
 
@@ -82,19 +82,19 @@ describe("KS-C native specification security contract", () => {
 
   it("rejects navigation to a missing screen", () => {
     const spec = validSpec();
-    spec.screens[0].actions = [{ label: "Abrir", type: "navigate", target: "missing" }];
+    spec.screens[0]!.actions = [{ label: "Abrir", type: "navigate", target: "missing" }];
     expect(validateKsiNativeSpec(spec)).toBe(false);
   });
 
   it("requires visible records for local record actions", () => {
     const spec = validSpec();
-    spec.screens[1].showRecords = false;
+    spec.screens[1]!.showRecords = false;
     expect(validateKsiNativeSpec(spec)).toBe(false);
   });
 
   it("requires form fields for save actions", () => {
     const spec = validSpec();
-    spec.screens[1].fields = [];
+    spec.screens[1]!.fields = [];
     expect(validateKsiNativeSpec(spec)).toBe(false);
   });
 
