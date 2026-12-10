@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
+import { KSI_BRAND_SUBTITLE, KSI_ECOSYSTEM_DESCRIPTION, STINGER_ROLE_LABEL } from "@/lib/ksi-architecture";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
@@ -728,7 +729,7 @@ export function KsiApp() {
           <img src={ksiLogo} alt="Logo oficial KSI" style={{ width: 54, height: 54, objectFit: "contain", flex: "0 0 54px", filter: "drop-shadow(0 0 9px rgba(0,255,102,.28))" }} />
           <div className="brand-lockup" aria-label="KSI — Kinetic Solutions Interface">
             <div className="brand-wordmark">KS<span>I</span></div>
-            <div className="brand-subtitle">KINETIC SOLUTIONS INTERFACE <span>//</span> MULTI-AGENT ORCHESTRATOR</div>
+            <div className="brand-subtitle" title={KSI_ECOSYSTEM_DESCRIPTION}>{KSI_BRAND_SUBTITLE} <span>//</span> KSI ECOSYSTEM</div>
           </div>
           <div className="online"><span className="online-dot"/><span>SISTEMA ONLINE</span></div>
         </div>
@@ -759,9 +760,9 @@ export function KsiApp() {
       </section>}
 
 
-      <section className="agent-layer" aria-label="Rede de agentes">
+      <section className="agent-layer" aria-label="Recursos do ecossistema KSI operados pelo STINGER" data-operator={STINGER_ROLE_LABEL}>
         {nodes.map((n) => <button key={n.id} className={`agent-hit agent-${n.id.toLowerCase()} ${activeAgents.includes(n.id) ? "is-active" : ""}`} aria-label={n.label}>{nodeIcon(n.id)}</button>)}
-        <button className={`confirm-button ${planReady ? "ready" : ""} ${approved ? "approved" : ""}`} title="Revisar o plano e confirmar explicitamente a execução" aria-label="Confirmar execução planejada" disabled={!planReady || isExecuting} onClick={async () => {
+        <button className={`confirm-button ${planReady ? "ready" : ""} ${approved ? "approved" : ""}`} title="STINGER · Revisar o plano e confirmar explicitamente a execução" aria-label="STINGER: confirmar execução planejada" disabled={!planReady || isExecuting} onClick={async () => {
           if (!pendingRequest.trim()) return;
           setApproved(false);
           setPlanReady(false);
