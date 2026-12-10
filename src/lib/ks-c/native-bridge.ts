@@ -33,7 +33,8 @@ const pendingHostCalls = new Map<string, { resolve: (value: unknown) => void; re
 let hostSequence = 0;
 let listenerInstalled = false;
 const ALLOWED_HOST_METHODS = new Set(["device.info", "network.status", "storage.set", "storage.get", "file.write", "file.read", "camera.permission", "camera.capture", "notification.schedule"]);
-const MAX_HOST_MESSAGE_BYTES = 160_000;
+const MAX_ANDROID_HOST_MESSAGE_BYTES = 160_000;
+const MAX_TAURI_HOST_MESSAGE_BYTES = 1_000_000;
 const MAX_PENDING_HOST_CALLS = 64;
 
 function handleHostMessage(event: KsiHostMessageEvent): void {
@@ -84,8 +85,11 @@ export function callKsiHost<T>(method: string, args: Record<string, unknown> = {
   let payload: string;
   try {
     payload = JSON.stringify({ id, method, args } satisfies KsiHostRequest);
-    if (new TextEncoder().encode(payload).byteLength > MAX_HOST_MESSAGE_BYTES) {
-      return Promise.reject(new Error("KSI Android host request exceeds the message size limit."));
+    const maxMessageBytes = window.KSIHost?.platform === "windows-tauri"
+      ? MAX_TAURI_HOST_MESSAGE_BYTES
+      : MAX_ANDROID_HOST_MESSAGE_BYTES;
+    if (new TextEncoder().encode(payload).byteLength > maxMessageBytes) {
+      return Promise.reject(new Error("KSI native host request exceeds the message size limit."));
     }
   } catch {
     return Promise.reject(new Error("KSI Android host request could not be serialized."));
