@@ -113,8 +113,26 @@ function validResults(results: readonly TestResult[]) {
   return { items, errors };
 }
 
+function deduplicateTestResults(items: readonly ValidTestResult[]) {
+  const seen = new Set<string>();
+  const unique: ValidTestResult[] = [];
+  const errors: string[] = [];
+  for (const item of items) {
+    if (seen.has(item.testId)) {
+      errors.push(`Duplicate test result identity: ${item.testId}`);
+      continue;
+    }
+    seen.add(item.testId);
+    unique.push(item);
+  }
+  return { items: unique, errors };
+}
+
 export function summarizeTestResults(results: readonly TestResult[]) {
-  const { items, errors } = validResults(results);
+  const validated = validResults(results);
+  const deduplicated = deduplicateTestResults(validated.items);
+  const items = deduplicated.items;
+  const errors = [...validated.errors, ...deduplicated.errors];
   const passed = items.filter((item) => item.status === "passed").length;
   const failed = items.filter((item) => item.status === "failed").length;
   const skipped = items.filter((item) => item.status === "skipped").length;
@@ -127,7 +145,8 @@ export function summarizeTestResults(results: readonly TestResult[]) {
 }
 
 export function groupRegressionFailures(results: readonly TestResult[]) {
-  const { items } = validResults(results);
+  const validated = validResults(results);
+  const { items } = deduplicateTestResults(validated.items);
   const groups = new Map<string, string[]>();
   for (const item of items) {
     if (item.status !== "failed") continue;
