@@ -100,16 +100,18 @@ describe("KS-C native specification security contract", () => {
 
   it("rejects boolean values masquerading as field lengths", () => {
     const spec = validSpec();
-    spec.screens[1].fields[0].maxLength = true;
+    const field = spec.screens[1]!.fields![0]! as unknown as Record<string, unknown>;
+    field["maxLength"] = true;
     expect(validateKsiNativeSpec(spec)).toBe(false);
   });
 
   it("rejects duplicate field ids and unknown action properties", () => {
     const fields = validSpec();
-    fields.screens[1].fields.push({ id: "nome", label: "Outro" });
+    fields.screens[1]!.fields!.push({ id: "nome", label: "Outro" });
     expect(validateKsiNativeSpec(fields)).toBe(false);
     const action = validSpec();
-    (action.screens[0].actions[0] as Record<string, unknown>).code = "unexpected";
+    const firstAction = action.screens[0]!.actions![0]! as unknown as Record<string, unknown>;
+    firstAction["code"] = "unexpected";
     expect(validateKsiNativeSpec(action)).toBe(false);
   });
 });

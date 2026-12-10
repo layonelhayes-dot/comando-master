@@ -63,6 +63,13 @@ jobs:
         run: |
           node --check scripts/daily-audit.mjs
           node --check scripts/daily-audit-status.mjs
+      - name: Type-check free-first specialist modules
+        run: >-
+          npx tsc --noEmit --strict --target ES2022 --module ESNext
+          --moduleResolution Bundler --lib ES2022,DOM --types vitest/globals,node
+          --skipLibCheck src/lib/specialists/*.ts src/lib/stinger-plugin-registry.ts
+          src/lib/stinger-capability-contracts.ts src/test/ks-*.test.ts
+          src/test/specialist-*.test.ts src/test/stinger-specialist-discovery.test.ts
       - name: Run automated tests
         run: npm test
       - name: Run KS-C native specification tests
