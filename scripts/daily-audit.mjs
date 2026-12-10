@@ -2,16 +2,17 @@ const OWNER = "layonelhayes-dot";
 const COMMAND_REPO = "comando-master";
 const REPOSITORIES = ["comando-master", "Controle", "molde-master", "pdv-loja-paqueta"];
 const GH_TOKEN = process.env.AUDIT_GITHUB_TOKEN;
+const GH_WRITE_TOKEN = process.env.GITHUB_TOKEN;
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 
-if (!GH_TOKEN || !OPENAI_API_KEY) throw new Error("Configure AUDIT_GITHUB_TOKEN e OPENAI_API_KEY nos secrets do GitHub.");
+if (!GH_TOKEN || !OPENAI_API_KEY || !GH_WRITE_TOKEN) throw new Error("Configure AUDIT_GITHUB_TOKEN, GITHUB_TOKEN e OPENAI_API_KEY para executar a auditoria.");
 
-async function github(path, options = {}) {
+async function github(path, options = {}, token = GH_TOKEN) {
   const response = await fetch(`https://api.github.com${path}`, {
     ...options,
     headers: {
       Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${GH_TOKEN}`,
+      Authorization: `Bearer ${token}`,
       "X-GitHub-Api-Version": "2022-11-28",
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
@@ -157,7 +158,7 @@ async function publishAlert(result) {
       await github(`/repos/${OWNER}/${COMMAND_REPO}/issues/${existing.number}`, {
         method: "PATCH",
         body: JSON.stringify({ state: "closed", state_reason: "completed", body: (existing.body || "") + "\n\n**Resolvido:** auditoria de ${new Date().toISOString()} não encontrou mais erros neste repositório." }),
-      });
+      }, GH_WRITE_TOKEN);
     }
     console.log(`${result.repository}: no errors`);
     return;
@@ -188,7 +189,7 @@ async function publishAlert(result) {
     await github(`/repos/${OWNER}/${COMMAND_REPO}/issues/${existing.number}`, {
       method: "PATCH",
       body: JSON.stringify({ title: `[Auditoria automática] ${result.repository} — ${result.findings.length} erro(s)`, body }),
-    });
+    }, GH_WRITE_TOKEN);
   } else {
     await github(`/repos/${OWNER}/${COMMAND_REPO}/issues`, {
       method: "POST",
@@ -196,7 +197,7 @@ async function publishAlert(result) {
         title: `[Auditoria automática] ${result.repository} — ${result.findings.length} erro(s)`,
         body,
       }),
-    });
+    }, GH_WRITE_TOKEN);
   }
 }
 
