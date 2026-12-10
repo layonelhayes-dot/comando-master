@@ -38,6 +38,7 @@ export async function getKsiNetworkStatus() {
 
 export async function requestKsiCameraPermission() {
   if (!isKscNative()) return { camera: "prompt" };
+  if (isKsiHostAvailable()) return callKsiHost<{ camera: string }>("camera.permission");
   if (isKsiIos()) {
     const current = await Camera.checkPermissions();
     if (current.camera === "granted") return { camera: "granted" };
@@ -129,6 +130,14 @@ export async function scheduleKsiNotification(title: string, body: string, at = 
     window.setTimeout(() => new Notification(title.slice(0, 100), { body: body.slice(0, 500) }), Math.max(0, at.getTime() - Date.now()));
     return { id };
   }
+  if (isKsiHostAvailable()) {
+    return callKsiHost<{ id: number }>("notification.schedule", {
+      id,
+      title: title.slice(0, 100),
+      body: body.slice(0, 500),
+      at: at.getTime(),
+    });
+  }
   if (isKsiIos()) {
     const current = await LocalNotifications.checkPermissions();
     const permission = current.display === "granted" ? current : await LocalNotifications.requestPermissions();
@@ -145,6 +154,7 @@ export async function scheduleKsiNotification(title: string, body: string, at = 
 /** Opens the native camera and returns a base64 JPEG thumbnail. */
 export async function captureKsiPhoto() {
   if (!isKscNative()) throw new Error("A captura de foto KSIC requer um aplicativo nativo.");
+  if (isKsiHostAvailable()) return callKsiHost<{ data: string; format: "jpeg" }>("camera.capture");
   if (isKsiIos()) {
     const permission = await Camera.requestPermissions({ permissions: ["camera"] });
     if (permission.camera !== "granted") throw new Error("Permissão de câmera não concedida.");
