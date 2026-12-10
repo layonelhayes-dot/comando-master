@@ -18,6 +18,7 @@
 - STINGER browser automation accepts HTTPS only, rejects private/reserved hostnames and IP literals, and checks DNS answers for each browser request before allowing it. This is defense in depth, not a complete DNS-rebinding guarantee: production Browserless execution still needs network-level egress restrictions that block private, loopback, link-local and metadata ranges.
 - Request bodies, archive extraction, generated files, browser actions and diagnostic logs have explicit size/type limits; provider secrets are redacted before diagnostic logs are returned.
 - GitHub Actions checkout, Node, Java and artifact actions were upgraded to Node 24-compatible major releases; setup-node automatic package caching is disabled in these workflows.
+- Gitleaks scans the full Git history. Its only exceptions are five individually fingerprinted synthetic test fixtures in two redaction/credential-parser test files; current versions also carry inline `gitleaks:allow` markers. No production paths or secret-scanning rules are broadly excluded.
 - Provider credentials are intercepted and redacted before chat persistence or model calls; storing them in the project vault requires an explicit confirmation prompt. Critical external side effects require explicit owner confirmation. STINGER repository execution additionally requires a server-issued, single-use approval bound to the authenticated owner, exact repository, branch, request text and execution context; approvals expire after five minutes and are consumed server-side before execution. The approval ledger is service-role-only and protected by RLS.
 
 ## Repository and supply-chain exposure
@@ -26,7 +27,7 @@
 - Blocking npm audits now cover the application runtime dependency graph. The Android wrapper's current npm audit reports one high-severity `tar` advisory in the `@capacitor/cli` development/build dependency. The CI exception accepts it only when the lockfile confirms that `tar` is dev-only and the runtime dependency audit is clean; any additional vulnerability or movement into production dependencies fails CI. This is a temporary build-tool supply-chain exception, not a claim that the vulnerable package itself is patched.
 
 ## Supabase findings and external control
-- The four tables reported by the Supabase RLS linter without policies are not client-accessible: `anon` and `authenticated` have no table privileges; `service_role` has the required backend privileges. Keep them service-only.
+- The five service-only tables reported by the Supabase RLS linter without policies are not client-accessible: `anon` and `authenticated` have no table privileges; `service_role` has the required backend privileges. Keep them service-only.
 - Supabase Auth leaked-password protection is still disabled. Supabase documents this feature as available on Pro plans and above; the linked organization is currently on the Free plan. Enabling it therefore requires an owner-approved plan upgrade, then turning on the control in Auth password-security settings. No plan change or billing action was taken. This remains an explicit release prerequisite.
 
 ## Required before production
