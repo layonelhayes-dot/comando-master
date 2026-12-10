@@ -9,7 +9,7 @@
 ## Enforced controls
 - KSI access requires an authenticated Supabase user whose server-side membership is both `role = owner` and `status = approved`. UI and Edge Function checks use the same rule; email and editable user metadata are not authorization inputs.
 - The Command Center verifies the Supabase user token and owner membership before buffering large JSON/file request bodies or invoking privileged integrations.
-- RLS is enabled on all KSI public data tables. Browser-facing membership/chat tables have owner-scoped policies. STINGER tasks, project memory, access requests and signup rate-limit records have no client grants and remain service-role-only; missing RLS policies on these four tables are intentional deny-by-privilege, not public access.
+- RLS is enabled on all KSI public data tables. Browser-facing membership/chat tables have owner-scoped policies. STINGER tasks, project memory, access requests, signup rate-limit records and one-time operation approvals have no client grants and remain service-role-only; missing RLS policies on these five tables are intentional deny-by-privilege, not public access.
 - Private integration credentials remain in the private vault and server-side Edge Function secrets; the client uses only a publishable Supabase key.
 - Supabase integration URLs are allowlisted to exact 20-character project references on `*.supabase.co` or `*.supabase.in`; credentials, custom ports, paths, query strings and deceptive suffixes are rejected before any server-side request.
 - The Android WebMessageListener is restricted to the bundled localhost origin and main frame; native bridge methods are allowlisted and input-bounded.
