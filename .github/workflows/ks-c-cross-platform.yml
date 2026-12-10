@@ -39,8 +39,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ks-c-cross-platform-${{ github.run_id }}
-  cancel-in-progress: false
+  group: ks-c-cross-platform-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ios:
