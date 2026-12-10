@@ -16,6 +16,14 @@ describe("KS-N", () => {
     }
   });
 
+  it("rejects malformed DNS names and invalid hostname labels", () => {
+    for (const url of [
+      "https://bad..example.com", "https://-bad.example.com", "https://bad-.example.com",
+      "https://bad_label.example.com", "https://a".concat("x".repeat(64), ".com"),
+    ]) expect(validateIntegrationEndpoint(url).valid).toBe(false);
+    expect(validateIntegrationEndpoint("https://api.example.com").valid).toBe(true);
+  });
+
   it("rejects reserved IPv4 ranges and non-global IPv6 literals", () => {
     for (const url of [
       "https://0.1.2.3", "https://100.64.0.1", "https://169.254.10.20",
