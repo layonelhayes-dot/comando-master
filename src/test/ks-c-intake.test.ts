@@ -64,6 +64,7 @@ describe("KS-C immutable source intake", () => {
     const result = createKsiSourceProjectPlan(validRequest, ["ks-c/app.json"]);
     expect(result.valid).toBe(true);
     expect(result.plan?.stages).toContain("compile-android-template");
+    expect(result.plan?.stages).toContain("verify-artifact-and-source-provenance");
     expect(createKsiSourceProjectPlan({ ...validRequest, target: "ios" }, ["ks-c/app.json"]).valid).toBe(false);
   });
 });
