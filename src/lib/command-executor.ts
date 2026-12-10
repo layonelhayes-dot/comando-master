@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
+import { getCommandCenterFailure } from "@/lib/stinger-response-guard";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 
 type Project = string;
@@ -49,9 +50,8 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
       }
       throw new Error(redactSensitiveValues(detail || error.message || "Não foi possível acessar a Edge Function do Supabase."));
     }
-    if (data && typeof data === "object" && "error" in data) {
-      throw new Error(redactSensitiveValues(String((data as {error: unknown}).error)));
-    }
+    const responseFailure = getCommandCenterFailure(data);
+    if (responseFailure) throw new Error(redactSensitiveValues(responseFailure));
     operation = transitionStingerOperation(operation, "validating", new Date().toISOString());
     publishStingerOperation(operation);
     operation = transitionStingerOperation(operation, "completed", new Date().toISOString());
@@ -110,10 +110,10 @@ export type GitHubPullRequestChecks = {
 export async function getGitHubPullRequestChecks(project:string,pullRequestNumber:number):Promise<GitHubPullRequestChecks> {
   return invokeCommandCenter({action:"github-pr-checks",project,pullRequestNumber});
 }
-export async function repairGitHubPullRequest(project:string,pullRequestNumber:number):Promise<{
+export async function repairGitHubPullRequest(project:string,pullRequestNumber:number,confirmedCritical:true):Promise<{
   success:boolean;pullRequestNumber:number;url:string;branch:string;commitSha:string;summary:string;changedFiles:string[];note:string;
 }> {
-  return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber,confirmedCritical:true});
+  return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber,confirmedCritical});
 }
 export async function generateKsiNativeSpec(appName:string,request:string):Promise<{
   summary:string;limitations:string[];appSpec:string;screenCount:number;

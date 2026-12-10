@@ -1,5 +1,6 @@
 import { getKsiLocalValue, setKsiLocalValue } from "@/lib/ksi-core/native";
 import { supabase } from "@/integrations/supabase/client";
+import { isValidKsiProjectKey } from "@/lib/ksi-project-key";
 
 export type KsiMessage = { role: "user" | "assistant"; text: string; agent?: string };
 export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string; attachments: string[]; pendingSetupRequest?: string };
@@ -49,12 +50,12 @@ function normalizeSnapshot(value: unknown): KsiSnapshot | null {
   if ((raw.version !== 1 && raw.version !== 2) || typeof raw.updatedAt !== "string" ||
       !Number.isFinite(Date.parse(raw.updatedAt))) return null;
   const mode = raw.mode === "Conversar" || raw.mode === "Analisar" ? raw.mode : "Criar";
-  const project = typeof raw.project === "string" ? raw.project.slice(0, 205) : "layonelhayes-dot/comando-master";
+  const project = isValidKsiProjectKey(raw.project) ? raw.project : "layonelhayes-dot/comando-master";
   const messages = normalizeMessages(raw.messages, MAX_MESSAGES, MAX_MESSAGE_LENGTH);
   const projectSessions: Record<string, KsiProjectSession> = {};
   if (raw.projectSessions && typeof raw.projectSessions === "object" && !Array.isArray(raw.projectSessions)) {
     const entries = Object.entries(raw.projectSessions as Record<string, unknown>)
-      .filter(([key]) => key.length <= 205 && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(key))
+      .filter(([key]) => isValidKsiProjectKey(key))
       .slice(-MAX_HISTORY_PROJECTS);
     for (const [key, sessionValue] of entries) {
       if (!sessionValue || typeof sessionValue !== "object" || Array.isArray(sessionValue)) continue;
