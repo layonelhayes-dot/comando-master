@@ -59,7 +59,7 @@ describe("KS-S", () => {
         "const result = eval(userInput);",
         "element.dangerouslySetInnerHTML = value;",
         "server.rejectUnauthorized = false;",
-      ].join("\\n"),
+      ].join("\n"),
     }]);
     expect(report.status).toBe("executed");
     expect(report.scanner).toBe("ksi-static-heuristics");
