@@ -40,11 +40,8 @@ fn atomic_write(path: &PathBuf, contents: &[u8]) -> Result<(), String> {
     fs::write(&temp, contents)
         .map_err(|_| "KSI could not write local application data.".to_string())?;
     if path.exists() {
-        let backup = path.with_extension("ksi-backup");
-        if backup.exists() {
-            fs::remove_file(&backup)
-                .map_err(|_| "KSI could not rotate local application data.".to_string())?;
-        }
+        let file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("local-data");
+        let backup = path.with_file_name(format!(".ksi-backup-{}-{}-{}", file_name, std::process::id(), stamp));
         fs::rename(path, &backup)
             .map_err(|_| "KSI could not prepare a safe local data update.".to_string())?;
         if fs::rename(&temp, path).is_err() {
