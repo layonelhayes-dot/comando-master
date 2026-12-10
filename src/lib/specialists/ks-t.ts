@@ -5,7 +5,8 @@ export type TechnologyCandidate = Readonly<{
 export type TechnologyEvaluation = Readonly<{
   id: string; name: string; score: number; monthlyCostCents: number;
   confidence: "high" | "medium" | "low"; criteria: Readonly<Record<string, number>>;
-  errors: readonly string[]; valid: boolean;
+  screeningDecision: "shortlist" | "needs-review" | "reject" | "insufficient-data";
+  decisionReasons: readonly string[]; errors: readonly string[]; valid: boolean;
 }>;
 
 const MAX_CANDIDATES = 500;
@@ -25,6 +26,7 @@ export function evaluateTechnology(item: TechnologyCandidate): TechnologyEvaluat
     return {
       id: "", name: "", score: 0, monthlyCostCents: 0, confidence: "low",
       criteria: { compatibility: 0, licenseClarity: 0, maintenance: 0, security: 0, platformFit: 0 },
+      screeningDecision: "insufficient-data", decisionReasons: ["Candidate payload is not an object."],
       errors: ["Technology candidate must be an object."], valid: false,
     };
   }
@@ -53,10 +55,31 @@ export function evaluateTechnology(item: TechnologyCandidate): TechnologyEvaluat
   const confidence: TechnologyEvaluation["confidence"] = !valid || evidenceCount === 0
     ? "low"
     : evidenceCount >= 2 && criteria.licenseClarity >= 3 && criteria.security >= 3 ? "high" : "medium";
+  const decisionReasons: string[] = [];
+  let screeningDecision: TechnologyEvaluation["screeningDecision"];
+  if (!valid) {
+    screeningDecision = "insufficient-data";
+    decisionReasons.push("Candidate data or evidence is incomplete or invalid.");
+  } else if (criteria.security < 2) {
+    screeningDecision = "reject";
+    decisionReasons.push("Security score is below the minimum screening threshold.");
+  } else if (criteria.licenseClarity < 2) {
+    screeningDecision = "reject";
+    decisionReasons.push("License clarity is below the minimum screening threshold.");
+  } else if (confidence !== "high") {
+    screeningDecision = "needs-review";
+    decisionReasons.push("Evidence is not sufficient for a high-confidence shortlist.");
+  } else if (score >= 80) {
+    screeningDecision = "shortlist";
+    decisionReasons.push("Provided scores and evidence meet the shortlist screening threshold.");
+  } else {
+    screeningDecision = "needs-review";
+    decisionReasons.push("Overall score is below the shortlist threshold.");
+  }
   return {
     id: id.slice(0, MAX_ID_LENGTH), name: name.slice(0, MAX_NAME_LENGTH), score,
     monthlyCostCents: valid ? cost as number : 0,
-    confidence, criteria, errors, valid,
+    confidence, criteria, screeningDecision, decisionReasons, errors, valid,
   };
 }
 
