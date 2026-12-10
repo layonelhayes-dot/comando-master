@@ -11,6 +11,11 @@ describe("local specialist dispatcher",()=>{
     await expect(invokeSpecialistLocalOperation("ks-bt","shell",{command:"rm -rf /"})).resolves.toMatchObject({ok:false});
     await expect(invokeSpecialistLocalOperation("ks-i","aggregate",null)).resolves.toMatchObject({ok:false});
   });
+  it("routes KS-S source scanning through the local dispatcher",async()=>{
+    await expect(invokeSpecialistLocalOperation("ks-s","scan-sources",{
+      files:[{path:"src/app.ts",content:"const value = eval(input);"}],
+    })).resolves.toMatchObject({ok:true,data:{scanner:"ksi-static-heuristics",status:"executed",filesScanned:1}});
+  });
   it("keeps KS-V operations integrity-only and restore preflight-only",async()=>{
     await expect(invokeSpecialistLocalOperation("ks-v","restore-preflight",{items:[]})).resolves.toMatchObject({ok:true,data:{valid:true,requiresOwnerApproval:true}});
   });
