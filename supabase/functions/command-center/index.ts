@@ -1746,7 +1746,7 @@ Deno.serve(async (req) => {
       const branch = typeof body.branch === "string" ? body.branch : "";
       const context = typeof body.context === "string" ? body.context : "";
       const approvalId = typeof body.approvalId === "string" ? body.approvalId : "";
-      if (!approvalId || !/^[0-9a-f-]{36}$/i.test(approvalId) || !request.trim() || context.length > 120_000) {
+      if (!approvalId || !/^[0-9a-f-]{36}$/i.test(approvalId) || !request.trim() || request.length > 40_000 || context.length > 24_000) {
         return json({ error: "A execução exige uma aprovação válida e vinculada à solicitação e ao contexto." }, 409);
       }
       const requestDigest = await createOperationRequestDigest(project, branch, request, context);
@@ -1780,8 +1780,102 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (consumeError) return json({ error: "Não foi possível consumir a aprovação de execução." }, 503);
       if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
+
+      const taskStartedAt = new Date().toISOString();
+      const taskTitle = request.trim().replace(/\\s+/g, " ").slice(0, 160) || "Execução STINGER";
+      const { data: task, error: taskInsertError } = await membershipClient
+        .from("stinger_tasks")
+        .insert({
+          user_id: user.id,
+          project,
+          title: taskTitle,
+          request,
+          context,
+          state: "running",
+          step: "stinger-execution",
+          attempts: 1,
+          max_attempts: 3,
+          idempotency_key: approvalId,
+          lease_until: new Date(Date.now() + 10 * 60_000).toISOString(),
+          checkpoint: {
+            stage: "execution-started",
+            approvalId,
+            requestDigest,
+            branch,
+            startedAt: taskStartedAt,
+          },
+          evidence: { approvalConsumedAt: taskStartedAt },
+        })
+        .select("id")
+        .single();
+      if (taskInsertError || !task) {
+        console.error("[command-center] Não foi possível registrar a tarefa persistente do STINGER.");
+        return json({ error: "Não foi possível registrar a execução no histórico persistente do STINGER. A solicitação não foi executada; solicite uma nova aprovação." }, 503);
+      }
+
       const gemini = await readProviderApiKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      return json(await execute(body.project, body.request, {github: githubToken, gemini, openai, nemotron}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
+      try {
+        const result = await execute(
+          body.project,
+          body.request,
+          {github: githubToken, gemini, openai, nemotron},
+          context,
+          branch || undefined,
+        );
+        const completedAt = new Date().toISOString();
+        const { error: taskCompleteError } = await membershipClient
+          .from("stinger_tasks")
+          .update({
+            state: "completed",
+            step: "completed",
+            lease_until: null,
+            updated_at: completedAt,
+            checkpoint: {
+              stage: "completed",
+              approvalId,
+              requestDigest,
+              branch,
+              completedAt,
+            },
+            evidence: {
+              commitSha: result.commitSha,
+              pullRequestUrl: result.pullRequestUrl,
+              pullRequestNumber: result.pullRequestNumber,
+              changedFiles: result.changedFiles,
+              completedAt,
+            },
+          })
+          .eq("id", task.id)
+          .eq("user_id", user.id);
+        if (taskCompleteError) {
+          console.warn("[command-center] STINGER execution completed but task history finalization needs reconciliation.");
+        }
+        return json({ ...result, taskId: task.id });
+      } catch (executionError) {
+        const failedAt = new Date().toISOString();
+        const { error: taskFailureError } = await membershipClient
+          .from("stinger_tasks")
+          .update({
+            state: "failed",
+            step: "execution-failed",
+            lease_until: null,
+            updated_at: failedAt,
+            checkpoint: {
+              stage: "failed",
+              approvalId,
+              requestDigest,
+              branch,
+              failedAt,
+            },
+            evidence: { failureCode: "stinger_execution_failed", failedAt },
+          })
+          .eq("id", task.id)
+          .eq("user_id", user.id);
+        if (taskFailureError) {
+          console.error("[command-center] STINGER execution failed and task history finalization also failed.");
+        }
+        throw executionError;
+      }
     }
     return json({error: "Ação desconhecida."}, 400);
   } catch (error) {
