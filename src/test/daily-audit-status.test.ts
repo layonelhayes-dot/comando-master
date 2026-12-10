@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAuditFailureResult, classifyAuditCoverage } from "../../scripts/daily-audit-status.mjs";
+import { buildAuditFailureResult, classifyAuditCoverage, getConfiguredAuditProviders } from "../../scripts/daily-audit-status.mjs";
 
 describe("daily audit coverage classification", () => {
   it("does not call an empty scan a successful audit", () => {
@@ -21,6 +21,15 @@ describe("daily audit coverage classification", () => {
       status: "completed",
       reason: null,
     });
+  });
+
+  it("uses OpenAI, Gemini, then Nemotron as the deterministic audit fallback order", () => {
+    expect(getConfiguredAuditProviders({ openai: "key", gemini: "key", nemotron: "key" }))
+      .toEqual(["openai", "gemini", "nemotron"]);
+    expect(getConfiguredAuditProviders({ openai: "", gemini: "key", nemotron: "key" }))
+      .toEqual(["gemini", "nemotron"]);
+    expect(getConfiguredAuditProviders({ openai: "", gemini: "", nemotron: "" }))
+      .toEqual([]);
   });
 
   it("represents provider/API failures as audit failures, not code findings", () => {
