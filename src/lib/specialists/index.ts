@@ -35,7 +35,8 @@ function requiredArray<T>(value:unknown,label:string):T[]{if(!Array.isArray(valu
 export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:string,input:unknown):Promise<LocalOperationResult>{
   try{
     if(!getSpecialist(id))throw new Error("Unknown specialist.");
-    if(id==="ks-db" || id==="ks-f") throw new Error(`${id.toUpperCase()} está em desenvolvimento e permanece desativado até a liberação explícita de recursos e infraestrutura.`);\n    const data=inputRecord(input); let result:unknown;
+    if(id==="ks-db" || id==="ks-f") throw new Error(`${id.toUpperCase()} está em desenvolvimento e permanece desativado até a liberação explícita de recursos e infraestrutura.`);
+    const data=inputRecord(input); let result:unknown;
     switch(id){
       case "ks-bt":
         if(operation==="create-test-plan")result=KSBt.createTestPlan(String(data.name??""),requiredArray<KSBt.TestCase>(data.cases,"cases"));
