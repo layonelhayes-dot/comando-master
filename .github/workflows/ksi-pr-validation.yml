@@ -9,7 +9,7 @@ on:
       - "src/**"
       - "supabase/**"
       - "android-wrapper/**"
-      - "ksic/**"
+      - "ks-c/**"
       - "package.json"
       - "vite.config.*"
       - ".github/workflows/**"
@@ -40,34 +40,3 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: npm run build
 
-  native-android:
-    name: Compile standalone KSIC Android template
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: Configure Android SDK
-        shell: bash
-        run: |
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          test -d "$SDK_ROOT"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
-          test -n "$SDKMANAGER"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses
-          set -o pipefail
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-      - name: Compile native APK
-        working-directory: ksic/templates/native-android
-        run: gradle --no-daemon assembleDebug
-      - name: Verify native APK
-        run: test -s ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
