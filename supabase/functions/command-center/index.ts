@@ -11,7 +11,7 @@ import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./ht
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { buildNemotronPayload, extractNemotronContent, NEMOTRON_CHAT_COMPLETIONS_URL } from "./nemotron-provider.ts";
 import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
-import { runWithProviderFallback } from "./provider-routing.ts";
+import { runStingerProviderChain } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
@@ -154,17 +154,13 @@ async function askStingerModel(
   maxTokens = 3500,
   jsonMode = false,
 ): Promise<string> {
-  const primary = keys.openai ? () => askStingerModel(keys, system, user, maxTokens, jsonMode) : null;
-  const geminiFallback = keys.gemini ? () => askGeminiModel(keys.gemini, system, user, maxTokens, jsonMode) : null;
-  try {
-    return await runWithProviderFallback(primary, geminiFallback, () => {
-      console.warn("[command-center] OpenAI indisponível; usando Gemini como provedor de contingência.");
-    });
-  } catch (primaryError) {
-    if (!keys.nemotron) throw primaryError;
-    console.warn("[command-center] OpenAI/Gemini indisponíveis; usando NVIDIA Nemotron como contingência.");
-    return runNemotron(keys.nemotron, system, user, Math.min(maxTokens, 8192), jsonMode);
-  }
+  return runStingerProviderChain({
+    openai: keys.openai ? () => askOpenAI(keys.openai, system, user, maxTokens, jsonMode) : null,
+    gemini: keys.gemini ? () => askGeminiModel(keys.gemini, system, user, maxTokens, jsonMode) : null,
+    nemotron: keys.nemotron ? () => runNemotron(keys.nemotron, system, user, Math.min(maxTokens, 8192), jsonMode) : null,
+  }, provider => {
+    console.warn(`[command-center] Provedor principal indisponível; acionando ${provider} como contingência.`);
+  });
 }
 
 /** Gemini is a supporting reviewer, not a hard dependency of the STINGER core. */
