@@ -32,7 +32,7 @@
 
 ## Required before production
 - Enable leaked-password protection and verify password policy in Supabase Auth.
-- Signed package manifests and artifact hashes verified before install/update.
+- CI now emits unsigned JSON provenance manifests and SHA-256 hashes for Android APK/AAB, native Android APK, iOS XCArchive and Windows MSI. Signing those manifests and verifying them before install/update remain release requirements.
 - Per-app storage namespaces and explicit grants with revocation.
 - Release signing via protected CI secrets.
 - Audit events that avoid recording private user content.
