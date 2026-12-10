@@ -1,0 +1,16 @@
+const PROVIDER_COST_ACTIONS = new Set([
+  "analyze",
+  "analyze-image",
+  "browser-plan",
+  "chat",
+  "chat-openai",
+  "edit-image",
+  "generate-image",
+  "integration-test-provider",
+  "web-search",
+]);
+
+/** Provider-backed actions may consume external credits or API quota. */
+export function requiresProviderCostConsent(action: unknown): boolean {
+  return typeof action === "string" && PROVIDER_COST_ACTIONS.has(action);
+}
