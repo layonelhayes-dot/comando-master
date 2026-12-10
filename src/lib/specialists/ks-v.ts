@@ -31,13 +31,20 @@ function validateFiles(files: readonly VaultFile[]): string[] {
     const pathKey = file.path.normalize("NFC").toLowerCase();
     if (paths.has(pathKey)) errors.push("Duplicate or case-colliding file path in integrity manifest.");
     paths.add(pathKey);
+    if (file.content.length > MAX_FILE_BYTES) {
+      errors.push(`Vault file exceeds 2 MiB: ${file.path}`);
+      continue;
+    }
     const bytes = new TextEncoder().encode(file.content).length;
-    if (bytes > MAX_FILE_BYTES) errors.push(`Vault file exceeds 2 MiB: ${file.path}`);
-    totalBytes += bytes;
-    if (totalBytes > MAX_TOTAL_BYTES) {
+    if (bytes > MAX_FILE_BYTES) {
+      errors.push(`Vault file exceeds 2 MiB: ${file.path}`);
+      continue;
+    }
+    if (totalBytes + bytes > MAX_TOTAL_BYTES) {
       errors.push("Vault input exceeds 10 MiB.");
       break;
     }
+    totalBytes += bytes;
   }
   return errors;
 }
@@ -48,8 +55,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export async function sha256Hex(value: string): Promise<string> {
   if (typeof value !== "string") throw new Error("SHA-256 input must be text.");
+  if (value.length > MAX_FILE_BYTES) throw new Error("SHA-256 input exceeds the 2 MiB limit.");
+  const bytes = new TextEncoder().encode(value);
+  if (bytes.length > MAX_FILE_BYTES) throw new Error("SHA-256 input exceeds the 2 MiB limit.");
   if (!globalThis.crypto?.subtle) throw new Error("Web Crypto SHA-256 is unavailable in this runtime.");
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -124,6 +134,7 @@ export function validateRestorePlan(items: readonly {
     return { valid: false, items: [], errors: ["Restore plan must contain at most 1000 items."], requiresOwnerApproval: true };
   }
   const targets = new Set<string>();
+  const normalizedItems: Array<{ sourcePath: string; targetPath: string; expectedHash: string; actualHash: string; action: "preflight-only" }> = [];
   for (const item of items) {
     if (!isRecord(item)) {
       errors.push("Unsafe or malformed restore item.");
@@ -142,13 +153,16 @@ export function validateRestorePlan(items: readonly {
     const targetKey = targetPath.normalize("NFC").toLowerCase();
     if (targets.has(targetKey)) errors.push("Duplicate or case-colliding restore target.");
     targets.add(targetKey);
-    if (!/^[a-f0-9]{64}$/i.test(expectedHash) || expectedHash !== actualHash) {
+    if (!/^[a-f0-9]{64}$/i.test(expectedHash) || !/^[a-f0-9]{64}$/i.test(actualHash)
+      || expectedHash.toLowerCase() !== actualHash.toLowerCase()) {
       errors.push(`Restore hash mismatch: ${targetPath}`);
+      continue;
     }
+    normalizedItems.push({ sourcePath, targetPath, expectedHash: expectedHash.toLowerCase(), actualHash: actualHash.toLowerCase(), action: "preflight-only" });
   }
   return {
     valid: errors.length === 0,
-    items: items.map((item) => ({ ...item, action: "preflight-only" as const })),
+    items: normalizedItems,
     errors,
     requiresOwnerApproval: true,
   };
