@@ -8,6 +8,6 @@ describe("STINGER specialist discovery", () => {
     expect(getStingerSpecialist("ks-db" as never)).toBeNull();
   });
   it("does not grant external execution permission by discovery", () => {
-    for (const item of listStingerSpecialists()) expect(item.requiresOwnerApproval).toBe(true);
+    expect(getStingerSpecialist("ks-i")?.approvalPolicy).toBe("none");\n    expect(getStingerSpecialist("ks-t")?.approvalPolicy).toBe("external-integration-only");\n    expect(getStingerSpecialist("ks-n")?.approvalPolicy).toBe("connection-or-write");
   });
 });
