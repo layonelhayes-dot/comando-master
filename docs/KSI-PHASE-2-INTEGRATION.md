@@ -63,13 +63,13 @@ Foram preservados elementos exclusivos e compatíveis: catálogo de plugins, tes
 
 ## Validação
 
-A validação de código e empacotamento está em andamento no GitHub Actions para o SHA mais recente da branch. O Security Scan já concluiu com sucesso em commits recentes; os workflows de validação e KS-C precisam terminar no SHA final antes de declarar aprovação.
+A validação de código e empacotamento está em andamento no GitHub Actions para o SHA mais recente da branch. O Security Scan concluiu com sucesso em vários commits, incluindo o commit da linha de lockfiles; os workflows de validação e KS-C precisam terminar no SHA final antes de declarar aprovação. A PR Draft #43 está aberta para revisão: https://github.com/layonelhayes-dot/comando-master/pull/43.
 
 A presença de uma execução verde comprova apenas os comandos realizados naquele runner e SHA. Não comprova instalação física, assinatura, credenciais de produção, operação contínua ou segurança absoluta.
 
 ## Pendências técnicas que continuam bloqueadas
 
-1. Gerar e versionar um lockfile npm raiz completo. O repositório tem `bun.lock`, mas ele não contém as dependências Capacitor declaradas atualmente em `package.json`; não foi substituído por um lockfile incompleto. Até a regeneração online e validação, a instalação raiz ainda não é plenamente reprodutível.
+1. **Concluído na branch:** gerados e versionados `package-lock.json` na raiz, `android-wrapper/package-lock.json` e `desktop-wrapper/package-lock.json` com npm 10.9.9. Os três foram validados por `npm ci --ignore-scripts`; os workflows agora usam `npm ci` e o `bun.lock` obsoleto foi removido. Falta concluir a validação integral no SHA final com esses lockfiles.
 2. Executar os testes em runners isolados para projetos externos (KS-BT) e implementar adaptador de build genérico seguro do KS-C.
 3. Implementar armazenamento protegido, assinatura e recuperação real no KS-V.
 4. Integrar coleta persistente de métricas no KS-I.
