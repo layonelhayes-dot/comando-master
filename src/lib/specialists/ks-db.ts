@@ -64,8 +64,9 @@ export function validateTableDefinition(table: TableDefinition) {
   if (!Array.isArray(table.columns) || table.columns.length < 1 || table.columns.length > MAX_COLUMNS) {
     return { valid: false, errors: [...errors, `A table must contain between 1 and ${MAX_COLUMNS} columns.`] };
   }
-  const names = table.columns.map((column) => column && typeof column === "object" ? column.name : undefined);
-  if (new Set(names).size !== names.length) errors.push("Column names must be unique.");
+  const names = table.columns.map((column) => column && typeof column === "object" && typeof column.name === "string"
+    ? column.name.normalize("NFC").toLowerCase() : undefined);
+  if (new Set(names).size !== names.length) errors.push("Column names must be unique across case and Unicode normalization.");
   for (const column of table.columns) {
     if (!column || typeof column !== "object" || Array.isArray(column)) { errors.push("Column definition must be an object."); continue; }
     if (!validateDatabaseIdentifier(column.name)) errors.push("Invalid column name.");
