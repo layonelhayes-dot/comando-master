@@ -1688,11 +1688,12 @@ Deno.serve(async (req) => {
       const project = typeof body.project === "string" ? body.project.trim() : "";
       const request = typeof body.request === "string" ? body.request : "";
       const branch = typeof body.branch === "string" ? body.branch : "";
+      const context = typeof body.context === "string" ? body.context : "";
       const approvalId = typeof body.approvalId === "string" ? body.approvalId : "";
-      if (!approvalId || !/^[0-9a-f-]{36}$/i.test(approvalId) || !request.trim()) {
-        return json({ error: "A execução exige uma aprovação válida e vinculada à solicitação." }, 409);
+      if (!approvalId || !/^[0-9a-f-]{36}$/i.test(approvalId) || !request.trim() || context.length > 120_000) {
+        return json({ error: "A execução exige uma aprovação válida e vinculada à solicitação e ao contexto." }, 409);
       }
-      const requestDigest = await createOperationRequestDigest(project, branch, request);
+      const requestDigest = await createOperationRequestDigest(project, branch, request, context);
       const now = new Date().toISOString();
       const { data: approval, error: approvalLookupError } = await membershipClient
         .from("ksi_operation_approvals")
