@@ -26,6 +26,12 @@ describe("STINGER critical operation policy", () => {
     expect(hasCriticalConfirmation("repair-pr", true)).toBe(true);
   });
 
+  it("requires owner confirmation before storing integration credentials", () => {
+    expect(requiresCriticalConfirmation("integration-save")).toBe(true);
+    expect(hasCriticalConfirmation("integration-save", false)).toBe(false);
+    expect(hasCriticalConfirmation("integration-save", true)).toBe(true);
+  });
+
   it("binds an approval digest to the exact project, branch, request and execution context", async () => {
     const digest = await createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files");
     expect(digest).toMatch(/^[0-9a-f]{64}$/);
