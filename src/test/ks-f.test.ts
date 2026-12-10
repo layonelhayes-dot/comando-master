@@ -42,7 +42,7 @@ describe("KS-F", () => {
   it("bounds commit plans and rejects malformed file content", () => {
     expect(() => createCommitPlan({ message: "x", branch: "main", files: [{ path: "a.ts", content: { code: true } as never }] })).toThrow(/invalid path or content/i);
     expect(() => createCommitPlan({ message: "x", branch: "main", files: [{ path: "a.ts", content: "x" }], maxFiles: 51 })).toThrow(/hard maximum/i);
-    expect(() => createCommitPlan({ message: "x", branch: "main", files: [{ path: "a.ts", content: "x".repeat(1_000_001) }] })).toThrow(/1,000,000/);
+    expect(() => createCommitPlan({ message: "x", branch: "main", files: [{ path: "a.ts", content: "x".repeat(1_000_001) }] })).toThrow(/1000000/);
     expect(() => createCommitPlan({ message: "x", branch: "main", files: [
       { path: "src/A.ts", content: "a" }, { path: "src/a.ts", content: "b" },
     ] })).toThrow(/duplicate/i);
