@@ -142,6 +142,14 @@ jobs:
       - name: Generate Windows installer icons
         working-directory: desktop-wrapper
         run: npx tauri icon ../branding/ksi-logo.svg --output src-tauri/icons
+      - name: Bundle Windows app for native host tests
+        working-directory: desktop-wrapper
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run desktop:bundle
+      - name: Test Windows native host safety and persistence
+        run: cargo test --manifest-path desktop-wrapper/src-tauri/Cargo.toml
       - name: Build Windows MSI
         working-directory: desktop-wrapper
         env:
