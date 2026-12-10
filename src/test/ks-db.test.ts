@@ -63,6 +63,14 @@ describe("KS-DB", () => {
       readOnly: true, requiresOwnerApproval: true,
     } as never, { permissions: ["database:read"], ownerApproved: true })).toBe(false);
     expect(canRunDatabasePlan({
+      dialect: "postgres", sql: "DELETE FROM customers", params: [],
+      readOnly: true, requiresOwnerApproval: false,
+    } as never, { permissions: ["database:read"], ownerApproved: false })).toBe(false);
+    expect(canRunDatabasePlan({
+      dialect: "postgres", sql: "SELECT 1; DELETE FROM customers", params: [],
+      readOnly: true, requiresOwnerApproval: false,
+    } as never, { permissions: ["database:read"], ownerApproved: false })).toBe(false);
+    expect(canRunDatabasePlan({
       dialect: "postgres", sql: "SELECT 1", params: Array.from({ length: 229 }, () => 1),
       readOnly: true, requiresOwnerApproval: false,
     } as never, { permissions: ["database:read"], ownerApproved: false })).toBe(false);
