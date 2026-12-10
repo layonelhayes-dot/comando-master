@@ -10,6 +10,7 @@ on:
       - "android-wrapper/**"
       - "src/**"
       - "ks-c/**"
+      - "package-lock.json"
       - "scripts/**"
       - "docs/KS-C-ROADMAP.md"
       - ".github/workflows/ks-c-cross-platform.yml"
@@ -21,6 +22,7 @@ on:
       - "android-wrapper/**"
       - "src/**"
       - "ks-c/**"
+      - "package-lock.json"
       - "scripts/**"
       - ".github/workflows/ks-c-cross-platform.yml"
   workflow_dispatch:
