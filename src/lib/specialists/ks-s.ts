@@ -63,8 +63,9 @@ export function inspectSecurityEvidence(items: readonly SecurityEvidence[]) {
   if (items.length > MAX_ITEMS) throw new Error("Security evidence exceeds 500 entries.");
   const safe = items.flatMap((raw) => {
     if (!raw || typeof raw !== "object") return [];
-    if (typeof raw.id !== "string" || !raw.id.trim()
-      || typeof raw.source !== "string" || !raw.source.trim()
+    if (typeof raw.id !== "string" || !raw.id.trim() || raw.id.length > 128
+      || typeof raw.source !== "string" || !raw.source.trim() || raw.source.length > 128
+      || typeof raw.summary !== "string"
       || !["inspected", "executed", "not-run"].includes(raw.status)) return [];
     return [{
       id: raw.id.trim().slice(0, 128),
@@ -115,7 +116,7 @@ const STATIC_RULES: readonly {
 
 function isSafeSourcePath(path: unknown): path is string {
   if (typeof path !== "string" || !path.trim() || path.length > 240 || /[\x00-\x1f\x7f]/.test(path)) return false;
-  return !path.startsWith("/") && !path.includes("\\")
+  return !path.startsWith("/") && !path.startsWith("\\\\") && !/^[A-Za-z]:/.test(path) && !path.includes("\\")
     && path.split("/").every((part) => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
 }
 
