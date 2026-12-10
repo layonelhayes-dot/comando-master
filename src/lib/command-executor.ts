@@ -170,7 +170,9 @@ export async function analyzeProjectIdea({ data }: { data: RequestData }): Promi
 export async function requestStingerOperationApproval(input: {
   project: string;
   request: string;
+  context?: string;
   branch?: string;
+  confirmedCritical: true;
 }): Promise<{ approvalId: string; expiresAt: string }> {
   return invokeCommandCenter({ action: "operation-approval-issue", ...input });
 }
