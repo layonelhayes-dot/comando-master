@@ -21,6 +21,118 @@ export function createBoxMesh(width: number, height: number, depth: number): Mes
   };
 }
 
+
+function validatePrimitiveDimensions(values: Record<string, number>, minimum = 0.000001) {
+  for (const [name, value] of Object.entries(values)) {
+    if (!Number.isFinite(value) || value < minimum || value > 10_000) {
+      throw new Error(`${name} must be finite and between ${minimum} and 10000.`);
+    }
+  }
+}
+
+function validateSegments(segments: number, min = 3, max = 128) {
+  if (!Number.isInteger(segments) || segments < min || segments > max) {
+    throw new Error(`segments must be an integer between ${min} and ${max}.`);
+  }
+}
+
+/** Generates a UV sphere with bounded tessellation and no duplicated pole vertices. */
+export function createSphereMesh(radius: number, segments = 24, rings = 12): Mesh {
+  validatePrimitiveDimensions({ radius });
+  validateSegments(segments);
+  if (!Number.isInteger(rings) || rings < 3 || rings > 64) {
+    throw new Error("rings must be an integer between 3 and 64.");
+  }
+  const vertices: [number, number, number][] = [[0, radius, 0]];
+  for (let ring = 1; ring < rings; ring++) {
+    const theta = Math.PI * ring / rings;
+    for (let segment = 0; segment < segments; segment++) {
+      const phi = 2 * Math.PI * segment / segments;
+      vertices.push([
+        radius * Math.sin(theta) * Math.cos(phi),
+        radius * Math.cos(theta),
+        radius * Math.sin(theta) * Math.sin(phi),
+      ]);
+    }
+  }
+  const southPole = vertices.length;
+  vertices.push([0, -radius, 0]);
+  const faces: [number, number, number][] = [];
+  for (let segment = 0; segment < segments; segment++) {
+    const next = (segment + 1) % segments;
+    faces.push([0, 1 + next, 1 + segment]);
+  }
+  for (let ring = 0; ring < rings - 2; ring++) {
+    const current = 1 + ring * segments;
+    const nextRing = current + segments;
+    for (let segment = 0; segment < segments; segment++) {
+      const next = (segment + 1) % segments;
+      const a = current + segment, b = current + next;
+      const c = nextRing + next, d = nextRing + segment;
+      faces.push([a, b, c], [a, c, d]);
+    }
+  }
+  const lastRing = 1 + (rings - 2) * segments;
+  for (let segment = 0; segment < segments; segment++) {
+    const next = (segment + 1) % segments;
+    faces.push([lastRing + segment, lastRing + next, southPole]);
+  }
+  const mesh = { vertices, faces };
+  assertMesh(mesh);
+  return mesh;
+}
+
+/** Generates a capped cylinder with bounded radial tessellation. */
+export function createCylinderMesh(radius: number, height: number, segments = 32): Mesh {
+  validatePrimitiveDimensions({ radius, height });
+  validateSegments(segments);
+  const vertices: [number, number, number][] = [];
+  for (const y of [-height / 2, height / 2]) {
+    for (let segment = 0; segment < segments; segment++) {
+      const angle = 2 * Math.PI * segment / segments;
+      vertices.push([radius * Math.cos(angle), y, radius * Math.sin(angle)]);
+    }
+  }
+  const bottomCenter = vertices.length;
+  vertices.push([0, -height / 2, 0]);
+  const topCenter = vertices.length;
+  vertices.push([0, height / 2, 0]);
+  const faces: [number, number, number][] = [];
+  for (let segment = 0; segment < segments; segment++) {
+    const next = (segment + 1) % segments;
+    const bottom = segment, bottomNext = next;
+    const top = segments + segment, topNext = segments + next;
+    faces.push([bottom, bottomNext, topNext], [bottom, topNext, top]);
+    faces.push([bottomCenter, bottomNext, bottom], [topCenter, top, topNext]);
+  }
+  const mesh = { vertices, faces };
+  assertMesh(mesh);
+  return mesh;
+}
+
+/** Generates a cone with a triangulated base and bounded radial tessellation. */
+export function createConeMesh(radius: number, height: number, segments = 32): Mesh {
+  validatePrimitiveDimensions({ radius, height });
+  validateSegments(segments);
+  const vertices: [number, number, number][] = [];
+  for (let segment = 0; segment < segments; segment++) {
+    const angle = 2 * Math.PI * segment / segments;
+    vertices.push([radius * Math.cos(angle), -height / 2, radius * Math.sin(angle)]);
+  }
+  const apex = vertices.length;
+  vertices.push([0, height / 2, 0]);
+  const center = vertices.length;
+  vertices.push([0, -height / 2, 0]);
+  const faces: [number, number, number][] = [];
+  for (let segment = 0; segment < segments; segment++) {
+    const next = (segment + 1) % segments;
+    faces.push([segment, next, apex], [center, next, segment]);
+  }
+  const mesh = { vertices, faces };
+  assertMesh(mesh);
+  return mesh;
+}
+
 export function validateMesh(mesh: Mesh): string[] {
   if (!mesh || typeof mesh !== "object" || !Array.isArray(mesh.vertices) || !Array.isArray(mesh.faces)) {
     return ["Mesh must contain vertex and face arrays."];
