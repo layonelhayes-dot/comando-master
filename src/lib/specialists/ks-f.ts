@@ -53,8 +53,17 @@ function validateFileCollection(files: unknown, maxFiles: number, maxBytes: numb
     const key = pathKey(raw.path);
     if (paths.has(key)) errors.push("Repository contains duplicate, case-colliding or Unicode-equivalent paths.");
     paths.add(key);
+    if (raw.content.length > MAX_FILE_BYTES || totalBytes > maxBytes) {
+      errors.push(raw.content.length > MAX_FILE_BYTES
+        ? `Repository file exceeds ${MAX_FILE_BYTES} bytes.`
+        : `Repository payload exceeds ${maxBytes} bytes.`);
+      continue;
+    }
     const bytes = new TextEncoder().encode(raw.content).byteLength;
-    if (bytes > MAX_FILE_BYTES) errors.push(`Repository file exceeds ${MAX_FILE_BYTES} bytes.`);
+    if (bytes > MAX_FILE_BYTES) {
+      errors.push(`Repository file exceeds ${MAX_FILE_BYTES} bytes.`);
+      continue;
+    }
     totalBytes += bytes;
     if (totalBytes > maxBytes) errors.push(`Repository payload exceeds ${maxBytes} bytes.`);
     normalized.push({ path: raw.path, content: raw.content });
