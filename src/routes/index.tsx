@@ -862,7 +862,14 @@ export function KsiApp() {
               let pending = checks.checkRuns.length - completed.length;
               let repairSummary = "";
               for (let repairAttempt = 0; repairAttempt < 2 && failed > 0 && ((checks.annotations?.length ?? 0) > 0 || (checks.diagnostics?.length ?? 0) > 0); repairAttempt++) {
-                setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: `Falha de CI diagnosticada. Tentativa automática de correção ${repairAttempt + 1}/2 na mesma Pull Request; depois vou executar os checks novamente.` }]);
+                const approveRepair = window.confirm(
+                  `O CI da PR #${result.pullRequestNumber} falhou. Autoriza o STINGER a alterar arquivos na mesma branch da PR para tentar corrigir os erros diagnosticados (tentativa ${repairAttempt + 1}/2)?`
+                );
+                if (!approveRepair) {
+                  repairSummary += " Correção automática cancelada pelo proprietário; a PR permanece sem alterações adicionais.";
+                  break;
+                }
+                setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: `Correção autorizada pelo proprietário. Tentativa ${repairAttempt + 1}/2 na mesma Pull Request; depois vou executar os checks novamente.` }]);
                 const repair = await repairGitHubPullRequest(project, result.pullRequestNumber);
                 repairSummary += ` Tentativa ${repairAttempt + 1}: commit ${repair.commitSha.slice(0,7)} (${repair.changedFiles.join(", ")}).`;
                 checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
