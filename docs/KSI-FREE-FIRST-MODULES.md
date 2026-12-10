@@ -2,7 +2,7 @@
 
 ## Current implementation boundary
 
-All eight modules have deterministic TypeScript core operations and no mandatory paid provider:
+All eight modules have deterministic TypeScript core operations and no mandatory paid provider. Sensitive operations use module-specific approval policies; read-only analysis does not require approval for every invocation:
 - KS-BT: test plan validation, result summaries, regression grouping. Actual command execution remains with an explicitly approved runner.
 - KS-T: explainable technology scoring and reports. Research evidence must be supplied; no automatic installation or integration.
 - KS-3D: offline box mesh generation, mesh validation, OBJ and ASCII STL export.
