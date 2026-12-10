@@ -48,6 +48,16 @@ describe("KS-I", () => {
     expect(result.errors).toContain("Event success flag must be boolean.");
   });
 
+  it("rejects extreme durations and oversized timestamps before aggregation", () => {
+    const extreme = event({ id: "extreme", durationMs: Number.MAX_VALUE });
+    const result = aggregateOperationalMetrics([extreme]);
+    expect(result.eventCount).toBe(0);
+    expect(result.averageDurationMs).toBe(0);
+    expect(result.errors).toContain("Event duration must be a finite non-negative number.");
+    const longTimestamp = event({ id: "long-time", occurredAt: "2".repeat(65) });
+    expect(aggregateOperationalMetrics([longTimestamp]).eventCount).toBe(0);
+  });
+
   it("bounds batches to prevent unbounded aggregation work", () => {
     const batch = Array.from({ length: 10_001 }, (_, index) => event({ id: `event-${index}` }));
     const result = aggregateOperationalMetrics(batch);
