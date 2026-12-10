@@ -151,8 +151,8 @@ function isValidSqlPlan(plan: unknown): plan is SqlPlan {
     return false;
   }
   if (plan.sql.includes(";")) return false;
-  if (plan.readOnly) return plan.requiresOwnerApproval === false && /^\\s*SELECT\\b/i.test(plan.sql);
-  return plan.requiresOwnerApproval === true && /^\\s*(?:INSERT|UPDATE|DELETE)\\b/i.test(plan.sql);
+  if (plan.readOnly) return plan.requiresOwnerApproval === false && /^\s*SELECT\b/i.test(plan.sql);
+  return plan.requiresOwnerApproval === true && /^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(plan.sql);
 }
 export function canRunDatabasePlan(plan: SqlPlan, context: { permissions: readonly SpecialistPermission[]; ownerApproved: boolean }): boolean {
   if (!isValidSqlPlan(plan) || !isRecord(context) || !Array.isArray(context.permissions)
