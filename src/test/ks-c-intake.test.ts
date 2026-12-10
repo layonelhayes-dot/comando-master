@@ -13,6 +13,7 @@ const validRequest = {
 describe("KS-C immutable source intake", () => {
   it("detects supported source stacks from repository paths", () => {
     expect(detectKsiSourceStack(["package.json", "capacitor.config.ts"])).toBe("capacitor");
+    expect(detectKsiSourceStack(["capacitor.config.ts"])).toBe("unsupported");
     expect(detectKsiSourceStack(["package.json", "index.html", "vite.config.ts"])).toBe("web");
     expect(detectKsiSourceStack(["src-tauri/Cargo.toml", "src-tauri/tauri.conf.json"])).toBe("tauri");
     expect(detectKsiSourceStack(["ks-c/app.json"])).toBe("native-spec");
