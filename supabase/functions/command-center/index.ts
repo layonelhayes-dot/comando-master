@@ -1194,7 +1194,7 @@ Deno.serve(async (req) => {
       const request = typeof body.request === "string" ? body.request : "";
       const branch = typeof body.branch === "string" ? body.branch : "";
       if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(project) || !request.trim() ||
-          request.length > 40_000 || branch.length > 255 || /[\u0000-\u001f]/.test(branch)) {
+          request.length > 40_000 || branch.length > 255 || [...branch].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
         return json({ error: "Escopo de aprovação inválido." }, 400);
       }
       const approvalId = crypto.randomUUID();
