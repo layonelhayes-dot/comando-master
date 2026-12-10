@@ -51,6 +51,16 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 11. Reconciliar a branch de desenvolvimento com a `main` antes de qualquer merge.
 12. Atualizar documentação e auditorias para separar falhas operacionais de defeitos comprovados no produto.
 
+## Atualizações da consolidação em 2026-12-09
+
+- A PR #14 recebeu uma camada de contratos de capacidades e eventos locais de ciclo de vida do STINGER; transições inválidas e regressão de timestamp são rejeitadas.
+- A execução de alterações em repositórios agora exige confirmação explícita e aprovação de uso único, emitida pelo servidor e vinculada ao conteúdo integral da solicitação/contexto, projeto e branch. A aprovação é consumida atomicamente, expira em cinco minutos e não pode ser reutilizada.
+- A migration `20261210002549_ksi_operation_approval_ledger` foi aplicada ao projeto Supabase `yhesbpspjprmeuehxwyp`. Verificação SQL confirmou RLS ativo, acesso de leitura negado a `anon` e `authenticated`, e leitura disponível a `service_role`.
+- O Security Advisor continua reportando as tabelas de serviço sem políticas RLS como informativas; elas não possuem privilégios para clientes e permanecem restritas ao backend.
+- O alerta de proteção contra senhas vazadas permanece pendente por depender de plano/configuração Supabase.
+- A validação do commit `f51a8166` passou nos três jobs; alterações posteriores estão aguardando nova execução completa do CI. Security Scan no commit `558b997e` passou.
+- A Edge Function não foi implantada por esta etapa. O deploy continua vinculado à revisão e autorização de publicação da PR.
+
 ## Dependências de ação do proprietário
 
 Estas ações não podem ser executadas com segurança apenas por alteração de código:
