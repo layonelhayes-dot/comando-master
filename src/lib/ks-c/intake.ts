@@ -31,8 +31,10 @@ export function detectKsiSourceStack(paths: readonly string[]): KsiSourceStack {
   const files = new Set(paths);
   if (files.has("src-tauri/tauri.conf.json") && files.has("src-tauri/Cargo.toml")) return "tauri";
   if (files.has("ks-c/app.json") || files.has("app-spec.json")) return "native-spec";
-  if (files.has("capacitor.config.ts") || files.has("capacitor.config.json") ||
-      files.has("capacitor.config.js") || files.has("capacitor.config.mjs")) return "capacitor";
+  if (files.has("package.json") && (
+      files.has("capacitor.config.ts") || files.has("capacitor.config.json") ||
+      files.has("capacitor.config.js") || files.has("capacitor.config.mjs")
+  )) return "capacitor";
   if (files.has("package.json") &&
       (paths.some(path => /^vite\.config\.[^/]+$/.test(path)) ||
        paths.some(path => /^next\.config\.[^/]+$/.test(path)) ||
