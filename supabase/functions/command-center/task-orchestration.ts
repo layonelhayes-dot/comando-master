@@ -62,6 +62,8 @@ export function validateStingerCheckpoint(value: unknown): Record<string, unknow
   if (new TextEncoder().encode(serialized).byteLength > 32_000) throw new Error("Checkpoint excede o limite de 32 KB.");
 
   const forbiddenKey = /(?:api[_-]?key|secret|password|token|authorization|private[_-]?key|credential)/i;
+  const credentialValue = /(?:api[_-]?key|secret|password|token|authorization|credential)\s*[:=]\s*["']?[^\s,;]+/i;
+  const privateKey = /-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
   const stack: Array<{ value: unknown; depth: number }> = [{ value, depth: 0 }];
   let visited = 0;
   while (stack.length) {
@@ -69,7 +71,7 @@ export function validateStingerCheckpoint(value: unknown): Record<string, unknow
     visited++;
     if (visited > 5_000 || current.depth > 20) throw new Error("Checkpoint excede os limites de estrutura.");
     if (typeof current.value === "string") {
-      if (redactLogSecrets(current.value) !== current.value) {
+      if (redactLogSecrets(current.value) !== current.value || credentialValue.test(current.value) || privateKey.test(current.value)) {
         throw new Error("Checkpoint não pode armazenar valores com aparência de credenciais.");
       }
       continue;
