@@ -35,6 +35,14 @@ describe("KS-Ts", () => {
     expect(summarizeTreasury(oversized).errors).toContain("Treasury batch exceeds 10000 entries.");
   });
 
+  it("accepts only real ISO calendar dates and timestamps", () => {
+    expect(() => createTreasuryEntry({ id: "bad-date", kind: "expense", amountCents: 1, currency: "BRL", occurredAt: "2026-02-31" })).toThrow(/date/i);
+    expect(() => createTreasuryEntry({ id: "bad-time", kind: "expense", amountCents: 1, currency: "BRL", occurredAt: "2026-12-01T25:61:00Z" })).toThrow(/date/i);
+    expect(() => createTreasuryEntry({ id: "bad-format", kind: "expense", amountCents: 1, currency: "BRL", occurredAt: "12/01/2026" })).toThrow(/date/i);
+    expect(createTreasuryEntry({ id: "valid-time", kind: "expense", amountCents: 1, currency: "BRL", occurredAt: "2026-12-01T10:30:00-03:00" }).occurredAt)
+      .toBe("2026-12-01T10:30:00-03:00");
+  });
+
   it("rejects aggregate integer overflow and invalid budget inputs", () => {
     const summary = summarizeTreasury([
       { id: "a", kind: "revenue", amountCents: Number.MAX_SAFE_INTEGER, currency: "BRL", occurredAt: "2026-12-01" },
@@ -49,5 +57,7 @@ describe("KS-Ts", () => {
     expect(evaluateBudgetThreshold({ spentCents: 900, limitCents: 1000, warningPercent: 80 }))
       .toMatchObject({ status: "warning", remainingCents: 100 });
     expect(evaluateBudgetThreshold({ spentCents: 1, limitCents: 0 }).usagePercent).toBe(100);
+    expect(evaluateBudgetThreshold({ spentCents: 0, limitCents: 0 }).status).toBe("ok");
+    expect(evaluateBudgetThreshold({ spentCents: 1, limitCents: 0 }).status).toBe("exceeded");
   });
 });
