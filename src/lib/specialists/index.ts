@@ -79,11 +79,14 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         if(operation==="aggregate")result=KSI.aggregateOperationalMetrics(requiredArray<KSI.OperationalEvent>(data.events,"events"));
         else if(operation==="bottlenecks")result=KSI.detectOperationalBottlenecks(requiredArray<KSI.OperationalEvent>(data.events,"events"));
         else if(operation==="report")result=KSI.buildIntelligenceReport(requiredArray<KSI.OperationalEvent>(data.events,"events"));
+        else if(operation==="latency-distribution")result=KSI.summarizeLatencyDistribution(requiredArray<KSI.OperationalEvent>(data.events,"events"));
         else throw new Error("Unsupported KS-I operation."); break;
       case "ks-n":
         if(operation==="validate-endpoint")result=KSN.validateIntegrationEndpoint(String(data.url??""));
         else if(operation==="retry-delay")result=KSN.calculateRetryDelay(Number(data.attempt),data.baseMs===undefined?500:Number(data.baseMs),data.maxMs===undefined?30000:Number(data.maxMs));
         else if(operation==="can-invoke")result=KSN.canInvokeIntegration(data.integration as Parameters<typeof KSN.canInvokeIntegration>[0],data.context as Parameters<typeof KSN.canInvokeIntegration>[1]);
+        else if(operation==="validate-resolved-addresses")result=KSN.validateResolvedIntegrationAddresses(data.addresses);
+        else if(operation==="validate-redirect-chain")result=KSN.validateIntegrationRedirectChain(data.urls);
         else throw new Error("Unsupported KS-N operation."); break;
       case "ks-ts":
         if(operation==="create-entry")result=KSTs.createTreasuryEntry(data.entry as KSTs.TreasuryEntry);
