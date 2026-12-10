@@ -65,6 +65,7 @@ describe("STINGER generated file safety", () => {
   it("rejects provider tokens and private keys in generated content", () => {
     for (const secret of [
       "sk-proj-abcdefghijklmnopqrstuvwxyz123456",
+      "nvapi-" + "n".repeat(40),
       "AIza1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ",
       "github_pat_" + "a".repeat(40),
       "tvly-" + "a".repeat(30),
