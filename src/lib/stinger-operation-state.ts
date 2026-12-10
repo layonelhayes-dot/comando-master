@@ -20,6 +20,15 @@ export type StingerOperation = {
 };
 
 const TERMINAL_STAGES = new Set<StingerOperationStage>(["completed", "failed", "cancelled"]);
+const ALLOWED_TRANSITIONS: Record<StingerOperationStage, ReadonlySet<StingerOperationStage>> = {
+  accepted: new Set(["planning", "executing", "failed", "cancelled"]),
+  planning: new Set(["executing", "validating", "failed", "cancelled"]),
+  executing: new Set(["validating", "failed", "cancelled"]),
+  validating: new Set(["completed", "failed", "cancelled"]),
+  completed: new Set(),
+  failed: new Set(),
+  cancelled: new Set(),
+};
 
 export function isTerminalStingerOperation(operation: Pick<StingerOperation, "stage" | "status">): boolean {
   return TERMINAL_STAGES.has(operation.stage) || operation.status !== "running";
@@ -53,7 +62,12 @@ export function transitionStingerOperation(
   if (isTerminalStingerOperation(current)) {
     throw new Error("Cannot transition a terminal STINGER operation.");
   }
-  if (!Number.isFinite(Date.parse(now))) throw new Error("Operation timestamp is invalid.");
+  const nextTimestamp = Date.parse(now);
+  if (!Number.isFinite(nextTimestamp)) throw new Error("Operation timestamp is invalid.");
+  if (nextTimestamp < Date.parse(current.updatedAt)) throw new Error("Operation timestamps cannot move backwards.");
+  if (!ALLOWED_TRANSITIONS[current.stage].has(nextStage)) {
+    throw new Error("Invalid STINGER operation transition: " + current.stage + " -> " + nextStage + ".");
+  }
   if (nextStage === "failed" && !error?.trim()) {
     throw new Error("A failed operation must include a diagnostic error.");
   }
