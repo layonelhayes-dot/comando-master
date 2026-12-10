@@ -66,14 +66,14 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Pin npm to a stable release
-        run: npm install --global npm@10.9.4
+        run: npm install --global npm@10.9.9
 
       - name: Install application dependencies
-        run: npm install --no-fund --legacy-peer-deps
+        run: npm ci --no-fund --legacy-peer-deps
 
       - name: Install Capacitor dependencies
         working-directory: android-wrapper
-        run: npm install --no-fund
+        run: npm ci --no-fund --legacy-peer-deps
       - name: Audit application and Capacitor dependencies without mutating the dependency tree
         run: |
           npm audit --audit-level=high
