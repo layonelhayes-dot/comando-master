@@ -23,3 +23,11 @@ export function buildAuditFailureResult(repository, error) {
     error: error instanceof Error ? error.message : String(error),
   };
 }
+
+export function getConfiguredAuditProviders({ openai, gemini, nemotron }) {
+  return [
+    openai ? "openai" : null,
+    gemini ? "gemini" : null,
+    nemotron ? "nemotron" : null,
+  ].filter(Boolean);
+}
