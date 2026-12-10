@@ -19,6 +19,7 @@ type KsiHostRequest = { id: string; method: string; args: Record<string, unknown
 type KsiHostResponse = { id: string; ok: boolean; result?: unknown; error?: string };
 type KsiHostMessageEvent = { data: unknown };
 type KsiHostObject = {
+  platform?: string;
   postMessage(message: string): void;
   addEventListener(type: "message", listener: (event: KsiHostMessageEvent) => void): void;
   removeEventListener?(type: "message", listener: (event: KsiHostMessageEvent) => void): void;
@@ -62,6 +63,11 @@ export function isKsiHostAvailable(): boolean {
   return typeof window !== "undefined"
     && typeof window.KSIHost?.postMessage === "function"
     && typeof window.KSIHost?.addEventListener === "function";
+}
+
+/** True only for the Tauri v2 host adapter; Android keeps its Capacitor camera/notification plugins. */
+export function isKsiTauriHostAvailable(): boolean {
+  return isKsiHostAvailable() && window.KSIHost?.platform === "windows-tauri";
 }
 
 /** Sends a typed request over the independent KSI Android host transport. */
