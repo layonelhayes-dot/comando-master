@@ -60,7 +60,7 @@ jobs:
         run: npm install --no-fund
       - name: Audit iOS packaging dependencies without mutating the dependency tree
         run: |
-                    npm audit --audit-level=high
+          npm audit --audit-level=high
           npm audit --prefix android-wrapper --omit=dev --audit-level=high
           npm audit --prefix android-wrapper --json > "$RUNNER_TEMP/ksi-android-audit.json" || true
           node scripts/check-android-toolchain-audit.mjs "$RUNNER_TEMP/ksi-android-audit.json" android-wrapper/package-lock.json
@@ -162,7 +162,7 @@ jobs:
         run: npm install --no-fund
       - name: Remediate and audit Windows packaging dependencies
         run: |
-                    npm audit --audit-level=high
+          npm audit --audit-level=high
           npm audit --prefix desktop-wrapper --audit-level=high
       - name: Validate Supabase public configuration
         env:
