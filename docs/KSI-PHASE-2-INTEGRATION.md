@@ -63,36 +63,32 @@ Foram preservados elementos exclusivos e compatíveis: catálogo de plugins, tes
 
 ## Validação
 
-A validação de código e empacotamento está em andamento no GitHub Actions para o SHA mais recente da branch. O Security Scan concluiu com sucesso em vários commits, incluindo o commit da linha de lockfiles; os workflows de validação e KS-C precisam terminar no SHA final antes de declarar aprovação. A PR Draft #43 está aberta para revisão: https://github.com/layonelhayes-dot/comando-master/pull/43.
+No SHA validado `f9b8db32e76847e5c29cfe817b74a213b56c2555`, passaram 52 arquivos de teste e 344 testes; lint, type-check dos especialistas, testes da Edge Function, auditoria de dependências, scripts de auditoria e build web de produção. A compilação e verificação do template Android KS-C também passaram no workflow principal de validação. O build KSI Android gerou APK e AAB de debug, verificou metadados e publicou proveniência. O empacotamento multiplataforma gerou e verificou MSI Windows e archive iOS sem assinatura; ambos os artefatos e proveniências foram publicados. Security Scan passou. Um workflow standalone redundante do template Android permanece em execução; a mesma compilação já passou no workflow principal. A PR Draft #43 está aberta para revisão: https://github.com/layonelhayes-dot/comando-master/pull/43.
 
 A presença de uma execução verde comprova apenas os comandos realizados naquele runner e SHA. Não comprova instalação física, assinatura, credenciais de produção, operação contínua ou segurança absoluta.
 
 ## Pendências técnicas que continuam bloqueadas
 
-1. **Concluído na branch:** gerados e versionados `package-lock.json` na raiz, `android-wrapper/package-lock.json` e `desktop-wrapper/package-lock.json` com npm 10.9.9. Os três foram validados por `npm ci --ignore-scripts`; os workflows agora usam `npm ci` e o `bun.lock` obsoleto foi removido. Falta concluir a validação integral no SHA final com esses lockfiles.
+1. **Concluído:** gerados e versionados `package-lock.json` na raiz, `android-wrapper/package-lock.json` e `desktop-wrapper/package-lock.json` com npm 10.9.9. Os três foram validados por `npm ci --ignore-scripts`; os workflows usam `npm ci` e o `bun.lock` obsoleto foi removido.
 2. Executar os testes em runners isolados para projetos externos (KS-BT) e implementar adaptador de build genérico seguro do KS-C.
 3. Implementar armazenamento protegido, assinatura e recuperação real no KS-V.
 4. Integrar coleta persistente de métricas no KS-I.
 5. Implementar adaptador de rede do KS-N com validação DNS/socket/redirect no momento da conexão.
 6. Implementar drivers e autorização server-side de uso único para KS-DB e adaptador Git isolado com aprovação vinculada ao repositório, branch, SHA e diff para KS-F. Ambos permanecem desativados.
-7. Concluir reconciliação de toda a documentação e testar owner-only no servidor sem criar requisito de autorização por e-mail.
-8. Validar build/instalação em hardware real e configurar certificados/assinaturas por plataforma.
+7. Confirmar no Supabase que o único registro em `ksi_members` com `role='owner'` e `status='approved'` pertence ao UUID imutável da conta do proprietário. O runtime autoriza por UUID/role/status, não por allowlist de e-mail; o login ainda usa Supabase Auth.
+8. Ampliar o ledger de aprovação de uso único para outras ações críticas (como reparo de PR, dispatch e alterações de integrações). Hoje a execução STINGER usa aprovação server-issued vinculada à solicitação; outras ações críticas ainda usam a confirmação booleana do cliente e precisam de hardening antes de automação de alto risco.
+9. Validar build/instalação em hardware real e configurar certificados/assinaturas por plataforma.
 
 ## Ações reservadas ao proprietário
 
 - Fornecer ou configurar secrets de provedores somente nos cofres apropriados.
 - Confirmar permissões de GitHub App/Actions quando necessárias.
+- Verificar o vínculo owner por UUID no Supabase, sem criar autorização por e-mail.
 - Fornecer certificados e perfis de assinatura para Android/iOS/Windows.
 - Executar testes físicos nos dispositivos e aprovar resultados.
 - Revisar e aprovar qualquer PR/merge, release, deploy ou ativação de infraestrutura.
 
 ## Critério de encerramento da Fase 2
 
-A fase só pode ser declarada concluída após:
-- linha de integração reconciliada, sem sobreposições não resolvidas;
-- testes unitários, de contrato, Edge Function, lint, type-check e builds aplicáveis concluídos no SHA final;
-- workflows sem correções automáticas de dependências;
-- módulos KS-DB e KS-F comprovadamente bloqueados;
-- relatório de evidências e lista de dependências do proprietário atualizados;
-- PR de integração em Draft aberta para revisão, sem merge.
+A parte autônoma da Fase 2 está concluída: linha de integração reconciliada, testes e builds aplicáveis aprovados, workflows sem correções automáticas, KS-DB/KS-F bloqueados, relatório atualizado e PR de integração Draft aberta. As validações físicas, identidade owner no Supabase, certificados, assinatura e aprovação de merge permanecem ações do proprietário; não foram simuladas nem executadas.
 
