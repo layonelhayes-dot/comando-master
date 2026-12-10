@@ -2,26 +2,27 @@ import { describe, expect, it } from "vitest";
 import { buildSecurityReport, inspectSecurityEvidence, normalizeSecurityFindings, redactSecurityText } from "../lib/specialists/ks-s";
 
 describe("KS-S", () => {
-  it("redacts multiple common credential formats", () => {
+  it("redacts multiple common credential formats without storing literal credential samples", () => {
     const secrets = [
-      "ghp_12345678901234567890",
-      "glpat-12345678901234567890",
-      "nvapi-12345678901234567890",
-      "sk-test_12345678901234567890",
-      "xoxb-1234567890-1234567890",
-      "AKIA1234567890ABCDEF",
+      ["ghp_", "12345678901234567890"].join(""),
+      ["glpat-", "12345678901234567890"].join(""),
+      ["nvapi-", "12345678901234567890"].join(""),
+      ["sk-test_", "12345678901234567890"].join(""),
+      ["xoxb-", "1234567890", "-", "1234567890"].join(""),
+      ["AKIA", "1234567890ABCDEF"].join(""),
     ];
     const output = redactSecurityText(secrets.join(" "));
     for (const secret of secrets) expect(output).not.toContain(secret);
   });
 
   it("normalizes findings without exposing matched secret values", () => {
+    const secret = ["ghp_", "12345678901234567890"].join("");
     const result = normalizeSecurityFindings([{
       id: "s1", source: "secret-scan", severity: "critical",
-      message: "Token ghp_12345678901234567890 found",
-      evidence: "ghp_12345678901234567890",
+      message: `Token ${secret} found`,
+      evidence: secret,
     }]);
-    expect(JSON.stringify(result)).not.toContain("ghp_12345678901234567890");
+    expect(JSON.stringify(result)).not.toContain(secret);
     expect(result[0].severity).toBe("critical");
   });
 
