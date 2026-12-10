@@ -174,3 +174,34 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("KSI desktop runtime failed to start");
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_component_rejects_traversal_and_path_separators() {
+        assert!(safe_component("snapshot.v1", 120));
+        assert!(safe_component("ksi-file_01.json", 100));
+        assert!(!safe_component("../secrets", 120));
+        assert!(!safe_component("folder/file", 100));
+        assert!(!safe_component("..", 120));
+        assert!(!safe_component("", 120));
+        assert!(!safe_component("bad\\nkey", 120));
+    }
+
+    #[test]
+    fn atomic_write_replaces_existing_windows_files() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!("ksi-host-test-{}-{}", std::process::id(), stamp));
+        fs::create_dir_all(&directory).expect("test directory should be created");
+        let path = directory.join("values.json");
+        fs::write(&path, b"old").expect("initial file should be written");
+        atomic_write(&path, b"new").expect("existing file should be replaced");
+        assert_eq!(fs::read(&path).expect("updated file should be readable"), b"new");
+        fs::remove_dir_all(&directory).expect("test directory should be removed");
+    }
+}
