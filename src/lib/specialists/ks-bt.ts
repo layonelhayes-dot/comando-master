@@ -137,3 +137,64 @@ export function groupRegressionFailures(results: readonly TestResult[]) {
   return [...groups].sort(([a], [b]) => a.localeCompare(b))
     .map(([failureKey, testIds]) => ({ failureKey, testIds: [...testIds].sort(), count: testIds.length }));
 }
+
+
+export type TestPlan = Readonly<{ name: string; cases: readonly TestCase[] }>;
+
+/** Compares recorded results with a plan; it does not execute commands or tests. */
+export function evaluateTestPlan(plan: TestPlan, results: readonly TestResult[]) {
+  const normalizedPlan = createTestPlan(plan?.name, plan?.cases);
+  const { items, errors: resultErrors } = validResults(results);
+  const caseIds = new Set(normalizedPlan.cases.map((item) => item.id));
+  const seenResults = new Set<string>();
+  const accepted: ValidTestResult[] = [];
+  const duplicateResultIds: string[] = [];
+  const unknownResultIds: string[] = [];
+
+  for (const item of items) {
+    if (!caseIds.has(item.testId)) {
+      unknownResultIds.push(item.testId);
+      continue;
+    }
+    if (seenResults.has(item.testId)) {
+      duplicateResultIds.push(item.testId);
+      continue;
+    }
+    seenResults.add(item.testId);
+    accepted.push(item);
+  }
+
+  const resultById = new Map(accepted.map((item) => [item.testId, item]));
+  const missingRequired = normalizedPlan.cases
+    .filter((item) => item.required && (!resultById.has(item.id) || resultById.get(item.id)?.status === "skipped"))
+    .map((item) => item.id);
+  const missingOptional = normalizedPlan.cases
+    .filter((item) => !item.required && (!resultById.has(item.id) || resultById.get(item.id)?.status === "skipped"))
+    .map((item) => item.id);
+  const summary = summarizeTestResults(accepted);
+  const errors = [
+    ...normalizedPlan.errors,
+    ...resultErrors,
+    ...unknownResultIds.map((id) => `Result references unknown test case: ${id}`),
+    ...duplicateResultIds.map((id) => `Duplicate result for test case: ${id}`),
+  ];
+  const status = summary.failed > 0
+    ? "failed" as const
+    : errors.length > 0 || missingRequired.length > 0
+      ? "incomplete" as const
+      : "passed" as const;
+
+  return {
+    status,
+    planName: normalizedPlan.name,
+    planned: normalizedPlan.cases.length,
+    required: normalizedPlan.cases.filter((item) => item.required).length,
+    recorded: accepted.length,
+    missingRequired,
+    missingOptional,
+    unknownResultIds: [...new Set(unknownResultIds)],
+    duplicateResultIds: [...new Set(duplicateResultIds)],
+    summary,
+    errors,
+  };
+}
