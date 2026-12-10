@@ -17,7 +17,7 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 |---|---|---|
 | KSI | Interface web, autenticação owner-only, integração Supabase, persistência local, sessões por projeto, cofre de integrações, diagnósticos e ponte Capacitor. | Instalação e execução em dispositivo físico, persistência após reinicialização, operação offline completa e estabilidade prolongada ainda precisam de validação em hardware. |
 | STINGER | Conversação, análise e planejamento de projetos, leitura de repositórios, geração de alterações, integração GitHub, Pull Requests, verificação de CI, reparos limitados, navegação/pesquisa web, processamento de documentos e recursos de imagem. | Execução de engenharia ainda possui limites de arquivos/tamanho e escopo de caminhos; análise/execução de código agora possui fallback OpenAI → Gemini → Nemotron; as três rotas estão implementadas, mas inferência real com credenciais do owner ainda não foi validada; áudio, voz e vídeo não formam ainda um fluxo multimídia completo. |
-| KS-C | Contratos internos, runtime, ponte Capacitor, template Android, workflows de APK/AAB, build iOS sem assinatura e instalador Windows por adaptador desktop. | Contrato de intake tipado com validação de repositório, SHA imutável, stack e plataforma foi implementado e testado; o runner isolado que faz checkout real, instala dependências e compila projetos externos ainda não está implementado nem comprovado. Builds anteriores geraram artefatos não assinados; instalação e atualização física não estão validadas. Notificações Windows ainda usam agendamento Web enquanto o app permanece aberto; não há equivalência nativa persistente. |
+| KS-C | Contratos internos, runtime, ponte Capacitor, template Android, workflows de APK/AAB, build iOS sem assinatura e instalador Windows Tauri 2 com bridge nativa para dispositivo, rede, armazenamento local, arquivos e câmera. | Contrato de intake tipado com validação de repositório, SHA imutável, stack e plataforma foi implementado e testado; o runner isolado que faz checkout real, instala dependências e compila projetos externos ainda não está implementado nem comprovado. Builds anteriores geraram artefatos não assinados; instalação e atualização física não estão validadas. Notificações Windows ainda usam agendamento Web enquanto o app permanece aberto; não há equivalência nativa persistente. |
 
 ## Evidências e limites de validação
 
@@ -44,22 +44,22 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 4. Ampliar execução progressiva do STINGER para tarefas grandes com lotes, checkpoints, testes e rollback.
 5. Executar inferência real e testes de contrato para a contingência OpenAI → Gemini → Nemotron em planejamento e engenharia; a cadeia de fallback já está implementada, mas não foi testada com credenciais reais.
 6. Completar recursos de voz, áudio e vídeo com provedores efetivamente configurados e testados.
-7. Reforçar autorização server-side para toda operação mutável, vinculando aprovação ao escopo e à revisão do projeto.
+7. Completar a auditoria de autorização server-side de todas as operações mutáveis. Execução de repositório, reparo de PR, armazenamento de credenciais, dispatch de workflow e automação de navegador já exigem confirmação explícita; a execução de repositório também exige aprovação de uso único vinculada ao escopo.
 8. Completar memória operacional e retomada de tarefas interrompidas.
-9. Corrigir e validar redaction de todos os formatos de credenciais, inclusive tokens NVIDIA `nvapi-`.
-10. Resolver lockfiles dos wrappers e a vulnerabilidade dev-only `tar`, ou manter exceção formal com prazo e controles compensatórios.
+9. Manter e ampliar testes de redaction para novos formatos de credenciais; os padrões atuais incluem tokens NVIDIA `nvapi-` e a varredura de histórico do GitHub passou.
+10. Resolver lockfiles reprodutíveis dos wrappers e a vulnerabilidade dev-only `tar`, ou manter exceção formal com prazo e controles compensatórios.
 11. Reconciliar a branch de desenvolvimento com a `main` antes de qualquer merge.
-12. Atualizar documentação e auditorias para separar falhas operacionais de defeitos comprovados no produto.
+12. Concluir a reconciliação de toda a documentação legada e manter auditorias que separem falhas operacionais de defeitos comprovados no produto; roadmap KS-C, modelo de segurança e estado de consolidação já foram atualizados.
 
 ## Atualizações da consolidação em 2026-12-09
 
-- A PR #14 recebeu uma camada de contratos de capacidades e eventos locais de ciclo de vida do STINGER; transições inválidas e regressão de timestamp são rejeitadas.
-- A execução de alterações em repositórios agora exige confirmação explícita e aprovação de uso único, emitida pelo servidor e vinculada ao conteúdo integral da solicitação/contexto, projeto e branch. A aprovação é consumida atomicamente, expira em cinco minutos e não pode ser reutilizada.
+- A PR #14 recebeu contratos de capacidades, intake imutável do KS-C e eventos locais de ciclo de vida do STINGER; transições inválidas e regressão de timestamp são rejeitadas. O intake ainda não executa checkout/build genérico.
+- A execução de alterações em repositórios exige confirmação explícita e aprovação de uso único, emitida pelo servidor e vinculada ao conteúdo integral da solicitação/contexto, projeto e branch. A aprovação é consumida atomicamente, expira em cinco minutos e não pode ser reutilizada. Reparo de PR, armazenamento de credenciais, dispatch de workflow e automação de navegador também têm confirmação server-side.
 - A migration `20261210002549_ksi_operation_approval_ledger` foi aplicada ao projeto Supabase `yhesbpspjprmeuehxwyp`. Verificação SQL confirmou RLS ativo, acesso de leitura negado a `anon` e `authenticated`, e leitura disponível a `service_role`.
 - O Security Advisor continua reportando as tabelas de serviço sem políticas RLS como informativas; elas não possuem privilégios para clientes e permanecem restritas ao backend.
 - O alerta de proteção contra senhas vazadas permanece pendente por depender de plano/configuração Supabase.
-- A validação do commit `f51a8166` passou nos três jobs; alterações posteriores estão aguardando nova execução completa do CI. Security Scan no commit `558b997e` passou.
-- A Edge Function não foi implantada por esta etapa. O deploy continua vinculado à revisão e autorização de publicação da PR.
+- A validação de Edge Function passou no commit `a53e8e0d`; a Security Scan do commit `88319f99` passou. A validação web/Android do commit `88319f99` está em execução e o build multiplataforma Tauri/iOS está na fila. Não considerar esses jobs concluídos antes do resultado final.
+- A migration `20261210002549_ksi_operation_approval_ledger` está aplicada no Supabase, mas a Edge Function ainda não foi implantada. O deploy continua vinculado à revisão e autorização de publicação da PR.
 
 ## Dependências de ação do proprietário
 
