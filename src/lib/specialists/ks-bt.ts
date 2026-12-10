@@ -142,8 +142,12 @@ export function groupRegressionFailures(results: readonly TestResult[]) {
 export type TestPlan = Readonly<{ name: string; cases: readonly TestCase[] }>;
 
 /** Compares recorded results with a plan; it does not execute commands or tests. */
-export function evaluateTestPlan(plan: TestPlan, results: readonly TestResult[]) {
-  const normalizedPlan = createTestPlan(plan.name, plan.cases);
+export function evaluateTestPlan(plan: unknown, results: readonly TestResult[]) {
+  const validPlan = isRecord(plan);
+  const normalizedPlan = createTestPlan(
+    validPlan && typeof plan.name === "string" ? plan.name : "",
+    validPlan && Array.isArray(plan.cases) ? plan.cases as TestCase[] : [],
+  );
   const { items, errors: resultErrors } = validResults(results);
   const caseIds = new Set(normalizedPlan.cases.map((item) => item.id));
   const seenResults = new Set<string>();
@@ -173,6 +177,7 @@ export function evaluateTestPlan(plan: TestPlan, results: readonly TestResult[])
     .map((item) => item.id);
   const summary = summarizeTestResults(accepted);
   const errors = [
+    ...(!validPlan || !Array.isArray(plan.cases) ? ["Test plan must contain a name and cases array."] : []),
     ...normalizedPlan.errors,
     ...resultErrors,
     ...unknownResultIds.map((id) => `Result references unknown test case: ${id}`),
