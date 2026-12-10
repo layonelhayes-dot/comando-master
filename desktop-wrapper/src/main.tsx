@@ -147,6 +147,12 @@ async function dispatchDesktopHostRequest(request: HostRequest): Promise<unknown
 const root = document.getElementById("root");
 if (!root) throw new Error("KSI root element was not found.");
 const reactRoot = createRoot(root);
+reactRoot.render(
+  <main style={{ minHeight: "100vh", background: "#050a07", color: "#9dffbb", display: "grid", placeContent: "center", textAlign: "center" }}>
+    <h1 style={{ color: "#00ff66", letterSpacing: "0.18em" }}>KSI</h1>
+    <p>Inicializando o ambiente nativo...</p>
+  </main>,
+);
 
 // Load the KSI application only after the Tauri host is installed. KS-C
 // capability registration runs during module initialization and must detect
