@@ -28,7 +28,7 @@ export function validateGitRefName(ref: string): boolean {
   if (typeof ref !== "string") return false;
   return REF_NAME.test(ref) && !ref.endsWith("/") && !ref.endsWith(".")
     && !ref.includes("//") && !ref.includes("@{")
-    && !ref.split("/").some((part) => part.startsWith("."));
+    && !ref.split("/").some((part) => part.startsWith(".") || part.endsWith(".lock"));
 }
 
 export function validateRepositoryPath(path: string): boolean {
