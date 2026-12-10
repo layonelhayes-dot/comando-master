@@ -107,7 +107,7 @@ describe("KS-C native specification security contract", () => {
 
   it("rejects duplicate field ids and unknown action properties", () => {
     const fields = validSpec();
-    fields.screens[1].fields.push({ id: "nome", label: "Outro" });
+    fields.screens[1]!.fields!.push({ id: "nome", label: "Outro" });
     expect(validateKsiNativeSpec(fields)).toBe(false);
     const action = validSpec();
     const firstAction = action.screens[0]!.actions![0]! as unknown as Record<string, unknown>;
