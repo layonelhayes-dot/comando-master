@@ -870,7 +870,7 @@ export function KsiApp() {
                   break;
                 }
                 setMessages((m) => [...m, { role: "assistant", agent: "STINGER", text: `Correção autorizada pelo proprietário. Tentativa ${repairAttempt + 1}/2 na mesma Pull Request; depois vou executar os checks novamente.` }]);
-                const repair = await repairGitHubPullRequest(project, result.pullRequestNumber);
+                const repair = await repairGitHubPullRequest(project, result.pullRequestNumber, true);
                 repairSummary += ` Tentativa ${repairAttempt + 1}: commit ${repair.commitSha.slice(0,7)} (${repair.changedFiles.join(", ")}).`;
                 checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
                 for (let attempt = 0; attempt < 8; attempt++) {
