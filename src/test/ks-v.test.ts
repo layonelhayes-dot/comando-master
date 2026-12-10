@@ -1,4 +1,6 @@
-import { describe, expect, it, beforeAll } from "vitest";\nimport { webcrypto } from "node:crypto";\nbeforeAll(()=>{Object.defineProperty(globalThis,"crypto",{value:webcrypto,configurable:true});});
+import { describe, expect, it, beforeAll } from "vitest";
+import { webcrypto } from "node:crypto";
+beforeAll(()=>{Object.defineProperty(globalThis,"crypto",{value:webcrypto,configurable:true});});
 import { createIntegrityManifest, sha256Hex, validateRestorePlan, verifyIntegrityManifest } from "../lib/specialists/ks-v";
 
 describe("KS-V", () => {
