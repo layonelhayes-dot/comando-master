@@ -30,7 +30,7 @@ export function validateKsiAppManifest(value: unknown): value is KsiAppManifest 
     && typeof manifest.minimumKsiApi === "string" && SEMVER.test(manifest.minimumKsiApi)
     && Array.isArray(manifest.requestedCapabilities)
     && manifest.requestedCapabilities.length <= CAPABILITIES.size
-    && manifest.requestedCapabilities.every(capability => typeof capability === "string" && CAPABILITIES.has(capability))
+    && manifest.requestedCapabilities.every(isKsCapability)
     && new Set(manifest.requestedCapabilities).size === manifest.requestedCapabilities.length;
 }
 
