@@ -11,6 +11,7 @@ import * as KSTs from "./ks-ts";
 import * as KSDB from "./ks-db";
 import * as KSF from "./ks-f";
 export { SPECIALIST_CATALOG, getSpecialist } from "./registry";
+export { validateSpecialistDescriptor } from "./contracts";
 export type { SpecialistDescriptor, SpecialistId, SpecialistPermission, SpecialistResult } from "./contracts";
 export * from "./ks-bt";
 export * from "./ks-t";
