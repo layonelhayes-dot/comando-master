@@ -70,7 +70,7 @@ Estas ações não podem ser executadas com segurança apenas por alteração de
 - Tornar o repositório privado e avaliar impacto em colaboradores, automações e integrações.
 - Revogar/rotacionar credenciais que eventualmente tenham aparecido no histórico Git.
 - Cadastrar chaves dos provedores diretamente no cofre privado da KSI.
-- Configurar no GitHub Actions os secrets `GEMINI_API_KEY` e/ou `NVIDIA_NEMOTRON_API_KEY` para a contingência da auditoria diária; manter `AUDIT_GITHUB_TOKEN` e `AUDIT_REPORT_TOKEN` conforme as permissões necessárias. A auditoria tenta OpenAI primeiro quando `OPENAI_API_KEY` está configurada.
+- Configurar no GitHub Actions os secrets `GEMINI_API_KEY` e/ou `NVIDIA_NEMOTRON_API_KEY` para a contingência da auditoria diária; manter `AUDIT_GITHUB_TOKEN`; `AUDIT_REPORT_TOKEN` é fornecido pelo próprio workflow usando `github.token`. A auditoria tenta OpenAI primeiro quando `OPENAI_API_KEY` está configurada.
 - Ativar proteção contra senhas vazadas no Supabase quando plano e autorização permitirem.
 - Autorizar deploy de Edge Functions/migrations validadas.
 - Testar instalação e execução em dispositivo Android físico.
