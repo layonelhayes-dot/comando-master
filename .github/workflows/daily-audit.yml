@@ -32,4 +32,6 @@ jobs:
           AUDIT_GITHUB_TOKEN: ${{ secrets.AUDIT_GITHUB_TOKEN }}
           AUDIT_REPORT_TOKEN: ${{ github.token }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NVIDIA_NEMOTRON_API_KEY: ${{ secrets.NVIDIA_NEMOTRON_API_KEY }}
         run: node scripts/daily-audit.mjs
