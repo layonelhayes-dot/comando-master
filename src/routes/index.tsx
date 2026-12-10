@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { KSI_BRAND_SUBTITLE, KSI_ECOSYSTEM_DESCRIPTION, KS_C_ROLE_LABEL, STINGER_ROLE_LABEL } from "@/lib/ksi-architecture";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, listStingerTaskHistory, type StingerTaskHistoryItem, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import type { StingerOperation } from "@/lib/stinger-operation-state";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
@@ -12,7 +12,7 @@ import { configureProjectIntegrations, configureProjectPlatform, extractIntegrat
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
-  Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
+  Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, History,
   Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
   Mic, Paperclip, Plus, Send, Settings, ShieldCheck, Sparkles, Terminal,
   X, BarChart3, Zap, Bot, LockKeyhole
@@ -104,6 +104,10 @@ export function KsiApp() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
+  const [taskHistoryOpen, setTaskHistoryOpen] = useState(false);
+  const [taskHistory, setTaskHistory] = useState<StingerTaskHistoryItem[]>([]);
+  const [taskHistoryBusy, setTaskHistoryBusy] = useState(false);
+  const [taskHistoryError, setTaskHistoryError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -134,6 +138,19 @@ export function KsiApp() {
     }).finally(() => { if (active) setIntegrationStatusBusy(false); });
     return () => { active = false; };
   }, [settingsOpen, project]);
+
+  useEffect(() => {
+    if (!taskHistoryOpen) return;
+    let active = true;
+    setTaskHistoryBusy(true);
+    setTaskHistoryError("");
+    void listStingerTaskHistory(20).then(result => {
+      if (active) setTaskHistory(result.tasks);
+    }).catch(error => {
+      if (active) setTaskHistoryError(error instanceof Error ? error.message : "Não foi possível carregar o histórico do STINGER.");
+    }).finally(() => { if (active) setTaskHistoryBusy(false); });
+    return () => { active = false; };
+  }, [taskHistoryOpen]);
 
   useEffect(() => {
     if (!explorerOpen) return;
@@ -757,6 +774,7 @@ export function KsiApp() {
           <div className="online"><span className="online-dot"/><span>SISTEMA ONLINE</span></div>
         </div>
         <div className="flex items-center gap-2">
+          <button className="icon-button" onClick={() => setTaskHistoryOpen(!taskHistoryOpen)} title="Histórico persistente do STINGER" aria-label="Histórico persistente do STINGER"><History /></button>
           <button className="icon-button alert-bell" onClick={() => setAlertsOpen(!alertsOpen)} title="Alertas da auditoria automática" aria-label="Alertas da auditoria automática">
             <Bell />
             {auditAlerts.filter(alert => alert.state === "open").length > 0 && <span className="alert-count">{auditAlerts.filter(alert => alert.state === "open").length}</span>}
@@ -782,6 +800,24 @@ export function KsiApp() {
         <p className="audit-alert-footer">Os detalhes completos e o histórico ficam no GitHub.</p>
       </section>}
 
+
+      {taskHistoryOpen && <section className="task-history-panel">
+        <div className="audit-alert-heading">
+          <div><History size={16} /> HISTÓRICO DO STINGER</div>
+          <button onClick={() => setTaskHistoryOpen(false)} aria-label="Fechar histórico"><X size={17} /></button>
+        </div>
+        <p className="audit-alert-subtitle">Execuções registradas no Supabase · somente metadados</p>
+        {taskHistoryBusy && <p className="audit-alert-empty">Carregando histórico...</p>}
+        {taskHistoryError && <p className="audit-alert-empty">{taskHistoryError}</p>}
+        {!taskHistoryBusy && !taskHistoryError && taskHistory.length === 0 && <p className="audit-alert-empty">Nenhuma execução registrada.</p>}
+        {taskHistory.map(task => <article key={task.id} className="task-history-item">
+          <strong>{task.title}</strong>
+          <span>{task.project}</span>
+          <small>{task.state.replaceAll("_", " ").toUpperCase()} · {task.step} · {task.attempts}/{task.max_attempts} tentativa(s)</small>
+          <small>{new Date(task.updated_at).toLocaleString("pt-BR")}</small>
+        </article>)}
+        <p className="audit-alert-footer">Tarefas interrompidas não são retomadas automaticamente nesta versão.</p>
+      </section>}
 
       <section className="agent-layer" aria-label="Recursos do ecossistema KSI operados pelo STINGER" data-operator={STINGER_ROLE_LABEL}>
         {nodes.map((n) => <button key={n.id} className={`agent-hit agent-${n.id.toLowerCase()} ${activeAgents.includes(n.id) ? "is-active" : ""}`} aria-label={n.id === "KS-C" ? KS_C_ROLE_LABEL : n.label} title={n.id === "KS-C" ? KS_C_ROLE_LABEL : n.label}>{nodeIcon(n.id)}</button>)}
@@ -1074,6 +1110,8 @@ export function KsiApp() {
         .svg-node circle:first-child{stroke:#00ff66;filter:drop-shadow(0 0 10px rgba(0,255,102,.7))}.node-halo{fill:none;stroke:#00ff66;stroke-width:1;opacity:.35}.svg-node.active circle{stroke-width:4;filter:drop-shadow(0 0 18px #00ff66)}.node-label{fill:white;font:600 20px Rajdhani,sans-serif;letter-spacing:1px}
         .topbar{position:absolute;z-index:30;top:18px;left:22px;right:22px;display:flex;align-items:center;justify-content:space-between}.online{display:flex;align-items:center;gap:9px;color:#9bffbd;font:600 11px Rajdhani;letter-spacing:1.8px}.online-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#00ff66;box-shadow:0 0 10px #00ff66;animation:blink 1.8s infinite}.icon-button{display:grid;place-items:center;width:38px;height:38px;border:1px solid #00ff6655;border-radius:12px;background:#06100bd9;color:#baffd0}.icon-button svg{width:18px}
         .alert-bell{position:relative}.alert-count{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#e04444;color:white;font:700 10px Inter;display:grid;place-items:center;border:1px solid #050a07}
+        .task-history-panel{position:absolute;z-index:70;top:64px;right:66px;width:min(410px,calc(100vw - 28px));max-height:min(65vh,560px);overflow-y:auto;padding:14px;border:1px solid #00ff6680;border-radius:16px;background:rgba(3,13,7,.98);box-shadow:0 0 28px #00ff6630;backdrop-filter:blur(16px)}
+        .task-history-item{display:flex;flex-direction:column;gap:5px;padding:11px 9px;border-top:1px solid #00ff6625;color:#eaffef}.task-history-item strong{font-size:12px;line-height:1.4}.task-history-item span,.task-history-item small{font-size:10px;color:#9ab5a1;overflow-wrap:anywhere}.task-history-item small{color:#79a487}
         .audit-alert-panel{position:absolute;z-index:70;top:64px;right:22px;width:min(390px,calc(100vw - 28px));max-height:min(65vh,560px);overflow-y:auto;padding:14px;border:1px solid #00ff6680;border-radius:16px;background:rgba(3,13,7,.98);box-shadow:0 0 28px #00ff6630;backdrop-filter:blur(16px)}
         .audit-alert-heading{display:flex;align-items:center;justify-content:space-between;color:#aaffc0;font:700 13px Rajdhani;letter-spacing:1.3px}.audit-alert-heading div{display:flex;align-items:center;gap:8px}.audit-alert-heading button{border:0;background:transparent;color:#baffd0}
         .audit-alert-subtitle,.audit-alert-footer{color:#789382;font-size:10px;line-height:1.5}.audit-alert-empty{padding:16px 8px;color:#c5d8ca;font-size:12px;text-align:center}
