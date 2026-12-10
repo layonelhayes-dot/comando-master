@@ -2,7 +2,7 @@ import type { SpecialistDescriptor, SpecialistId } from "./contracts";
 import { validateSpecialistDescriptor } from "./contracts";
 
 const catalog: SpecialistDescriptor[] = [
-  {id:"ks-bt",name:"KSI Bot Tester",description:"Planejamento, validação e evidências de testes.",version:"1.0.0",status:"implemented",cost:"free",approvalPolicy:"test-execution",permissions:["project:read","tests:run"],capabilities:["test-planning","result-analysis"]},
+  {id:"ks-bt",name:"KSI Bot Tester",description:"Planejamento, validação e avaliação de resultados de testes, sem executar comandos.",version:"1.0.0",status:"implemented",cost:"free",approvalPolicy:"test-execution",permissions:["project:read","tests:run"],capabilities:["test-planning","result-analysis","plan-evaluation"]},
   {id:"ks-t",name:"KSI Transformium",description:"Avaliação técnica, econômica, de licença e segurança de tecnologias.",version:"1.0.0",status:"implemented",cost:"free",approvalPolicy:"external-integration-only",permissions:["network:read","project:read"],capabilities:["technology-evaluation","compatibility-scoring"]},
   {id:"ks-3d",name:"KSI 3D Generative Engine",description:"Geometria procedural offline e exportação OBJ/ASCII STL.",version:"1.0.0",status:"implemented",cost:"free",approvalPolicy:"external-or-overwrite",permissions:["assets:write"],capabilities:["procedural-mesh","obj-export","stl-export"]},
   {id:"ks-s",name:"KSI Sentinel",description:"Normalização de evidências e relatórios de postura de segurança.",version:"1.0.0",status:"implemented",cost:"free",approvalPolicy:"security-remediation",permissions:["security:inspect","project:read"],capabilities:["security-evidence","secret-redaction"]},

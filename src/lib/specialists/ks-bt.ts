@@ -12,6 +12,8 @@ const MAX_TITLE = 500;
 const MAX_FAILURE_KEY = 160;
 const MAX_EVIDENCE = 20;
 const MAX_EVIDENCE_REF = 512;
+const MAX_DURATION_MS = Number.MAX_SAFE_INTEGER;
+const MAX_TIMESTAMP_LENGTH = 64;
 const TEST_KINDS = new Set(["unit", "integration", "e2e", "regression"]);
 const TEST_STATUSES = new Set(["passed", "failed", "skipped"]);
 
@@ -67,16 +69,35 @@ type ValidTestResult = {
   failureKey?: string;
 };
 
+function isValidTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > MAX_TIMESTAMP_LENGTH) return false;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return false;
+  const datePart = value.slice(0, 10);
+  const date = new Date(datePart + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === datePart
+    && Number.isFinite(Date.parse(value));
+}
+
+function averageDuration(items: readonly ValidTestResult[]): number {
+  let average = 0;
+  let count = 0;
+  for (const item of items) {
+    count += 1;
+    average += (item.durationMs - average) / count;
+  }
+  return average;
+}
+
 function normalizeTestResult(value: unknown): { item?: ValidTestResult; errors: string[] } {
   const errors: string[] = [];
   if (!isRecord(value)) return { errors: ["Test result must be an object."] };
   const testId = typeof value.testId === "string" ? value.testId.trim() : "";
   if (!testId || testId.length > MAX_ID) errors.push("Test id is required and must be at most 128 characters.");
   if (typeof value.status !== "string" || !TEST_STATUSES.has(value.status)) errors.push("Test status is invalid.");
-  if (typeof value.durationMs !== "number" || !Number.isFinite(value.durationMs) || value.durationMs < 0) {
+  if (typeof value.durationMs !== "number" || !Number.isFinite(value.durationMs) || value.durationMs < 0 || value.durationMs > MAX_DURATION_MS) {
     errors.push("Test duration must be a non-negative finite number.");
   }
-  if (typeof value.recordedAt !== "string" || !Number.isFinite(Date.parse(value.recordedAt))) {
+  if (!isValidTimestamp(value.recordedAt)) {
     errors.push("Test timestamp is invalid.");
   }
   if (value.failureKey !== undefined && typeof value.failureKey !== "string") errors.push("Failure key must be text.");
@@ -113,21 +134,40 @@ function validResults(results: readonly TestResult[]) {
   return { items, errors };
 }
 
+function deduplicateTestResults(items: readonly ValidTestResult[]) {
+  const seen = new Set<string>();
+  const unique: ValidTestResult[] = [];
+  const errors: string[] = [];
+  for (const item of items) {
+    if (seen.has(item.testId)) {
+      errors.push(`Duplicate test result identity: ${item.testId}`);
+      continue;
+    }
+    seen.add(item.testId);
+    unique.push(item);
+  }
+  return { items: unique, errors };
+}
+
 export function summarizeTestResults(results: readonly TestResult[]) {
-  const { items, errors } = validResults(results);
+  const validated = validResults(results);
+  const deduplicated = deduplicateTestResults(validated.items);
+  const items = deduplicated.items;
+  const errors = [...validated.errors, ...deduplicated.errors];
   const passed = items.filter((item) => item.status === "passed").length;
   const failed = items.filter((item) => item.status === "failed").length;
   const skipped = items.filter((item) => item.status === "skipped").length;
   return {
     total: items.length, passed, failed, skipped,
     successRate: items.length ? passed / items.length : 0,
-    averageDurationMs: items.length ? items.reduce((total, item) => total + item.durationMs, 0) / items.length : 0,
+    averageDurationMs: items.length ? averageDuration(items) : 0,
     errors,
   };
 }
 
 export function groupRegressionFailures(results: readonly TestResult[]) {
-  const { items } = validResults(results);
+  const validated = validResults(results);
+  const { items } = deduplicateTestResults(validated.items);
   const groups = new Map<string, string[]>();
   for (const item of items) {
     if (item.status !== "failed") continue;
@@ -136,4 +176,70 @@ export function groupRegressionFailures(results: readonly TestResult[]) {
   }
   return [...groups].sort(([a], [b]) => a.localeCompare(b))
     .map(([failureKey, testIds]) => ({ failureKey, testIds: [...testIds].sort(), count: testIds.length }));
+}
+
+
+export type TestPlan = Readonly<{ name: string; cases: readonly TestCase[] }>;
+
+/** Compares recorded results with a plan; it does not execute commands or tests. */
+export function evaluateTestPlan(plan: unknown, results: readonly TestResult[]) {
+  const validPlan = isRecord(plan);
+  const normalizedPlan = createTestPlan(
+    validPlan && typeof plan.name === "string" ? plan.name : "",
+    validPlan && Array.isArray(plan.cases) ? plan.cases as TestCase[] : [],
+  );
+  const { items, errors: resultErrors } = validResults(results);
+  const caseIds = new Set(normalizedPlan.cases.map((item) => item.id));
+  const seenResults = new Set<string>();
+  const accepted: ValidTestResult[] = [];
+  const duplicateResultIds: string[] = [];
+  const unknownResultIds: string[] = [];
+
+  for (const item of items) {
+    if (!caseIds.has(item.testId)) {
+      unknownResultIds.push(item.testId);
+      continue;
+    }
+    if (seenResults.has(item.testId)) {
+      duplicateResultIds.push(item.testId);
+      continue;
+    }
+    seenResults.add(item.testId);
+    accepted.push(item);
+  }
+
+  const resultById = new Map(accepted.map((item) => [item.testId, item]));
+  const missingRequired = normalizedPlan.cases
+    .filter((item) => item.required && (!resultById.has(item.id) || resultById.get(item.id)?.status === "skipped"))
+    .map((item) => item.id);
+  const missingOptional = normalizedPlan.cases
+    .filter((item) => !item.required && (!resultById.has(item.id) || resultById.get(item.id)?.status === "skipped"))
+    .map((item) => item.id);
+  const summary = summarizeTestResults(accepted);
+  const errors = [
+    ...(!validPlan || !Array.isArray(plan.cases) ? ["Test plan must contain a name and cases array."] : []),
+    ...normalizedPlan.errors,
+    ...resultErrors,
+    ...unknownResultIds.map((id) => `Result references unknown test case: ${id}`),
+    ...duplicateResultIds.map((id) => `Duplicate result for test case: ${id}`),
+  ];
+  const status = summary.failed > 0
+    ? "failed" as const
+    : errors.length > 0 || missingRequired.length > 0
+      ? "incomplete" as const
+      : "passed" as const;
+
+  return {
+    status,
+    planName: normalizedPlan.name,
+    planned: normalizedPlan.cases.length,
+    required: normalizedPlan.cases.filter((item) => item.required).length,
+    recorded: accepted.length,
+    missingRequired,
+    missingOptional,
+    unknownResultIds: [...new Set(unknownResultIds)],
+    duplicateResultIds: [...new Set(duplicateResultIds)],
+    summary,
+    errors,
+  };
 }
