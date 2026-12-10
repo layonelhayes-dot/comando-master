@@ -102,8 +102,8 @@ export function createCylinderMesh(radius: number, height: number, segments = 32
     const next = (segment + 1) % segments;
     const bottom = segment, bottomNext = next;
     const top = segments + segment, topNext = segments + next;
-    faces.push([bottom, bottomNext, topNext], [bottom, topNext, top]);
-    faces.push([bottomCenter, bottomNext, bottom], [topCenter, top, topNext]);
+    faces.push([bottom, topNext, bottomNext], [bottom, top, topNext]);
+    faces.push([bottomCenter, bottom, bottomNext], [topCenter, topNext, top]);
   }
   const mesh = { vertices, faces };
   assertMesh(mesh);
@@ -126,7 +126,7 @@ export function createConeMesh(radius: number, height: number, segments = 32): M
   const faces: [number, number, number][] = [];
   for (let segment = 0; segment < segments; segment++) {
     const next = (segment + 1) % segments;
-    faces.push([segment, next, apex], [center, next, segment]);
+    faces.push([segment, apex, next], [center, segment, next]);
   }
   const mesh = { vertices, faces };
   assertMesh(mesh);
