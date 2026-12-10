@@ -224,7 +224,7 @@ jobs:
               }],
           }
           out = Path(os.environ["RUNNER_TEMP"]) / "ks-c-native-android-manifest.json"
-          out.write_text(json.dumps(manifest, indent=2) + "\\n")
+          out.write_text(json.dumps(manifest, indent=2) + "\n")
           print(out)
           PY
 
