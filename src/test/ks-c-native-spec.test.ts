@@ -100,7 +100,7 @@ describe("KS-C native specification security contract", () => {
 
   it("rejects boolean values masquerading as field lengths", () => {
     const spec = validSpec();
-    spec.screens[1]!.fields![0]!.maxLength = true as unknown as number;
+    (spec.screens[1]!.fields![0]! as unknown as Record<string, unknown>).maxLength = true;
     expect(validateKsiNativeSpec(spec)).toBe(false);
   });
 
