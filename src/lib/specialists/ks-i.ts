@@ -1,14 +1,111 @@
-export type OperationalEvent=Readonly<{id:string;component:string;operation:string;durationMs:number;success:boolean;occurredAt:string}>;
-function validate(events:readonly OperationalEvent[]){const errors:string[]=[];for(const e of events){if(!e.id.trim()||!e.component.trim()||!e.operation.trim())errors.push("Event identity is required.");if(!Number.isFinite(e.durationMs)||e.durationMs<0)errors.push("Event duration must be non-negative.");if(!Number.isFinite(Date.parse(e.occurredAt)))errors.push("Event timestamp is invalid.");}return errors;}
-export function aggregateOperationalMetrics(events:readonly OperationalEvent[]){
-  const errors=validate(events),valid=events.filter(e=>Number.isFinite(e.durationMs)&&e.durationMs>=0&&Number.isFinite(Date.parse(e.occurredAt)));
-  const successCount=valid.filter(e=>e.success).length,failureCount=valid.length-successCount;
-  return {eventCount:valid.length,successCount,failureCount,successRate:valid.length?successCount/valid.length:0,averageDurationMs:valid.length?valid.reduce((n,e)=>n+e.durationMs,0)/valid.length:0,errors};
+export type OperationalEvent = Readonly<{
+  id: string;
+  component: string;
+  operation: string;
+  durationMs: number;
+  success: boolean;
+  occurredAt: string;
+}>;
+
+const MAX_EVENTS = 10_000;
+const IDENTIFIER_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
+
+function validate(events: readonly OperationalEvent[]): string[] {
+  if (!Array.isArray(events)) return ["Operational events must be an array."];
+  const errors: string[] = [];
+  if (events.length > MAX_EVENTS) errors.push(`Event batch exceeds ${MAX_EVENTS} entries.`);
+  const ids = new Set<string>();
+
+  for (const event of events.slice(0, MAX_EVENTS)) {
+    if (!event || typeof event !== "object") {
+      errors.push("Operational event must be an object.");
+      continue;
+    }
+    if (typeof event.id !== "string" || !IDENTIFIER_PATTERN.test(event.id)) {
+      errors.push("Event identity is invalid.");
+    } else if (ids.has(event.id)) {
+      errors.push(`Duplicate event identity: ${event.id}`);
+    } else {
+      ids.add(event.id);
+    }
+    if (typeof event.component !== "string" || !IDENTIFIER_PATTERN.test(event.component)) {
+      errors.push("Event component is invalid.");
+    }
+    if (typeof event.operation !== "string" || !IDENTIFIER_PATTERN.test(event.operation)) {
+      errors.push("Event operation is invalid.");
+    }
+    if (typeof event.durationMs !== "number" || !Number.isFinite(event.durationMs) || event.durationMs < 0) {
+      errors.push("Event duration must be a finite non-negative number.");
+    }
+    if (typeof event.success !== "boolean") errors.push("Event success flag must be boolean.");
+    if (typeof event.occurredAt !== "string" || !Number.isFinite(Date.parse(event.occurredAt))) {
+      errors.push("Event timestamp is invalid.");
+    }
+  }
+  return errors;
 }
-export function detectOperationalBottlenecks(events:readonly OperationalEvent[]){
-  const groups=new Map<string,OperationalEvent[]>();for(const event of events){if(!Number.isFinite(event.durationMs)||event.durationMs<0)continue;groups.set(event.component,[...(groups.get(event.component)??[]),event]);}
-  return [...groups].map(([component,items])=>({component,eventCount:items.length,averageDurationMs:items.reduce((n,e)=>n+e.durationMs,0)/items.length,failureRate:items.filter(e=>!e.success).length/items.length})).filter(x=>x.averageDurationMs>=5000||x.failureRate>0).sort((a,b)=>b.failureRate-a.failureRate||b.averageDurationMs-a.averageDurationMs);
+
+function isValidEvent(event: OperationalEvent): boolean {
+  return !!event
+    && typeof event === "object"
+    && typeof event.id === "string" && IDENTIFIER_PATTERN.test(event.id)
+    && typeof event.component === "string" && IDENTIFIER_PATTERN.test(event.component)
+    && typeof event.operation === "string" && IDENTIFIER_PATTERN.test(event.operation)
+    && typeof event.durationMs === "number" && Number.isFinite(event.durationMs) && event.durationMs >= 0
+    && typeof event.success === "boolean"
+    && typeof event.occurredAt === "string" && Number.isFinite(Date.parse(event.occurredAt));
 }
-export function buildIntelligenceReport(events:readonly OperationalEvent[]){
-  return {metrics:aggregateOperationalMetrics(events),bottlenecks:detectOperationalBottlenecks(events),predictiveClaims:[],readOnly:true};
+
+function uniqueValidEvents(events: readonly OperationalEvent[]): OperationalEvent[] {
+  if (!Array.isArray(events)) return [];
+  const seen = new Set<string>();
+  const result: OperationalEvent[] = [];
+  for (const event of events.slice(0, MAX_EVENTS)) {
+    if (!isValidEvent(event) || seen.has(event.id)) continue;
+    seen.add(event.id);
+    result.push(event);
+  }
+  return result;
+}
+
+export function aggregateOperationalMetrics(events: readonly OperationalEvent[]) {
+  const errors = validate(events);
+  const valid = uniqueValidEvents(events);
+  const successCount = valid.filter((event) => event.success).length;
+  const failureCount = valid.length - successCount;
+  return {
+    eventCount: valid.length,
+    successCount,
+    failureCount,
+    successRate: valid.length ? successCount / valid.length : 0,
+    averageDurationMs: valid.length
+      ? valid.reduce((total, event) => total + event.durationMs, 0) / valid.length
+      : 0,
+    errors,
+  };
+}
+
+export function detectOperationalBottlenecks(events: readonly OperationalEvent[]) {
+  const groups = new Map<string, OperationalEvent[]>();
+  for (const event of uniqueValidEvents(events)) {
+    const items = groups.get(event.component) ?? [];
+    items.push(event);
+    groups.set(event.component, items);
+  }
+  return [...groups].map(([component, items]) => ({
+    component,
+    eventCount: items.length,
+    averageDurationMs: items.reduce((total, event) => total + event.durationMs, 0) / items.length,
+    failureRate: items.filter((event) => !event.success).length / items.length,
+  })).filter((item) => item.averageDurationMs >= 5_000 || item.failureRate > 0)
+    .sort((a, b) => b.failureRate - a.failureRate || b.averageDurationMs - a.averageDurationMs);
+}
+
+export function buildIntelligenceReport(events: readonly OperationalEvent[]) {
+  return {
+    metrics: aggregateOperationalMetrics(events),
+    bottlenecks: detectOperationalBottlenecks(events),
+    predictiveClaims: [],
+    readOnly: true,
+  };
 }
