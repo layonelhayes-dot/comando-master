@@ -190,3 +190,48 @@ jobs:
           grep -F "package: name='$APP_ID'" "$RUNNER_TEMP/ks-c-apk-badging.txt"
           grep -F "launchable-activity: name='$APP_ID.MainActivity'" "$RUNNER_TEMP/ks-c-apk-badging.txt"
           echo "KS-C APK validado: pacote e Activity de entrada presentes. Teste de execução em emulador fica fora da compilação para não bloquear a entrega do APK."
+
+      - name: Generate native Android artifact provenance manifest
+        env:
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+          APP_ID: ${{ inputs.application_id || 'com.ksi.generated' }}
+          APP_NAME: ${{ inputs.app_name || 'KSI Native App' }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+
+          apk = Path("ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk")
+          if not apk.is_file():
+              raise SystemExit("APK nativo não encontrado.")
+          manifest = {
+              "schemaVersion": 1,
+              "builder": "KS-C",
+              "repository": os.environ["SOURCE_REPOSITORY"],
+              "commit": os.environ["SOURCE_COMMIT"],
+              "ref": os.environ["SOURCE_REF"],
+              "platform": "android",
+              "variant": "debug-native-template",
+              "packageId": os.environ["APP_ID"],
+              "appName": os.environ["APP_NAME"],
+              "artifacts": [{
+                  "file": apk.name,
+                  "path": str(apk),
+                  "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                  "sizeBytes": apk.stat().st_size,
+              }],
+          }
+          out = Path(os.environ["RUNNER_TEMP"]) / "ks-c-native-android-manifest.json"
+          out.write_text(json.dumps(manifest, indent=2) + "\\n")
+          print(out)
+          PY
+
+      - name: Upload native Android provenance
+        uses: actions/upload-artifact@v7
+        with:
+          name: ks-c-native-android-provenance
+          path: ${{ runner.temp }}/ks-c-native-android-manifest.json
+          if-no-files-found: error
+          retention-days: 14
