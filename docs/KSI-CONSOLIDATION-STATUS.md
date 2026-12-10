@@ -24,8 +24,8 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 ### Código e CI
 
 - Branch de desenvolvimento: `android/local-native-app` (base histórica) e branch de consolidação `ksi/consolidation-2026-12-09`.
-- PR de consolidação: [PR #14](https://github.com/layonelhayes-dot/comando-master/pull/14), aberta em modo draft; não incorporar automaticamente.
-- PR anterior: [PR #5](https://github.com/layonelhayes-dot/comando-master/pull/5), permanece separada e não deve ser incorporada sem reconciliação.
+- PR de consolidação: [PR #14](https://github.com/layonelhayes-dot/comando-master/pull/14), aberta em modo draft. A branch foi reconciliada com `main` por merge commit `76c2fb81`; está 0 commits atrás e o GitHub reporta `mergeable=true`, aguardando checks. Não incorporar à `main` sem autorização.
+- PR anterior: [PR #5](https://github.com/layonelhayes-dot/comando-master/pull/5), permanece separada, 4 commits atrás da `main` e com conflito (`dirty`); não incorporar sem revisão/reconciliação.
 - CI de referência do commit `66ea1be1fccc1d4d67f1f4a54cd97a07a9938254`: validação web/Edge Function, build Android, security scan e build multiplataforma concluídos com sucesso.
 - A aprovação de CI confirma apenas os testes e compilações executados pelos workflows. Não comprova execução em hardware, inferência com credenciais reais, assinatura de distribuição nem implantação em produção.
 
@@ -58,7 +58,7 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 - As migrations `20261210002549_ksi_operation_approval_ledger`, `20261210004150_drop_unused_ksi_operation_approval_expiry_index` e `20261210004209_index_ksi_operation_approval_user_fk` foram aplicadas ao projeto Supabase `yhesbpspjprmeuehxwyp`. Verificação SQL confirmou RLS ativo, acesso de leitura negado a `anon` e `authenticated`, e leitura disponível a `service_role`.
 - O Security Advisor continua reportando cinco tabelas service-only sem políticas RLS como informação; elas não possuem privilégios para clientes e permanecem restritas ao backend. A proteção contra senhas vazadas segue como único alerta WARN de segurança. O Performance Advisor reporta índices ainda não usados no baixo volume atual; o índice de `user_id` das aprovações foi mantido para suportar a chave estrangeira e a limpeza de aprovações expiradas.
 - O alerta de proteção contra senhas vazadas permanece pendente por depender de plano/configuração Supabase.
-- A validação de Edge Function passou no commit `a53e8e0d`; a Security Scan do commit `88319f99` passou. A validação web/Android do commit `88319f99` está em execução e o build multiplataforma Tauri/iOS está na fila. Não considerar esses jobs concluídos antes do resultado final.
+- A validação de Edge Function passou em commits anteriores; a Security Scan passou em `d6c65466`. O merge commit `76c2fb81` integrou o histórico de `main` à branch de consolidação; os workflows devem validar o novo head antes de qualquer decisão de merge.
 - A migration `20261210002549_ksi_operation_approval_ledger` está aplicada no Supabase, mas a Edge Function ainda não foi implantada. O deploy continua vinculado à revisão e autorização de publicação da PR.
 
 ## Dependências de ação do proprietário
