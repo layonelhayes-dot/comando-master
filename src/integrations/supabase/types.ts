@@ -12,26 +12,6 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "17.1"
   }
-  private: {
-    Tables: {
-      [_ in never]: never
-    }
-    Views: {
-      [_ in never]: never
-    }
-    Functions: {
-      ksi_caller_is_owner: {
-        Args: Record<PropertyKey, never>
-        Returns: boolean
-      }
-    }
-    Enums: {
-      [_ in never]: never
-    }
-    CompositeTypes: {
-      [_ in never]: never
-    }
-  }
   public: {
     Tables: {
       ksi_access_requests: {
@@ -111,6 +91,46 @@ export type Database = {
           email?: string
           role?: string
           status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ksi_operation_approvals: {
+        Row: {
+          action: string
+          approval_id: string
+          branch: string
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          issued_at: string
+          project: string
+          request_digest: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          approval_id: string
+          branch?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          issued_at?: string
+          project: string
+          request_digest: string
+          user_id: string
+        }
+        Update: {
+          action?: string
+          approval_id?: string
+          branch?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          issued_at?: string
+          project?: string
+          request_digest?: string
           user_id?: string
         }
         Relationships: []
@@ -257,6 +277,7 @@ export type Database = {
           attempts: number
           available_at: string
           checkpoint: NonNullable<Json>
+          context: string
           created_at: string
           evidence: NonNullable<Json>
           id: string
@@ -276,6 +297,7 @@ export type Database = {
           attempts?: number
           available_at?: string
           checkpoint?: NonNullable<Json>
+          context?: string
           created_at?: string
           evidence?: NonNullable<Json>
           id?: string
@@ -294,6 +316,7 @@ export type Database = {
           attempts?: number
           available_at?: string
           checkpoint?: NonNullable<Json>
+          context?: string
           created_at?: string
           evidence?: NonNullable<Json>
           id?: string
@@ -321,6 +344,7 @@ export type Database = {
           attempts: number
           available_at: string
           checkpoint: NonNullable<Json>
+          context: string
           created_at: string
           evidence: NonNullable<Json>
           id: string
@@ -478,9 +502,6 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  private: {
-    Enums: {},
-  },
   public: {
     Enums: {},
   },
