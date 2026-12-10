@@ -13,6 +13,7 @@ on:
       - "supabase/**"
       - "scripts/**"
       - "package.json"
+      - "package-lock.json"
       - ".github/workflows/build-android-apk.yml"
   push:
     branches:
@@ -24,6 +25,7 @@ on:
       - "branding/**"
       - "supabase/**"
       - "package.json"
+      - "package-lock.json"
       - ".github/workflows/build-android-apk.yml"
 
 concurrency:
