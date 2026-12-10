@@ -111,3 +111,42 @@ export function buildIntelligenceReport(events: readonly OperationalEvent[]) {
     readOnly: true,
   };
 }
+
+
+function latencyStats(events: readonly OperationalEvent[]) {
+  const durations = events.map((event) => event.durationMs).sort((a, b) => a - b);
+  if (!durations.length) return { eventCount: 0, minMs: 0, maxMs: 0, averageMs: 0, p50Ms: 0, p95Ms: 0 };
+  const percentile = (fraction: number) => durations[Math.max(0, Math.ceil(durations.length * fraction) - 1)] ?? 0;
+  return {
+    eventCount: durations.length,
+    minMs: durations[0] ?? 0,
+    maxMs: durations[durations.length - 1] ?? 0,
+    averageMs: durations.reduce((sum, duration) => sum + duration / durations.length, 0),
+    p50Ms: percentile(0.5),
+    p95Ms: percentile(0.95),
+  };
+}
+
+/** Reports bounded latency distributions from explicitly supplied operational events. */
+export function summarizeLatencyDistribution(events: readonly OperationalEvent[]) {
+  const valid = uniqueValidEvents(events);
+  const byComponent = new Map<string, OperationalEvent[]>();
+  const byOperation = new Map<string, OperationalEvent[]>();
+  for (const event of valid) {
+    const componentEvents = byComponent.get(event.component) ?? [];
+    componentEvents.push(event);
+    byComponent.set(event.component, componentEvents);
+    const operationKey = `${event.component}/${event.operation}`;
+    const operationEvents = byOperation.get(operationKey) ?? [];
+    operationEvents.push(event);
+    byOperation.set(operationKey, operationEvents);
+  }
+  return {
+    overall: latencyStats(valid),
+    byComponent: [...byComponent].sort(([a], [b]) => a.localeCompare(b))
+      .map(([component, items]) => ({ component, ...latencyStats(items) })),
+    byOperation: [...byOperation].sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, items]) => ({ key, ...latencyStats(items) })),
+    readOnly: true,
+  };
+}
