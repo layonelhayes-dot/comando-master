@@ -1714,6 +1714,11 @@ Deno.serve(async (req) => {
         .update({ consumed_at: now })
         .eq("approval_id", approvalId)
         .eq("user_id", user.id)
+        .eq("action", "execute")
+        .eq("project", project)
+        .eq("branch", branch)
+        .eq("request_digest", requestDigest)
+        .gt("expires_at", now)
         .is("consumed_at", null)
         .select("approval_id")
         .maybeSingle();
