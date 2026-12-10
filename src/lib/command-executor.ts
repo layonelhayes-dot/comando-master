@@ -191,6 +191,24 @@ export async function executeProjectChanges({ data }: { data: RequestData }): Pr
   return invokeCommandCenter({ action: "execute", ...data });
 }
 
+export type StingerTaskHistoryItem = {
+  id: string;
+  project: string;
+  title: string;
+  state: "queued" | "planning" | "awaiting_confirmation" | "running" | "checkpointed" | "retry_wait" | "completed" | "failed" | "cancelled";
+  step: string;
+  attempts: number;
+  max_attempts: number;
+  created_at: string;
+  updated_at: string;
+  checkpoint: unknown;
+  evidence: unknown;
+};
+
+export async function listStingerTaskHistory(limit = 10): Promise<{ tasks: StingerTaskHistoryItem[] }> {
+  return invokeCommandCenter({ action: "task-history", limit });
+}
+
 export async function listDailyAuditAlerts(project: string): Promise<{alerts: Array<{
   number: number;
   title: string;
