@@ -17,7 +17,7 @@ describe("KS-3D offline geometry", () => {
   });
 
   it("rejects non-finite vertices, invalid indices, and oversized meshes", () => {
-    expect(validateMesh({ vertices: [[NaN, 0, 0]], faces: [] } as never))
+    expect(validateMesh({ vertices: [[NaN, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[0, 1, 2]] } as never))
       .toContain("Vertex coordinates must be finite numbers within supported bounds.");
     expect(validateMesh({ vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[0, 1, 9]] } as never))
       .toContain("Face index is outside the vertex array.");
