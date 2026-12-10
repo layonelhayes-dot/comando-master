@@ -1279,6 +1279,18 @@ Deno.serve(async (req) => {
     if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
       return json({ error:"Esta operação pode causar impacto crítico e exige confirmação explícita no KSI." }, 409);
     }
+    if (action === "task-history") {
+      const requestedLimit = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.floor(body.limit) : 10;
+      const limit = Math.max(1, Math.min(30, requestedLimit));
+      const { data: tasks, error: taskHistoryError } = await membershipClient
+        .from("stinger_tasks")
+        .select("id,project,title,state,step,attempts,max_attempts,created_at,updated_at,checkpoint,evidence")
+        .eq("user_id", user.id)
+        .order("updated_at", { ascending: false })
+        .limit(limit);
+      if (taskHistoryError) return json({ error: "Não foi possível carregar o histórico persistente do STINGER." }, 503);
+      return json({ tasks: tasks ?? [] });
+    }
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
     }
