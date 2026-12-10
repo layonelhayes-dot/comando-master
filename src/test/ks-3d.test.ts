@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBoxMesh, exportMeshToAsciiStl, exportMeshToObj, validateMesh } from "../lib/specialists/ks-3d";
+import { createBoxMesh, createConeMesh, createCylinderMesh, createSphereMesh, exportMeshToAsciiStl, exportMeshToObj, validateMesh } from "../lib/specialists/ks-3d";
 
 describe("KS-3D offline geometry", () => {
   it("creates a closed box mesh with expected bounds", () => {
@@ -43,4 +43,24 @@ describe("KS-3D offline geometry", () => {
     const faces = Array.from({ length: 50_001 }, () => [0, 1, 2] as const);
     expect(validateMesh({ vertices, faces })).toContain("Mesh face count is outside supported limits.");
   });
+  it("generates bounded sphere, cylinder and cone meshes", () => {
+    const sphere = createSphereMesh(2, 16, 8);
+    const cylinder = createCylinderMesh(2, 4, 16);
+    const cone = createConeMesh(2, 4, 16);
+    expect(validateMesh(sphere)).toEqual([]);
+    expect(validateMesh(cylinder)).toEqual([]);
+    expect(validateMesh(cone)).toEqual([]);
+    expect(sphere.vertices.length).toBe(2 + 7 * 16);
+    expect(cylinder.faces.length).toBe(64);
+    expect(cone.faces.length).toBe(32);
+  });
+
+  it("rejects invalid primitive dimensions and excessive tessellation", () => {
+    expect(() => createSphereMesh(0, 16, 8)).toThrow();
+    expect(() => createSphereMesh(1, 129, 8)).toThrow(/segments/i);
+    expect(() => createSphereMesh(1, 16, 65)).toThrow(/rings/i);
+    expect(() => createCylinderMesh(1, -1)).toThrow();
+    expect(() => createConeMesh(1, 1, 2)).toThrow(/segments/i);
+  });
+
 });
