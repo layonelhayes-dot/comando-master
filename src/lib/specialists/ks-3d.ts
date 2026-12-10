@@ -19,6 +19,6 @@ function assertMesh(mesh:Mesh){const errors=validateMesh(mesh);if(errors.length)
 export function exportMeshToObj(mesh:Mesh):string {assertMesh(mesh);return [...mesh.vertices.map(v=>`v ${v[0]} ${v[1]} ${v[2]}`),...mesh.faces.map(f=>`f ${f[0]+1} ${f[1]+1} ${f[2]+1}`)].join("\n")+"\n";}
 export function exportMeshToAsciiStl(mesh:Mesh):string {
   assertMesh(mesh);const lines=["solid ksi"];
-  for(const face of mesh.faces){const [a,b,c]=face.map(i=>mesh.vertices[i]);const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const length=Math.hypot(nx,ny,nz);nx/=length;ny/=length;nz/=length;lines.push(` facet normal ${nx} ${ny} ${nz}`,"  outer loop",`   vertex ${a.join(" ")}`,`   vertex ${b.join(" ")}`,`   vertex ${c.join(" ")}`,"  endloop"," endfacet");}
+  for(const face of mesh.faces){const a=mesh.vertices[face[0]]!,b=mesh.vertices[face[1]]!,c=mesh.vertices[face[2]]!;const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const length=Math.hypot(nx,ny,nz);nx/=length;ny/=length;nz/=length;lines.push(` facet normal ${nx} ${ny} ${nz}`,"  outer loop",`   vertex ${a.join(" ")}`,`   vertex ${b.join(" ")}`,`   vertex ${c.join(" ")}`,"  endloop"," endfacet");}
   lines.push("endsolid ksi");return lines.join("\n")+"\n";
 }
