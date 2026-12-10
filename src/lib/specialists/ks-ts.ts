@@ -1,7 +1,8 @@
 export type TreasuryKind="revenue"|"expense";
 export type TreasuryEntry=Readonly<{id:string;kind:TreasuryKind;amountCents:number;currency:string;occurredAt:string;description?:string}>;
 export function createTreasuryEntry(input:TreasuryEntry):TreasuryEntry{
-  if(!input.id.trim())throw new Error("Treasury entry id is required.");\n  if(input.kind!=="revenue"&&input.kind!=="expense")throw new Error("Treasury entry kind is invalid.");
+  if(!input.id.trim())throw new Error("Treasury entry id is required.");
+  if(input.kind!=="revenue"&&input.kind!=="expense")throw new Error("Treasury entry kind is invalid.");
   if(!Number.isSafeInteger(input.amountCents)||input.amountCents<0)throw new Error("Amount must be a non-negative safe integer in cents.");
   if(!/^[A-Z]{3}$/.test(input.currency))throw new Error("Currency must be a three-letter uppercase code.");
   if(!Number.isFinite(Date.parse(input.occurredAt)))throw new Error("Treasury entry date is invalid.");
