@@ -11,7 +11,7 @@ import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./ht
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { buildNemotronPayload, extractNemotronContent, NEMOTRON_CHAT_COMPLETIONS_URL } from "./nemotron-provider.ts";
 import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
-import { runStingerProviderChain } from "./provider-routing.ts";
+import { runStingerProviderChain, runWithProviderFallback } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
