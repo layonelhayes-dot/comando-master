@@ -724,7 +724,7 @@ export function KsiApp() {
     }
     const logo = brandLogos[id];
     if (!logo) return null;
-    return <img className={`brand-logo ${logo.className || ""}` src={logo.src} alt={logo.alt} loading="eager" style={{ width: 42, height: 42, maxWidth: "42px", maxHeight: "42px", minWidth: "42px", minHeight: "42px", objectFit: "contain", objectPosition: "center", display: "block", flex: "0 0 42px", margin: "0 auto", filter: id === "SUPABASE" ? "invert(69%) sepia(72%) saturate(527%) hue-rotate(91deg) brightness(94%) contrast(93%)" : id === "GITHUB" ? "brightness(0) invert(1)" : "none" }} />;
+    return <img className={`brand-logo ${logo.className || ""}`} src={logo.src} alt={logo.alt} loading="eager" style={{ width: 42, height: 42, maxWidth: "42px", maxHeight: "42px", minWidth: "42px", minHeight: "42px", objectFit: "contain", objectPosition: "center", display: "block", flex: "0 0 42px", margin: "0 auto", filter: id === "SUPABASE" ? "invert(69%) sepia(72%) saturate(527%) hue-rotate(91deg) brightness(94%) contrast(93%)" : id === "GITHUB" ? "brightness(0) invert(1)" : "none" }} />;
   };
 
   return (
