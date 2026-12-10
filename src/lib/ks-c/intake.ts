@@ -95,7 +95,12 @@ export function createKsiSourceProjectPlan(
     stages.push("validate-native-app-spec", "compile-android-template", "verify-installable-apk");
   } else {
     stages.push("detect-and-build-web-application");
-    if (request.target === "hybrid" || request.target === "native-android") {
+    if (request.target === "hybrid") {
+      stages.push(
+        "prepare-capacitor-android", "compile-android-artifacts",
+        "prepare-capacitor-ios", "compile-ios-archive",
+      );
+    } else if (request.target === "native-android") {
       stages.push("prepare-capacitor-android", "compile-android-artifacts");
     } else if (request.target === "ios") {
       stages.push("prepare-capacitor-ios", "compile-ios-archive");
