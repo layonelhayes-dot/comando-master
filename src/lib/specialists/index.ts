@@ -48,6 +48,9 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else throw new Error("Unsupported KS-T operation."); break;
       case "ks-3d":
         if(operation==="create-box")result=KS3D.createBoxMesh(Number(data.width),Number(data.height),Number(data.depth));
+        else if(operation==="create-sphere")result=KS3D.createSphereMesh(Number(data.radius),data.segments===undefined?24:Number(data.segments),data.rings===undefined?12:Number(data.rings));
+        else if(operation==="create-cylinder")result=KS3D.createCylinderMesh(Number(data.radius),Number(data.height),data.segments===undefined?32:Number(data.segments));
+        else if(operation==="create-cone")result=KS3D.createConeMesh(Number(data.radius),Number(data.height),data.segments===undefined?32:Number(data.segments));
         else if(operation==="validate-mesh")result=KS3D.validateMesh(data.mesh as KS3D.Mesh);
         else if(operation==="export-obj")result=KS3D.exportMeshToObj(data.mesh as KS3D.Mesh);
         else if(operation==="export-stl")result=KS3D.exportMeshToAsciiStl(data.mesh as KS3D.Mesh);
