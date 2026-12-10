@@ -33,6 +33,23 @@ describe("KS-T", () => {
     expect(evaluateTechnology(candidate({ evidence: "not-an-array" }) as never).valid).toBe(false);
   });
 
+  it("does not inflate confidence with duplicate evidence references", () => {
+    expect(evaluateTechnology(candidate({ evidence: ["same-source", "same-source"] }) as never))
+      .toMatchObject({ confidence: "medium", valid: true });
+    expect(evaluateTechnology(candidate({ evidence: [" Source ", "source"] }) as never))
+      .toMatchObject({ confidence: "medium", valid: true });
+  });
+
+  it("excludes duplicate candidate identities from ranking", () => {
+    const ranked = rankTechnologyCandidates([
+      candidate({ id: "same", name: "First" }),
+      candidate({ id: "SAME", name: "Duplicate" }),
+      candidate({ id: "other", name: "Other" }),
+    ] as never);
+    expect(ranked.filter((item) => item.id.toLowerCase() === "same" && item.valid)).toHaveLength(1);
+    expect(ranked.find((item) => item.name === "Duplicate")).toMatchObject({ valid: false, score: 0 });
+  });
+
   it("bounds candidate batches and evidence collections", () => {
     expect(() => rankTechnologyCandidates(Array.from({ length: 501 }, () => candidate()) as never)).toThrow(/500/);
     expect(evaluateTechnology(candidate({ evidence: Array.from({ length: 51 }, () => "ref") }) as never).valid).toBe(false);
