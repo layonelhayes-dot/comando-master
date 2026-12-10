@@ -17,7 +17,7 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 |---|---|---|
 | KSI | Interface web, autenticação owner-only, integração Supabase, persistência local, sessões por projeto, cofre de integrações, diagnósticos e ponte Capacitor. | Instalação e execução em dispositivo físico, persistência após reinicialização, operação offline completa e estabilidade prolongada ainda precisam de validação em hardware. |
 | STINGER | Conversação, análise e planejamento de projetos, leitura de repositórios, geração de alterações, integração GitHub, Pull Requests, verificação de CI, reparos limitados, navegação/pesquisa web, processamento de documentos e recursos de imagem. | Execução de engenharia ainda possui limites de arquivos/tamanho e escopo de caminhos; análise/execução de código ainda depende do provedor principal; Nemotron está integrado no código, mas inferência real não foi validada; áudio, voz e vídeo não formam ainda um fluxo multimídia completo. |
-| KS-C | Contratos internos, runtime, ponte Capacitor, template Android, workflows de APK/AAB, build iOS sem assinatura e instalador Windows por adaptador desktop. | Pipeline genérico que recebe qualquer projeto compatível do STINGER e constrói a partir de SHA imutável ainda não está comprovado. Builds anteriores geraram artefatos não assinados; instalação e atualização física não estão validadas. |
+| KS-C | Contratos internos, runtime, ponte Capacitor, template Android, workflows de APK/AAB, build iOS sem assinatura e instalador Windows por adaptador desktop. | Pipeline genérico que recebe qualquer projeto compatível do STINGER e constrói a partir de SHA imutável ainda não está comprovado. Builds anteriores geraram artefatos não assinados; instalação e atualização física não estão validadas. Notificações Windows ainda usam agendamento Web enquanto o app permanece aberto; não há equivalência nativa persistente. |
 
 ## Evidências e limites de validação
 
@@ -39,7 +39,7 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 ## Pendências técnicas conhecidas
 
 1. Transformar o KS-C em pipeline genérico de intake/build para projetos compatíveis, usando commit SHA imutável.
-2. Validar o APK instalado em hardware físico, incluindo tela inicial, autenticação, persistência, rede, armazenamento, permissões e retomada.
+2. Validar o APK instalado em hardware físico, incluindo tela inicial, autenticação, persistência, rede, armazenamento, permissões e retomada; executar validação equivalente do MSI/Tauri em Windows físico.
 3. Finalizar assinatura e distribuição Android, iOS e Windows.
 4. Ampliar execução progressiva do STINGER para tarefas grandes com lotes, checkpoints, testes e rollback.
 5. Validar contingência de provedores também em planejamento e engenharia; não declarar fallback funcional sem inferência real e contrato validado.
