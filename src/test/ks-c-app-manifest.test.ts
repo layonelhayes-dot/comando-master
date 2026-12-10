@@ -20,7 +20,13 @@ describe("KS-C app manifest validation", () => {
     expect(validateKsiAppManifest(null)).toBe(false);
     expect(validateKsiAppManifest([])).toBe(false);
     expect(validateKsiAppManifest(manifest({ id: "Invalid_ID" }))).toBe(false);
+    expect(validateKsiAppManifest(manifest({ id: "com..ksi.demo" }))).toBe(false);
+    expect(validateKsiAppManifest(manifest({ id: "com.-ksi.demo" }))).toBe(false);
     expect(validateKsiAppManifest(manifest({ version: "1.0" }))).toBe(false);
+    expect(validateKsiAppManifest(manifest({ version: "01.0.0" }))).toBe(false);
+    expect(validateKsiAppManifest(manifest({ version: "1.0.0-01" }))).toBe(false);
+    expect(validateKsiAppManifest(manifest({ version: "1.0.0+" }))).toBe(false);
+    expect(validateKsiAppManifest(manifest({ version: "1.2.3-beta.1+build.7" }))).toBe(true);
     expect(validateKsiAppManifest(manifest({ target: "unknown" }))).toBe(false);
   });
 
