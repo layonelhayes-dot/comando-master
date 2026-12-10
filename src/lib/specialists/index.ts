@@ -43,7 +43,7 @@ function requiredArray<T>(value:unknown,label:string):T[]{
 /** Executes deterministic local-only specialist operations. It never performs network, shell, filesystem, payment, deployment, or repository writes. */
 export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:string,input:unknown):Promise<LocalOperationResult>{
   try{
-    if(!getSpecialist(id))throw new Error("Unknown specialist.");
+    const descriptor = getSpecialist(id);\n    if(!descriptor)throw new Error("Unknown specialist.");\n    if(id === "ks-db" || id === "ks-f" || descriptor.status === "development-only") throw new Error("This specialist is development-only and disabled at runtime.");
     const data=inputRecord(input); let result:unknown;
     switch(id){
       case "ks-bt":
