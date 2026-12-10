@@ -5,6 +5,8 @@ describe("KS-F", () => {
   it("validates refs and prevents path traversal", () => {
     expect(validateGitRefName("feature/database-layer")).toBe(true);
     expect(validateGitRefName("../main")).toBe(false);
+    expect(validateGitRefName("feature/.lock/config")).toBe(false);
+    expect(validateGitRefName("feature/file.lock/subdir")).toBe(false);
     expect(validateRepositoryPath("src/index.ts")).toBe(true);
     expect(validateRepositoryPath("../../secrets.env")).toBe(false);
     expect(validateRepositoryPath("/etc/passwd")).toBe(false);
