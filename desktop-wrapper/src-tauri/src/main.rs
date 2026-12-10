@@ -3,6 +3,8 @@
 use serde_json::{json, Map, Value};
 use std::{
     fs,
+    fs::OpenOptions,
+    io::Write,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -37,8 +39,16 @@ fn atomic_write(path: &PathBuf, contents: &[u8]) -> Result<(), String> {
         .unwrap_or_default()
         .as_nanos();
     let temp = path.with_extension(format!("{}.{}.tmp", std::process::id(), stamp));
-    fs::write(&temp, contents)
+    let mut temp_file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|_| "KSI could not create a safe local data file.".to_string())?;
+    temp_file.write_all(contents)
         .map_err(|_| "KSI could not write local application data.".to_string())?;
+    temp_file.sync_all()
+        .map_err(|_| "KSI could not synchronize local application data.".to_string())?;
+    drop(temp_file);
     if path.exists() {
         let file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("local-data");
         let backup = path.with_file_name(format!(".ksi-backup-{}-{}-{}", file_name, std::process::id(), stamp));
