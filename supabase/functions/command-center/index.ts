@@ -13,6 +13,7 @@ import { buildNemotronPayload, extractNemotronContent, NEMOTRON_CHAT_COMPLETIONS
 import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
+import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -1830,7 +1831,7 @@ Deno.serve(async (req) => {
       if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
 
       const taskStartedAt = new Date().toISOString();
-      const taskTitle = request.trim().replace(/\s+/g, " ").slice(0, 160) || "Execução STINGER";
+      const taskTitle = normalizeStingerTaskTitle(request);
       const { data: task, error: taskInsertError } = await membershipClient
         .from("stinger_tasks")
         .insert({
