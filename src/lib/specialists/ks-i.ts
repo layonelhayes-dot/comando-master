@@ -8,6 +8,8 @@ export type OperationalEvent = Readonly<{
 }>;
 
 const MAX_EVENTS = 10_000;
+const MAX_DURATION_MS = Number.MAX_SAFE_INTEGER;
+const MAX_TIMESTAMP_LENGTH = 64;
 const IDENTIFIER_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
 
 function validate(events: readonly OperationalEvent[]): string[] {
@@ -34,11 +36,11 @@ function validate(events: readonly OperationalEvent[]): string[] {
     if (typeof event.operation !== "string" || !IDENTIFIER_PATTERN.test(event.operation)) {
       errors.push("Event operation is invalid.");
     }
-    if (typeof event.durationMs !== "number" || !Number.isFinite(event.durationMs) || event.durationMs < 0) {
+    if (typeof event.durationMs !== "number" || !Number.isFinite(event.durationMs) || event.durationMs < 0 || event.durationMs > MAX_DURATION_MS) {
       errors.push("Event duration must be a finite non-negative number.");
     }
     if (typeof event.success !== "boolean") errors.push("Event success flag must be boolean.");
-    if (typeof event.occurredAt !== "string" || !Number.isFinite(Date.parse(event.occurredAt))) {
+    if (typeof event.occurredAt !== "string" || event.occurredAt.length > MAX_TIMESTAMP_LENGTH || !Number.isFinite(Date.parse(event.occurredAt))) {
       errors.push("Event timestamp is invalid.");
     }
   }
@@ -51,9 +53,9 @@ function isValidEvent(event: OperationalEvent): boolean {
     && typeof event.id === "string" && IDENTIFIER_PATTERN.test(event.id)
     && typeof event.component === "string" && IDENTIFIER_PATTERN.test(event.component)
     && typeof event.operation === "string" && IDENTIFIER_PATTERN.test(event.operation)
-    && typeof event.durationMs === "number" && Number.isFinite(event.durationMs) && event.durationMs >= 0
+    && typeof event.durationMs === "number" && Number.isFinite(event.durationMs) && event.durationMs >= 0 && event.durationMs <= MAX_DURATION_MS
     && typeof event.success === "boolean"
-    && typeof event.occurredAt === "string" && Number.isFinite(Date.parse(event.occurredAt));
+    && typeof event.occurredAt === "string" && event.occurredAt.length <= MAX_TIMESTAMP_LENGTH && Number.isFinite(Date.parse(event.occurredAt));
 }
 
 function uniqueValidEvents(events: readonly OperationalEvent[]): OperationalEvent[] {
