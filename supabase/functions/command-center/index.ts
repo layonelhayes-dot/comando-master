@@ -1190,17 +1190,22 @@ Deno.serve(async (req) => {
     const action = body.action;
 
     if (action === "operation-approval-issue") {
+      if (body.confirmedCritical !== true) {
+        return json({ error: "A confirmação explícita do proprietário é obrigatória para emitir esta aprovação." }, 409);
+      }
       const project = typeof body.project === "string" ? body.project.trim() : "";
       const request = typeof body.request === "string" ? body.request : "";
       const branch = typeof body.branch === "string" ? body.branch : "";
+      const context = typeof body.context === "string" ? body.context : "";
       if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(project) || !request.trim() ||
-          request.length > 40_000 || branch.length > 255 || [...branch].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+          request.length > 40_000 || context.length > 120_000 || branch.length > 255 ||
+          [...branch].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
         return json({ error: "Escopo de aprovação inválido." }, 400);
       }
       const approvalId = crypto.randomUUID();
       const issuedAt = new Date();
       const expiresAt = new Date(issuedAt.getTime() + 5 * 60_000);
-      const requestDigest = await createOperationRequestDigest(project, branch, request);
+      const requestDigest = await createOperationRequestDigest(project, branch, request, context);
       const { error: approvalInsertError } = await membershipClient.from("ksi_operation_approvals").insert({
         approval_id: approvalId,
         user_id: user.id,
