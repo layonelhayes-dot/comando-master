@@ -10,8 +10,8 @@ export interface KsiAppManifest {
   requestedCapabilities: readonly KsCCapability[];
 }
 
-const APP_ID = /^[a-z][a-z0-9.-]{2,63}$/;
-const SEMVER = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+const APP_ID = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 const CAPABILITIES = new Set<KsCCapability>([
   "device.read", "network.read", "camera.permission", "camera.capture",
   "storage.read", "storage.write", "file.read", "file.write",
