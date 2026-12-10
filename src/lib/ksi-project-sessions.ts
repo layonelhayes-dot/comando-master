@@ -1,4 +1,5 @@
 import type { KsiProjectSession } from "./ksi-persistence";
+import { isValidKsiProjectKey } from "./ksi-project-key";
 
 const MAX_ARCHIVED_PROJECTS = 5;
 const MAX_ARCHIVED_MESSAGES = 8;
@@ -10,7 +11,10 @@ export function switchKsiProjectSession(
   nextProject: string,
   currentSession: KsiProjectSession,
 ): { sessions: Record<string, KsiProjectSession>; activeSession: KsiProjectSession | null } {
-  if (!currentProject || !nextProject || currentProject === nextProject) {
+  if ((currentProject && !isValidKsiProjectKey(currentProject)) || !isValidKsiProjectKey(nextProject)) {
+    throw new Error("Identificador de projeto KSI inválido.");
+  }
+  if (!currentProject || currentProject === nextProject) {
     return { sessions, activeSession: sessions[nextProject] ?? null };
   }
   const activeSession = sessions[nextProject] ?? null;

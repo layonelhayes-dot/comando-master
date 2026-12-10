@@ -62,8 +62,36 @@ describe("STINGER critical operation policy", () => {
     }
   });
 
-  it("keeps read-only repository discovery available without critical confirmation", () => {
-    expect(requiresCriticalConfirmation("github-repositories")).toBe(false);
-    expect(hasCriticalConfirmation("github-repositories", false)).toBe(true);
+  it("requires owner confirmation before potentially billable provider-backed requests", () => {
+    const costSensitiveActions = [
+      "analyze", "analyze-image", "browser-plan", "chat", "chat-openai",
+      "edit-image", "generate-image", "integration-test-provider", "web-search",
+    ];
+    for (const action of costSensitiveActions) {
+      expect(requiresCriticalConfirmation(action), action).toBe(true);
+      expect(hasCriticalConfirmation(action, false), action).toBe(false);
+      expect(hasCriticalConfirmation(action, true), action).toBe(true);
+    }
+  });
+
+  it("keeps registered local or read-only operations available without critical confirmation", () => {
+    const readOnlyActions = [
+      "alerts", "file-process", "github-file", "github-pr-checks",
+      "github-repositories", "github-runs", "github-tree", "github-workflows",
+      "integration-list", "integration-test",
+      "ks-c-generate-spec", "render-services", "task-history", "vercel-projects",
+    ];
+    for (const action of readOnlyActions) {
+      expect(requiresCriticalConfirmation(action), action).toBe(false);
+      expect(hasCriticalConfirmation(action, false), action).toBe(true);
+    }
+  });
+
+  it("fails closed for unclassified or newly added actions", () => {
+    for (const action of ["future-write-operation", "unknown-action", "integration-rotate-secret"]) {
+      expect(requiresCriticalConfirmation(action), action).toBe(true);
+      expect(hasCriticalConfirmation(action, false), action).toBe(false);
+      expect(hasCriticalConfirmation(action, true), action).toBe(true);
+    }
   });
 });

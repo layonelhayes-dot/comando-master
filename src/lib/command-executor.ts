@@ -1,6 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
+import { getCommandCenterFailure } from "@/lib/stinger-response-guard";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
+import { requiresProviderCostConsent } from "@/lib/stinger-cost-consent";
 
 type Project = string;
 
@@ -23,6 +25,15 @@ function publishStingerOperation(operation: StingerOperation): void {
 }
 
 async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T> {
+  let requestBody = body;
+  const action = typeof body.action === "string" ? body.action : "";
+  if (requiresProviderCostConsent(action) && body.confirmedCritical !== true) {
+    const consentMessage = "Esta operação pode consumir créditos ou quota de um provedor externo. Deseja continuar?";
+    const approved = typeof window !== "undefined" && typeof window.confirm === "function"
+      && window.confirm(consentMessage);
+    if (!approved) throw new Error("Operação cancelada: autorização de consumo externo não concedida.");
+    requestBody = { ...body, confirmedCritical: true };
+  }
   let operation = createStingerOperation({
     id: crypto.randomUUID(),
     kind: typeof body.action === "string" ? body.action : "command",
@@ -32,7 +43,7 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
   try {
     operation = transitionStingerOperation(operation, "executing", new Date().toISOString());
     publishStingerOperation(operation);
-    const { data, error } = await supabase.functions.invoke("command-center", { body });
+    const { data, error } = await supabase.functions.invoke("command-center", { body: requestBody });
     if (error) {
       let detail = data && typeof data === "object" && "error" in data
         ? String((data as {error: unknown}).error)
@@ -49,9 +60,8 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
       }
       throw new Error(redactSensitiveValues(detail || error.message || "Não foi possível acessar a Edge Function do Supabase."));
     }
-    if (data && typeof data === "object" && "error" in data) {
-      throw new Error(redactSensitiveValues(String((data as {error: unknown}).error)));
-    }
+    const responseFailure = getCommandCenterFailure(data);
+    if (responseFailure) throw new Error(redactSensitiveValues(responseFailure));
     operation = transitionStingerOperation(operation, "validating", new Date().toISOString());
     publishStingerOperation(operation);
     operation = transitionStingerOperation(operation, "completed", new Date().toISOString());
@@ -110,10 +120,10 @@ export type GitHubPullRequestChecks = {
 export async function getGitHubPullRequestChecks(project:string,pullRequestNumber:number):Promise<GitHubPullRequestChecks> {
   return invokeCommandCenter({action:"github-pr-checks",project,pullRequestNumber});
 }
-export async function repairGitHubPullRequest(project:string,pullRequestNumber:number):Promise<{
+export async function repairGitHubPullRequest(project:string,pullRequestNumber:number,confirmedCritical:true):Promise<{
   success:boolean;pullRequestNumber:number;url:string;branch:string;commitSha:string;summary:string;changedFiles:string[];note:string;
 }> {
-  return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber,confirmedCritical:true});
+  return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber,confirmedCritical});
 }
 export async function generateKsiNativeSpec(appName:string,request:string):Promise<{
   summary:string;limitations:string[];appSpec:string;screenCount:number;

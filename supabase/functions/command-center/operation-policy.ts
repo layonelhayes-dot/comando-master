@@ -1,7 +1,48 @@
 /**
  * Central risk gate for external side effects. Critical operations require
- * an explicit owner confirmation and a server-issued, one-time scoped approval.
+ * explicit owner confirmation. Repository execution additionally uses a
+ * server-issued, one-time approval bound to the exact request.
  */
+const READ_ONLY_ACTIONS = new Set([
+  "alerts",
+  "analyze",
+  "analyze-image",
+  "browser-plan",
+  "chat",
+  "chat-openai",
+  "edit-image",
+  "file-process",
+  "generate-image",
+  "github-file",
+  "github-pr-checks",
+  "github-repositories",
+  "github-runs",
+  "github-tree",
+  "github-workflows",
+  "integration-list",
+  "integration-test",
+  "integration-test-provider",
+  "ks-c-generate-spec",
+  "render-services",
+  "task-history",
+  "vercel-projects",
+  "web-search",
+]);
+
+// Provider-backed requests can consume paid API quota or credits. They require
+// the same explicit owner confirmation as mutating operations.
+const COST_SENSITIVE_ACTIONS = new Set([
+  "analyze",
+  "analyze-image",
+  "browser-plan",
+  "chat",
+  "chat-openai",
+  "edit-image",
+  "generate-image",
+  "integration-test-provider",
+  "web-search",
+]);
+
 const CRITICAL_ACTIONS = new Set([
   "execute",
   "repair-pr",
@@ -24,7 +65,9 @@ const CRITICAL_ACTIONS = new Set([
 ]);
 
 export function requiresCriticalConfirmation(action: string): boolean {
-  return CRITICAL_ACTIONS.has(action);
+  // Fail closed: a newly added or unknown action is critical until explicitly
+  // classified as read-only in this policy.
+  return !READ_ONLY_ACTIONS.has(action) || CRITICAL_ACTIONS.has(action) || COST_SENSITIVE_ACTIONS.has(action);
 }
 
 export function hasCriticalConfirmation(action: string, confirmedCritical: unknown): boolean {
