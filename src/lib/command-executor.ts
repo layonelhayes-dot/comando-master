@@ -112,7 +112,7 @@ export async function getGitHubPullRequestChecks(project:string,pullRequestNumbe
 export async function repairGitHubPullRequest(project:string,pullRequestNumber:number):Promise<{
   success:boolean;pullRequestNumber:number;url:string;branch:string;commitSha:string;summary:string;changedFiles:string[];note:string;
 }> {
-  return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber});
+  return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber,confirmedCritical:true});
 }
 export async function generateKsiNativeSpec(appName:string,request:string):Promise<{
   summary:string;limitations:string[];appSpec:string;screenCount:number;
