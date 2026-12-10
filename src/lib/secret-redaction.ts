@@ -1,6 +1,7 @@
 const LABELED_SECRET = /^(\s*(?:[A-Z0-9_.-]*(?:API[_-]?KEY|API[_-]?SECRET|ACCESS[_-]?TOKEN|AUTH[_-]?TOKEN|SERVICE[_-]?ROLE[_-]?KEY|TOKEN|BEARER|PASSWORD|PASSWD|SECRET[_-]?KEY|SECRET|CLIENT[_-]?SECRET|PRIVATE[_-]?KEY|DATABASE[_-]?URL|DB[_-]?PASSWORD|WEBHOOK[_-]?SECRET|SIGNING[_-]?SECRET|JWT[_-]?SECRET)[A-Z0-9_.-]*)\s*[:=]\s*).+$/i;
 
 const TOKEN_PATTERNS = [
+  /\\bnvapi-[A-Za-z0-9_-]{20,}\\b/g,
   /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/g,
   /\bvercel_[A-Za-z0-9_-]{20,}\b/g,
   /\brnd_[A-Za-z0-9_-]{20,}\b/g,
