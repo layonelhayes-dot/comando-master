@@ -14,6 +14,12 @@ describe("KS-V", () => {
     const manifest = await createIntegrityManifest([{path:"a.txt",content:"one"}]);
     expect(await verifyIntegrityManifest([{path:"a.txt",content:"two"}],manifest)).toMatchObject({valid:false});
   });
+  it("rejects Git metadata paths, control characters and oversized vault inputs", async () => {
+    await expect(createIntegrityManifest([{path:".git/config",content:"secret"}])).rejects.toThrow(/unsafe/i);
+    await expect(createIntegrityManifest([{path:"src/\\u0000bad",content:"x"}])).rejects.toThrow(/unsafe/i);
+    await expect(createIntegrityManifest([{path:"large.txt",content:"x".repeat(2 * 1024 * 1024 + 1)}])).rejects.toThrow(/2 MiB/i);
+    expect(await verifyIntegrityManifest([], null as never)).toMatchObject({valid:false});
+  });
   it("rejects traversal and mismatched restore targets", () => {
     expect(validateRestorePlan([{sourcePath:"../secret",targetPath:"safe.txt",expectedHash:"a".repeat(64),actualHash:"a".repeat(64)}]).valid).toBe(false);
     expect(validateRestorePlan([{sourcePath:"a.txt",targetPath:"a.txt",expectedHash:"a".repeat(64),actualHash:"b".repeat(64)}]).valid).toBe(false);
