@@ -135,7 +135,7 @@ export function authorizeRepositoryWrite(plan: CommitPlan, context: { repository
     || !Array.isArray(plan.files) || !Number.isSafeInteger(plan.totalBytes)) return false;
   let validated: CommitPlan;
   try {
-    validated = createCommitPlan({ message: plan.message, branch: plan.branch, files: plan.files as RepositoryFile[] });
+    validated = createCommitPlan({ message: plan.message, branch: plan.branch, files: plan.files as RepositoryFile[], maxFiles: MAX_PLAN_FILES, maxBytes: MAX_PLAN_BYTES });
   } catch {
     return false;
   }
