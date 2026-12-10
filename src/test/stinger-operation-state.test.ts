@@ -33,7 +33,9 @@ describe("STINGER operation lifecycle", () => {
 
   it("marks completed, failed and cancelled operations as terminal", () => {
     const initial = createStingerOperation({ id: "op-3", kind: "chat", now: "2026-12-09T10:00:00.000Z" });
-    expect(transitionStingerOperation(initial, "completed", "2026-12-09T10:01:00.000Z").status).toBe("succeeded");
+    const executing = transitionStingerOperation(initial, "executing", "2026-12-09T10:00:30.000Z");
+    const validating = transitionStingerOperation(executing, "validating", "2026-12-09T10:00:45.000Z");
+    expect(transitionStingerOperation(validating, "completed", "2026-12-09T10:01:00.000Z").status).toBe("succeeded");
     expect(transitionStingerOperation(initial, "failed", "2026-12-09T10:01:00.000Z", "provider timeout")).toMatchObject({
       status: "failed",
       error: "provider timeout",
@@ -50,7 +52,9 @@ describe("STINGER operation lifecycle", () => {
 
   it("rejects transitions after a terminal state", () => {
     const initial = createStingerOperation({ id: "op-4", kind: "chat", now: "2026-12-09T10:00:00.000Z" });
-    const completed = transitionStingerOperation(initial, "completed", "2026-12-09T10:01:00.000Z");
+    const executing = transitionStingerOperation(initial, "executing", "2026-12-09T10:00:30.000Z");
+    const validating = transitionStingerOperation(executing, "validating", "2026-12-09T10:00:45.000Z");
+    const completed = transitionStingerOperation(validating, "completed", "2026-12-09T10:01:00.000Z");
     expect(() => transitionStingerOperation(completed, "executing", "2026-12-09T10:02:00.000Z")).toThrow("terminal");
   });
 });
