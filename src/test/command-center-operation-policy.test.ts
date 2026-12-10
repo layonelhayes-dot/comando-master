@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { hasCriticalConfirmation, requiresCriticalConfirmation } from "../../supabase/functions/command-center/operation-policy";
+import { createOperationRequestDigest, hasCriticalConfirmation, requiresCriticalConfirmation } from "../../supabase/functions/command-center/operation-policy";
 
 describe("STINGER critical operation policy", () => {
   it("requires explicit confirmation before creating a GitHub repository", () => {
     expect(requiresCriticalConfirmation("github-create-repository")).toBe(true);
     expect(hasCriticalConfirmation("github-create-repository", false)).toBe(false);
     expect(hasCriticalConfirmation("github-create-repository", true)).toBe(true);
+  });
+
+  it("requires confirmation for repository code execution", () => {
+    expect(requiresCriticalConfirmation("execute")).toBe(true);
+    expect(hasCriticalConfirmation("execute", false)).toBe(false);
+    expect(hasCriticalConfirmation("execute", true)).toBe(true);
+  });
+
+  it("binds an approval digest to the exact project, branch and request", async () => {
+    const digest = await createOperationRequestDigest("owner/repo", "feature/work", "add a settings page");
+    expect(digest).toMatch(/^[0-9a-f]{64}$/);
+    await expect(createOperationRequestDigest("owner/repo", "main", "add a settings page")).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "delete settings")).resolves.not.toBe(digest);
   });
 
   it("keeps read-only repository discovery available without critical confirmation", () => {
