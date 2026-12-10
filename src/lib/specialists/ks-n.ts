@@ -61,8 +61,8 @@ function isBlockedIpv6(host: string): boolean {
   // Only globally-routable unicast space (2000::/3) is accepted.
   if ((groups[0]! & 0xe000) !== 0x2000) return true;
   // Documentation and 6to4 ranges are not valid public integration targets.
-  if (groups[0] === 0x2001 && groups[1] === 0x0db8) return true;
-  if (groups[0] === 0x2002) return true;
+  if (groups[0] === 0x2001 && (groups[1]! <= 0x01ff || groups[1] === 0x0db8)) return true;
+  if (groups[0] === 0x2002 || groups[0] === 0x3ffe || (groups[0] === 0x3fff && (groups[1]! & 0xfff0) === 0)) return true;
   return false;
 }
 
@@ -115,4 +115,53 @@ export function canInvokeIntegration(
     typeof permission === "string" && PERMISSIONS.has(permission as SpecialistPermission))) return false;
   return integration.requiredPermissions.every((permission) => context.grantedPermissions.includes(permission))
     && (!integration.requiresOwnerApproval || context.ownerApproved);
+}
+
+/**
+ * Validates every DNS answer before a future connector opens a socket.
+ * Callers must validate the complete answer set, not just one selected address.
+ */
+export function validateResolvedIntegrationAddresses(input: unknown) {
+  if (!Array.isArray(input) || input.length < 1 || input.length > 16) {
+    return { valid: false, addresses: [] as string[], reason: "DNS resolution must return between 1 and 16 addresses." };
+  }
+  const normalized: string[] = [];
+  for (const raw of input) {
+    if (typeof raw !== "string") return { valid: false, addresses: [], reason: "DNS returned a non-text address." };
+    if (raw.includes(":")) {
+      const groups = parseIpv6(raw);
+      if (!groups || isBlockedIpv6(raw)) {
+        return { valid: false, addresses: [], reason: "DNS returned a private, reserved, malformed or non-global IPv6 address." };
+      }
+      normalized.push(raw.toLowerCase());
+      continue;
+    }
+    const parts = raw.split(".");
+    if (parts.length !== 4 || !parts.every((part) => /^(?:0|[1-9]\\d{0,2})$/.test(part) && Number(part) <= 255)) {
+      return { valid: false, addresses: [], reason: "DNS returned a malformed IPv4 address." };
+    }
+    if (isBlockedIpv4(raw)) {
+      return { valid: false, addresses: [], reason: "DNS returned a private, loopback, link-local or reserved IPv4 address." };
+    }
+    normalized.push(parts.map(Number).join("."));
+  }
+  return { valid: true, addresses: [...new Set(normalized)], reason: null };
+}
+
+/** Validates the initial endpoint and every redirect target, with a five-hop maximum. */
+export function validateIntegrationRedirectChain(input: unknown) {
+  if (!Array.isArray(input) || input.length < 1 || input.length > 6) {
+    return { valid: false, urls: [] as string[], reason: "Redirect chain must contain one endpoint and at most five redirects." };
+  }
+  const urls: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of input) {
+    if (typeof raw !== "string") return { valid: false, urls: [], reason: "Redirect target must be a URL string." };
+    const checked = validateIntegrationEndpoint(raw);
+    if (!checked.valid || !checked.normalized) return { valid: false, urls: [], reason: checked.reason };
+    if (seen.has(checked.normalized)) return { valid: false, urls: [], reason: "Redirect chain contains a loop." };
+    seen.add(checked.normalized);
+    urls.push(checked.normalized);
+  }
+  return { valid: true, urls, reason: null };
 }
