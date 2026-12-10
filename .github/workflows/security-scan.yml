@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - android/local-native-app
+      - "ksi/**"
   pull_request:
     branches:
       - main
