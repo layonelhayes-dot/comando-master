@@ -1282,6 +1282,26 @@ Deno.serve(async (req) => {
     if (action === "task-history") {
       const requestedLimit = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.floor(body.limit) : 10;
       const limit = Math.max(1, Math.min(30, requestedLimit));
+      const historyCheckedAt = new Date().toISOString();
+      const { error: staleTaskError } = await membershipClient
+        .from("stinger_tasks")
+        .update({
+          state: "failed",
+          step: "interrupted-needs-retry",
+          lease_until: null,
+          updated_at: historyCheckedAt,
+          checkpoint: { stage: "lease-expired", detectedAt: historyCheckedAt },
+          evidence: {
+            failureCode: "execution_lease_expired",
+            outcome: "uncertain",
+            note: "A execução excedeu a concessão de execução. Verifique a Pull Request antes de solicitar nova execução.",
+            detectedAt: historyCheckedAt,
+          },
+        })
+        .eq("user_id", user.id)
+        .eq("state", "running")
+        .lt("lease_until", historyCheckedAt);
+      if (staleTaskError) return json({ error: "Não foi possível reconciliar tarefas STINGER interrompidas." }, 503);
       const { data: tasks, error: taskHistoryError } = await membershipClient
         .from("stinger_tasks")
         .select("id,project,title,state,step,attempts,max_attempts,created_at,updated_at,checkpoint,evidence")
