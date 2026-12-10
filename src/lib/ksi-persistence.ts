@@ -55,7 +55,7 @@ function normalizeSnapshot(value: unknown): KsiSnapshot | null {
   const projectSessions: Record<string, KsiProjectSession> = {};
   if (raw.projectSessions && typeof raw.projectSessions === "object" && !Array.isArray(raw.projectSessions)) {
     const entries = Object.entries(raw.projectSessions as Record<string, unknown>)
-      .filter(([key]) => key.length <= 205 && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(key))
+      .filter(([key]) => isValidKsiProjectKey(key))
       .slice(-MAX_HISTORY_PROJECTS);
     for (const [key, sessionValue] of entries) {
       if (!sessionValue || typeof sessionValue !== "object" || Array.isArray(sessionValue)) continue;
