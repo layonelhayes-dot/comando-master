@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - android/local-native-app
+      - "ksi/**"
     paths:
       - "src/**"
       - "supabase/**"
