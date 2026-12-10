@@ -100,6 +100,21 @@ describe("KS-BT", () => {
     expect(evaluateTestPlan(plan, results).status).toBe("failed");
   });
 
+  it("bounds durations and validates strict ISO timestamps without overflow", () => {
+    const maximum = Number.MAX_SAFE_INTEGER;
+    const result = summarizeTestResults([
+      { testId: "max-1", status: "passed" as const, durationMs: maximum, recordedAt: "2026-12-10T00:00:00Z" },
+      { testId: "max-2", status: "passed" as const, durationMs: maximum, recordedAt: "2026-12-10T00:00:01Z" },
+    ]);
+    expect(result.averageDurationMs).toBe(maximum);
+    expect(summarizeTestResults([
+      { testId: "too-long", status: "passed" as const, durationMs: Number.MAX_VALUE, recordedAt: "2026-12-10T00:00:00Z" },
+    ]).total).toBe(0);
+    expect(summarizeTestResults([
+      { testId: "bad-date", status: "passed" as const, durationMs: 1, recordedAt: "2026-02-31T00:00:00Z" },
+    ]).total).toBe(0);
+  });
+
   it("deduplicates repeated test result identities before calculating metrics", () => {
     const first = { testId: "same", status: "passed" as const, durationMs: 5, recordedAt: "2026-12-10T00:00:00Z" };
     const duplicate = { ...first, status: "failed" as const, durationMs: 50, recordedAt: "2026-12-10T00:00:01Z" };
