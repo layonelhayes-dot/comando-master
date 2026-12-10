@@ -1,6 +1,6 @@
 import type { SpecialistPermission } from "./contracts";
 
-const PRIVATE_HOST_SUFFIXES = [".localhost", ".local", ".internal"] as const;
+const PRIVATE_HOST_SUFFIXES = [".localhost", ".local", ".internal", ".home.arpa", ".test", ".example", ".invalid", ".onion"] as const;
 
 function isBlockedIpv4(host: string): boolean {
   const parts = host.split(".");
@@ -64,7 +64,7 @@ export function validateIntegrationEndpoint(input: string) {
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
     if (url.protocol !== "https:") return { valid: false, reason: "Only HTTPS endpoints are allowed." };
     if (url.username || url.password) return { valid: false, reason: "Credentials must not be embedded in endpoint URLs." };
-    if (!host || host === "localhost" || PRIVATE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
+    if (!host || host === "localhost" || (!host.includes(":") && !host.includes(".")) || PRIVATE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
       return { valid: false, reason: "Local and internal hosts are not allowed." };
     }
     if (host.includes(":")) {
