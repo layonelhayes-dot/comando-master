@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateRetryDelay, canInvokeIntegration, validateIntegrationEndpoint } from "../lib/specialists/ks-n";
+import { calculateRetryDelay, canInvokeIntegration, validateIntegrationEndpoint, validateIntegrationRedirectChain, validateResolvedIntegrationAddresses } from "../lib/specialists/ks-n";
 
 describe("KS-N", () => {
   it("accepts secure public endpoints and rejects unsafe URL schemes and credentials", () => {
@@ -64,4 +64,33 @@ describe("KS-N", () => {
     )).toBe(false);
     expect(canInvokeIntegration(null as never, { grantedPermissions: [], ownerApproved: false })).toBe(false);
   });
+  it("validates every DNS answer and rejects mixed public/private address sets", () => {
+    expect(validateResolvedIntegrationAddresses(["8.8.8.8", "1.1.1.1"]).valid).toBe(true);
+    expect(validateResolvedIntegrationAddresses(["2606:4700:4700::1111"]).valid).toBe(true);
+    for (const addresses of [
+      ["8.8.8.8", "127.0.0.1"],
+      ["10.0.0.1"],
+      ["169.254.169.254"],
+      ["::1"],
+      ["::ffff:127.0.0.1"],
+      ["3fff::1"],
+      ["not-an-ip"],
+      [],
+    ]) expect(validateResolvedIntegrationAddresses(addresses).valid).toBe(false);
+    expect(validateResolvedIntegrationAddresses(Array.from({ length: 17 }, () => "8.8.8.8")).valid).toBe(false);
+  });
+
+  it("validates every redirect target and rejects private redirects, loops and long chains", () => {
+    expect(validateIntegrationRedirectChain([
+      "https://api.example.com", "https://cdn.example.com/resource",
+    ]).valid).toBe(true);
+    expect(validateIntegrationRedirectChain([
+      "https://api.example.com", "https://127.0.0.1/admin",
+    ]).valid).toBe(false);
+    expect(validateIntegrationRedirectChain([
+      "https://api.example.com", "https://api.example.com",
+    ]).valid).toBe(false);
+    expect(validateIntegrationRedirectChain(Array.from({ length: 7 }, (_, i) => `https://host${i}.example.com`).concat()).valid).toBe(false);
+  });
+
 });
