@@ -16,7 +16,7 @@ export function validateSpecialistDescriptor(item: SpecialistDescriptor): string
   const errors: string[] = [];
   if (!item.id || !item.name.trim() || !item.description.trim()) errors.push("Specialist identity and description are required.");
   if (item.cost !== "free") errors.push("Specialist core operations must remain free.");
-  if (item.requiresOwnerApproval !== true) errors.push("Specialist operations must preserve owner approval.");
+  if (!item.approvalPolicy) errors.push("Specialist operations must preserve an explicit approval policy.");
   if (new Set(item.permissions).size !== item.permissions.length) errors.push("Specialist permissions must be unique.");
   if (item.capabilities.length === 0) errors.push("At least one capability is required.");
   return errors;
