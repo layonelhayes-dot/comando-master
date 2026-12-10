@@ -12,6 +12,8 @@ const MAX_TITLE = 500;
 const MAX_FAILURE_KEY = 160;
 const MAX_EVIDENCE = 20;
 const MAX_EVIDENCE_REF = 512;
+const MAX_DURATION_MS = Number.MAX_SAFE_INTEGER;
+const MAX_TIMESTAMP_LENGTH = 64;
 const TEST_KINDS = new Set(["unit", "integration", "e2e", "regression"]);
 const TEST_STATUSES = new Set(["passed", "failed", "skipped"]);
 
@@ -67,16 +69,35 @@ type ValidTestResult = {
   failureKey?: string;
 };
 
+function isValidTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > MAX_TIMESTAMP_LENGTH) return false;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return false;
+  const datePart = value.slice(0, 10);
+  const date = new Date(datePart + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === datePart
+    && Number.isFinite(Date.parse(value));
+}
+
+function averageDuration(items: readonly ValidTestResult[]): number {
+  let average = 0;
+  let count = 0;
+  for (const item of items) {
+    count += 1;
+    average += (item.durationMs - average) / count;
+  }
+  return average;
+}
+
 function normalizeTestResult(value: unknown): { item?: ValidTestResult; errors: string[] } {
   const errors: string[] = [];
   if (!isRecord(value)) return { errors: ["Test result must be an object."] };
   const testId = typeof value.testId === "string" ? value.testId.trim() : "";
   if (!testId || testId.length > MAX_ID) errors.push("Test id is required and must be at most 128 characters.");
   if (typeof value.status !== "string" || !TEST_STATUSES.has(value.status)) errors.push("Test status is invalid.");
-  if (typeof value.durationMs !== "number" || !Number.isFinite(value.durationMs) || value.durationMs < 0) {
+  if (typeof value.durationMs !== "number" || !Number.isFinite(value.durationMs) || value.durationMs < 0 || value.durationMs > MAX_DURATION_MS) {
     errors.push("Test duration must be a non-negative finite number.");
   }
-  if (typeof value.recordedAt !== "string" || !Number.isFinite(Date.parse(value.recordedAt))) {
+  if (!isValidTimestamp(value.recordedAt)) {
     errors.push("Test timestamp is invalid.");
   }
   if (value.failureKey !== undefined && typeof value.failureKey !== "string") errors.push("Failure key must be text.");
@@ -139,7 +160,7 @@ export function summarizeTestResults(results: readonly TestResult[]) {
   return {
     total: items.length, passed, failed, skipped,
     successRate: items.length ? passed / items.length : 0,
-    averageDurationMs: items.length ? items.reduce((total, item) => total + item.durationMs, 0) / items.length : 0,
+    averageDurationMs: items.length ? averageDuration(items) : 0,
     errors,
   };
 }
