@@ -14,7 +14,7 @@ export async function createIntegrityManifest(files:readonly VaultFile[]):Promis
 }
 export async function verifyIntegrityManifest(files:readonly VaultFile[],manifest:IntegrityManifest){
   const errors:string[]=[];if(manifest.version!==1||manifest.algorithm!=="SHA-256")errors.push("Unsupported integrity manifest version or algorithm.");
-  const expected=new Map(manifest.entries.map(x=>[x.path,x]));const actual=new Map(files.map(x=>[x.path,x]));
+  const expected=new Map(manifest.entries.map(x=>[x.path,x]));const actual=new Map(files.map(x=>[x.path,x]));\n  if(expected.size!==manifest.entries.length) errors.push("Integrity manifest contains duplicate paths.");\n  if(actual.size!==files.length) errors.push("Input files contain duplicate paths.");\n  for(const file of files) if(!safePath(file.path)) errors.push("Input contains an unsafe file path.");
   for(const [path,entry] of expected){if(!safePath(path)||!/^[a-f0-9]{64}$/i.test(entry.sha256)) continue;const file=actual.get(path);if(!file){errors.push(`Missing file: ${path}`);continue;}if(await sha256Hex(file.content)!==entry.sha256)errors.push(`Integrity mismatch: ${path}`);}
   for(const path of actual.keys())if(!expected.has(path))errors.push(`Unexpected file: ${path}`);
   return {valid:errors.length===0,checked:files.length,errors};
