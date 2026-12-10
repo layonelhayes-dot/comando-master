@@ -158,7 +158,7 @@ async function publishAlert(result) {
       await github(`/repos/${OWNER}/${COMMAND_REPO}/issues/${existing.number}`, {
         method: "PATCH",
         body: JSON.stringify({ state: "closed", state_reason: "completed", body: (existing.body || "") + "\n\n**Resolvido:** auditoria de ${new Date().toISOString()} não encontrou mais erros neste repositório." }),
-      });
+      }, GH_WRITE_TOKEN);
     }
     console.log(`${result.repository}: no errors`);
     return;
@@ -189,7 +189,7 @@ async function publishAlert(result) {
     await github(`/repos/${OWNER}/${COMMAND_REPO}/issues/${existing.number}`, {
       method: "PATCH",
       body: JSON.stringify({ title: `[Auditoria automática] ${result.repository} — ${result.findings.length} erro(s)`, body }),
-    });
+    }, GH_WRITE_TOKEN);
   } else {
     await github(`/repos/${OWNER}/${COMMAND_REPO}/issues`, {
       method: "POST",
@@ -197,7 +197,7 @@ async function publishAlert(result) {
         title: `[Auditoria automática] ${result.repository} — ${result.findings.length} erro(s)`,
         body,
       }),
-    });
+    }, GH_WRITE_TOKEN);
   }
 }
 
