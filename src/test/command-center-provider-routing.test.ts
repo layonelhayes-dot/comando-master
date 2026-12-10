@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runWithProviderFallback } from "../../supabase/functions/command-center/provider-routing";
+import { runWithProviderFallback, runStingerProviderChain } from "../../supabase/functions/command-center/provider-routing";
 
 describe("STINGER primary and fallback provider routing", () => {
   it("uses the primary provider when it succeeds", async () => {
@@ -46,6 +46,41 @@ describe("STINGER primary and fallback provider routing", () => {
     expect(openai).toHaveBeenCalledOnce();
     expect(gemini).toHaveBeenCalledOnce();
     expect(nemotron).toHaveBeenCalledOnce();
+  });
+
+  it("routes engineering requests through OpenAI, then Gemini, then Nemotron", async () => {
+    const openai = vi.fn().mockResolvedValue("OpenAI");
+    const gemini = vi.fn().mockResolvedValue("Gemini");
+    const nemotron = vi.fn().mockResolvedValue("Nemotron");
+    const onFallback = vi.fn();
+
+    await expect(runStingerProviderChain({ openai, gemini, nemotron }, onFallback)).resolves.toBe("OpenAI");
+    expect(openai).toHaveBeenCalledOnce();
+    expect(gemini).not.toHaveBeenCalled();
+    expect(nemotron).not.toHaveBeenCalled();
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
+  it("falls back to Gemini and then Nemotron only when earlier providers fail", async () => {
+    const openai = vi.fn().mockRejectedValue(new Error("OpenAI unavailable"));
+    const gemini = vi.fn().mockRejectedValue(new Error("Gemini unavailable"));
+    const nemotron = vi.fn().mockResolvedValue("Nemotron");
+    const onFallback = vi.fn();
+
+    await expect(runStingerProviderChain({ openai, gemini, nemotron }, onFallback)).resolves.toBe("Nemotron");
+    expect(openai).toHaveBeenCalledOnce();
+    expect(gemini).toHaveBeenCalledOnce();
+    expect(nemotron).toHaveBeenCalledOnce();
+    expect(onFallback).toHaveBeenNthCalledWith(1, "gemini");
+    expect(onFallback).toHaveBeenNthCalledWith(2, "nemotron");
+  });
+
+  it("does not recurse or call unconfigured providers", async () => {
+    const gemini = vi.fn().mockResolvedValue("Gemini");
+    const nemotron = vi.fn().mockResolvedValue("Nemotron");
+    await expect(runStingerProviderChain({ openai: null, gemini, nemotron })).resolves.toBe("Gemini");
+    expect(gemini).toHaveBeenCalledOnce();
+    expect(nemotron).not.toHaveBeenCalled();
   });
 
   it("fails explicitly when no provider is configured", async () => {
