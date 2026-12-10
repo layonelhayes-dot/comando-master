@@ -143,7 +143,7 @@ export type TestPlan = Readonly<{ name: string; cases: readonly TestCase[] }>;
 
 /** Compares recorded results with a plan; it does not execute commands or tests. */
 export function evaluateTestPlan(plan: TestPlan, results: readonly TestResult[]) {
-  const normalizedPlan = createTestPlan(plan?.name, plan?.cases);
+  const normalizedPlan = createTestPlan(plan.name, plan.cases);
   const { items, errors: resultErrors } = validResults(results);
   const caseIds = new Set(normalizedPlan.cases.map((item) => item.id));
   const seenResults = new Set<string>();
