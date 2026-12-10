@@ -40,6 +40,28 @@ describe("STINGER critical operation policy", () => {
     await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "different source files")).resolves.not.toBe(digest);
   });
 
+  it("requires confirmation for every currently registered mutating integration and deployment action", () => {
+    const criticalActions = [
+      "browser-automate",
+      "github-dispatch",
+      "github-create-repository",
+      "vercel-deploy",
+      "vercel-domain-change",
+      "render-deploy",
+      "render-delete",
+      "supabase-delete",
+      "supabase-permission-change",
+      "credential-revoke",
+      "integration-configure",
+      "integration-configure-platform",
+    ];
+    for (const action of criticalActions) {
+      expect(requiresCriticalConfirmation(action), action).toBe(true);
+      expect(hasCriticalConfirmation(action, false), action).toBe(false);
+      expect(hasCriticalConfirmation(action, true), action).toBe(true);
+    }
+  });
+
   it("keeps read-only repository discovery available without critical confirmation", () => {
     expect(requiresCriticalConfirmation("github-repositories")).toBe(false);
     expect(hasCriticalConfirmation("github-repositories", false)).toBe(true);
