@@ -1,6 +1,6 @@
 # KSI — Estado de consolidação
 
-**Data da revisão:** 2026-12-09  
+**Data da revisão:** 2026-12-09 (atualização contínua)  
 **Escopo:** KSI, STINGER e KS-C. Os componentes especializados futuros não fazem parte desta consolidação.
 
 ## Modelo arquitetural oficial
@@ -54,11 +54,12 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 ## Atualizações da consolidação em 2026-12-09
 
 - A PR #14 recebeu contratos de capacidades, intake imutável do KS-C e eventos locais de ciclo de vida do STINGER; transições inválidas e regressão de timestamp são rejeitadas. O intake ainda não executa checkout/build genérico.
+- A execução STINGER agora registra uma linha em `stinger_tasks` após consumir a aprovação, persiste contexto, checkpoint inicial, evidência de aprovação consumida e estado final `completed` ou `failed`; resposta de sucesso inclui `taskId`. A consulta `task-history` retorna metadados do owner, sem expor request/context no histórico. O limite de request foi alinhado em 40.000 caracteres e o contexto em 24.000; títulos normalizam espaços em branco.
 - A execução de alterações em repositórios exige confirmação explícita e aprovação de uso único, emitida pelo servidor e vinculada ao conteúdo integral da solicitação/contexto, projeto e branch. A aprovação é consumida atomicamente, expira em cinco minutos e não pode ser reutilizada. Reparo de PR, armazenamento de credenciais, dispatch de workflow e automação de navegador também têm confirmação server-side.
 - As migrations `20261210002549_ksi_operation_approval_ledger`, `20261210004150_drop_unused_ksi_operation_approval_expiry_index` e `20261210004209_index_ksi_operation_approval_user_fk` foram aplicadas ao projeto Supabase `yhesbpspjprmeuehxwyp`. Verificação SQL confirmou RLS ativo, acesso de leitura negado a `anon` e `authenticated`, e leitura disponível a `service_role`.
 - O Security Advisor continua reportando cinco tabelas service-only sem políticas RLS como informação; elas não possuem privilégios para clientes e permanecem restritas ao backend. A proteção contra senhas vazadas segue como único alerta WARN de segurança. O Performance Advisor reporta índices ainda não usados no baixo volume atual; o índice de `user_id` das aprovações foi mantido para suportar a chave estrangeira e a limpeza de aprovações expiradas.
 - O alerta de proteção contra senhas vazadas permanece pendente por depender de plano/configuração Supabase.
-- A validação de Edge Function passou em commits anteriores; a Security Scan passou em `d6c65466`. O merge commit `76c2fb81` integrou o histórico de `main` à branch de consolidação; os workflows devem validar o novo head antes de qualquer decisão de merge.
+- A branch de consolidação foi reconciliada com `main` pelo merge commit `76c2fb81` e permanece sem merge na `main`. Head verificado nesta retomada: `12a2c0c4edfedf456f422625fe00657cea7ad2fe`. No head atual, Security Scan, builder Android nativo, APK KSI e validação PR estavam em execução; o empacotamento multiplataforma estava na fila. Resultados devem ser consultados novamente antes de considerar o commit aprovado.
 - A migration `20261210002549_ksi_operation_approval_ledger` está aplicada no Supabase, mas a Edge Function ainda não foi implantada. O deploy continua vinculado à revisão e autorização de publicação da PR.
 
 ## Dependências de ação do proprietário
