@@ -9,7 +9,7 @@ on:
       - "src/**"
       - "supabase/**"
       - "android-wrapper/**"
-      - "ksic/**"
+      - "ks-c/**"
       - "package.json"
       - "vite.config.*"
       - ".github/workflows/**"
@@ -67,7 +67,7 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Compile native APK
-        working-directory: ksic/templates/native-android
+        working-directory: ks-c/templates/native-android
         run: gradle --no-daemon assembleDebug
       - name: Verify native APK
-        run: test -s ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+        run: test -s ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
