@@ -18,6 +18,7 @@ const CRITICAL_ACTIONS = new Set([
   "supabase-delete",
   "supabase-permission-change",
   "credential-revoke",
+  "integration-save",
   "integration-configure",
   "integration-configure-platform",
 ]);
