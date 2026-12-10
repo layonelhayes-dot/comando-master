@@ -1,8 +1,6 @@
 import React, { type ErrorInfo, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createRoot } from "react-dom/client";
-import { KsiApp } from "../../src/routes/index";
-import { KsiAuthGate } from "../../src/components/KsiAuthGate";
 import "../../src/styles.css";
 
 class StartupBoundary extends React.Component<{ children: ReactNode }, { error: Error | null }> {
@@ -147,4 +145,28 @@ async function dispatchDesktopHostRequest(request: HostRequest): Promise<unknown
 
 const root = document.getElementById("root");
 if (!root) throw new Error("KSI root element was not found.");
-createRoot(root).render(<React.StrictMode><StartupBoundary><KsiAuthGate><KsiApp /></KsiAuthGate></StartupBoundary></React.StrictMode>);
+const reactRoot = createRoot(root);
+
+// Load the KSI application only after the Tauri host is installed. KS-C
+// capability registration runs during module initialization and must detect
+// the native host before it computes the platform capability set.
+void Promise.all([
+  import("../../src/routes/index"),
+  import("../../src/components/KsiAuthGate"),
+]).then(([{ KsiApp }, { KsiAuthGate }]) => {
+  reactRoot.render(
+    <React.StrictMode>
+      <StartupBoundary>
+        <KsiAuthGate><KsiApp /></KsiAuthGate>
+      </StartupBoundary>
+    </React.StrictMode>,
+  );
+}).catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : "Falha ao carregar os módulos KSI.";
+  reactRoot.render(
+    <main style={{ minHeight: "100vh", background: "#050a07", color: "#fff", padding: 24 }}>
+      <h1 style={{ color: "#00ff66" }}>KSI — falha na inicialização</h1>
+      <pre style={{ whiteSpace: "pre-wrap" }}>{message}</pre>
+    </main>,
+  );
+});
