@@ -1,0 +1,114 @@
+import { redactLogSecrets } from "./http-guards.ts";
+
+export const STINGER_TASK_STATES = [
+  "queued", "planning", "awaiting_confirmation", "running", "checkpointed",
+  "retry_wait", "completed", "failed", "cancelled",
+] as const;
+export type StingerTaskState = typeof STINGER_TASK_STATES[number];
+export type StingerTask = {
+  id: string; user_id: string; project: string; title: string; request: string;
+  state: StingerTaskState; step: string; checkpoint: Record<string, unknown>;
+  evidence: Record<string, unknown>; attempts: number; max_attempts: number;
+  idempotency_key: string; lease_until: string | null; created_at: string; updated_at: string;
+};
+
+const transitions: Record<StingerTaskState, readonly StingerTaskState[]> = {
+  queued: ["planning", "cancelled"],
+  planning: ["awaiting_confirmation", "running", "retry_wait", "failed", "cancelled"],
+  awaiting_confirmation: ["running", "cancelled", "failed"],
+  running: ["checkpointed", "retry_wait", "completed", "failed", "cancelled"],
+  checkpointed: ["running", "retry_wait", "failed", "cancelled"],
+  retry_wait: ["queued", "planning", "running", "failed", "cancelled"],
+  completed: [],
+  failed: ["queued"],
+  cancelled: [],
+};
+
+export function isStingerTaskState(value: unknown): value is StingerTaskState {
+  return typeof value === "string" && (STINGER_TASK_STATES as readonly string[]).includes(value);
+}
+
+export function canTransitionStingerTask(from: StingerTaskState, to: StingerTaskState): boolean {
+  return transitions[from]?.includes(to) ?? false;
+}
+
+export function validateStingerTaskInput(input: {
+  project: unknown; request: unknown; idempotencyKey: unknown;
+}): { project: string; request: string; idempotencyKey: string } {
+  const project = typeof input?.project === "string" ? input.project.trim() : "";
+  const request = typeof input?.request === "string" ? input.request.trim() : "";
+  const idempotencyKey = typeof input?.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
+  const parts = project.split("/");
+  if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(project)
+    || parts.some((part) => part === "." || part === ".." || part.toLowerCase().endsWith(".git"))) {
+    throw new Error("Informe um repositório válido no formato proprietário/nome.");
+  }
+  if (request.length < 3 || request.length > 8_000) throw new Error("A tarefa deve conter entre 3 e 8.000 caracteres.");
+  if (!/^[A-Za-z0-9:_-]{16,128}$/.test(idempotencyKey)) {
+    throw new Error("A chave de idempotência deve conter de 16 a 128 caracteres seguros.");
+  }
+  return { project, request, idempotencyKey };
+}
+
+export function validateStingerCheckpoint(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Checkpoint deve ser um objeto JSON.");
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(value);
+  } catch {
+    throw new Error("Checkpoint deve conter somente dados JSON serializáveis.");
+  }
+  if (new TextEncoder().encode(serialized).byteLength > 32_000) throw new Error("Checkpoint excede o limite de 32 KB.");
+
+  const forbiddenKey = /(?:api[_-]?key|secret|password|token|authorization|private[_-]?key|credential)/i;
+  const stack: Array<{ value: unknown; depth: number }> = [{ value, depth: 0 }];
+  let visited = 0;
+  while (stack.length) {
+    const current = stack.pop()!;
+    visited++;
+    if (visited > 5_000 || current.depth > 20) throw new Error("Checkpoint excede os limites de estrutura.");
+    if (typeof current.value === "string") {
+      if (redactLogSecrets(current.value) !== current.value) {
+        throw new Error("Checkpoint não pode armazenar valores com aparência de credenciais.");
+      }
+      continue;
+    }
+    if (current.value === null || typeof current.value === "boolean") continue;
+    if (typeof current.value === "number") {
+      if (!Number.isFinite(current.value)) throw new Error("Checkpoint contém número não finito.");
+      continue;
+    }
+    if (Array.isArray(current.value)) {
+      for (const child of current.value) stack.push({ value: child, depth: current.depth + 1 });
+      continue;
+    }
+    if (current.value && typeof current.value === "object") {
+      const prototype = Object.getPrototypeOf(current.value);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new Error("Checkpoint deve conter somente objetos JSON simples.");
+      }
+      for (const [key, child] of Object.entries(current.value as Record<string, unknown>)) {
+        if (forbiddenKey.test(key)) throw new Error("Checkpoint não pode armazenar credenciais ou segredos.");
+        stack.push({ value: child, depth: current.depth + 1 });
+      }
+      continue;
+    }
+    throw new Error("Checkpoint contém valor não suportado para JSON.");
+  }
+  return value as Record<string, unknown>;
+}
+
+export function sanitizeStingerProjectMemory(value: unknown): string {
+  if (typeof value !== "string") throw new Error("Memória deve ser texto.");
+  const text = value.trim();
+  if (text.length < 3 || text.length > 8_000) throw new Error("Memória deve conter entre 3 e 8.000 caracteres.");
+  const scrubbed = redactLogSecrets(text)
+    .replace(/((?:api[_-]?key|secret|password|token|authorization|credential)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]");
+  return scrubbed.slice(0, 8_000);
+}
+
+export function buildStingerTaskTransition(current: StingerTaskState, next: StingerTaskState): StingerTaskState {
+  if (!canTransitionStingerTask(current, next)) throw new Error(`Transição de tarefa inválida: ${current} -> ${next}.`);
+  return next;
+}
