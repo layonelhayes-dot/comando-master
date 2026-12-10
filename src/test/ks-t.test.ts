@@ -5,20 +5,6 @@ const candidate = (overrides: Record<string, unknown> = {}) => ({
   id: "lib-a", name: "Library A", compatibility: 5, licenseClarity: 5, maintenance: 4,
   security: 4, platformFit: 5, costMonthlyCents: 0, evidence: ["official-docs", "release-history"],
   ...overrides,
-  it("returns explainable screening decisions without authorizing integration", () => {
-    expect(evaluateTechnology(candidate() as never)).toMatchObject({
-      screeningDecision: "shortlist",
-      decisionReasons: [expect.stringContaining("shortlist")],
-    });
-    expect(evaluateTechnology(candidate({ security: 1 }) as never)).toMatchObject({
-      screeningDecision: "reject",
-      decisionReasons: [expect.stringContaining("Security")],
-    });
-    expect(evaluateTechnology(candidate({ licenseClarity: 1 }) as never).screeningDecision).toBe("reject");
-    expect(evaluateTechnology(candidate({ evidence: [] }) as never).screeningDecision).toBe("needs-review");
-    expect(evaluateTechnology(null as never).screeningDecision).toBe("insufficient-data");
-  });
-
 });
 
 describe("KS-T", () => {
@@ -50,5 +36,19 @@ describe("KS-T", () => {
   it("bounds candidate batches and evidence collections", () => {
     expect(() => rankTechnologyCandidates(Array.from({ length: 501 }, () => candidate()) as never)).toThrow(/500/);
     expect(evaluateTechnology(candidate({ evidence: Array.from({ length: 51 }, () => "ref") }) as never).valid).toBe(false);
+  });
+
+  it("returns explainable screening decisions without authorizing integration", () => {
+    expect(evaluateTechnology(candidate() as never)).toMatchObject({
+      screeningDecision: "shortlist",
+      decisionReasons: [expect.stringContaining("shortlist")],
+    });
+    expect(evaluateTechnology(candidate({ security: 1 }) as never)).toMatchObject({
+      screeningDecision: "reject",
+      decisionReasons: [expect.stringContaining("Security")],
+    });
+    expect(evaluateTechnology(candidate({ licenseClarity: 1 }) as never).screeningDecision).toBe("reject");
+    expect(evaluateTechnology(candidate({ evidence: [] }) as never).screeningDecision).toBe("needs-review");
+    expect(evaluateTechnology(null as never).screeningDecision).toBe("insufficient-data");
   });
 });
