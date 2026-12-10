@@ -1251,6 +1251,14 @@ Deno.serve(async (req) => {
       const issuedAt = new Date();
       const expiresAt = new Date(issuedAt.getTime() + 5 * 60_000);
       const requestDigest = await createOperationRequestDigest(project, branch, request, context);
+      const { error: expiredApprovalCleanupError } = await membershipClient
+        .from("ksi_operation_approvals")
+        .delete()
+        .eq("user_id", user.id)
+        .lt("expires_at", issuedAt.toISOString());
+      if (expiredApprovalCleanupError) {
+        console.warn("[command-center] Expired STINGER approval cleanup was skipped.");
+      }
       const { error: approvalInsertError } = await membershipClient.from("ksi_operation_approvals").insert({
         approval_id: approvalId,
         user_id: user.id,
