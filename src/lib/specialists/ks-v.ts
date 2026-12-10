@@ -125,16 +125,25 @@ export function validateRestorePlan(items: readonly {
   }
   const targets = new Set<string>();
   for (const item of items) {
-    if (!isRecord(item) || !safePath(item.sourcePath) || !safePath(item.targetPath)
-      || typeof item.expectedHash !== "string" || typeof item.actualHash !== "string") {
+    if (!isRecord(item)) {
       errors.push("Unsafe or malformed restore item.");
       continue;
     }
-    const targetKey = item.targetPath.normalize("NFC").toLowerCase();
+    const sourcePath = item.sourcePath;
+    const targetPath = item.targetPath;
+    const expectedHash = item.expectedHash;
+    const actualHash = item.actualHash;
+    if (typeof sourcePath !== "string" || typeof targetPath !== "string"
+      || typeof expectedHash !== "string" || typeof actualHash !== "string"
+      || !safePath(sourcePath) || !safePath(targetPath)) {
+      errors.push("Unsafe or malformed restore item.");
+      continue;
+    }
+    const targetKey = targetPath.normalize("NFC").toLowerCase();
     if (targets.has(targetKey)) errors.push("Duplicate or case-colliding restore target.");
     targets.add(targetKey);
-    if (!/^[a-f0-9]{64}$/i.test(item.expectedHash) || item.expectedHash !== item.actualHash) {
-      errors.push(`Restore hash mismatch: ${item.targetPath}`);
+    if (!/^[a-f0-9]{64}$/i.test(expectedHash) || expectedHash !== actualHash) {
+      errors.push(`Restore hash mismatch: ${targetPath}`);
     }
   }
   return {
