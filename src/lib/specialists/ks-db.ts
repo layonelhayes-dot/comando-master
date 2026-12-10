@@ -137,9 +137,24 @@ export function planSchemaMigration(input: { dialect: DatabaseDialect; table: Ta
   if (!input.table || !validateDatabaseIdentifier(input.table.name)) throw new Error("Invalid table name.");
   return { sql: `DROP TABLE ${quoteIdentifier(input.table.name, input.dialect)}`, requiresOwnerApproval: true, destructive: true };
 }
+function isValidSqlPlan(plan: unknown): plan is SqlPlan {
+  if (!isRecord(plan) || typeof plan.sql !== "string" || !plan.sql.trim() || plan.sql.length > 65_536
+    || !Array.isArray(plan.params) || plan.params.length > MAX_COLUMNS + MAX_FILTERS
+    || !plan.params.every(isQueryValue)
+    || typeof plan.readOnly !== "boolean" || typeof plan.requiresOwnerApproval !== "boolean") return false;
+  try {
+    assertDialect(plan.dialect);
+  } catch {
+    return false;
+  }
+  return plan.readOnly ? plan.requiresOwnerApproval === false : plan.requiresOwnerApproval === true;
+}
 export function canRunDatabasePlan(plan: SqlPlan, context: { permissions: readonly SpecialistPermission[]; ownerApproved: boolean }): boolean {
+  if (!isValidSqlPlan(plan) || !isRecord(context) || !Array.isArray(context.permissions)
+    || !context.permissions.every((permission) => typeof permission === "string")
+    || typeof context.ownerApproved !== "boolean") return false;
   const required = plan.readOnly ? "database:read" : "database:write";
-  return context.permissions.includes(required) && (!plan.requiresOwnerApproval || context.ownerApproved);
+  return context.permissions.includes(required) && (plan.readOnly || context.ownerApproved);
 }
 export type DatabaseDriver = Readonly<{ execute: (sql: string, params: readonly QueryValue[]) => Promise<Readonly<{ rows: readonly Record<string, unknown>[]; rowCount: number }>> }>;
 /** Adapter contract only. A concrete driver must be supplied by a trusted runtime; this module never opens network connections. */
