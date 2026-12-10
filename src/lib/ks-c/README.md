@@ -41,7 +41,8 @@ O projeto Android nativo baseado em JSON e a interface experimental chamada App 
 - O contrato de build e os manifests aceitam agora hybrid, native-android, ios e windows.
 - O workflow `.github/workflows/ks-c-cross-platform.yml` compila o projeto Capacitor iOS em runner macOS e gera um XCArchive sem assinatura.
 - O adaptador `desktop-wrapper/` usa Tauri 2 e gera MSI Windows por workflow dedicado.
-- O workflow Android gera APK e AAB debug e verifica identidade e Activity do APK.
+- O workflow Android gera APK e AAB debug, verifica identidade e Activity do APK e publica um manifesto JSON de proveniência com commit de origem, plataforma, variante, package ID e SHA-256 de cada artefato.
+- Os builders Android nativo, iOS e Windows também publicam manifestos de proveniência e hashes SHA-256 dos artefatos gerados.
 - A integração genérica que recebe qualquer projeto criado pelo STINGER, fixa o commit SHA e despacha o alvo correto ainda precisa ser concluída e validada ponta a ponta.
 
 ## Regras de segurança
