@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 
 type Project = string;
@@ -46,10 +47,10 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
           try { detail = (await context.clone().text()).slice(0, 600); } catch { /* Keep SDK message. */ }
         }
       }
-      throw new Error(detail || error.message || "Não foi possível acessar a Edge Function do Supabase.");
+      throw new Error(redactSensitiveValues(detail || error.message || "Não foi possível acessar a Edge Function do Supabase."));
     }
     if (data && typeof data === "object" && "error" in data) {
-      throw new Error(String((data as {error: unknown}).error));
+      throw new Error(redactSensitiveValues(String((data as {error: unknown}).error)));
     }
     operation = transitionStingerOperation(operation, "validating", new Date().toISOString());
     publishStingerOperation(operation);
@@ -57,7 +58,7 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
     publishStingerOperation(operation);
     return data as T;
   } catch (error) {
-    const safeMessage = error instanceof Error ? error.message.slice(0, 500) : "Falha desconhecida na operação.";
+    const safeMessage = error instanceof Error ? redactSensitiveValues(error.message).slice(0, 500) : "Falha desconhecida na operação.";
     if (!["completed", "failed", "cancelled"].includes(operation.stage)) {
       operation = transitionStingerOperation(operation, "failed", new Date().toISOString(), safeMessage);
       publishStingerOperation(operation);
