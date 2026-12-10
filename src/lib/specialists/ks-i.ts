@@ -12,6 +12,25 @@ const MAX_DURATION_MS = Number.MAX_SAFE_INTEGER;
 const MAX_TIMESTAMP_LENGTH = 64;
 const IDENTIFIER_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
 
+function isValidTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > MAX_TIMESTAMP_LENGTH) return false;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return false;
+  const datePart = value.slice(0, 10);
+  const date = new Date(datePart + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === datePart
+    && Number.isFinite(Date.parse(value));
+}
+
+function averageDuration(events: readonly OperationalEvent[]): number {
+  let average = 0;
+  let count = 0;
+  for (const event of events) {
+    count += 1;
+    average += (event.durationMs - average) / count;
+  }
+  return average;
+}
+
 function validate(events: readonly OperationalEvent[]): string[] {
   if (!Array.isArray(events)) return ["Operational events must be an array."];
   const errors: string[] = [];
@@ -40,7 +59,7 @@ function validate(events: readonly OperationalEvent[]): string[] {
       errors.push("Event duration must be a finite non-negative number.");
     }
     if (typeof event.success !== "boolean") errors.push("Event success flag must be boolean.");
-    if (typeof event.occurredAt !== "string" || event.occurredAt.length > MAX_TIMESTAMP_LENGTH || !Number.isFinite(Date.parse(event.occurredAt))) {
+    if (!isValidTimestamp(event.occurredAt)) {
       errors.push("Event timestamp is invalid.");
     }
   }
@@ -55,7 +74,7 @@ function isValidEvent(event: OperationalEvent): boolean {
     && typeof event.operation === "string" && IDENTIFIER_PATTERN.test(event.operation)
     && typeof event.durationMs === "number" && Number.isFinite(event.durationMs) && event.durationMs >= 0 && event.durationMs <= MAX_DURATION_MS
     && typeof event.success === "boolean"
-    && typeof event.occurredAt === "string" && event.occurredAt.length <= MAX_TIMESTAMP_LENGTH && Number.isFinite(Date.parse(event.occurredAt));
+    && isValidTimestamp(event.occurredAt);
 }
 
 function uniqueValidEvents(events: readonly OperationalEvent[]): OperationalEvent[] {
@@ -80,9 +99,7 @@ export function aggregateOperationalMetrics(events: readonly OperationalEvent[])
     successCount,
     failureCount,
     successRate: valid.length ? successCount / valid.length : 0,
-    averageDurationMs: valid.length
-      ? valid.reduce((total, event) => total + event.durationMs, 0) / valid.length
-      : 0,
+    averageDurationMs: valid.length ? averageDuration(valid) : 0,
     errors,
   };
 }
@@ -97,7 +114,7 @@ export function detectOperationalBottlenecks(events: readonly OperationalEvent[]
   return [...groups].map(([component, items]) => ({
     component,
     eventCount: items.length,
-    averageDurationMs: items.reduce((total, event) => total + event.durationMs, 0) / items.length,
+    averageDurationMs: averageDuration(items),
     failureRate: items.filter((event) => !event.success).length / items.length,
   })).filter((item) => item.averageDurationMs >= 5_000 || item.failureRate > 0)
     .sort((a, b) => b.failureRate - a.failureRate || b.averageDurationMs - a.averageDurationMs);
