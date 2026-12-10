@@ -127,3 +127,135 @@ A implementação deve priorizar TypeScript, Vitest, Web Crypto, ferramentas loc
 - Produzir o plano de integração ordenado sem mesclar PRs nem alterar `main`.
 
 **Status desta entrega:** primeira varredura concluída; Fase 1 permanece em andamento. Nenhuma alteração funcional foi aplicada.
+
+
+## 9. Revisão aprofundada dos 13 componentes
+
+A análise abaixo distingue implementação existente, validação por CI e capacidades que ainda não existem. Nenhum percentual de progresso foi atribuído nesta fase.
+
+| Componente | Capacidades verificadas no código/branches | Limite confirmado e trabalho restante |
+|---|---|---|
+| **KSI** | Interface React, camada central, autenticação, persistência local, sessões por projeto, integração Supabase, ponte nativa e contratos de capacidades. | Corrigir a divergência entre documentação de permissões gerais e o modelo owner-only. Ainda faltam comprovações físicas de instalação, reinicialização, offline e sincronização. |
+| **STINGER** | Dispatcher local, contratos de especialistas, execução via Edge Function, políticas de risco, confirmação de custo, validação de respostas, sessões por projeto e contratos de tarefas/checkpoints. | Revisar autorização server-side de cada ação crítica. A confirmação booleana enviada pelo cliente não deve ser confundida com autorização de uso único, vinculada ao escopo e emitida pelo servidor. Inferência com credenciais reais, retomada automática/worker e testes prolongados não estão comprovados. |
+| **KS-C** | Manifesto de aplicativo, intake por SHA completo, detecção de stack, plano de build, template Android, workflows Android/iOS/Windows e proveniência/hash de artefatos. | O intake apenas planeja as etapas: não faz checkout genérico nem compila qualquer repositório de forma isolada. CI produz builds do projeto conhecido; iOS é archive sem assinatura e Windows MSI é unsigned. Instalação física e assinatura/distribuição não foram validadas. |
+| **KS-BT** | Criação/validação de planos, resumo de resultados, agrupamento de falhas, avaliação de casos obrigatórios, detecção de resultados duplicados/desconhecidos e limites de entrada. | Não executa testes nem controla runners. Depende de resultados e evidências fornecidos por outros processos. |
+| **KS-3D** | Geometria procedural de caixa, esfera, cilindro e cone; validação de malha, coordenadas, faces degeneradas/índices e exportação OBJ/ASCII STL com limites. | Não há pipeline completo de modelagem, importação, materiais PBR, texturas, animação, rigging ou motor de jogos. |
+| **KS-T** | Avaliação técnica/econômica/licença/segurança de candidatos fornecidos, ranking, evidências e triagem explicável (shortlist, needs-review, reject, insufficient-data). | Não executa pesquisa externa independente nem verifica por conta própria a atualidade/verdade das evidências e pontuações. A integração continua dependendo de aprovação explícita do owner e implementação pelo STINGER/KS-N. |
+| **KS-S** | Normalização de achados, ocultação de credenciais, inspeção de evidências e scanner estático heurístico local com limites de arquivos, bytes e achados. | Scanner baseado em padrões textuais; pode gerar falsos positivos/negativos e não substitui análise AST, SAST especializado, dependências, segredos em histórico ou pentest. |
+| **KS-V** | Manifestos SHA-256, validação de caminhos, tamanho/quantidade, detecção de colisões e pré-validação de restauração. | Hash comprova correspondência com o manifesto recebido, não autenticidade do manifesto. Ainda faltam armazenamento durável protegido, versionamento, cópias externas e manifesto assinado/chave de confiança. |
+| **KS-I** | Agregação de eventos fornecidos, taxa de sucesso, duração média, gargalos e distribuição de latência p50/p95 por componente/operação. | Não coleta telemetria automaticamente nem mantém histórico durável; qualidade das conclusões depende da origem e integridade dos eventos fornecidos. |
+| **KS-N** | Validação HTTPS, hostname/IP público, bloqueio de faixas privadas/reservadas, validação de respostas DNS, cadeia de redirects com limite e retry exponencial. | Não implementa ainda um cliente de integração completo. Quando houver conexão real, será obrigatório vincular a conexão aos IPs validados, revalidar cada redirect e proteger contra DNS rebinding/TOCTOU; validar strings isoladamente não garante a segurança do socket. |
+| **KS-Ts** | Registro e validação local de receitas/despesas, valores em centavos, datas, moeda, duplicidade, limites de lote, totais e alertas de orçamento. | Não possui persistência financeira integrada, conciliação, câmbio, conexão bancária, emissão fiscal, faturamento ou movimentação financeira. Moedas diferentes são corretamente impedidas de serem somadas sem câmbio explícito. |
+| **KS-DB** | Validação de esquema, identificadores, dialetos PostgreSQL/SQLite, SQL parametrizado, planos de leitura/escrita, limites e contrato de driver. | Dispatcher mantém o módulo desativado. Não existe driver concreto conectado. A verificação de plano SQL é sintática e não deve ser considerada prova suficiente de read-only: antes de ativar, restringir a gramática a planos gerados internamente, vincular aprovação ao plano e usar credenciais/roles do banco com privilégio mínimo. |
+| **KS-F** | Validação de repositório/ref/caminho, snapshots, colisões de caminhos, comparação de arquivos, plano de commit e contrato de adaptador Git. | Dispatcher mantém o módulo desativado. Não há adaptador Git concreto para leitura/escrita. A autorização atual do plano é uma estrutura local com booleano `ownerApproved`; antes de ativar, vincular autorização server-side de uso único ao repositório, branch, SHA e diff exatos. |
+
+### Conclusão técnica da matriz
+
+As 10 fundações dos especialistas existem como módulos TypeScript e possuem testes dedicados. Isso é uma base de código real, mas não significa que os 10 componentes estejam prontos para operação autônoma completa. KS-DB e KS-F permanecem corretamente bloqueados. KS-BT, KS-T, KS-S, KS-I, KS-N, KS-Ts e KS-V dependem de fontes, runners, armazenamento ou conectores reais que ainda não estão presentes. KS-3D está limitado a geometria procedural e formatos básicos.
+
+## 10. Auditoria de workflows e resultados de CI
+
+### Workflows encontrados
+
+- `ksi-pr-validation.yml`: valida código web, Edge Function, módulos especialistas, testes Vitest, testes Python do KS-C e build web; inclui compilação do template Android.
+- `ks-c-cross-platform.yml`: cria archive iOS sem assinatura e MSI Windows sem assinatura, com hash e manifesto de proveniência.
+- `security-scan.yml`: Gitleaks em histórico completo, push, pull request, agenda semanal e execução manual.
+- Há workflows separados para APK Android, template nativo e auditoria diária.
+
+### Gatilhos e limites
+
+- Os workflows de validação e empacotamento filtram paths. Alterações apenas em documentação não executam os testes de código; por isso a PR #42, que só altera `docs/KSI-PHASE-1-AUDIT.md`, não tem CI de aplicação esperado.
+- Pull requests desses workflows são filtradas para destino `main`. As PRs empilhadas em outras branches dependem dos workflows de `push` em branches `ksi/**`.
+- O workflow de validação inclui `src/**`, `supabase/**`, `scripts/**`, `android-wrapper/**`, `ks-c/**` e workflows. O workflow KS-C inclui também `desktop-wrapper/**`.
+- O grupo de concorrência usa `cancel-in-progress: true`. Isso economiza minutos gratuitos, mas pode cancelar uma plataforma quando outro commit é enviado à mesma branch; a conclusão deve ser aferida no SHA final, não em uma execução antiga cancelada.
+- O workflow executa `npm install` e `npm audit fix` durante a validação. Isso pode alterar a árvore resolvida durante o CI. Para builds reproduzíveis, padronizar lockfiles por pacote e usar `npm ci`/instalação estrita; correções de dependências devem entrar em commits revisados, não como mutação automática do job.
+- A presença de `bun.lock` na raiz, combinada com instalação npm e ausência de lockfiles correspondentes em alguns wrappers, exige padronização. Não assumir que o build é reprodutível só porque passou uma vez.
+
+### Resultados observados nos SHAs consultados
+
+- PR #14: validação, segurança e builds consultados com sucesso.
+- PR #15: validação, segurança e empacotamento consultados com sucesso.
+- PR #16: havia Security Scan para o SHA consultado; não foi localizada evidência equivalente de uma execução completa de validação/empacotamento nesse mesmo SHA.
+- PR #17: workflows de validação, segurança e empacotamento consultados com sucesso, mas a PR é reportada como não mergeable.
+- PRs #20–39: validação e Security Scan concluídos com sucesso nos SHAs consultados, quando os workflows foram disparados. Builds KS-C não são aplicáveis a todas as mudanças por causa dos filtros de paths.
+- PRs #20 e #36: o workflow KS-C apareceu com conclusão geral `failure`, mas a inspeção dos jobs mostrou Windows concluído com sucesso e iOS cancelado; não foi identificada falha de compilação iOS nesses runs. O cancelamento é compatível com a política de concorrência que cancela runs anteriores, não deve ser classificado como defeito de código sem uma execução final completa.
+- PR #40: validação e Security Scan de push concluídos com sucesso no SHA consultado; GitHub reporta a PR como não mergeable.
+- PR #41: validação e Security Scan concluídos com sucesso; iOS concluiu com sucesso e Windows ainda estava compilando o MSI na última consulta. Portanto, empacotamento multiplataforma da #41 permanece pendente de resultado final.
+- PR #42: somente documentação, sem workflow de aplicação disparado pelos filtros atuais.
+
+**CI verde comprova apenas os comandos executados no runner para aquele SHA. Não comprova segurança absoluta, integração de produção, credenciais reais, instalação física, assinatura nem funcionamento contínuo.**
+
+## 11. Grafo de dependências das PRs
+
+A ordem de integração precisa respeitar o grafo abaixo. A sequência é para revisão e eventual consolidação futura; não é autorização para merge.
+
+1. `main → #14 → #15 → #16`: consolidação do núcleo, módulos gratuitos e fundações KS-DB/KS-F.
+2. A partir de #16, os hardenings independentes #20–29: KS-V, KS-I, KS-S, KS-N, KS-BT, KS-3D, KS-Ts, KS-T, KS-C e testes da política STINGER.
+3. Extensões encadeadas:
+   - #30 depende de #21; #36 depende de #30.
+   - #31 depende de #20.
+   - #33 depende de #22.
+   - #34 depende de #25.
+   - #35 depende de #24.
+   - #37 depende de #27.
+4. #38 e #39 são hardenings de KS-DB e KS-F a partir da fundação #16.
+5. #32 é hardening do núcleo STINGER/KSI a partir de #16.
+6. #40 depende de #32; #41 depende de #40.
+7. #17 é outro hardening abrangente sobre #16 e se sobrepõe a alterações posteriores; GitHub reportou divergência/conflito. Não deve ser tratado como predecessor automático de #20–41.
+8. #18 e #19 partem de `main` e precisam ser reconciliadas com a linha consolidada antes de integração.
+9. #42 é apenas o registro desta auditoria e parte de `main`.
+
+Comparações de refs confirmaram divergência entre a branch-base KS-DB/KS-F e a branch de #17 (25 commits à frente e 6 atrás no compare consultado), e entre a base #32 e a branch de #40 (11 à frente e 2 atrás). O GitHub também reporta #17 e #40 como `mergeable=false`. A causa exata de cada conflito precisa ser resolvida por reconciliação de conteúdo; não tentar merge automático.
+
+## 12. Riscos técnicos priorizados e critérios de bloqueio
+
+| Prioridade | Achado | Condição para liberar |
+|---|---|---|
+| Crítica | KS-DB ainda não tem driver real e a classificação de SQL read-only é sintática. | Gramática restrita a operações geradas, aprovação vinculada ao plano, role read-only real, driver isolado, testes de autorização e rollback. |
+| Crítica | KS-F ainda não tem adaptador real; aprovação local não está vinculada a repositório/ref/diff por token de uso único. | Adaptador confiável, token server-side de uso único e escopo exato, branch protegida, diff auditável e testes de falha. |
+| Alta | Autorização crítica do STINGER e consentimento de custo precisam ser consistentes no servidor. | Todas as ações sensíveis com autenticação owner, aprovação server-side escopada quando houver mutação/impacto, trilha de auditoria e teste de bypass direto à Edge Function. |
+| Alta | KS-N não pode depender apenas de validação textual de URL. | DNS resolvido e validado em cada conexão/redirect, IP fixado no socket e bloqueio de endereços privados/reservados. |
+| Alta | Dependências e CI não são plenamente reprodutíveis. | Lockfiles completos, instalação estrita, sem `npm audit fix` dentro do job de validação. |
+| Alta | Runner KS-C genérico ainda é plano, não execução. | Checkout por SHA em ambiente isolado, limites de CPU/memória/tempo, lifecycle scripts controlados, rede restrita, artefatos e proveniência verificáveis. |
+| Média | KS-S é heurístico; KS-V não assina manifestos; KS-I não coleta telemetria. | Declarar limites na interface e adicionar ferramentas/armazenamento confiáveis antes de prometer cobertura completa. |
+| Média | KS-T e KS-Ts dependem de dados externos/persistência que ainda não estão ligados. | Evidência independente com fonte/data/licença e persistência/auditoria financeira, mantendo aprovações para integrações e ações financeiras. |
+
+## 13. Matriz de dependências externas e trabalho autônomo
+
+### Pode ser feito autonomamente com ferramentas gratuitas
+
+- Revisão e refatoração de código TypeScript/Python/Rust existente.
+- Testes unitários, testes de contrato, validações estáticas e documentação.
+- Contratos/adaptadores abstratos e simuladores locais.
+- Melhorias de lockfiles e workflows em branches isoladas.
+- Correções de segurança sem acessar contas ou alterar dados externos.
+- Construção de um runner KS-C local/sandbox, desde que não seja exposto a projetos não confiáveis sem isolamento adequado.
+- Preparação de relatórios e evidências de CI dentro das cotas gratuitas.
+
+### Depende de acesso/ação do owner e fica para a última etapa do roadmap
+
+- Credenciais de provedores e integrações, sem copiar segredos para repositórios.
+- Secrets do GitHub Actions e permissões de instalação do GitHub App.
+- Certificados Android/iOS/Windows, perfis de assinatura e contas de publicação.
+- Testes físicos em Android, iPhone e Windows real.
+- Autorizações para deploy de Supabase/Edge Functions e mudanças de produção.
+- Ativação de banco real, adaptador Git com escrita, serviços financeiros ou qualquer integração que possa alterar dados.
+- Decisões de privacidade do repositório, rotação de segredos se o histórico indicar exposição e aprovação de merges/releases.
+
+## 14. Critério de encerramento da Fase 1
+
+A Fase 1 será considerada concluída quando todos os itens abaixo estiverem registrados e revisados:
+
+- [x] Repositório, branch principal, árvore, documentação e configuração inicial inspecionados.
+- [x] PRs #14–41 inventariadas com bases, heads, escopos e estado de merge.
+- [x] Cadeias de dependência e divergências principais identificadas.
+- [x] Workflows, filtros de paths, concorrência e resultados de CI consultados.
+- [x] Código e limites funcionais dos 13 componentes revisados em nível de módulo.
+- [x] Riscos de segurança e condições de bloqueio registrados.
+- [x] Matriz de dependências gratuitas/autônomas versus ações do owner registrada.
+- [ ] Reconciliar a documentação contraditória de permissões/owner-only em uma proposta de alteração (sem mudar políticas de produção).
+- [ ] Concluir a revisão de conteúdo da PR #17 e da sobreposição #32/#40, identificando os arquivos exatos que causam conflito e a solução de reconciliação recomendada.
+- [ ] Confirmar resultado final do workflow KS-C da PR #41 no SHA final.
+- [ ] Fechar a auditoria com um plano de integração numerado, sem mesclar PRs.
+
+**Estado real ao atualizar este relatório:** a auditoria técnica ampla está substancialmente realizada, mas a Fase 1 permanece aberta até os quatro itens finais serem concluídos. Não avançar para a Fase 2 antes disso.
