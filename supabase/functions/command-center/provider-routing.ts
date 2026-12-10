@@ -18,3 +18,28 @@ export async function runWithProviderFallback<T>(
   if (fallback) return fallback();
   throw new Error("Nenhum provedor de IA está disponível.");
 }
+
+export type StingerProviderName = "openai" | "gemini" | "nemotron";
+
+export async function runStingerProviderChain<T>(
+  providers: Record<StingerProviderName, (() => Promise<T>) | null>,
+  onFallback?: (provider: StingerProviderName) => void,
+): Promise<T> {
+  const configured = (["openai", "gemini", "nemotron"] as const)
+    .filter(name => providers[name] !== null);
+  if (!configured.length) throw new Error("Nenhum provedor de IA está disponível.");
+
+  let lastError: unknown;
+  for (let index = 0; index < configured.length; index++) {
+    const name = configured[index];
+    const provider = providers[name];
+    if (!provider) continue;
+    try {
+      if (index > 0) onFallback?.(name);
+      return await provider();
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Todos os provedores de IA estão indisponíveis.");
+}
