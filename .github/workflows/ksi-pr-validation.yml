@@ -13,6 +13,7 @@ on:
       - "android-wrapper/**"
       - "ks-c/**"
       - "package.json"
+      - "package-lock.json"
       - "vite.config.*"
       - ".github/workflows/**"
   pull_request:
@@ -24,6 +25,7 @@ on:
       - "android-wrapper/**"
       - "ks-c/**"
       - "package.json"
+      - "package-lock.json"
       - "vite.config.*"
       - ".github/workflows/**"
 
