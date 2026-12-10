@@ -16,7 +16,7 @@ describe("KS-V", () => {
   });
   it("rejects Git metadata paths, control characters and oversized vault inputs", async () => {
     await expect(createIntegrityManifest([{path:".git/config",content:"secret"}])).rejects.toThrow(/unsafe/i);
-    await expect(createIntegrityManifest([{path:"src/\\u0000bad",content:"x"}])).rejects.toThrow(/unsafe/i);
+    await expect(createIntegrityManifest([{path:"src/" + String.fromCharCode(0) + "bad",content:"x"}])).rejects.toThrow(/unsafe/i);
     await expect(createIntegrityManifest([{path:"large.txt",content:"x".repeat(2 * 1024 * 1024 + 1)}])).rejects.toThrow(/2 MiB/i);
     expect(await verifyIntegrityManifest([], null as never)).toMatchObject({valid:false});
   });
