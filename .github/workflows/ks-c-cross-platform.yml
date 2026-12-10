@@ -54,19 +54,10 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - name: Install KSI dependencies
-        run: npm install --no-fund --legacy-peer-deps
+        run: npm ci --no-fund --legacy-peer-deps
       - name: Install Capacitor platform dependencies
         working-directory: android-wrapper
-        run: npm install --no-fund
-      - name: Export generated iOS npm lockfiles for integration
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ksi-ios-npm-lockfiles
-          path: |
-            package-lock.json
-            android-wrapper/package-lock.json
-          if-no-files-found: error
+        run: npm ci --no-fund --legacy-peer-deps
       - name: Audit iOS packaging dependencies without mutating the dependency tree
         run: |
           npm audit --audit-level=high
@@ -165,20 +156,11 @@ jobs:
       - name: Install Rust Windows target
         run: rustup target add x86_64-pc-windows-msvc
       - name: Install KSI application dependencies
-        run: npm install --no-fund --legacy-peer-deps
+        run: npm ci --no-fund --legacy-peer-deps
       - name: Install KSI Windows dependencies
         working-directory: desktop-wrapper
-        run: npm install --no-fund
-      - name: Export generated Windows npm lockfiles for integration
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ksi-windows-npm-lockfiles
-          path: |
-            package-lock.json
-            desktop-wrapper/package-lock.json
-          if-no-files-found: error
-      - name: Remediate and audit Windows packaging dependencies
+        run: npm ci --no-fund --legacy-peer-deps
+      - name: Audit Windows packaging dependencies without mutating the dependency tree
         run: |
           npm audit --audit-level=high
           npm audit --prefix desktop-wrapper --audit-level=high
