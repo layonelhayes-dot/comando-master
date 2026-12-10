@@ -59,6 +59,10 @@ jobs:
             src/test/stinger-*.test.ts
       # The Supabase Edge Function has its own authoritative Deno type-check job below.
       # The legacy app-wide tsconfig includes unrelated tests and KS-C files with outstanding strict-mode debt.
+      - name: Validate daily audit scripts
+        run: |
+          node --check scripts/daily-audit.mjs
+          node --check scripts/daily-audit-status.mjs
       - name: Run automated tests
         run: npm test
       - name: Run KS-C native specification tests
