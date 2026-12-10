@@ -2,6 +2,14 @@ import type { SpecialistPermission } from "./contracts";
 
 const PRIVATE_HOST_SUFFIXES = [".localhost", ".local", ".internal", ".home.arpa", ".test", ".example", ".invalid", ".onion"] as const;
 
+function isValidDnsHostname(host: string): boolean {
+  if (host.length < 1 || host.length > 253 || host.includes("..")) return false;
+  return host.split(".").every((label) =>
+    label.length >= 1 && label.length <= 63
+    && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+  );
+}
+
 function isBlockedIpv4(host: string): boolean {
   const parts = host.split(".");
   if (parts.length !== 4) return false;
@@ -64,8 +72,12 @@ export function validateIntegrationEndpoint(input: string) {
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
     if (url.protocol !== "https:") return { valid: false, reason: "Only HTTPS endpoints are allowed." };
     if (url.username || url.password) return { valid: false, reason: "Credentials must not be embedded in endpoint URLs." };
-    if (!host || host === "localhost" || (!host.includes(":") && !host.includes(".")) || PRIVATE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
+    if (!host || host === "localhost" || (!host.includes(":") && !host.includes("."))
+      || PRIVATE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
       return { valid: false, reason: "Local and internal hosts are not allowed." };
+    }
+    if (!host.includes(":") && !/^\d+(?:\.\d+){0,3}$/.test(host) && !isValidDnsHostname(host)) {
+      return { valid: false, reason: "Endpoint hostname is malformed or contains invalid DNS labels." };
     }
     if (host.includes(":")) {
       if (isBlockedIpv6(host)) return { valid: false, reason: "Non-global, private, or reserved IPv6 addresses are not allowed." };
