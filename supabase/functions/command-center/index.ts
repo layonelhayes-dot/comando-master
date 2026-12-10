@@ -1794,7 +1794,7 @@ Deno.serve(async (req) => {
       if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
 
       const taskStartedAt = new Date().toISOString();
-      const taskTitle = request.trim().replace(/\\s+/g, " ").slice(0, 160) || "Execução STINGER";
+      const taskTitle = request.trim().replace(/\s+/g, " ").slice(0, 160) || "Execução STINGER";
       const { data: task, error: taskInsertError } = await membershipClient
         .from("stinger_tasks")
         .insert({
