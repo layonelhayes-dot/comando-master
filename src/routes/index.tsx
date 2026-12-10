@@ -327,6 +327,16 @@ export function KsiApp() {
         setIsThinking(false);
         return;
       }
+      const shouldSaveCredentials = window.confirm(
+        "Detectei credenciais de " + integrationInput.provider.toUpperCase() + ". Salvar no cofre privado e criptografado da KSI para este projeto? Os valores não serão enviados aos modelos de IA."
+      );
+      if (!shouldSaveCredentials) {
+        pendingSetupRequest.current = null;
+        setPendingRequest("");
+        setMessages((m) => [...m, { role: "assistant", agent: "STINGER — CENTRAL DE INTEGRAÇÕES", text: "Nenhuma credencial foi salva. Os valores foram descartados deste fluxo e não foram enviados aos modelos de IA." }]);
+        setIsThinking(false);
+        return;
+      }
       try {
         const result = await saveProjectIntegration(project, integrationInput.provider, integrationInput.credentials);
         let provisioningNote = "";
