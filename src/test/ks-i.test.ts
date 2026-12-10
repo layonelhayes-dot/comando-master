@@ -58,6 +58,22 @@ describe("KS-I", () => {
     expect(aggregateOperationalMetrics([longTimestamp]).eventCount).toBe(0);
   });
 
+  it("uses overflow-safe averages and strict ISO timestamps", () => {
+    const maximum = Number.MAX_SAFE_INTEGER;
+    const result = aggregateOperationalMetrics([
+      event({ id: "max-1", durationMs: maximum }),
+      event({ id: "max-2", durationMs: maximum }),
+      event({ id: "max-3", durationMs: maximum }),
+    ]);
+    expect(result.averageDurationMs).toBe(maximum);
+    expect(aggregateOperationalMetrics([
+      event({ id: "bad-date", occurredAt: "2026-02-31T00:00:00Z" }),
+    ]).eventCount).toBe(0);
+    expect(aggregateOperationalMetrics([
+      event({ id: "bad-format", occurredAt: "12/10/2026" }),
+    ]).eventCount).toBe(0);
+  });
+
   it("bounds batches to prevent unbounded aggregation work", () => {
     const batch = Array.from({ length: 10_001 }, (_, index) => event({ id: `event-${index}` }));
     const result = aggregateOperationalMetrics(batch);
