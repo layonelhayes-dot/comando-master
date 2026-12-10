@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { KSI_BRAND_SUBTITLE, KSI_ECOSYSTEM_DESCRIPTION, KS_C_ROLE_LABEL, STINGER_ROLE_LABEL } from "@/lib/ksi-architecture";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import type { StingerOperation } from "@/lib/stinger-operation-state";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
@@ -782,7 +782,20 @@ export function KsiApp() {
           setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "AUTONOMIA ATIVADA. STINGER está executando a tarefa em branch separada e abrirá um Pull Request para revisão; a branch principal não será alterada automaticamente. Projeto: " + project + "..." }]);
           try {
             const executionContext = messages.slice(-30).map((message) => `${message.role === "user" ? "USUÁRIO" : (message.agent || "KSI")}: ${message.text}`).join("\n\n").slice(-24000);
-            const result = await executeProjectChanges({ data: { project, request: pendingRequest, context: executionContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
+            const targetBranch = project === "layonelhayes-dot/comando-master" ? "android/local-native-app" : undefined;
+            const approval = await requestStingerOperationApproval({
+              project,
+              request: pendingRequest,
+              ...(targetBranch ? { branch: targetBranch } : {}),
+            });
+            const result = await executeProjectChanges({ data: {
+              project,
+              request: pendingRequest,
+              context: executionContext,
+              confirmedCritical: true,
+              approvalId: approval.approvalId,
+              ...(targetBranch ? { branch: targetBranch } : {}),
+            } });
             let ciSummary = "Verificação da Pull Request ainda não consultada.";
             try {
               let checks = await getGitHubPullRequestChecks(project, result.pullRequestNumber);
