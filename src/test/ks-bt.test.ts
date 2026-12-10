@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTestPlan, groupRegressionFailures, summarizeTestResults, validateTestCase } from "../lib/specialists/ks-bt";
+import { createTestPlan, evaluateTestPlan, groupRegressionFailures, summarizeTestResults, validateTestCase } from "../lib/specialists/ks-bt";
 
 describe("KS-BT", () => {
   it("validates and creates unique test plans", () => {
@@ -50,4 +50,54 @@ describe("KS-BT", () => {
       evidence: Array.from({ length: 21 }, () => "ref"),
     } as never]).total).toBe(0);
   });
+  it("evaluates required cases against recorded results without executing tests", () => {
+    const plan = {
+      name: "release",
+      cases: [
+        { id: "unit-a", title: "unit A", kind: "unit" as const, required: true },
+        { id: "api-b", title: "API B", kind: "integration" as const, required: true },
+        { id: "visual-c", title: "visual C", kind: "e2e" as const, required: false },
+      ],
+    };
+    const results = [
+      { testId: "unit-a", status: "passed" as const, durationMs: 5, recordedAt: "2026-12-10T00:00:00Z" },
+      { testId: "api-b", status: "skipped" as const, durationMs: 0, recordedAt: "2026-12-10T00:00:01Z" },
+    ];
+    expect(evaluateTestPlan(plan, results)).toMatchObject({
+      status: "incomplete",
+      planned: 3,
+      required: 2,
+      recorded: 2,
+      missingRequired: ["api-b"],
+      missingOptional: ["visual-c"],
+    });
+  });
+
+  it("rejects unknown and duplicate result identities in plan evaluation", () => {
+    const plan = { name: "small", cases: [
+      { id: "known", title: "known", kind: "unit" as const, required: true },
+    ] };
+    const results = [
+      { testId: "known", status: "passed" as const, durationMs: 1, recordedAt: "2026-12-10T00:00:00Z" },
+      { testId: "known", status: "passed" as const, durationMs: 1, recordedAt: "2026-12-10T00:00:01Z" },
+      { testId: "unknown", status: "passed" as const, durationMs: 1, recordedAt: "2026-12-10T00:00:02Z" },
+    ];
+    expect(evaluateTestPlan(plan, results)).toMatchObject({
+      status: "incomplete",
+      recorded: 1,
+      duplicateResultIds: ["known"],
+      unknownResultIds: ["unknown"],
+    });
+  });
+
+  it("marks a plan failed when an accepted test result failed", () => {
+    const plan = { name: "small", cases: [
+      { id: "known", title: "known", kind: "unit" as const, required: true },
+    ] };
+    const results = [
+      { testId: "known", status: "failed" as const, durationMs: 1, recordedAt: "2026-12-10T00:00:00Z" },
+    ];
+    expect(evaluateTestPlan(plan, results).status).toBe("failed");
+  });
+
 });
