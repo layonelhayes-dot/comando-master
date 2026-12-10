@@ -42,6 +42,14 @@ describe("STINGER bounded JSON request parser", () => {
     });
     await expect(parseJsonRequest(oversized, 10)).rejects.toMatchObject({ status: 413 });
   });
+
+  it("redacts NVIDIA Nemotron API keys in diagnostic logs", async () => {
+    const { redactLogSecrets } = await import("../../supabase/functions/command-center/http-guards");
+    const token = "nvapi-" + "n".repeat(40);
+    const safe = redactLogSecrets("NVIDIA_NEMOTRON_API_KEY=" + token);
+    expect(safe).not.toContain(token);
+    expect(safe).toContain("[REDACTED_NVIDIA_API_KEY]");
+  });
 });
 
 describe("STINGER log secret redaction", () => {
