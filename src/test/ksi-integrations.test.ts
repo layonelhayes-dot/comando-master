@@ -9,7 +9,7 @@ describe("KSI chat credential intake", () => {
       "Integre o Supabase deste cliente:",
       "SUPABASE_URL=https://cliente-123.supabase.co",
       "SUPABASE_PUBLISHABLE_KEY=sb_publishable_public123",
-      "SUPABASE_SECRET_KEY=sb_secret_private456",
+      "SUPABASE_SECRET_KEY=sb_secret_private456", // gitleaks:allow -- synthetic credential parser fixture
     ].join("\n");
     const parsed = extractSupabaseCredentials(message);
     expect(parsed?.provider).toBe("supabase");
