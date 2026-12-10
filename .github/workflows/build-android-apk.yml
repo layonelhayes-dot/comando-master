@@ -76,7 +76,7 @@ jobs:
         run: npm install --no-fund
       - name: Audit application and Capacitor dependencies without mutating the dependency tree
         run: |
-                    npm audit --audit-level=high
+          npm audit --audit-level=high
           npm audit --prefix android-wrapper --omit=dev --audit-level=high
           npm audit --prefix android-wrapper --json > "$RUNNER_TEMP/ksi-android-audit.json" || true
           node scripts/check-android-toolchain-audit.mjs "$RUNNER_TEMP/ksi-android-audit.json" android-wrapper/package-lock.json
