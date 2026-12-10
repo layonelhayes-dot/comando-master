@@ -10,7 +10,15 @@ export type StingerPluginId =
   | "web-search"
   | "browser-automation"
   | "file-processing"
-  | "image-vision"\n  | "ks-bt"\n  | "ks-t"\n  | "ks-3d"\n  | "ks-s"\n  | "ks-v"\n  | "ks-i"\n  | "ks-n"\n  | "ks-ts";
+  | "image-vision"
+  | "ks-bt"
+  | "ks-t"
+  | "ks-3d"
+  | "ks-s"
+  | "ks-v"
+  | "ks-i"
+  | "ks-n"
+  | "ks-ts";
 
 export type StingerPluginDefinition = {
   id: StingerPluginId;
@@ -33,7 +41,15 @@ export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   { id:"web-search", name:"Pesquisa na web", description:"Pesquisa externa e links direcionados com fontes HTTPS", credentialProvider:"tavily", requiresConfirmation:"never", availability:"implemented" },
   { id:"browser-automation", name:"Navegador automatizado", description:"Navegar, clicar, preencher formulários, ler páginas e capturar screenshots via Browserless", credentialProvider:"browserless", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"file-processing", name:"Arquivos", description:"Inspecionar e criar ZIP, extrair texto de PDF/DOCX/XLSX e converter CSV/JSON", requiresConfirmation:"never", availability:"implemented" },
-  { id:"image-vision", name:"Visão de imagens", description:"Analisar screenshots e imagens com visão computacional", credentialProvider:"openai", requiresConfirmation:"never", availability:"implemented" },\n  { id:"ks-bt", name:"KS-BT — KSI Bot Tester", description:"Planejamento e análise de testes com execução somente em runner autorizado", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-t", name:"KS-T — KSI Transformium", description:"Avaliação gratuita de tecnologias; integração depende de aprovação do proprietário", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-3d", name:"KS-3D — KSI 3D Generative Engine", description:"Geometria procedural offline e exportação OBJ/ASCII STL", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-s", name:"KS-S — KSI Sentinel", description:"Auditoria e normalização de evidências de segurança", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-v", name:"KS-V — KSI Vault", description:"Integridade SHA-256 e pré-validação de restauração", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-i", name:"KS-I — KSI Intelligence", description:"Métricas operacionais e análise determinística", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-n", name:"KS-N — KSI Nexus", description:"Governança de integrações e resiliência", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-ts", name:"KS-Ts — KSI Treasury", description:"Livro-caixa local e análise de orçamento sem movimentação financeira", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"image-vision", name:"Visão de imagens", description:"Analisar screenshots e imagens com visão computacional", credentialProvider:"openai", requiresConfirmation:"never", availability:"implemented" },
+  { id:"ks-bt", name:"KS-BT — KSI Bot Tester", description:"Planejamento e análise de testes com execução somente em runner autorizado", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"ks-t", name:"KS-T — KSI Transformium", description:"Avaliação gratuita de tecnologias; integração depende de aprovação do proprietário", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"ks-3d", name:"KS-3D — KSI 3D Generative Engine", description:"Geometria procedural offline e exportação OBJ/ASCII STL", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"ks-s", name:"KS-S — KSI Sentinel", description:"Auditoria e normalização de evidências de segurança", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"ks-v", name:"KS-V — KSI Vault", description:"Integridade SHA-256 e pré-validação de restauração", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"ks-i", name:"KS-I — KSI Intelligence", description:"Métricas operacionais e análise determinística", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"ks-n", name:"KS-N — KSI Nexus", description:"Governança de integrações e resiliência", requiresConfirmation:"critical-actions-only", availability:"implemented" },
+  { id:"ks-ts", name:"KS-Ts — KSI Treasury", description:"Livro-caixa local e análise de orçamento sem movimentação financeira", requiresConfirmation:"critical-actions-only", availability:"implemented" },
 ] as const;
 
 export function isStingerPluginConnected(
@@ -57,7 +73,9 @@ export const STINGER_PROVIDER_SETUP: Record<StingerCredentialProvider, {
   "nvidia-nemotron": { name:"NVIDIA API Catalog", url:"https://build.nvidia.com/", instruction:"No catálogo NVIDIA, gere uma API key para o serviço Nemotron e copie-a. A KSI apenas guardará a chave; o modelo não será ativado automaticamente.", pasteFormat:"NVIDIA_NEMOTRON_API_KEY=sua_chave" },
   gemini: { name:"Google AI Studio", url:"https://aistudio.google.com/app/apikey", instruction:"Selecione Create API key, escolha um projeto e copie a chave.", pasteFormat:"GEMINI_API_KEY=sua_chave" },
   github: { name:"GitHub", url:"https://github.com/settings/personal-access-tokens/new", instruction:"Crie um fine-grained personal access token e conceda somente as permissões necessárias ao repositório.", pasteFormat:"GITHUB_TOKEN=seu_token" },
-  supabase: { name:"Supabase", url:"https://supabase.com/dashboard/projects", instruction:"Abra o projeto, entre em Project Settings → API e copie a URL e as chaves necessárias. As credenciais Supabase são vinculadas ao projeto.", pasteFormat:"SUPABASE_URL=https://seu-projeto.supabase.co\nSUPABASE_PUBLISHABLE_KEY=sua_chave_publica\nSUPABASE_SECRET_KEY=sua_chave_secreta" },
+  supabase: { name:"Supabase", url:"https://supabase.com/dashboard/projects", instruction:"Abra o projeto, entre em Project Settings → API e copie a URL e as chaves necessárias. As credenciais Supabase são vinculadas ao projeto.", pasteFormat:"SUPABASE_URL=https://seu-projeto.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sua_chave_publica
+SUPABASE_SECRET_KEY=sua_chave_secreta" },
   tavily: { name:"Tavily", url:"https://app.tavily.com/home", instruction:"Abra a área de API keys no painel e copie sua chave.", pasteFormat:"TAVILY_API_KEY=sua_chave" },
   vercel: { name:"Vercel", url:"https://vercel.com/account/tokens", instruction:"Selecione Create Token, defina um nome e o escopo mínimo necessário e copie o token.", pasteFormat:"VERCEL_TOKEN=seu_token" },
   render: { name:"Render", url:"https://dashboard.render.com/u/settings#api-keys", instruction:"Na seção API Keys, crie uma chave e copie-a.", pasteFormat:"RENDER_API_KEY=sua_chave" },
