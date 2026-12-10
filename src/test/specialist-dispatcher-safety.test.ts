@@ -11,7 +11,7 @@ describe("specialist dispatcher safety boundaries", () => {
     const result = await invokeSpecialistLocalOperation("ks-t", "rank", { candidates });
 
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain("1,000-item safety limit");
+    if (!result.ok) expect(result.error).toContain("1000-item safety limit");
   });
 
   it("rejects oversized serialized payloads before specialist processing", async () => {
