@@ -5,7 +5,7 @@ describe("KS-BT", () => {
   it("validates and creates unique test plans", () => {
     const cases = [{id:"unit-1",title:"validates input",kind:"unit" as const,required:true},{id:"api-1",title:"checks API",kind:"integration" as const,required:false}];
     expect(createTestPlan("core", cases).cases).toHaveLength(2);
-    expect(createTestPlan("core", [cases[0],cases[0]]).errors).toContain("Duplicate test case id: unit-1");
+    expect(createTestPlan("core", [cases[0]!,cases[0]!]).errors).toContain("Duplicate test case id: unit-1");
     expect(validateTestCase({...cases[0],title:" "}).length).toBeGreaterThan(0);
   });
   it("summarizes outcomes and groups regression failures", () => {
