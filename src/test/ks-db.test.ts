@@ -23,4 +23,26 @@ describe("KS-DB", () => {
     expect(canRunDatabasePlan(insert, { permissions: ["database:write"], ownerApproved: true })).toBe(true);
     expect(planSchemaMigration({ dialect: "sqlite", table: { name: "customers", columns: [{ name: "id", type: "integer", primaryKey: true }] }, operation: "drop" }).destructive).toBe(true);
   });
+  it("rejects malformed runtime schemas, dialects and filter operators", () => {
+    expect(validateTableDefinition(null as never)).toMatchObject({ valid: false });
+    expect(validateTableDefinition({ name: "records", columns: [{ name: "id", type: "integer", nullable: "no" }] } as never).valid).toBe(false);
+    expect(() => buildSelectPlan({ dialect: "mysql", table: "records", columns: ["id"] } as never)).toThrow(/dialect/i);
+    expect(() => buildSelectPlan({ dialect: "sqlite", table: "records", columns: ["id"], filters: [{ column: "id", operator: "raw-sql", value: 1 }] } as never)).toThrow(/operator/i);
+    expect(() => buildSelectPlan({ dialect: "sqlite", table: "records", columns: ["id"], orderBy: { column: "id", direction: "sideways" } } as never)).toThrow(/order direction/i);
+  });
+
+  it("rejects non-scalar and oversized SQL parameter values", () => {
+    expect(() => buildInsertPlan({ dialect: "sqlite", table: "records", values: { payload: { nested: true } } as never })).toThrow(/scalar parameter/i);
+    expect(() => buildInsertPlan({ dialect: "sqlite", table: "records", values: { payload: Number.NaN } })).toThrow(/scalar parameter/i);
+    expect(() => buildInsertPlan({ dialect: "sqlite", table: "records", values: { payload: "x".repeat(16_385) } })).toThrow(/scalar parameter/i);
+    expect(() => buildUpdatePlan({ dialect: "sqlite", table: "records", values: { payload: "ok" }, filters: [{ column: "id", operator: "eq", value: { id: 1 } as never }] })).toThrow(/scalar parameter/i);
+  });
+
+  it("rejects invalid dialects and unsafe drop targets", () => {
+    expect(() => buildInsertPlan({ dialect: "mysql", table: "records", values: { name: "x" } } as never)).toThrow(/dialect/i);
+    expect(() => buildUpdatePlan({ dialect: "mysql", table: "records", values: { name: "x" }, filters: [{ column: "id", operator: "eq", value: 1 }] } as never)).toThrow(/dialect/i);
+    expect(() => buildDeletePlan({ dialect: "mysql", table: "records", filters: [{ column: "id", operator: "eq", value: 1 }] } as never)).toThrow(/dialect/i);
+    expect(() => planSchemaMigration({ dialect: "sqlite", table: { name: "bad;table", columns: [] }, operation: "drop" } as never)).toThrow(/table name/i);
+  });
+
 });
