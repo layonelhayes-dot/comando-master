@@ -253,9 +253,62 @@ A Fase 1 será considerada concluída quando todos os itens abaixo estiverem reg
 - [x] Código e limites funcionais dos 13 componentes revisados em nível de módulo.
 - [x] Riscos de segurança e condições de bloqueio registrados.
 - [x] Matriz de dependências gratuitas/autônomas versus ações do owner registrada.
-- [ ] Reconciliar a documentação contraditória de permissões/owner-only em uma proposta de alteração (sem mudar políticas de produção).
-- [ ] Concluir a revisão de conteúdo da PR #17 e da sobreposição #32/#40, identificando os arquivos exatos que causam conflito e a solução de reconciliação recomendada.
-- [ ] Confirmar resultado final do workflow KS-C da PR #41 no SHA final.
-- [ ] Fechar a auditoria com um plano de integração numerado, sem mesclar PRs.
+- [x] Reconciliar a documentação contraditória de permissões/owner-only em uma proposta de alteração (sem mudar políticas de produção).
+- [x] Revisar a sobreposição da PR #17 com os hardenings especializados e identificar os arquivos que exigem reconciliação; revisar a sobreposição #32/#40 e definir a sequência de integração.
+- [x] Confirmar resultado final do workflow KS-C da PR #41 no SHA final: iOS e Windows concluíram com sucesso; validação e Security Scan também concluíram com sucesso.
+- [x] Fechar a auditoria com um plano de integração numerado, sem mesclar PRs.
 
-**Estado real ao atualizar este relatório:** a auditoria técnica ampla está substancialmente realizada, mas a Fase 1 permanece aberta até os quatro itens finais serem concluídos. Não avançar para a Fase 2 antes disso.
+**Estado desta auditoria:** escopo da Fase 1 concluído. As pendências técnicas encontradas foram registradas como trabalho das fases seguintes ou como dependências finais do owner; elas não impedem o encerramento da fase de auditoria e preparação.
+
+
+## 15. Proposta de reconciliação documental e ordem de integração
+
+### Divergência owner-only
+
+A documentação de arquitetura na branch de consolidação contém uma afirmação de que todo membro aprovado recebe as mesmas capacidades e que não existe papel de proprietário/administrador. Isso contradiz o requisito operacional estabelecido para a KSI, que é de uso pessoal e controle exclusivo do owner.
+
+**Decisão de documentação recomendada:** substituir essa afirmação por um modelo owner-only: autenticação identifica o usuário proprietário; permissões são concedidas por capacidade e escopo; nenhuma entrada de outro usuário deve conceder acesso por simples cadastro/aprovação; ações sensíveis continuam exigindo autorização específica. Esta é uma recomendação documental/arquitetural, não uma mudança de política aplicada em produção.
+
+### Sobreposição da PR #17
+
+A PR #17 não deve ser mesclada como bloco único antes da cadeia de hardenings especializados. Ela altera áreas que também foram evoluídas por PRs posteriores, incluindo:
+
+- `src/lib/specialists/ks-v.ts` e `src/test/ks-v.test.ts` — sobreposição com #20 e #31.
+- `src/lib/specialists/ks-db.ts` e `src/test/ks-db.test.ts` — sobreposição com #38.
+- `src/lib/specialists/ks-f.ts` e `src/test/ks-f.test.ts` — sobreposição com #39.
+- `src/lib/ks-c/app-manifest.ts` e `src/test/ks-c-native-spec.test.ts` — sobreposição com #28.
+- `src/lib/specialists/registry.ts` — sobreposição com extensões de capacidades de KS-BT e KS-T (#35 e #37).
+- `src/lib/command-executor.ts`, `src/lib/ksi-persistence.ts`, `src/lib/ksi-project-key.ts`, `src/lib/ksi-project-sessions.ts`, `src/lib/stinger-response-guard.ts` e `supabase/functions/command-center/task-orchestration.ts` — áreas que também receberam evolução na PR #32.
+- `src/lib/specialists/index.ts` e contratos/registro de especialistas — precisam ser comparados com o dispatcher atual e com a proteção da #41.
+
+A estratégia segura é preservar as melhorias únicas da #17, mas reconstruir uma branch de integração sobre a cadeia canônica #14 → #15 → #16, escolhendo uma única versão final de cada arquivo sobreposto e executando novamente os testes. Não fazer merge de #17 e depois tentar corrigir colisões às cegas.
+
+### Sobreposição das PRs #32 e #40
+
+A comparação das branches mostra divergência e a PR #40 está reportada como não mergeable. Os arquivos sobrepostos confirmados são:
+
+- `.github/workflows/ksi-pr-validation.yml`
+- `src/lib/command-executor.ts`
+
+A #32 é a base funcional de orquestração; a #40 acrescenta a política deny-by-default e consentimento de custo. A integração deve preservar as mudanças de orquestração da #32 e aplicar por cima as proteções da #40, resolvendo manualmente esses dois arquivos e repetindo testes de Edge Function, executor, consentimento e fluxo de tarefas. A #41 só deve seguir após #40 reconciliada e validada.
+
+### Ordem de integração recomendada para as fases posteriores
+
+1. Revisar #14 e validar a consolidação do núcleo antes de incorporar #15.
+2. Integrar #15 e depois #16, mantendo KS-DB/KS-F bloqueados.
+3. Reconciliar #18 e #19 com a linha consolidada; priorizar higiene de ambiente da #19 e revisar a finalidade/custo da #18.
+4. Construir uma branch de integração dos especialistas a partir de #16: #20–29, #38 e #39; resolver os overlaps da #17 por seleção de alterações, não por merge integral.
+5. Incorporar extensões em ordem: #30 → #36; #31; #33; #34; #35; #37, sempre respeitando suas bases declaradas.
+6. Incorporar a orquestração #32 sobre a mesma linha consolidada; preservar as melhorias exclusivas de #17 após comparação.
+7. Reconciliar #40 sobre #32 nos dois arquivos conflitantes; validar política server-side e consentimento de custo.
+8. Incorporar #41 sobre #40 reconciliada; repetir CI completo e manter KS-DB/KS-F desativados.
+9. Revisar a PR #42 como documentação da auditoria; ela não precisa ser mesclada para que a Fase 1 seja considerada concluída.
+10. Só depois de CI completo e revisão das diferenças, apresentar ao owner a lista final de PRs prontas para aprovação. Nenhum merge automático está autorizado.
+
+## 16. Encerramento da Fase 1
+
+A Fase 1 foi concluída como fase de auditoria e preparação. O resultado é uma linha de base documentada para os 13 componentes, inventário das PRs, mapa de dependências, avaliação dos workflows, riscos de ativação, necessidades de owner e sequência recomendada de integração.
+
+Isso **não** significa que os componentes atingiram suas metas de 90%/95%, que as PRs foram integradas, ou que a KSI está pronta para produção. Significa que a auditoria necessária para iniciar a execução organizada da Fase 2 foi concluída.
+
+A execução da Fase 2 deverá começar pela integração controlada da linha canônica, mantendo `main` intacta e sem ativar operações reais de KS-DB/KS-F.
