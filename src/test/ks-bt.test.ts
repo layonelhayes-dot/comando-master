@@ -100,4 +100,13 @@ describe("KS-BT", () => {
     expect(evaluateTestPlan(plan, results).status).toBe("failed");
   });
 
+  it("deduplicates repeated test result identities before calculating metrics", () => {
+    const first = { testId: "same", status: "passed" as const, durationMs: 5, recordedAt: "2026-12-10T00:00:00Z" };
+    const duplicate = { ...first, status: "failed" as const, durationMs: 50, recordedAt: "2026-12-10T00:00:01Z" };
+    const summary = summarizeTestResults([first, duplicate]);
+    expect(summary).toMatchObject({ total: 1, passed: 1, failed: 0, averageDurationMs: 5 });
+    expect(summary.errors).toContain("Duplicate test result identity: same");
+    expect(groupRegressionFailures([first, duplicate])).toEqual([]);
+  });
+
 });
