@@ -16,6 +16,15 @@ type RequestData = {
 };
 
 
+const PROVIDER_COST_ACTIONS = new Set([
+  "analyze", "analyze-image", "browser-plan", "chat", "chat-openai",
+  "edit-image", "generate-image", "integration-test-provider", "web-search",
+]);
+
+export function requiresProviderCostConsent(action: unknown): boolean {
+  return typeof action === "string" && PROVIDER_COST_ACTIONS.has(action);
+}
+
 export const STINGER_OPERATION_EVENT = "ksi:stinger-operation";
 
 function publishStingerOperation(operation: StingerOperation): void {
@@ -24,6 +33,15 @@ function publishStingerOperation(operation: StingerOperation): void {
 }
 
 async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T> {
+  let requestBody = body;
+  const action = typeof body.action === "string" ? body.action : "";
+  if (requiresProviderCostConsent(action) && body.confirmedCritical !== true) {
+    const consentMessage = "Esta operação pode consumir créditos ou quota de um provedor externo. Deseja continuar?";
+    const approved = typeof window !== "undefined" && typeof window.confirm === "function"
+      && window.confirm(consentMessage);
+    if (!approved) throw new Error("Operação cancelada: autorização de consumo externo não concedida.");
+    requestBody = { ...body, confirmedCritical: true };
+  }
   let operation = createStingerOperation({
     id: crypto.randomUUID(),
     kind: typeof body.action === "string" ? body.action : "command",
@@ -33,7 +51,7 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
   try {
     operation = transitionStingerOperation(operation, "executing", new Date().toISOString());
     publishStingerOperation(operation);
-    const { data, error } = await supabase.functions.invoke("command-center", { body });
+    const { data, error } = await supabase.functions.invoke("command-center", { body: requestBody });
     if (error) {
       let detail = data && typeof data === "object" && "error" in data
         ? String((data as {error: unknown}).error)
