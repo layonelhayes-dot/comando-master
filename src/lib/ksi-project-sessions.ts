@@ -11,7 +11,10 @@ export function switchKsiProjectSession(
   nextProject: string,
   currentSession: KsiProjectSession,
 ): { sessions: Record<string, KsiProjectSession>; activeSession: KsiProjectSession | null } {
-  if ((currentProject && !isValidKsiProjectKey(currentProject)) || !isValidKsiProjectKey(nextProject)) {\n    throw new Error("Identificador de projeto KSI inválido.");\n  }\n  if (!currentProject || currentProject === nextProject) {
+  if ((currentProject && !isValidKsiProjectKey(currentProject)) || !isValidKsiProjectKey(nextProject)) {
+    throw new Error("Identificador de projeto KSI inválido.");
+  }
+  if (!currentProject || currentProject === nextProject) {
     return { sessions, activeSession: sessions[nextProject] ?? null };
   }
   const activeSession = sessions[nextProject] ?? null;
