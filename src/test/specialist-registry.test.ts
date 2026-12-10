@@ -2,16 +2,17 @@ import { describe, expect, it } from "vitest";
 import { SPECIALIST_CATALOG, getSpecialist, validateSpecialistDescriptor } from "../lib/specialists/registry";
 
 describe("free-first specialist registry", () => {
-  it("contains exactly the eight requested modules and excludes KS-DB/KS-F", () => {
-    expect(SPECIALIST_CATALOG.map(item => item.id)).toEqual(["ks-bt","ks-t","ks-3d","ks-s","ks-v","ks-i","ks-n","ks-ts"]);
+  it("contains the eight operational modules and two development-only modules", () => {
+    expect(SPECIALIST_CATALOG.map(item => item.id)).toEqual(["ks-bt","ks-t","ks-3d","ks-s","ks-v","ks-i","ks-n","ks-ts","ks-db","ks-f"]);
+    expect(getSpecialist("ks-db")?.status).toBe("development-only");
+    expect(getSpecialist("ks-f")?.status).toBe("development-only");
   });
   it("has unique, valid descriptors and permission metadata", () => {
-    expect(new Set(SPECIALIST_CATALOG.map(item => item.id)).size).toBe(8);
+    expect(new Set(SPECIALIST_CATALOG.map(item => item.id)).size).toBe(10);
     for (const item of SPECIALIST_CATALOG) expect(validateSpecialistDescriptor(item)).toEqual([]);
   });
   it("looks up modules without exposing mutable catalog state", () => {
     expect(getSpecialist("ks-bt")?.name).toBe("KSI Bot Tester");
-    expect(getSpecialist("ks-db" as never)).toBeNull();
     expect(Object.isFrozen(SPECIALIST_CATALOG)).toBe(true);
   });
 });
