@@ -49,7 +49,7 @@ describe("KS-DB", () => {
   });
 
   it("fails closed on malformed or forged SQL plan authorization metadata", () => {
-    const context = { permissions: ["database:write"], ownerApproved: true };
+    const context = { permissions: ["database:write"] as const, ownerApproved: true };
     expect(canRunDatabasePlan({
       dialect: "postgres", sql: "DELETE FROM customers", params: [],
       readOnly: false, requiresOwnerApproval: false,
