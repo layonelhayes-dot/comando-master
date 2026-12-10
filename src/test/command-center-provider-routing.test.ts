@@ -36,6 +36,18 @@ describe("STINGER primary and fallback provider routing", () => {
     await expect(runWithProviderFallback(primary, null)).rejects.toThrow("primary unavailable");
   });
 
+  it("supports a third provider when both OpenAI and Gemini are unavailable", async () => {
+    const openai = vi.fn().mockRejectedValue(new Error("OpenAI unavailable"));
+    const gemini = vi.fn().mockRejectedValue(new Error("Gemini unavailable"));
+    const nemotron = vi.fn().mockResolvedValue("resposta Nemotron");
+    const primaryChain = () => runWithProviderFallback(openai, gemini);
+
+    await expect(runWithProviderFallback(primaryChain, nemotron)).resolves.toBe("resposta Nemotron");
+    expect(openai).toHaveBeenCalledOnce();
+    expect(gemini).toHaveBeenCalledOnce();
+    expect(nemotron).toHaveBeenCalledOnce();
+  });
+
   it("fails explicitly when no provider is configured", async () => {
     await expect(runWithProviderFallback(null, null)).rejects.toThrow("Nenhum provedor de IA está disponível");
   });
