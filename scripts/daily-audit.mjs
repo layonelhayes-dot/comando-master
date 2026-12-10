@@ -1,12 +1,14 @@
-import { buildAuditFailureResult, classifyAuditCoverage } from "./daily-audit-status.mjs";
+import { buildAuditFailureResult, classifyAuditCoverage, getConfiguredAuditProviders } from "./daily-audit-status.mjs";
 const OWNER = "layonelhayes-dot";
 const COMMAND_REPO = "comando-master";
 const REPOSITORIES = ["comando-master", "Controle", "molde-master", "pdv-loja-paqueta"];
 const GH_TOKEN = process.env.AUDIT_GITHUB_TOKEN;
 const REPORT_TOKEN = process.env.AUDIT_REPORT_TOKEN || GH_TOKEN;
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const NVIDIA_NEMOTRON_API_KEY = process.env.NVIDIA_NEMOTRON_API_KEY;
 
-if (!GH_TOKEN || !OPENAI_API_KEY) throw new Error("Configure AUDIT_GITHUB_TOKEN e OPENAI_API_KEY nos secrets do GitHub.");
+if (!GH_TOKEN) throw new Error("Configure AUDIT_GITHUB_TOKEN nos secrets do GitHub.");
 
 async function github(path, options = {}, token = GH_TOKEN) {
   const response = await fetch(`https://api.github.com${path}`, {
@@ -24,10 +26,17 @@ async function github(path, options = {}, token = GH_TOKEN) {
   return response.json();
 }
 
-async function openAI(system, user, maxTokens = 3500) {
+async function parseJsonContent(content, provider) {
+  if (typeof content !== "string" || !content.trim()) throw new Error(`${provider} returned an empty response`);
+  try { return JSON.parse(content); }
+  catch { throw new Error(`${provider} returned invalid JSON`); }
+}
+
+async function runOpenAI(system, user, maxTokens) {
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(90_000),
     body: JSON.stringify({
       model: "gpt-4.1",
       temperature: 0.1,
@@ -36,11 +45,66 @@ async function openAI(system, user, maxTokens = 3500) {
       messages: [{ role: "system", content: system }, { role: "user", content: user }],
     }),
   });
-  if (!response.ok) throw new Error(`OpenAI ${response.status}: ${(await response.text()).slice(0, 700)}`);
+  if (!response.ok) throw new Error(`OpenAI HTTP ${response.status}`);
   const data = await response.json();
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) throw new Error("A análise retornou vazia.");
-  return JSON.parse(content);
+  return parseJsonContent(data.choices?.[0]?.message?.content, "OpenAI");
+}
+
+async function runGemini(system, user, maxTokens) {
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
+    signal: AbortSignal.timeout(90_000),
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: user }] }],
+      generationConfig: { temperature: 0.1, maxOutputTokens: maxTokens, responseMimeType: "application/json" },
+    }),
+  });
+  if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
+  const data = await response.json();
+  const content = data.candidates?.[0]?.content?.parts?.map(part => part.text ?? "").join("");
+  return parseJsonContent(content, "Gemini");
+}
+
+async function runNemotron(system, user, maxTokens) {
+  const response = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${NVIDIA_NEMOTRON_API_KEY}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(90_000),
+    body: JSON.stringify({
+      model: "nvidia/nemotron-3-ultra-550b-a55b",
+      temperature: 0.1,
+      max_tokens: maxTokens,
+      response_format: { type: "json_object" },
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    }),
+  });
+  if (!response.ok) throw new Error(`NVIDIA Nemotron HTTP ${response.status}`);
+  const data = await response.json();
+  return parseJsonContent(data.choices?.[0]?.message?.content, "NVIDIA Nemotron");
+}
+
+async function auditAI(system, user, maxTokens = 3500) {
+  const providers = getConfiguredAuditProviders({
+    openai: OPENAI_API_KEY,
+    gemini: GEMINI_API_KEY,
+    nemotron: NVIDIA_NEMOTRON_API_KEY,
+  });
+  if (!providers.length) throw new Error("Nenhum provedor de IA configurado para a auditoria (OpenAI, Gemini ou NVIDIA Nemotron).");
+  const failures = [];
+  for (const provider of providers) {
+    try {
+      if (provider === "openai") return await runOpenAI(system, user, maxTokens);
+      if (provider === "gemini") return await runGemini(system, user, maxTokens);
+      if (provider === "nemotron") return await runNemotron(system, user, maxTokens);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "provider failure";
+      failures.push(message.slice(0, 100));
+      console.warn(`Audit provider ${provider} failed; attempting fallback.`);
+    }
+  }
+  throw new Error(`Todos os provedores de auditoria falharam: ${failures.join("; ")}`);
 }
 
 const sourceFile = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
@@ -117,7 +181,7 @@ async function auditRepository(repoName) {
     const source = batches[i].map(chunk =>
       `--- FILE ${chunk.path} (PART ${chunk.part}/${chunk.total}) ---\n${chunk.text}`
     ).join("\n\n");
-    const result = await openAI(system,
+    const result = await auditAI(system,
       `Repository: ${fullName}. Audit batch ${i + 1}/${batches.length}. Read the actual code and report only verified defects.\n\n${source}`,
       3000);
     if (!Array.isArray(result.findings)) throw new Error(`Resposta inválida na etapa ${i + 1}/${batches.length}: campo findings ausente.`);
@@ -134,7 +198,7 @@ async function auditRepository(repoName) {
   );
 
   if (findings.length > 1) {
-    const consolidated = await openAI(
+    const consolidated = await auditAI(
       "Você consolida achados de auditoria. Remova duplicatas e mantenha apenas defeitos reais, específicos e apoiados por evidências. Não crie novos achados. Retorne JSON {findings:[...]} preservando os campos title,severity,file,line,evidence,impact,fix.",
       JSON.stringify({ repository: fullName, findings }),
       3500
