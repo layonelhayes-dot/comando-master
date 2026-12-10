@@ -2,17 +2,58 @@ import { describe, expect, it } from "vitest";
 import { calculateRetryDelay, canInvokeIntegration, validateIntegrationEndpoint } from "../lib/specialists/ks-n";
 
 describe("KS-N", () => {
-  it("accepts secure public endpoints and rejects unsafe URLs", () => {
+  it("accepts secure public endpoints and rejects unsafe URL schemes and credentials", () => {
     expect(validateIntegrationEndpoint("https://api.example.com/v1").valid).toBe(true);
-    for (const url of ["http://example.com","https://localhost","https://127.0.0.1","https://10.0.0.2","https://user:pass@example.com","file:///etc/passwd"]) expect(validateIntegrationEndpoint(url).valid).toBe(false);
+    for (const url of [
+      "http://example.com", "https://localhost", "https://127.0.0.1", "https://10.0.0.2",
+      "https://user:pass@example.com", "file:///etc/passwd",
+    ]) expect(validateIntegrationEndpoint(url).valid).toBe(false);
   });
-  it("calculates bounded exponential retry delays", () => {
+
+  it("canonicalizes trailing-dot local names and blocks internal suffixes", () => {
+    for (const url of ["https://localhost.", "https://service.local.", "https://db.internal.", "https://host.localhost."]) {
+      expect(validateIntegrationEndpoint(url).valid).toBe(false);
+    }
+  });
+
+  it("rejects reserved IPv4 ranges and non-global IPv6 literals", () => {
+    for (const url of [
+      "https://0.1.2.3", "https://100.64.0.1", "https://169.254.10.20",
+      "https://192.0.2.10", "https://198.18.0.1", "https://203.0.113.8",
+      "https://[::]", "https://[::1]", "https://[fc00::1]", "https://[fe80::1]",
+      "https://[ff02::1]", "https://[2001:db8::1]", "https://[2002::1]",
+    ]) expect(validateIntegrationEndpoint(url).valid).toBe(false);
+  });
+
+  it("accepts globally-routable IPv6 and public IPv4 endpoints", () => {
+    expect(validateIntegrationEndpoint("https://8.8.8.8").valid).toBe(true);
+    expect(validateIntegrationEndpoint("https://[2606:4700:4700::1111]").valid).toBe(true);
+  });
+
+  it("calculates bounded exponential retry delays and rejects invalid bounds", () => {
     expect(calculateRetryDelay(0)).toBe(500);
     expect(calculateRetryDelay(3)).toBe(4000);
     expect(calculateRetryDelay(20)).toBe(30000);
+    expect(() => calculateRetryDelay(-1)).toThrow();
+    expect(() => calculateRetryDelay(1, 100, 10)).toThrow();
   });
-  it("requires permission and owner approval for protected integrations", () => {
-    expect(canInvokeIntegration({requiredPermissions:["network:write"],requiresOwnerApproval:true},{grantedPermissions:["network:write"],ownerApproved:false})).toBe(false);
-    expect(canInvokeIntegration({requiredPermissions:["network:read"],requiresOwnerApproval:false},{grantedPermissions:["network:read"],ownerApproved:false})).toBe(true);
+
+  it("requires permissions and owner approval for protected integrations", () => {
+    expect(canInvokeIntegration(
+      { requiredPermissions: ["network:write"], requiresOwnerApproval: true },
+      { grantedPermissions: ["network:write"], ownerApproved: false },
+    )).toBe(false);
+    expect(canInvokeIntegration(
+      { requiredPermissions: ["network:read"], requiresOwnerApproval: false },
+      { grantedPermissions: ["network:read"], ownerApproved: false },
+    )).toBe(true);
+  });
+
+  it("fails closed for malformed runtime permission data", () => {
+    expect(canInvokeIntegration(
+      { requiredPermissions: ["admin"] as never, requiresOwnerApproval: false },
+      { grantedPermissions: ["network:read"], ownerApproved: true },
+    )).toBe(false);
+    expect(canInvokeIntegration(null as never, { grantedPermissions: [], ownerApproved: false })).toBe(false);
   });
 });
