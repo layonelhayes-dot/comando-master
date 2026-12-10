@@ -130,6 +130,7 @@ function KsicBuilderPage() {
         body: {
           action: "github-dispatch",
           project: REPOSITORY,
+          confirmedCritical: true,
           workflowId: workflow.id,
           ref: BUILD_BRANCH,
           inputs: {
