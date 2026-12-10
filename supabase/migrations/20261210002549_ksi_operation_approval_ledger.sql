@@ -21,4 +21,4 @@ revoke all on table public.ksi_operation_approvals from anon, authenticated, pub
 grant all on table public.ksi_operation_approvals to service_role;
 
 comment on table public.ksi_operation_approvals is
-  'Server-only, one-time, five-minute approval ledger binding an owner confirmation to one STINGER execute request, repository, and branch.';
+  'Server-only, one-time, five-minute approval ledger binding an owner confirmation to one STINGER execute request, repository, branch, and exact execution context.';
