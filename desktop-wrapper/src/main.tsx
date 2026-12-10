@@ -118,6 +118,7 @@ async function dispatchDesktopHostRequest(request: HostRequest): Promise<unknown
   addEventListener: (type: "message", listener: HostListener) => void;
   removeEventListener: (type: "message", listener: HostListener) => void;
 } }).KSIHost = {
+  platform: "windows-tauri",
   postMessage(message: string) {
     let request: HostRequest;
     try {
