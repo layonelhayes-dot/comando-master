@@ -63,8 +63,9 @@ export function inspectSecurityEvidence(items: readonly SecurityEvidence[]) {
   if (items.length > MAX_ITEMS) throw new Error("Security evidence exceeds 500 entries.");
   const safe = items.flatMap((raw) => {
     if (!raw || typeof raw !== "object") return [];
-    if (typeof raw.id !== "string" || !raw.id.trim()
-      || typeof raw.source !== "string" || !raw.source.trim()
+    if (typeof raw.id !== "string" || !raw.id.trim() || raw.id.length > 128
+      || typeof raw.source !== "string" || !raw.source.trim() || raw.source.length > 128
+      || typeof raw.summary !== "string"
       || !["inspected", "executed", "not-run"].includes(raw.status)) return [];
     return [{
       id: raw.id.trim().slice(0, 128),
@@ -89,5 +90,79 @@ export function buildSecurityReport(
     criticalCount: normalized.filter((item) => item.severity === "critical").length,
     highCount: normalized.filter((item) => item.severity === "high").length,
     notice: "Relatório limitado às evidências fornecidas; não afirma que scanners não executados foram executados.",
+  };
+}
+
+
+export type SecuritySourceFile = Readonly<{ path: string; content: string }>;
+
+const MAX_SCAN_FILES = 200;
+const MAX_SOURCE_CHARS = 200_000;
+const MAX_SCAN_BYTES = 5 * 1024 * 1024;
+const MAX_SCAN_FINDINGS = 500;
+
+const STATIC_RULES: readonly {
+  id: string; severity: SecuritySeverity; pattern: RegExp; message: string;
+}[] = [
+  { id: "hardcoded-credential", severity: "critical", pattern: /(?:api[_-]?key|secret|password|access[_-]?token|private[_-]?key)\s*[:=]\s*["']?[A-Za-z0-9._~+/-]{8,}/i, message: "Possível credencial fixa no código; valor ocultado." },
+  { id: "dynamic-eval", severity: "high", pattern: /\beval\s*\(/i, message: "Execução dinâmica com eval pode permitir execução de código não confiável." },
+  { id: "dynamic-function", severity: "high", pattern: /\bnew\s+Function\s*\(/i, message: "Construtor Function cria código executável dinamicamente." },
+  { id: "dangerous-html", severity: "medium", pattern: /dangerouslySetInnerHTML\s*[:=]/i, message: "HTML inserido diretamente exige sanitização rigorosa." },
+  { id: "tls-verification-disabled", severity: "high", pattern: /rejectUnauthorized\s*[:=]\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*["']?0\b/i, message: "Verificação TLS parece estar desativada." },
+  { id: "wildcard-cors", severity: "medium", pattern: /Access-Control-Allow-Origin["']?\s*[:=]\s*["']\*["']|origin\s*:\s*["']\*["']/i, message: "Política CORS com origem curinga pode ampliar a superfície de acesso." },
+  { id: "rls-disabled", severity: "high", pattern: /DISABLE\s+ROW\s+LEVEL\s+SECURITY/i, message: "Comando desativa Row Level Security." },
+  { id: "shell-execution", severity: "high", pattern: /\bexec(?:Sync|File|FileSync)?\s*\(|child_process(?:\.|\s)/i, message: "Uso de execução de processos requer validação de argumentos e isolamento." },
+];
+
+function isSafeSourcePath(path: unknown): path is string {
+  if (typeof path !== "string" || !path.trim() || path.length > 240 || /[\x00-\x1f\x7f]/.test(path)) return false;
+  return !path.startsWith("/") && !path.startsWith("\\\\") && !/^[A-Za-z]:/.test(path) && !path.includes("\\")
+    && path.split("/").every((part) => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+}
+
+/** Runs bounded, local-only heuristic checks on source files supplied by the caller. */
+export function scanSecuritySources(files: readonly SecuritySourceFile[]) {
+  if (!Array.isArray(files)) throw new Error("Security source files must be an array.");
+  if (files.length > MAX_SCAN_FILES) throw new Error("Security scan exceeds 200 files.");
+  const seenPaths = new Set<string>();
+  const findings: SecurityFinding[] = [];
+  let bytesScanned = 0;
+
+  for (const file of files) {
+    if (!file || typeof file !== "object" || !isSafeSourcePath(file.path) || typeof file.content !== "string") {
+      throw new Error("Security scan received an invalid file or unsafe path.");
+    }
+    const pathKey = file.path.normalize("NFC").toLowerCase();
+    if (seenPaths.has(pathKey)) throw new Error("Security scan contains duplicate or case-colliding paths.");
+    seenPaths.add(pathKey);
+    if (file.content.length > MAX_SOURCE_CHARS) throw new Error("Security scan file exceeds 200,000 characters.");
+    bytesScanned += new TextEncoder().encode(file.content).byteLength;
+    if (bytesScanned > MAX_SCAN_BYTES) throw new Error("Security scan exceeds 5 MiB of source data.");
+
+    const lines = file.content.split(/\r?\n/);
+    for (let index = 0; index < lines.length && findings.length < MAX_SCAN_FINDINGS; index++) {
+      const line = lines[index]!;
+      for (const rule of STATIC_RULES) {
+        if (!rule.pattern.test(line)) continue;
+        findings.push({
+          id: `${file.path.slice(0, 80)}:${rule.id}:${index + 1}`,
+          source: `ksi-static:${rule.id}`,
+          severity: rule.severity,
+          message: rule.message,
+          evidence: redactSecurityText(line.trim()),
+        });
+        if (findings.length >= MAX_SCAN_FINDINGS) break;
+      }
+    }
+    if (findings.length >= MAX_SCAN_FINDINGS) break;
+  }
+
+  return {
+    scanner: "ksi-static-heuristics",
+    status: "executed" as const,
+    filesScanned: seenPaths.size,
+    bytesScanned,
+    findings: normalizeSecurityFindings(findings),
+    notice: "Varredura estática heurística local; não executa código, não acessa rede e não substitui auditoria especializada.",
   };
 }
