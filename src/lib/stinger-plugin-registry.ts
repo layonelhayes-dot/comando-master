@@ -23,8 +23,8 @@ export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   {id:"ks-i",name:"KS-I — KSI Intelligence",description:"Analisa métricas e desempenho operacional",requiresConfirmation:"critical-actions-only",availability:"implemented"},
   {id:"ks-n",name:"KS-N — KSI Nexus",description:"Gerencia conexões e integrações tecnológicas",requiresConfirmation:"critical-actions-only",availability:"implemented"},
   {id:"ks-ts",name:"KS-Ts — KSI Treasury",description:"Gerencia registros e análises financeiras locais",requiresConfirmation:"critical-actions-only",availability:"implemented"},
-  {id:"ks-db",name:"KS-DB — KSI Database",description:"KS-DB em desenvolvimento; desativado até existir infraestrutura e driver autorizado",requiresConfirmation:"critical-actions-only",availability:"planned"},
-  {id:"ks-f",name:"KS-F — KSI Forge",description:"KS-F em desenvolvimento; desativado até existir ambiente Git isolado e recursos autorizados",requiresConfirmation:"critical-actions-only",availability:"planned"},
+  {id:"ks-db",name:"KS-DB — KSI Database",description:"Em desenvolvimento; desativado operacionalmente até autorização e recursos disponíveis",requiresConfirmation:"critical-actions-only",availability:"planned"},
+  {id:"ks-f",name:"KS-F — KSI Forge",description:"Em desenvolvimento; desativado operacionalmente até autorização e recursos disponíveis",requiresConfirmation:"critical-actions-only",availability:"planned"},
 ] as const;
 export function isStingerPluginConnected(plugin: StingerPluginDefinition, connectedProviders: readonly string[]): boolean {
   if (plugin.availability !== "implemented") return false;

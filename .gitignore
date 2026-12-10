@@ -1,4 +1,4 @@
-# Environment files (never commit credentials)
+# Local environment files
 .env
 .env.*
 !.env.example

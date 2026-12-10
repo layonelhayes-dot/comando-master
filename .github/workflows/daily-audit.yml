@@ -1,37 +1,39 @@
-name: Auditoria diária dos repositórios
+name: Auditoria manual dos repositórios
 
 on:
-  schedule:
-    - cron: "0 3 * * *" # 00:00 em Brasília (UTC-3)
   workflow_dispatch:
+    inputs:
+      confirm_paid_ai_audit:
+        description: "Confirma que esta execução usa a API OpenAI e pode gerar cobrança?"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   issues: write
 
 concurrency:
-  group: daily-repository-audit
+  group: manual-repository-audit
   cancel-in-progress: false
 
 jobs:
   audit:
+    if: ${{ inputs.confirm_paid_ai_audit == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
       - name: Baixar o Command Center
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
-      - name: Executar auditoria somente leitura
-        uses: actions/setup-node@v7
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-          package-manager-cache: false
 
-      - name: Analisar todos os repositórios e publicar alertas
+      - name: Analisar repositórios e publicar alertas
         env:
           AUDIT_GITHUB_TOKEN: ${{ secrets.AUDIT_GITHUB_TOKEN }}
-          AUDIT_REPORT_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          NVIDIA_NEMOTRON_API_KEY: ${{ secrets.NVIDIA_NEMOTRON_API_KEY }}
         run: node scripts/daily-audit.mjs
