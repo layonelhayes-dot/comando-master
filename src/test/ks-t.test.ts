@@ -3,7 +3,7 @@ import { buildTechnologyReport, evaluateTechnology, rankTechnologyCandidates } f
 
 describe("KS-T", () => {
   it("scores documented evidence deterministically and transparently", () => {
-    const candidate = {id:"lib-a",name:"Library A",compatibility:5,licenseClarity:5,maintenance:4,security:4,platformFit:5,costMonthlyCents:0,evidence:["official-docs"]};
+    const candidate = {id:"lib-a",name:"Library A",compatibility:5,licenseClarity:5,maintenance:4,security:4,platformFit:5,costMonthlyCents:0,evidence:["official-docs","release-history"]};
     expect(evaluateTechnology(candidate)).toMatchObject({id:"lib-a",score:92,monthlyCostCents:0,confidence:"high"});
   });
   it("reduces confidence when evidence is missing and rejects invalid cost", () => {
