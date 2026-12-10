@@ -38,8 +38,25 @@ fn atomic_write(path: &PathBuf, contents: &[u8]) -> Result<(), String> {
     let temp = path.with_extension(format!("{}.{}.tmp", std::process::id(), stamp));
     fs::write(&temp, contents)
         .map_err(|_| "KSI could not write local application data.".to_string())?;
-    fs::rename(&temp, path)
-        .map_err(|_| "KSI could not finalize local application data.".to_string())
+    if path.exists() {
+        let backup = path.with_extension("ksi-backup");
+        if backup.exists() {
+            fs::remove_file(&backup)
+                .map_err(|_| "KSI could not rotate local application data.".to_string())?;
+        }
+        fs::rename(path, &backup)
+            .map_err(|_| "KSI could not prepare a safe local data update.".to_string())?;
+        if fs::rename(&temp, path).is_err() {
+            let _ = fs::rename(&backup, path);
+            let _ = fs::remove_file(&temp);
+            return Err("KSI could not finalize local application data.".to_string());
+        }
+        let _ = fs::remove_file(backup);
+        Ok(())
+    } else {
+        fs::rename(&temp, path)
+            .map_err(|_| "KSI could not finalize local application data.".to_string())
+    }
 }
 
 #[tauri::command]
