@@ -4,7 +4,7 @@ import { redactSensitiveValues } from "../lib/secret-redaction";
 describe("KSI outbound secret redaction", () => {
   it("redacts labeled API keys, passwords, tokens and database URLs", () => {
     const message = [
-      "OPENAI_API_KEY=sk_live_12345678901234567890",
+      "OPENAI_API_KEY=sk_live_12345678901234567890", // gitleaks:allow -- synthetic redaction fixture
       "GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz123456",
       "LEGACY_GITHUB_TOKEN=generic-token-value",
       "SUPABASE_SERVICE_ROLE_KEY=legacy-service-role-secret",
@@ -29,9 +29,9 @@ describe("KSI outbound secret redaction", () => {
       "sb_secret_abcdefghijklmnop123456",
       "AIza123456789012345678901234567890123456",
       "xoxb-1234567890-abcdef",
-      "sk_live_12345678901234567890",
-      "whsec_12345678901234567890",
-      "AKIA1234567890ABCDEF",
+      "sk_live_12345678901234567890", // gitleaks:allow -- synthetic redaction fixture
+      "whsec_12345678901234567890", // gitleaks:allow -- synthetic redaction fixture
+      "AKIA1234567890ABCDEF", // gitleaks:allow -- synthetic redaction fixture
     ].join(" ");
     const redacted = redactSensitiveValues(message);
     expect(redacted).not.toMatch(/ghp_|github_pat_|sbp_|sb_secret_|AIza|xoxb-|sk_live_|whsec_|AKIA/);
