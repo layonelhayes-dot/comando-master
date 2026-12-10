@@ -112,6 +112,7 @@ async function dispatchDesktopHostRequest(request: HostRequest): Promise<unknown
 // Adapt the existing KSI host contract to Tauri v2. The React application
 // therefore reuses the same allowlisted bridge as the Android host.
 (window as Window & { KSIHost?: {
+  platform?: string;
   postMessage: (message: string) => void;
   addEventListener: (type: "message", listener: HostListener) => void;
   removeEventListener: (type: "message", listener: HostListener) => void;
