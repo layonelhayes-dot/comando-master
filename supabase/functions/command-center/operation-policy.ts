@@ -1,9 +1,9 @@
 /**
- * Central risk gate for external side effects. Read-only tools and reversible
- * work in isolated branches remain autonomous; destructive/production actions
- * must carry an explicit confirmation from the authenticated UI.
+ * Central risk gate for external side effects. Critical operations require
+ * an explicit owner confirmation and a server-issued, one-time scoped approval.
  */
 const CRITICAL_ACTIONS = new Set([
+  "execute",
   "github-dispatch",
   "github-create-repository",
   "browser-automate",
@@ -26,4 +26,10 @@ export function requiresCriticalConfirmation(action: string): boolean {
 
 export function hasCriticalConfirmation(action: string, confirmedCritical: unknown): boolean {
   return !requiresCriticalConfirmation(action) || confirmedCritical === true;
+}
+
+export async function createOperationRequestDigest(project: string, branch: string, request: string): Promise<string> {
+  const payload = JSON.stringify([project, branch, request]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
