@@ -10,34 +10,58 @@ type RequestData = {
   accessKey?: string;
 };
 
+import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
+
+export const STINGER_OPERATION_EVENT = "ksi:stinger-operation";
+
+function publishStingerOperation(operation: StingerOperation): void {
+  if (typeof window === "undefined" || typeof CustomEvent === "undefined") return;
+  window.dispatchEvent(new CustomEvent<StingerOperation>(STINGER_OPERATION_EVENT, { detail: operation }));
+}
+
 async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke("command-center", { body });
-  if (error) {
-    let detail = data && typeof data === "object" && "error" in data
-      ? String((data as {error: unknown}).error)
-      : "";
-    // Supabase FunctionsHttpError stores the server response in error.context.
-    // Read its JSON body so the UI shows the actual Gemini/API failure instead
-    // of only "Edge Function returned a non-2xx status code".
-    const context = (error as typeof error & { context?: Response }).context;
-    if (!detail && context && typeof context.clone === "function") {
-      try {
-        const payload = await context.clone().json() as { error?: unknown; message?: unknown };
-        detail = String(payload?.error ?? payload?.message ?? "");
-      } catch {
+  let operation = createStingerOperation({
+    id: crypto.randomUUID(),
+    kind: typeof body.action === "string" ? body.action : "command",
+    now: new Date().toISOString(),
+  });
+  publishStingerOperation(operation);
+  try {
+    operation = transitionStingerOperation(operation, "executing", new Date().toISOString());
+    publishStingerOperation(operation);
+    const { data, error } = await supabase.functions.invoke("command-center", { body });
+    if (error) {
+      let detail = data && typeof data === "object" && "error" in data
+        ? String((data as {error: unknown}).error)
+        : "";
+      // Supabase FunctionsHttpError stores the server response in error.context.
+      const context = (error as typeof error & { context?: Response }).context;
+      if (!detail && context && typeof context.clone === "function") {
         try {
-          detail = (await context.clone().text()).slice(0, 600);
+          const payload = await context.clone().json() as { error?: unknown; message?: unknown };
+          detail = String(payload?.error ?? payload?.message ?? "");
         } catch {
-          // Keep the SDK message if the response body cannot be read.
+          try { detail = (await context.clone().text()).slice(0, 600); } catch { /* Keep SDK message. */ }
         }
       }
+      throw new Error(detail || error.message || "Não foi possível acessar a Edge Function do Supabase.");
     }
-    throw new Error(detail || error.message || "Não foi possível acessar a Edge Function do Supabase.");
+    if (data && typeof data === "object" && "error" in data) {
+      throw new Error(String((data as {error: unknown}).error));
+    }
+    operation = transitionStingerOperation(operation, "validating", new Date().toISOString());
+    publishStingerOperation(operation);
+    operation = transitionStingerOperation(operation, "completed", new Date().toISOString());
+    publishStingerOperation(operation);
+    return data as T;
+  } catch (error) {
+    const safeMessage = error instanceof Error ? error.message.slice(0, 500) : "Falha desconhecida na operação.";
+    if (!["completed", "failed", "cancelled"].includes(operation.stage)) {
+      operation = transitionStingerOperation(operation, "failed", new Date().toISOString(), safeMessage);
+      publishStingerOperation(operation);
+    }
+    throw error;
   }
-  if (data && typeof data === "object" && "error" in data) {
-    throw new Error(String((data as {error: unknown}).error));
-  }
-  return data as T;
 }
 
 export type GitHubRepository = { name:string; fullName:string; private:boolean; description:string; defaultBranch:string; updatedAt:string; url:string };
