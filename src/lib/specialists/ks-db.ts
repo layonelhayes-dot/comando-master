@@ -8,6 +8,9 @@ export type SqlPlan = Readonly<{ dialect: DatabaseDialect; sql: string; params: 
 export type ColumnDefinition = Readonly<{ name: string; type: "text" | "integer" | "real" | "boolean" | "blob" | "timestamp"; nullable?: boolean; primaryKey?: boolean }>;
 export type TableDefinition = Readonly<{ name: string; columns: readonly ColumnDefinition[] }>;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
 const MAX_COLUMNS = 128;
 const MAX_FILTERS = 100;
 const MAX_VALUE_LENGTH = 16_384;
