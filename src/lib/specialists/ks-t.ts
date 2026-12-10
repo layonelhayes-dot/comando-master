@@ -49,7 +49,11 @@ export function evaluateTechnology(item: TechnologyCandidate): TechnologyEvaluat
   }
   const valid = errors.length === 0;
   const score = valid ? Math.round((CRITERIA.reduce((total, key) => total + criteria[key]!, 0) / 25) * 100) : 0;
-  const evidenceCount = Array.isArray(item.evidence) ? item.evidence.length : 0;
+  const evidenceCount = Array.isArray(item.evidence)
+    ? new Set(item.evidence.filter((entry): entry is string => typeof entry === "string")
+      .map((entry) => entry.trim().normalize("NFC").toLocaleLowerCase("en-US"))
+      .filter(Boolean)).size
+    : 0;
   const confidence: TechnologyEvaluation["confidence"] = !valid || evidenceCount === 0
     ? "low"
     : evidenceCount >= 2 && criteria.licenseClarity >= 3 && criteria.security >= 3 ? "high" : "medium";
@@ -63,7 +67,24 @@ export function evaluateTechnology(item: TechnologyCandidate): TechnologyEvaluat
 export function rankTechnologyCandidates(items: readonly TechnologyCandidate[]) {
   if (!Array.isArray(items)) throw new Error("Technology candidates must be an array.");
   if (items.length > MAX_CANDIDATES) throw new Error(`Technology candidate batch exceeds ${MAX_CANDIDATES} entries.`);
-  return items.map(evaluateTechnology).sort((a, b) =>
+  const seenIds = new Set<string>();
+  const evaluated = items.map((item) => {
+    const result = evaluateTechnology(item);
+    const key = result.id.normalize("NFC").toLocaleLowerCase("en-US");
+    if (!key) return result;
+    if (seenIds.has(key)) {
+      return {
+        ...result,
+        valid: false,
+        score: 0,
+        confidence: "low" as const,
+        errors: [...result.errors, "Duplicate technology candidate id; candidate excluded from ranking."],
+      };
+    }
+    seenIds.add(key);
+    return result;
+  });
+  return evaluated.sort((a, b) =>
     Number(b.valid) - Number(a.valid) || b.score - a.score
     || a.monthlyCostCents - b.monthlyCostCents || a.id.localeCompare(b.id));
 }
