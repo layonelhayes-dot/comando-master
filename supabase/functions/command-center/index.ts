@@ -534,7 +534,7 @@ async function execute(project: string, request: string, keys: {github: string; 
  * Repairs an existing STINGER PR in place using only failed-check evidence.
  * The branch is updated with a compare-before-write guard; the PR is never merged.
  */
-async function repairPullRequest(project: string, pullRequestNumber: number, keys: {github:string;openai:string;gemini:string}) {
+async function repairPullRequest(project: string, pullRequestNumber: number, keys: {github:string;openai:string;gemini:string;nemotron:string}) {
   const repo = await getRepository(keys.github, project);
   const pull = await github<{
     number:number;state:string;html_url:string;
@@ -1707,8 +1707,9 @@ Deno.serve(async (req) => {
       }
       const openai = await readProviderApiKey(user.id, body.project, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       const gemini = await readProviderApiKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
-      return json(await repairPullRequest(body.project,body.pullRequestNumber,{github:githubToken,openai,gemini}));
+      const nemotron = await readProviderApiKey(user.id, body.project, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+      if (!openai && !gemini && !nemotron) throw new Error("Configure ao menos um provedor de IA: OpenAI, Gemini ou NVIDIA Nemotron.");
+      return json(await repairPullRequest(body.project,body.pullRequestNumber,{github:githubToken,openai,gemini,nemotron}));
     }
     if (action === "alerts") {
       if (typeof body.project !== "string") return json({error:"Repositório inválido para consulta de alertas."},400);
