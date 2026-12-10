@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
+import { getCommandCenterFailure } from "@/lib/stinger-response-guard";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 
 type Project = string;
@@ -49,9 +50,8 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
       }
       throw new Error(redactSensitiveValues(detail || error.message || "Não foi possível acessar a Edge Function do Supabase."));
     }
-    if (data && typeof data === "object" && "error" in data) {
-      throw new Error(redactSensitiveValues(String((data as {error: unknown}).error)));
-    }
+    const responseFailure = getCommandCenterFailure(data);
+    if (responseFailure) throw new Error(redactSensitiveValues(responseFailure));
     operation = transitionStingerOperation(operation, "validating", new Date().toISOString());
     publishStingerOperation(operation);
     operation = transitionStingerOperation(operation, "completed", new Date().toISOString());
