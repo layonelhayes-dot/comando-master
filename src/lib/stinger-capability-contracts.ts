@@ -9,7 +9,7 @@ export type StingerCapability =
   | "web-search"
   | "browser-automation"
   | "file-processing"
-  | "native-packaging";
+  | "native-packaging"\n  | "testing"\n  | "technology-evaluation"\n  | "3d-generation"\n  | "security-audit"\n  | "asset-integrity"\n  | "operational-intelligence"\n  | "integration-governance"\n  | "financial-analysis";
 
 export type StingerPermission =
   | "network:read"
