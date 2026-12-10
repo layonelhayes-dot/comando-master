@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - android/local-native-app
+      - "ksi/**"
     paths:
       - "desktop-wrapper/**"
       - "android-wrapper/**"
