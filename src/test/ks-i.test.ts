@@ -54,7 +54,7 @@ describe("KS-I", () => {
     expect(result.eventCount).toBe(0);
     expect(result.averageDurationMs).toBe(0);
     expect(result.errors).toContain("Event duration must be a finite non-negative number.");
-    const longTimestamp = event({ id: "long-time", occurredAt: "2".repeat(65) });
+    const longTimestamp = event({ id: "long-time", occurredAt: "2026-12-10T00:00:00Z" + " ".repeat(50) });
     expect(aggregateOperationalMetrics([longTimestamp]).eventCount).toBe(0);
   });
 
