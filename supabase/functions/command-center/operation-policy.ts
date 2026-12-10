@@ -4,6 +4,7 @@
  */
 const CRITICAL_ACTIONS = new Set([
   "execute",
+  "repair-pr",
   "operation-approval-issue",
   "github-dispatch",
   "github-create-repository",
