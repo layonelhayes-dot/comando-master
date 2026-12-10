@@ -11,6 +11,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+function isValidTimestamp(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const datePart = value.slice(0, 10);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(datePart)) return false;
+  const calendarDate = new Date(`${datePart}T00:00:00.000Z`);
+  if (!Number.isFinite(calendarDate.getTime()) || calendarDate.toISOString().slice(0, 10) !== datePart) return false;
+  if (value.length === 10) return true;
+  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)) return false;
+  return Number.isFinite(Date.parse(value));
+}
+
 function normalizeEntry(value: unknown): { entry?: TreasuryEntry; error?: string } {
   if (!isRecord(value)) return { error: "Treasury entry must be an object." };
   const id = typeof value.id === "string" ? value.id.trim() : "";
@@ -22,7 +33,7 @@ function normalizeEntry(value: unknown): { entry?: TreasuryEntry; error?: string
   if (typeof value.currency !== "string" || !/^[A-Z]{3}$/.test(value.currency)) {
     return { error: `Invalid currency for entry ${id}.` };
   }
-  if (typeof value.occurredAt !== "string" || !Number.isFinite(Date.parse(value.occurredAt))) {
+  if (!isValidTimestamp(value.occurredAt)) {
     return { error: `Invalid date for entry ${id}.` };
   }
   if (value.description !== undefined
@@ -98,9 +109,10 @@ export function evaluateBudgetThreshold(input: { spentCents: number; limitCents:
     throw new Error("Budget threshold inputs are invalid.");
   }
   const spentCents = input.spentCents as number, limitCents = input.limitCents as number;
-  const status = spentCents >= limitCents
-    ? "exceeded"
-    : limitCents > 0 && spentCents / limitCents * 100 >= warningPercent ? "warning" : "ok";
+  const status = limitCents === 0
+    ? spentCents > 0 ? "exceeded" : "ok"
+    : spentCents >= limitCents ? "exceeded"
+    : spentCents / limitCents * 100 >= warningPercent ? "warning" : "ok";
   const usagePercent = limitCents > 0 ? spentCents / limitCents * 100 : spentCents > 0 ? 100 : 0;
   return { status, spentCents, limitCents, remainingCents: limitCents - spentCents, usagePercent };
 }
