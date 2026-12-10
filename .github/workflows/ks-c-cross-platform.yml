@@ -163,7 +163,6 @@ jobs:
       - name: Remediate and audit Windows packaging dependencies
         run: |
                     npm audit --audit-level=high
-          npm audit fix --prefix desktop-wrapper --no-fund
           npm audit --prefix desktop-wrapper --audit-level=high
       - name: Validate Supabase public configuration
         env:
