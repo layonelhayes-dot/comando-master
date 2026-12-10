@@ -40,6 +40,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         if(operation==="create-test-plan")result=KSBt.createTestPlan(String(data.name??""),requiredArray<KSBt.TestCase>(data.cases,"cases"));
         else if(operation==="summarize-results")result=KSBt.summarizeTestResults(requiredArray<KSBt.TestResult>(data.results,"results"));
         else if(operation==="group-failures")result=KSBt.groupRegressionFailures(requiredArray<KSBt.TestResult>(data.results,"results"));
+        else if(operation==="evaluate-plan")result=KSBt.evaluateTestPlan(data.plan as KSBt.TestPlan,requiredArray<KSBt.TestResult>(data.results,"results"));
         else throw new Error("Unsupported KS-BT operation."); break;
       case "ks-t":
         if(operation==="evaluate")result=KST.evaluateTechnology(data.candidate as KST.TechnologyCandidate);
