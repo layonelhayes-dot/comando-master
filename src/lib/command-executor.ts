@@ -9,6 +9,8 @@ type RequestData = {
   context?: string;
   branch?: string;
   accessKey?: string;
+  confirmedCritical?: boolean;
+  approvalId?: string;
 };
 
 
@@ -163,6 +165,14 @@ export async function converseWithChatGPT({ data }: { data: { message: string; c
 /** As operações sensíveis são executadas no Supabase, nunca dentro do APK. */
 export async function analyzeProjectIdea({ data }: { data: RequestData }): Promise<{report: string}> {
   return invokeCommandCenter<{report: string}>({ action: "analyze", ...data });
+}
+
+export async function requestStingerOperationApproval(input: {
+  project: string;
+  request: string;
+  branch?: string;
+}): Promise<{ approvalId: string; expiresAt: string }> {
+  return invokeCommandCenter({ action: "operation-approval-issue", ...input });
 }
 
 export async function executeProjectChanges({ data }: { data: RequestData }): Promise<{
