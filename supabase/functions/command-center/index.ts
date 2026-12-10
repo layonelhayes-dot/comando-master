@@ -12,7 +12,7 @@ import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { buildNemotronPayload, extractNemotronContent, NEMOTRON_CHAT_COMPLETIONS_URL } from "./nemotron-provider.ts";
 import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runWithProviderFallback } from "./provider-routing.ts";
-import { hasCriticalConfirmation } from "./operation-policy.ts";
+import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -1189,6 +1189,35 @@ Deno.serve(async (req) => {
     const body = await parseJsonRequest(req, 8 * 1024 * 1024);
     const action = body.action;
 
+    if (action === "operation-approval-issue") {
+      const project = typeof body.project === "string" ? body.project.trim() : "";
+      const request = typeof body.request === "string" ? body.request : "";
+      const branch = typeof body.branch === "string" ? body.branch : "";
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(project) || !request.trim() ||
+          request.length > 40_000 || branch.length > 255 || /[\u0000-\u001f]/.test(branch)) {
+        return json({ error: "Escopo de aprovação inválido." }, 400);
+      }
+      const approvalId = crypto.randomUUID();
+      const issuedAt = new Date();
+      const expiresAt = new Date(issuedAt.getTime() + 5 * 60_000);
+      const requestDigest = await createOperationRequestDigest(project, branch, request);
+      const { error: approvalInsertError } = await membershipClient.from("ksi_operation_approvals").insert({
+        approval_id: approvalId,
+        user_id: user.id,
+        action: "execute",
+        project,
+        branch,
+        request_digest: requestDigest,
+        issued_at: issuedAt.toISOString(),
+        expires_at: expiresAt.toISOString(),
+      });
+      if (approvalInsertError) {
+        console.error("[command-center] Não foi possível registrar aprovação de execução.");
+        return json({ error: "O registro seguro de aprovação não está disponível. Aplique a migration de aprovações da KSI." }, 503);
+      }
+      return json({ approvalId, expiresAt: expiresAt.toISOString() });
+    }
+
     if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
       return json({ error:"Esta operação pode causar impacto crítico e exige confirmação explícita no KSI." }, 409);
     }
@@ -1651,6 +1680,39 @@ Deno.serve(async (req) => {
       return json(await analyze(body.project, body.request, {github: githubToken, openai, gemini, nemotron}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
     }
     if (action === "execute") {
+      const project = typeof body.project === "string" ? body.project.trim() : "";
+      const request = typeof body.request === "string" ? body.request : "";
+      const branch = typeof body.branch === "string" ? body.branch : "";
+      const approvalId = typeof body.approvalId === "string" ? body.approvalId : "";
+      if (!approvalId || !/^[0-9a-f-]{36}$/i.test(approvalId) || !request.trim()) {
+        return json({ error: "A execução exige uma aprovação válida e vinculada à solicitação." }, 409);
+      }
+      const requestDigest = await createOperationRequestDigest(project, branch, request);
+      const now = new Date().toISOString();
+      const { data: approval, error: approvalLookupError } = await membershipClient
+        .from("ksi_operation_approvals")
+        .select("approval_id")
+        .eq("approval_id", approvalId)
+        .eq("user_id", user.id)
+        .eq("action", "execute")
+        .eq("project", project)
+        .eq("branch", branch)
+        .eq("request_digest", requestDigest)
+        .gt("expires_at", now)
+        .is("consumed_at", null)
+        .maybeSingle();
+      if (approvalLookupError) return json({ error: "Não foi possível validar a aprovação da execução." }, 503);
+      if (!approval) return json({ error: "A aprovação expirou, já foi utilizada ou não corresponde a esta solicitação." }, 409);
+      const { data: consumed, error: consumeError } = await membershipClient
+        .from("ksi_operation_approvals")
+        .update({ consumed_at: now })
+        .eq("approval_id", approvalId)
+        .eq("user_id", user.id)
+        .is("consumed_at", null)
+        .select("approval_id")
+        .maybeSingle();
+      if (consumeError) return json({ error: "Não foi possível consumir a aprovação de execução." }, 503);
+      if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
       const gemini = await readProviderApiKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
       return json(await execute(body.project, body.request, {github: githubToken, gemini, openai, nemotron}, typeof body.context === "string" ? body.context : "", typeof body.branch === "string" ? body.branch : undefined));
     }
