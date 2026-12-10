@@ -16,7 +16,7 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 | Componente | Implementado no código | Parcial / não comprovado |
 |---|---|---|
 | KSI | Interface web, autenticação owner-only, integração Supabase, persistência local, sessões por projeto, cofre de integrações, diagnósticos e ponte Capacitor. | Instalação e execução em dispositivo físico, persistência após reinicialização, operação offline completa e estabilidade prolongada ainda precisam de validação em hardware. |
-| STINGER | Conversação, análise e planejamento de projetos, leitura de repositórios, geração de alterações, integração GitHub, Pull Requests, verificação de CI, reparos limitados, navegação/pesquisa web, processamento de documentos e recursos de imagem. | Execução de engenharia ainda possui limites de arquivos/tamanho e escopo de caminhos; análise/execução de código ainda depende do provedor principal; Nemotron está integrado no código, mas inferência real não foi validada; áudio, voz e vídeo não formam ainda um fluxo multimídia completo. |
+| STINGER | Conversação, análise e planejamento de projetos, leitura de repositórios, geração de alterações, integração GitHub, Pull Requests, verificação de CI, reparos limitados, navegação/pesquisa web, processamento de documentos e recursos de imagem. | Execução de engenharia ainda possui limites de arquivos/tamanho e escopo de caminhos; análise/execução de código agora possui fallback OpenAI → Gemini → Nemotron; as três rotas estão implementadas, mas inferência real com credenciais do owner ainda não foi validada; áudio, voz e vídeo não formam ainda um fluxo multimídia completo. |
 | KS-C | Contratos internos, runtime, ponte Capacitor, template Android, workflows de APK/AAB, build iOS sem assinatura e instalador Windows por adaptador desktop. | Contrato de intake tipado com validação de repositório, SHA imutável, stack e plataforma foi implementado e testado; o runner isolado que faz checkout real, instala dependências e compila projetos externos ainda não está implementado nem comprovado. Builds anteriores geraram artefatos não assinados; instalação e atualização física não estão validadas. Notificações Windows ainda usam agendamento Web enquanto o app permanece aberto; não há equivalência nativa persistente. |
 
 ## Evidências e limites de validação
@@ -42,7 +42,7 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 2. Validar o APK instalado em hardware físico, incluindo tela inicial, autenticação, persistência, rede, armazenamento, permissões e retomada; executar validação equivalente do MSI/Tauri em Windows físico.
 3. Finalizar assinatura e distribuição Android, iOS e Windows.
 4. Ampliar execução progressiva do STINGER para tarefas grandes com lotes, checkpoints, testes e rollback.
-5. Validar contingência de provedores também em planejamento e engenharia; não declarar fallback funcional sem inferência real e contrato validado.
+5. Executar inferência real e testes de contrato para a contingência OpenAI → Gemini → Nemotron em planejamento e engenharia; a cadeia de fallback já está implementada, mas não foi testada com credenciais reais.
 6. Completar recursos de voz, áudio e vídeo com provedores efetivamente configurados e testados.
 7. Reforçar autorização server-side para toda operação mutável, vinculando aprovação ao escopo e à revisão do projeto.
 8. Completar memória operacional e retomada de tarefas interrompidas.
