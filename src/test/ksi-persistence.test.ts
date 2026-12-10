@@ -193,6 +193,22 @@ describe("KSI snapshot persistence and offline outbox", () => {
     await expect(persistence.getKsiPendingSyncCount()).resolves.toBe(0);
   });
 
+  it("normalizes unsafe project identifiers and drops unsafe archived project keys", async () => {
+    const persistence = await loadPersistence();
+    await persistence.saveKsiSnapshot({
+      ...snapshot,
+      project: "../private/repository",
+      projectSessions: {
+        "../private/repository": { messages: [], pendingRequest: "", attachments: [] },
+        "layonelhayes-dot/molde-master": { messages: [], pendingRequest: "", attachments: [] },
+      },
+    });
+    const loaded = await persistence.loadKsiSnapshot();
+    expect(loaded?.project).toBe("layonelhayes-dot/comando-master");
+    expect(loaded?.projectSessions).not.toHaveProperty("../private/repository");
+    expect(loaded?.projectSessions).toHaveProperty("layonelhayes-dot/molde-master");
+  });
+
   it("rejects snapshots that exceed the storage safety limit", async () => {
     const persistence = await loadPersistence();
     await expect(persistence.saveKsiSnapshot({

@@ -7,6 +7,11 @@ const session = (text: string, draft = ""): KsiProjectSession => ({
   pendingRequest: draft,
   attachments: [text + ".txt"],
   pendingSetupRequest: "",
+  it("rejects traversal and malformed project identifiers", () => {
+    expect(() => switchKsiProjectSession({}, "owner/project-a", "../private", session("A history"))).toThrow(/projeto KSI inválido/i);
+    expect(() => switchKsiProjectSession({}, "owner/../private", "owner/project-b", session("A history"))).toThrow(/projeto KSI inválido/i);
+  });
+
 });
 
 describe("KSI project session isolation", () => {
