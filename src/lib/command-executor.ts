@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 
 type Project = string;
 
@@ -10,7 +11,6 @@ type RequestData = {
   accessKey?: string;
 };
 
-import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 
 export const STINGER_OPERATION_EVENT = "ksi:stinger-operation";
 
