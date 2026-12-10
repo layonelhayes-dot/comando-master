@@ -26,11 +26,20 @@ export * from "./ks-f";
 export function listStingerSpecialists(){return SPECIALIST_CATALOG;}
 export function getStingerSpecialist(id:SpecialistId){return getSpecialist(id);}
 type LocalOperationResult = Readonly<{ok:true;data:unknown}|{ok:false;error:string}>;
+const MAX_SPECIALIST_INPUT_BYTES = 10 * 1024 * 1024;
+const MAX_SPECIALIST_ARRAY_ITEMS = 1_000;
 function inputRecord(input:unknown):Record<string,unknown>{
   if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("Specialist input must be an object.");
+  let serialized:string;
+  try { serialized = JSON.stringify(input); } catch { throw new Error("Specialist input must be serializable JSON."); }
+  if (new TextEncoder().encode(serialized).length > MAX_SPECIALIST_INPUT_BYTES) throw new Error("Specialist input exceeds the 10 MiB safety limit.");
   return input as Record<string,unknown>;
 }
-function requiredArray<T>(value:unknown,label:string):T[]{if(!Array.isArray(value))throw new Error(`${label} must be an array.`);return value as T[];}
+function requiredArray<T>(value:unknown,label:string):T[]{
+  if(!Array.isArray(value)) throw new Error(`${label} must be an array.`);
+  if(value.length > MAX_SPECIALIST_ARRAY_ITEMS) throw new Error(`${label} exceeds the ${MAX_SPECIALIST_ARRAY_ITEMS}-item safety limit.`);
+  return value as T[];
+}
 /** Executes deterministic local-only specialist operations. It never performs network, shell, filesystem, payment, deployment, or repository writes. */
 export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:string,input:unknown):Promise<LocalOperationResult>{
   try{
