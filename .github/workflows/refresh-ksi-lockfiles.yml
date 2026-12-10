@@ -1,0 +1,69 @@
+name: Refresh KSI npm lockfiles
+
+on:
+  push:
+    branches:
+      - ksi/phase2-integration-2026-12-10
+    paths:
+      - ".github/workflows/refresh-ksi-lockfiles.yml"
+      - "package.json"
+      - "android-wrapper/package.json"
+      - "desktop-wrapper/package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ksi-lockfile-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-lockfiles:
+    if: github.ref == 'refs/heads/ksi/phase2-integration-2026-12-10'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v7
+        with:
+          ref: ksi/phase2-integration-2026-12-10
+          persist-credentials: true
+
+      - name: Set up Node.js and npm
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Generate and verify root npm lockfile
+        run: |
+          npm install --package-lock-only --no-fund --no-audit --legacy-peer-deps --ignore-scripts
+          npm ci --no-fund --no-audit --legacy-peer-deps --ignore-scripts
+
+      - name: Generate and verify Android wrapper lockfile
+        working-directory: android-wrapper
+        run: |
+          npm install --package-lock-only --no-fund --no-audit --legacy-peer-deps --ignore-scripts
+          npm ci --no-fund --no-audit --legacy-peer-deps --ignore-scripts
+
+      - name: Generate and verify Windows wrapper lockfile
+        working-directory: desktop-wrapper
+        run: |
+          npm install --package-lock-only --no-fund --no-audit --legacy-peer-deps --ignore-scripts
+          npm ci --no-fund --no-audit --legacy-peer-deps --ignore-scripts
+
+      - name: Commit lockfiles to the isolated integration branch
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json android-wrapper/package-lock.json desktop-wrapper/package-lock.json
+          if git diff --cached --quiet; then
+            echo "All npm lockfiles are already current."
+            exit 0
+          fi
+          git commit -m "build: add reproducible npm lockfiles"
+          git push origin "HEAD:${BRANCH_NAME}"
