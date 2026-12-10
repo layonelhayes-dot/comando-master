@@ -729,7 +729,7 @@ export function KsiApp() {
           <img src={ksiLogo} alt="Logo oficial KSI" style={{ width: 54, height: 54, objectFit: "contain", flex: "0 0 54px", filter: "drop-shadow(0 0 9px rgba(0,255,102,.28))" }} />
           <div className="brand-lockup" aria-label="KSI — Kinetic Solutions Interface">
             <div className="brand-wordmark">KS<span>I</span></div>
-            <div className="brand-subtitle" title={KSI_ECOSYSTEM_DESCRIPTION}>{KSI_BRAND_SUBTITLE} <span>//</span> KSI ECOSYSTEM</div>
+            <div className="brand-subtitle" title={KSI_ECOSYSTEM_DESCRIPTION}>{KSI_BRAND_SUBTITLE}</div>
           </div>
           <div className="online"><span className="online-dot"/><span>SISTEMA ONLINE</span></div>
         </div>
