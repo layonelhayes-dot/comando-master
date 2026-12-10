@@ -38,6 +38,10 @@ describe("KS-F", () => {
       name: "ksi-core", defaultBranch: "main", visibility: "private",
       files: [{ path: "src/A.ts", content: "a" }, { path: "src/a.ts", content: "b" }],
     }).valid).toBe(false);
+    expect(validateRepositorySnapshot({
+      name: "ksi-core", defaultBranch: "main", visibility: "private",
+      files: [{ path: "src/caf\u00e9.ts", content: "a" }, { path: "src/cafe\u0301.ts", content: "b" }],
+    }).valid).toBe(false);
     expect(validateRepositorySnapshot(null as never).valid).toBe(false);
   });
 
