@@ -58,4 +58,4 @@ O projeto Android nativo baseado em JSON e a interface experimental chamada App 
 
 O KS-C só será considerado integrado quando receber um commit real do STINGER, produzir os artefatos de cada plataforma suportada, verificar os metadados e devolver resultados rastreáveis. Build verde isolado de template não comprova o fluxo completo. A CI de plataforma atual empacota a aplicação KSI deste repositório; a ingestão genérica de qualquer repositório/commit criado pelo STINGER, com callback de artefato para a KSI, continua sendo uma etapa de integração distinta.
 
-A meta do componente é **90% de capacidade implementada, integrada e validada**. Os 10% finais dependem de validação prática com certificados, contas e dispositivos reais.
+A meta de consolidação definida pelo proprietário é **95% de capacidade implementada, integrada e validada**. Os 10% finais dependem de validação prática com certificados, contas e dispositivos reais.
