@@ -12,28 +12,6 @@ const event = (overrides: Partial<{
   success: true,
   occurredAt: "2026-12-10T00:00:00Z",
   ...overrides,
-  it("reports p50 and p95 latency distributions by component and operation", () => {
-    const events = Array.from({ length: 20 }, (_, index) => event({
-      id: `latency-${index}`,
-      component: index < 10 ? "stinger" : "ks-c",
-      operation: index % 2 === 0 ? "build" : "analyze",
-      durationMs: (index + 1) * 100,
-    }));
-    const report = summarizeLatencyDistribution(events);
-    expect(report.overall).toMatchObject({ eventCount: 20, minMs: 100, maxMs: 2000, p50Ms: 1000, p95Ms: 1900 });
-    expect(report.byComponent).toHaveLength(2);
-    expect(report.byOperation).toHaveLength(4);
-    expect(report.readOnly).toBe(true);
-  });
-
-  it("keeps latency distributions bounded and excludes invalid or duplicate events", () => {
-    const duplicate = event({ id: "same", durationMs: 10 });
-    const result = summarizeLatencyDistribution([
-      duplicate, duplicate, event({ id: "invalid", durationMs: Number.MAX_VALUE }),
-    ]);
-    expect(result.overall).toMatchObject({ eventCount: 1, minMs: 10, maxMs: 10 });
-  });
-
 });
 
 describe("KS-I", () => {
@@ -85,5 +63,27 @@ describe("KS-I", () => {
     const result = aggregateOperationalMetrics(batch);
     expect(result.eventCount).toBe(10_000);
     expect(result.errors).toContain("Event batch exceeds 10000 entries.");
+  });
+
+  it("reports p50 and p95 latency distributions by component and operation", () => {
+    const events = Array.from({ length: 20 }, (_, index) => event({
+      id: `latency-${index}`,
+      component: index < 10 ? "stinger" : "ks-c",
+      operation: index % 2 === 0 ? "build" : "analyze",
+      durationMs: (index + 1) * 100,
+    }));
+    const report = summarizeLatencyDistribution(events);
+    expect(report.overall).toMatchObject({ eventCount: 20, minMs: 100, maxMs: 2000, p50Ms: 1000, p95Ms: 1900 });
+    expect(report.byComponent).toHaveLength(2);
+    expect(report.byOperation).toHaveLength(4);
+    expect(report.readOnly).toBe(true);
+  });
+
+  it("keeps latency distributions bounded and excludes invalid or duplicate events", () => {
+    const duplicate = event({ id: "same", durationMs: 10 });
+    const result = summarizeLatencyDistribution([
+      duplicate, duplicate, event({ id: "invalid", durationMs: Number.MAX_VALUE }),
+    ]);
+    expect(result.overall).toMatchObject({ eventCount: 1, minMs: 10, maxMs: 10 });
   });
 });
