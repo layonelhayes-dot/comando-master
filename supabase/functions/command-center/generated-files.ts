@@ -5,6 +5,7 @@ const ALLOWED_SOURCE_EXTENSION = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|sql|md
 const FORBIDDEN_PATH_SEGMENT = /^(?:\.env(?:\..*)?|node_modules|dist|build|coverage|\.git|vendor|target)$/i;
 const FORBIDDEN_FILE_NAME = /^(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock)$/i;
 const SECRET_PATTERNS = [
+  /nvapi-[A-Za-z0-9_-]{20,}/,
   /sk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{20,}/,
   /AIza[0-9A-Za-z_-]{30,}/,
   /(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/,
@@ -14,7 +15,7 @@ const SECRET_PATTERNS = [
   /BROWSERLESS_API_KEY\s*[:=]\s*[A-Za-z0-9_-]{20,}/i,
   /re_[A-Za-z0-9_-]{20,}/,
   /(?:sb_secret_|sbp_)[A-Za-z0-9_-]{16,}/,
-  /["']?(?:OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_AI_API_KEY|GITHUB_TOKEN|GITHUB_PAT|COMMAND_CENTER_GITHUB_TOKEN|TAVILY_API_KEY|VERCEL_TOKEN|RENDER_API_KEY|RESEND_API_KEY|SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_ACCESS_TOKEN|SERVICE_ROLE_KEY|KSI_INTEGRATION_ENCRYPTION_KEY)["']?\s*[:=]\s*["']?[A-Za-z0-9._-]{20,}/i,
+  /["']?(?:OPENAI_API_KEY|NVIDIA_NEMOTRON_API_KEY|GEMINI_API_KEY|GOOGLE_AI_API_KEY|GITHUB_TOKEN|GITHUB_PAT|COMMAND_CENTER_GITHUB_TOKEN|TAVILY_API_KEY|VERCEL_TOKEN|RENDER_API_KEY|RESEND_API_KEY|SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_ACCESS_TOKEN|SERVICE_ROLE_KEY|KSI_INTEGRATION_ENCRYPTION_KEY)["']?\s*[:=]\s*["']?[A-Za-z0-9._-]{20,}/i,
   /authorization\s*[:=]\s*["']?Bearer\s+[A-Za-z0-9._~+/-]{20,}/i,
   /AKIA[0-9A-Z]{16}/,
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
