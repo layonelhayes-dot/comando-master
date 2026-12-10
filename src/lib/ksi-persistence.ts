@@ -1,5 +1,6 @@
 import { getKsiLocalValue, setKsiLocalValue } from "@/lib/ksi-core/native";
 import { supabase } from "@/integrations/supabase/client";
+import { isValidKsiProjectKey } from "@/lib/ksi-project-key";
 
 export type KsiMessage = { role: "user" | "assistant"; text: string; agent?: string };
 export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string; attachments: string[]; pendingSetupRequest?: string };
@@ -49,7 +50,7 @@ function normalizeSnapshot(value: unknown): KsiSnapshot | null {
   if ((raw.version !== 1 && raw.version !== 2) || typeof raw.updatedAt !== "string" ||
       !Number.isFinite(Date.parse(raw.updatedAt))) return null;
   const mode = raw.mode === "Conversar" || raw.mode === "Analisar" ? raw.mode : "Criar";
-  const project = typeof raw.project === "string" ? raw.project.slice(0, 205) : "layonelhayes-dot/comando-master";
+  const project = isValidKsiProjectKey(raw.project) ? raw.project : "layonelhayes-dot/comando-master";
   const messages = normalizeMessages(raw.messages, MAX_MESSAGES, MAX_MESSAGE_LENGTH);
   const projectSessions: Record<string, KsiProjectSession> = {};
   if (raw.projectSessions && typeof raw.projectSessions === "object" && !Array.isArray(raw.projectSessions)) {
