@@ -101,7 +101,7 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
 
 export async function saveProjectIntegration(project: string, provider: IntegrationProvider, credentials: SupabaseCredentialBundle | ApiCredentialBundle) {
   const { data, error } = await supabase.functions.invoke("command-center", {
-    body: { action: "integration-save", project, provider, credentials },
+    body: { action: "integration-save", project, provider, credentials, confirmedCritical: true },
   });
   if (error) throw new Error("Não foi possível salvar a integração. Verifique a configuração segura do servidor.");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao salvar integração."));
