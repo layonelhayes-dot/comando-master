@@ -110,10 +110,10 @@ export type GitHubPullRequestChecks = {
 export async function getGitHubPullRequestChecks(project:string,pullRequestNumber:number):Promise<GitHubPullRequestChecks> {
   return invokeCommandCenter({action:"github-pr-checks",project,pullRequestNumber});
 }
-export async function repairGitHubPullRequest(project:string,pullRequestNumber:number):Promise<{
+export async function repairGitHubPullRequest(project:string,pullRequestNumber:number,confirmedCritical:true):Promise<{
   success:boolean;pullRequestNumber:number;url:string;branch:string;commitSha:string;summary:string;changedFiles:string[];note:string;
 }> {
-  return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber,confirmedCritical:true});
+  return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber,confirmedCritical});
 }
 export async function generateKsiNativeSpec(appName:string,request:string):Promise<{
   summary:string;limitations:string[];appSpec:string;screenCount:number;
