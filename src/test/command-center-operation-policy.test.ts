@@ -14,11 +14,12 @@ describe("STINGER critical operation policy", () => {
     expect(hasCriticalConfirmation("execute", true)).toBe(true);
   });
 
-  it("binds an approval digest to the exact project, branch and request", async () => {
-    const digest = await createOperationRequestDigest("owner/repo", "feature/work", "add a settings page");
+  it("binds an approval digest to the exact project, branch, request and execution context", async () => {
+    const digest = await createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files");
     expect(digest).toMatch(/^[0-9a-f]{64}$/);
-    await expect(createOperationRequestDigest("owner/repo", "main", "add a settings page")).resolves.not.toBe(digest);
-    await expect(createOperationRequestDigest("owner/repo", "feature/work", "delete settings")).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "main", "add a settings page", "selected source files")).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "delete settings", "selected source files")).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "different source files")).resolves.not.toBe(digest);
   });
 
   it("keeps read-only repository discovery available without critical confirmation", () => {
