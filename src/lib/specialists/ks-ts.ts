@@ -14,11 +14,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isValidTimestamp(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const datePart = value.slice(0, 10);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(datePart)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return false;
   const calendarDate = new Date(`${datePart}T00:00:00.000Z`);
   if (!Number.isFinite(calendarDate.getTime()) || calendarDate.toISOString().slice(0, 10) !== datePart) return false;
   if (value.length === 10) return true;
-  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return false;
   return Number.isFinite(Date.parse(value));
 }
 
