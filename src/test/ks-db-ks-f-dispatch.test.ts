@@ -8,18 +8,18 @@ describe("KS-DB and KS-F registration", () => {
     expect(ids).toContain("ks-f");
     for (const item of listStingerSpecialists()) expect(validateSpecialistDescriptor(item)).toEqual([]);
   });
-  it("routes KS-DB parameterized query planning", async () => {
+  it("keeps KS-DB and KS-F disabled in the runtime dispatcher", async () => {
     const result = await invokeSpecialistLocalOperation("ks-db", "select", {
       dialect: "postgres", table: "projects", columns: ["id"], filters: [{ column: "id", operator: "eq", value: "p1" }]
     });
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.data).toMatchObject({ readOnly: true, params: ["p1"] });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/development-only|desativado/i);
   });
-  it("routes KS-F commit planning without performing a repository write", async () => {
+  it("rejects KS-F operations until its runtime activation is authorized", async () => {
     const result = await invokeSpecialistLocalOperation("ks-f", "commit-plan", {
       message: "Initial commit", branch: "main", files: [{ path: "README.md", content: "# Project" }]
     });
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.data).toMatchObject({ requiresOwnerApproval: true, branch: "main" });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/development-only|desativado/i);
   });
 });
