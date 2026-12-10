@@ -50,6 +50,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         if(operation==="create-test-plan")result=KSBt.createTestPlan(String(data.name??""),requiredArray<KSBt.TestCase>(data.cases,"cases"));
         else if(operation==="summarize-results")result=KSBt.summarizeTestResults(requiredArray<KSBt.TestResult>(data.results,"results"));
         else if(operation==="group-failures")result=KSBt.groupRegressionFailures(requiredArray<KSBt.TestResult>(data.results,"results"));
+        else if(operation==="evaluate-plan")result=KSBt.evaluateTestPlan(data.plan as KSBt.TestPlan,requiredArray<KSBt.TestResult>(data.results,"results"));
         else throw new Error("Unsupported KS-BT operation."); break;
       case "ks-t":
         if(operation==="evaluate")result=KST.evaluateTechnology(data.candidate as KST.TechnologyCandidate);
@@ -66,7 +67,8 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="export-stl")result=KS3D.exportMeshToAsciiStl(data.mesh as KS3D.Mesh);
         else throw new Error("Unsupported KS-3D operation."); break;
       case "ks-s":
-        if(operation==="inspect-evidence")result=KSS.inspectSecurityEvidence(requiredArray<KSS.SecurityEvidence>(data.evidence,"evidence"));
+        if(operation==="scan-sources")result=KSS.scanSecuritySources(requiredArray<KSS.SecuritySourceFile>(data.files,"files"));
+        else if(operation==="inspect-evidence")result=KSS.inspectSecurityEvidence(requiredArray<KSS.SecurityEvidence>(data.evidence,"evidence"));
         else if(operation==="normalize-findings")result=KSS.normalizeSecurityFindings(requiredArray<KSS.SecurityFinding>(data.findings,"findings"));
         else if(operation==="report")result=KSS.buildSecurityReport(KSS.inspectSecurityEvidence(requiredArray<KSS.SecurityEvidence>(data.evidence,"evidence")),requiredArray<KSS.SecurityFinding>(data.findings??[],"findings"));
         else throw new Error("Unsupported KS-S operation."); break;
