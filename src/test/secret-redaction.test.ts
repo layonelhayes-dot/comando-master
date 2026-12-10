@@ -62,6 +62,7 @@ describe("KSI outbound secret redaction", () => {
       "tvly-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
       "vercel_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
       "rnd_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+      "nvapi-" + "n".repeat(40),
     ];
     const redacted = redactSensitiveValues("Keys: " + secrets.join(" "));
     for (const secret of secrets) expect(redacted).not.toContain(secret);
