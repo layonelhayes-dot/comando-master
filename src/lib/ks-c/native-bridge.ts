@@ -31,7 +31,7 @@ declare global {
 const pendingHostCalls = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 let hostSequence = 0;
 let listenerInstalled = false;
-const ALLOWED_HOST_METHODS = new Set(["device.info", "network.status", "storage.set", "storage.get", "file.write", "file.read"]);
+const ALLOWED_HOST_METHODS = new Set(["device.info", "network.status", "storage.set", "storage.get", "file.write", "file.read", "camera.permission", "camera.capture", "notification.schedule"]);
 const MAX_HOST_MESSAGE_BYTES = 160_000;
 const MAX_PENDING_HOST_CALLS = 64;
 
