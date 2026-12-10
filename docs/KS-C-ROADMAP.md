@@ -9,7 +9,9 @@ KS-C não é responsável por interpretar requisitos nem por escrever a aplicaç
 ## 1. Ingestão GitHub e rastreabilidade
 **Objetivo:** receber proprietário/repositório, branch/tag e commit SHA. Resolver refs mutáveis para SHA imutável, validar permissões, fazer checkout isolado e registrar a origem de cada build. O pipeline não deve alterar o repositório de origem.
 
-**Pendências:** contrato de entrada com repository, ref, commitSha, platform, variant, appName e identificadores; validação de origem; checkout por SHA; proteção contra path traversal e scripts maliciosos; vínculo de cada artefato ao commit.
+**Estado atual:** contrato de intake tipado e testado em `src/lib/ks-c/intake.ts`; exige repositório proprietário/nome, SHA completo de 40 caracteres, metadados válidos e compatibilidade entre stack detectada e plataforma. Gera um plano determinístico de etapas, sem executar checkout ou build.
+
+**Pendências:** conectar o contrato a um runner isolado que faça checkout real por SHA; validar manifests e scripts de instalação; preparar ambientes por plataforma; executar compilação real de projetos externos; validar e devolver artefatos com proveniência vinculada ao commit.
 
 ## 2. Android — Capacitor
 **Objetivo:** compilar o projeto web, sincronizar com Capacitor Android e gerar APK/AAB.
