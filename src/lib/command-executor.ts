@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { getCommandCenterFailure } from "@/lib/stinger-response-guard";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
+import { requiresProviderCostConsent } from "@/lib/stinger-cost-consent";
 
 type Project = string;
 
@@ -15,15 +16,6 @@ type RequestData = {
   approvalId?: string;
 };
 
-
-const PROVIDER_COST_ACTIONS = new Set([
-  "analyze", "analyze-image", "browser-plan", "chat", "chat-openai",
-  "edit-image", "generate-image", "integration-test-provider", "web-search",
-]);
-
-export function requiresProviderCostConsent(action: unknown): boolean {
-  return typeof action === "string" && PROVIDER_COST_ACTIONS.has(action);
-}
 
 export const STINGER_OPERATION_EVENT = "ksi:stinger-operation";
 
