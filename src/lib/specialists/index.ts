@@ -66,6 +66,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         if(operation==="aggregate")result=KSI.aggregateOperationalMetrics(requiredArray<KSI.OperationalEvent>(data.events,"events"));
         else if(operation==="bottlenecks")result=KSI.detectOperationalBottlenecks(requiredArray<KSI.OperationalEvent>(data.events,"events"));
         else if(operation==="report")result=KSI.buildIntelligenceReport(requiredArray<KSI.OperationalEvent>(data.events,"events"));
+        else if(operation==="latency-distribution")result=KSI.summarizeLatencyDistribution(requiredArray<KSI.OperationalEvent>(data.events,"events"));
         else throw new Error("Unsupported KS-I operation."); break;
       case "ks-n":
         if(operation==="validate-endpoint")result=KSN.validateIntegrationEndpoint(String(data.url??""));
