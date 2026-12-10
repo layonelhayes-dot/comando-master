@@ -19,7 +19,8 @@ describe("STINGER operation lifecycle", () => {
 
   it("preserves operation identity and start time across stages", () => {
     const initial = createStingerOperation({ id: "op-2", kind: "build", now: "2026-12-09T10:00:00.000Z" });
-    const next = transitionStingerOperation(initial, "validating", "2026-12-09T10:01:00.000Z");
+    const executing = transitionStingerOperation(initial, "executing", "2026-12-09T10:00:30.000Z");
+    const next = transitionStingerOperation(executing, "validating", "2026-12-09T10:01:00.000Z");
     expect(next).toMatchObject({
       id: "op-2",
       kind: "build",
@@ -38,6 +39,13 @@ describe("STINGER operation lifecycle", () => {
       error: "provider timeout",
     });
     expect(transitionStingerOperation(initial, "cancelled", "2026-12-09T10:01:00.000Z").status).toBe("cancelled");
+  });
+
+  it("rejects skipped stages and timestamps that move backwards", () => {
+    const initial = createStingerOperation({ id: "op-5", kind: "build", now: "2026-12-09T10:00:00.000Z" });
+    expect(() => transitionStingerOperation(initial, "completed", "2026-12-09T10:01:00.000Z")).toThrow("Invalid STINGER operation transition");
+    const executing = transitionStingerOperation(initial, "executing", "2026-12-09T10:01:00.000Z");
+    expect(() => transitionStingerOperation(executing, "validating", "2026-12-09T10:00:30.000Z")).toThrow("timestamps cannot move backwards");
   });
 
   it("rejects transitions after a terminal state", () => {
