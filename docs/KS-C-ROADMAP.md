@@ -32,9 +32,9 @@ A automação de CI para iOS e Windows foi adicionada na Fase 3; o runner iOS co
 
 Capacitor não oferece Windows como plataforma oficial do núcleo. O KS-C deve implementar um adaptador explícito, avaliando Tauri ou Electron. A integração comunitária Electron/Capacitor pode ser considerada, mas não deve ser confundida com suporte oficial.
 
-**Estado após a Fase 3:** decisão técnica registrada por Tauri 2; adaptador desktop, shell Rust, runner Windows e workflow MSI criados. O MSI de CI é unsigned e sua integridade é registrada por SHA-256.
+**Estado atual:** Tauri 2 com shell Rust e bridge KSIHost implementada. O adaptador Windows já oferece identificação básica do dispositivo, estado de rede, armazenamento chave/valor persistido no diretório privado do app, leitura/escrita de arquivos locais e captura de câmera via MediaDevices. Notificações usam a API Web do Windows WebView e só permanecem agendadas enquanto o aplicativo está em execução; ainda não equivalem a notificações nativas persistentes. O workflow Windows gera MSI sem assinatura e registra SHA-256.
 
-**Pendências operacionais:** assinatura Authenticode, validação do instalador em Windows físico e equivalência de APIs nativas com Android/iOS.
+**Pendências operacionais:** assinatura Authenticode, validação do instalador e das permissões em Windows físico, notificações nativas persistentes, testes de câmera em hardware real e paridade documentada com Android/iOS.
 
 ## 5. Plugins e capacidades nativas
 **Objetivo:** habilitar plugins adequados a cada plataforma, com matriz de compatibilidade e permissões.
