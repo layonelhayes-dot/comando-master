@@ -49,7 +49,7 @@ O **KS-C é o componente especializado em empacotamento e integração nativa**.
 9. Manter e ampliar testes de redaction para novos formatos de credenciais; os padrões atuais incluem tokens NVIDIA `nvapi-` e a varredura de histórico do GitHub passou.
 10. Resolver lockfiles reprodutíveis dos wrappers e a vulnerabilidade dev-only `tar`, ou manter exceção formal com prazo e controles compensatórios.
 11. Reconciliar a branch de desenvolvimento com a `main` antes de qualquer merge.
-12. Concluir a reconciliação de toda a documentação legada e manter auditorias que separem falhas operacionais de defeitos comprovados no produto; roadmap KS-C, modelo de segurança e estado de consolidação já foram atualizados.
+12. Concluir a reconciliação de toda a documentação legada e manter auditorias que separem falhas operacionais de defeitos comprovados no produto; roadmap KS-C, modelo de segurança e estado de consolidação já foram atualizados. A auditoria diária agora tenta OpenAI → Gemini → Nemotron e publica auditoria incompleta quando nenhum provedor responde, em vez de interromper antes de registrar o problema.
 
 ## Atualizações da consolidação em 2026-12-09
 
