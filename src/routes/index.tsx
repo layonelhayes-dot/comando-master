@@ -786,6 +786,8 @@ export function KsiApp() {
             const approval = await requestStingerOperationApproval({
               project,
               request: pendingRequest,
+              context: executionContext,
+              confirmedCritical: true,
               ...(targetBranch ? { branch: targetBranch } : {}),
             });
             const result = await executeProjectChanges({ data: {
