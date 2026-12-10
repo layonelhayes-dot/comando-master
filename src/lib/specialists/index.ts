@@ -87,20 +87,6 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="summarize")result=KSTs.summarizeTreasury(requiredArray<KSTs.TreasuryEntry>(data.entries,"entries"));
         else if(operation==="budget")result=KSTs.evaluateBudgetThreshold(data.budget as Parameters<typeof KSTs.evaluateBudgetThreshold>[0]);
         else throw new Error("Unsupported KS-Ts operation."); break;
-      case "ks-db":
-        if(operation==="select")result=KSDB.buildSelectPlan(data as Parameters<typeof KSDB.buildSelectPlan>[0]);
-        else if(operation==="insert")result=KSDB.buildInsertPlan(data as Parameters<typeof KSDB.buildInsertPlan>[0]);
-        else if(operation==="update")result=KSDB.buildUpdatePlan(data as Parameters<typeof KSDB.buildUpdatePlan>[0]);
-        else if(operation==="delete")result=KSDB.buildDeletePlan(data as Parameters<typeof KSDB.buildDeletePlan>[0]);
-        else if(operation==="validate-schema")result=KSDB.validateTableDefinition(data.table as KSDB.TableDefinition);
-        else if(operation==="plan-migration")result=KSDB.planSchemaMigration(data as Parameters<typeof KSDB.planSchemaMigration>[0]);
-        else throw new Error("Unsupported KS-DB operation."); break;
-      case "ks-f":
-        if(operation==="validate-snapshot")result=KSF.validateRepositorySnapshot(data.snapshot as KSF.RepositorySnapshot);
-        else if(operation==="commit-plan")result=KSF.createCommitPlan(data as Parameters<typeof KSF.createCommitPlan>[0]);
-        else if(operation==="compare-files")result=KSF.compareRepositoryFiles(requiredArray<KSF.RepositoryFile>(data.before,"before"),requiredArray<KSF.RepositoryFile>(data.after,"after"));
-        else if(operation==="plan-branch")result=KSF.planBranchCreation(data as Parameters<typeof KSF.planBranchCreation>[0]);
-        else throw new Error("Unsupported KS-F operation."); break;
     }
     return {ok:true,data:result};
   }catch(error){return {ok:false,error:error instanceof Error?error.message:"Specialist operation failed."};}
