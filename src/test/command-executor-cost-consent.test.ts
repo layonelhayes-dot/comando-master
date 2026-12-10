@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { requiresProviderCostConsent } from "../lib/command-executor";
+import { requiresProviderCostConsent } from "../lib/stinger-cost-consent";
 
 describe("STINGER provider cost consent", () => {
   it("requires consent for actions that call external model or search providers", () => {
