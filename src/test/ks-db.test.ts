@@ -26,6 +26,9 @@ describe("KS-DB", () => {
   it("rejects malformed runtime schemas, dialects and filter operators", () => {
     expect(validateTableDefinition(null as never)).toMatchObject({ valid: false });
     expect(validateTableDefinition({ name: "records", columns: [{ name: "id", type: "integer", nullable: "no" }] } as never).valid).toBe(false);
+    expect(validateTableDefinition({ name: "records", columns: [
+      { name: "customerId", type: "integer" }, { name: "CUSTOMERID", type: "text" },
+    ] }).valid).toBe(false);
     expect(() => buildSelectPlan({ dialect: "mysql", table: "records", columns: ["id"] } as never)).toThrow(/dialect/i);
     expect(() => buildSelectPlan({ dialect: "sqlite", table: "records", columns: ["id"], filters: [{ column: "id", operator: "raw-sql", value: 1 }] } as never)).toThrow(/operator/i);
     expect(() => buildSelectPlan({ dialect: "sqlite", table: "records", columns: ["id"], orderBy: { column: "id", direction: "sideways" } } as never)).toThrow(/order direction/i);
