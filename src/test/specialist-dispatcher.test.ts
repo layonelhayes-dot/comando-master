@@ -22,6 +22,12 @@ describe("local specialist dispatcher",()=>{
       results:[{testId:"a",status:"passed",durationMs:1,recordedAt:"2026-12-10T00:00:00Z"}],
     })).resolves.toMatchObject({ok:true,data:{status:"passed",planned:1,recorded:1}});
   });
+  it("routes KS-I latency and KS-N DNS/redirect preflight through the dispatcher",async()=>{
+    const events=[{id:"latency-1",component:"stinger",operation:"build",durationMs:100,success:true,occurredAt:"2026-12-10T00:00:00Z"}];
+    await expect(invokeSpecialistLocalOperation("ks-i","latency-distribution",{events})).resolves.toMatchObject({ok:true,data:{overall:{eventCount:1,minMs:100,maxMs:100},readOnly:true}});
+    await expect(invokeSpecialistLocalOperation("ks-n","validate-resolved-addresses",{addresses:["8.8.8.8"]})).resolves.toMatchObject({ok:true,data:{valid:true,addresses:["8.8.8.8"]}});
+    await expect(invokeSpecialistLocalOperation("ks-n","validate-redirect-chain",{urls:["https://api.example.com"]})).resolves.toMatchObject({ok:true,data:{valid:true,urls:["https://api.example.com/"]}});
+  });
   it("keeps KS-V operations integrity-only and restore preflight-only",async()=>{
     await expect(invokeSpecialistLocalOperation("ks-v","restore-preflight",{items:[]})).resolves.toMatchObject({ok:true,data:{valid:true,requiresOwnerApproval:true}});
   });
