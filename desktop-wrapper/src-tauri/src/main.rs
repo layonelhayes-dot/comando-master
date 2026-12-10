@@ -9,6 +9,7 @@ use std::{
 use tauri::{AppHandle, Manager};
 
 const MAX_LOCAL_VALUE_BYTES: usize = 150_000;
+const MAX_LOCAL_STORAGE_FILE_BYTES: usize = 1_000_000;
 
 fn safe_component(value: &str, max_len: usize) -> bool {
     !value.is_empty()
@@ -87,6 +88,11 @@ fn ksi_host_command(
                 .map_err(|_| "KSI could not initialize local storage.".to_string())?;
             let path = directory.join("values.json");
             let mut values: Map<String, Value> = if path.exists() {
+                let metadata = fs::metadata(&path)
+                    .map_err(|_| "KSI could not inspect local storage.".to_string())?;
+                if metadata.len() as usize > MAX_LOCAL_STORAGE_FILE_BYTES {
+                    return Err("KSI local storage exceeds its safety limit.".to_string());
+                }
                 let bytes = fs::read(&path)
                     .map_err(|_| "KSI could not read local storage.".to_string())?;
                 serde_json::from_slice::<Value>(&bytes)
@@ -100,6 +106,9 @@ fn ksi_host_command(
             values.insert(key.to_string(), Value::String(value.to_string()));
             let bytes = serde_json::to_vec(&Value::Object(values))
                 .map_err(|_| "KSI could not serialize local storage.".to_string())?;
+            if bytes.len() > MAX_LOCAL_STORAGE_FILE_BYTES {
+                return Err("KSI local storage exceeds its safety limit.".to_string());
+            }
             atomic_write(&path, &bytes)?;
             Ok(json!({}))
         }
@@ -112,6 +121,11 @@ fn ksi_host_command(
             let path = app_data_dir(&app)?.join("ksi-core").join("values.json");
             if !path.exists() {
                 return Ok(json!({ "value": null }));
+            }
+            let metadata = fs::metadata(&path)
+                .map_err(|_| "KSI could not inspect local storage.".to_string())?;
+            if metadata.len() as usize > MAX_LOCAL_STORAGE_FILE_BYTES {
+                return Err("KSI local storage exceeds its safety limit.".to_string());
             }
             let bytes = fs::read(&path)
                 .map_err(|_| "KSI could not read local storage.".to_string())?;
