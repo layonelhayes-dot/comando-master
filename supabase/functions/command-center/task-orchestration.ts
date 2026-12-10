@@ -58,6 +58,7 @@ export function validateStingerCheckpoint(value: unknown): Record<string, unknow
   } catch {
     throw new Error("Checkpoint deve conter somente dados JSON serializáveis.");
   }
+  if (typeof serialized !== "string") throw new Error("Checkpoint deve conter somente dados JSON serializáveis.");
   if (new TextEncoder().encode(serialized).byteLength > 32_000) throw new Error("Checkpoint excede o limite de 32 KB.");
 
   const forbiddenKey = /(?:api[_-]?key|secret|password|token|authorization|private[_-]?key|credential)/i;
