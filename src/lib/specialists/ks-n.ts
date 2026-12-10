@@ -62,7 +62,7 @@ function isBlockedIpv6(host: string): boolean {
   if ((groups[0]! & 0xe000) !== 0x2000) return true;
   // Documentation and 6to4 ranges are not valid public integration targets.
   if (groups[0] === 0x2001 && (groups[1]! <= 0x01ff || groups[1] === 0x0db8)) return true;
-  if (groups[0] === 0x2002 || groups[0] === 0x3ffe || (groups[0] === 0x3fff && (groups[1]! & 0xfff0) === 0)) return true;
+  if (groups[0] === 0x2002 || groups[0] === 0x3ffe || (groups[0] === 0x3fff && (groups[1]! & 0xf000) === 0)) return true;
   return false;
 }
 
@@ -137,7 +137,7 @@ export function validateResolvedIntegrationAddresses(input: unknown) {
       continue;
     }
     const parts = raw.split(".");
-    if (parts.length !== 4 || !parts.every((part) => /^(?:0|[1-9]\\d{0,2})$/.test(part) && Number(part) <= 255)) {
+    if (parts.length !== 4 || !parts.every((part) => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255)) {
       return { valid: false, addresses: [], reason: "DNS returned a malformed IPv4 address." };
     }
     if (isBlockedIpv4(raw)) {
