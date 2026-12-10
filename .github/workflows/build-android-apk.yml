@@ -351,3 +351,47 @@ jobs:
           grep -F "launchable-activity: name='com.commandcenter.mobile.MainActivity'" "$RUNNER_TEMP/ksi-apk-badging.txt"
           grep -Eq "application-icon-[0-9]+:" "$RUNNER_TEMP/ksi-apk-badging.txt"
           echo "KSI APK validado: pacote, Activity de entrada e recursos de ícone presentes. Teste visual no launcher físico ainda é necessário."
+
+      - name: Generate Android artifact provenance manifest
+        env:
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+
+          files = [
+              Path("android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk"),
+              Path("android-wrapper/android/app/build/outputs/bundle/debug/app-debug.aab"),
+          ]
+          artifacts = []
+          for path in files:
+              if not path.is_file():
+                  raise SystemExit(f"Artefato ausente: {path}")
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              artifacts.append({"file": path.name, "path": str(path), "sha256": digest, "sizeBytes": path.stat().st_size})
+          manifest = {
+              "schemaVersion": 1,
+              "builder": "KS-C",
+              "repository": os.environ["SOURCE_REPOSITORY"],
+              "commit": os.environ["SOURCE_COMMIT"],
+              "ref": os.environ["SOURCE_REF"],
+              "platform": "android",
+              "variant": "debug",
+              "packageId": "com.commandcenter.mobile",
+              "artifacts": artifacts,
+          }
+          out = Path(os.environ["RUNNER_TEMP"]) / "ksi-android-build-manifest.json"
+          out.write_text(json.dumps(manifest, indent=2) + "\\n")
+          print(out)
+          PY
+
+      - name: Upload Android artifact provenance
+        uses: actions/upload-artifact@v7
+        with:
+          name: ksi-android-build-provenance
+          path: ${{ runner.temp }}/ksi-android-build-manifest.json
+          if-no-files-found: error
+          retention-days: 14
