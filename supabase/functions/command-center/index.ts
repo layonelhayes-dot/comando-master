@@ -1243,7 +1243,7 @@ Deno.serve(async (req) => {
       const branch = typeof body.branch === "string" ? body.branch : "";
       const context = typeof body.context === "string" ? body.context : "";
       if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(project) || !request.trim() ||
-          request.length > 40_000 || context.length > 120_000 || branch.length > 255 ||
+          request.length > 40_000 || context.length > 24_000 || branch.length > 255 ||
           [...branch].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
         return json({ error: "Escopo de aprovação inválido." }, 400);
       }
@@ -1728,7 +1728,7 @@ Deno.serve(async (req) => {
         number,title,body:body??"",url:html_url,createdAt:created_at,updatedAt:updated_at,state}))});
     }
     if (typeof body.project !== "string" ||
-        typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 8000 || (body.context != null && (typeof body.context !== "string" || body.context.length > 24000))) {
+        typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 40000 || (body.context != null && (typeof body.context !== "string" || body.context.length > 24000))) {
       return json({error: "Dados da solicitação inválidos."}, 400);
     }
     const openai = await readProviderApiKey(user.id, body.project, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
