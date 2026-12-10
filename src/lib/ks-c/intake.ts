@@ -94,7 +94,7 @@ export function createKsiSourceProjectPlan(
     "install-pinned-dependencies",
   ];
   if (stack === "native-spec") {
-    stages.push("validate-native-app-spec", "compile-android-template", "verify-installable-apk");
+    stages.push("validate-native-app-spec", "compile-android-template", "verify-installable-apk", "verify-artifact-and-source-provenance");
   } else {
     stages.push("detect-and-build-web-application");
     if (request.target === "hybrid") {
