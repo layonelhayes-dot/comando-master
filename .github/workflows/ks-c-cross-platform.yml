@@ -99,6 +99,39 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/KSI.xcarchive" "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip"
           shasum -a 256 "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip" | tee "$RUNNER_TEMP/KSI-iOS-SHA256.txt"
           printf "commit=%s\\nbundle_id=com.commandcenter.mobile\\nplatform=ios\\n" "$GITHUB_SHA" > "$RUNNER_TEMP/KSI-iOS-build-metadata.txt"
+
+      - name: Generate iOS artifact provenance manifest
+        env:
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+
+          archive = Path(os.environ["RUNNER_TEMP"]) / "KSI-iOS-unsigned.xcarchive.zip"
+          if not archive.is_file():
+              raise SystemExit("Arquivo iOS unsigned ausente.")
+          manifest = {
+              "schemaVersion": 1,
+              "builder": "KS-C",
+              "repository": os.environ["SOURCE_REPOSITORY"],
+              "commit": os.environ["SOURCE_COMMIT"],
+              "ref": os.environ["SOURCE_REF"],
+              "platform": "ios",
+              "variant": "release-unsigned",
+              "bundleId": "com.commandcenter.mobile",
+              "artifacts": [{
+                  "file": archive.name,
+                  "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+                  "sizeBytes": archive.stat().st_size,
+              }],
+          }
+          out = Path(os.environ["RUNNER_TEMP"]) / "KSI-iOS-build-manifest.json"
+          out.write_text(json.dumps(manifest, indent=2) + "\\n")
+          print(out)
+          PY
       - uses: actions/upload-artifact@v7
         with:
           name: ksi-ios-unsigned-archive
@@ -106,6 +139,7 @@ jobs:
             ${{ runner.temp }}/KSI-iOS-unsigned.xcarchive.zip
             ${{ runner.temp }}/KSI-iOS-SHA256.txt
             ${{ runner.temp }}/KSI-iOS-build-metadata.txt
+            ${{ runner.temp }}/KSI-iOS-build-manifest.json
           if-no-files-found: error
           retention-days: 14
 
@@ -163,6 +197,18 @@ jobs:
           if (-not $msi) { throw "Windows MSI não foi gerado." }
           Get-FileHash $msi.FullName -Algorithm SHA256 | Format-List | Out-File "$env:RUNNER_TEMP/KSI-Windows-SHA256.txt"
           "commit=$env:GITHUB_SHA`nplatform=windows`ninstaller=$($msi.Name)" | Out-File "$env:RUNNER_TEMP/KSI-Windows-build-metadata.txt"
+          $hash = (Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest = @{
+            schemaVersion = 1
+            builder = "KS-C"
+            repository = $env:GITHUB_REPOSITORY
+            commit = $env:GITHUB_SHA
+            ref = $env:GITHUB_REF
+            platform = "windows"
+            variant = "release-unsigned"
+            artifacts = @(@{ file = $msi.Name; sha256 = $hash; sizeBytes = $msi.Length })
+          } | ConvertTo-Json -Depth 5
+          $manifest | Out-File "$env:RUNNER_TEMP/KSI-Windows-build-manifest.json" -Encoding utf8
       - uses: actions/upload-artifact@v7
         with:
           name: ksi-windows-msi
@@ -170,5 +216,6 @@ jobs:
             desktop-wrapper/src-tauri/target/release/bundle/msi/*.msi
             ${{ runner.temp }}/KSI-Windows-SHA256.txt
             ${{ runner.temp }}/KSI-Windows-build-metadata.txt
+            ${{ runner.temp }}/KSI-Windows-build-manifest.json
           if-no-files-found: error
           retention-days: 14
