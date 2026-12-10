@@ -7,7 +7,7 @@ export type SpecialistDescriptor = Readonly<{
   version: "1.0.0";
   status: "implemented" | "planned";
   cost: "free";
-  requiresOwnerApproval: true;
+  approvalPolicy: "none" | "test-execution" | "external-integration-only" | "external-or-overwrite" | "security-remediation" | "restore-or-delete" | "connection-or-write" | "financial-sensitive-actions";
   permissions: readonly SpecialistPermission[];
   capabilities: readonly string[];
 }>;
