@@ -10,7 +10,7 @@ export type StingerPluginId =
   | "web-search"
   | "browser-automation"
   | "file-processing"
-  | "image-vision";
+  | "image-vision"\n  | "ks-bt"\n  | "ks-t"\n  | "ks-3d"\n  | "ks-s"\n  | "ks-v"\n  | "ks-i"\n  | "ks-n"\n  | "ks-ts";
 
 export type StingerPluginDefinition = {
   id: StingerPluginId;
@@ -33,7 +33,7 @@ export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   { id:"web-search", name:"Pesquisa na web", description:"Pesquisa externa e links direcionados com fontes HTTPS", credentialProvider:"tavily", requiresConfirmation:"never", availability:"implemented" },
   { id:"browser-automation", name:"Navegador automatizado", description:"Navegar, clicar, preencher formulários, ler páginas e capturar screenshots via Browserless", credentialProvider:"browserless", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"file-processing", name:"Arquivos", description:"Inspecionar e criar ZIP, extrair texto de PDF/DOCX/XLSX e converter CSV/JSON", requiresConfirmation:"never", availability:"implemented" },
-  { id:"image-vision", name:"Visão de imagens", description:"Analisar screenshots e imagens com visão computacional", credentialProvider:"openai", requiresConfirmation:"never", availability:"implemented" },
+  { id:"image-vision", name:"Visão de imagens", description:"Analisar screenshots e imagens com visão computacional", credentialProvider:"openai", requiresConfirmation:"never", availability:"implemented" },\n  { id:"ks-bt", name:"KS-BT — KSI Bot Tester", description:"Planejamento e análise de testes com execução somente em runner autorizado", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-t", name:"KS-T — KSI Transformium", description:"Avaliação gratuita de tecnologias; integração depende de aprovação do proprietário", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-3d", name:"KS-3D — KSI 3D Generative Engine", description:"Geometria procedural offline e exportação OBJ/ASCII STL", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-s", name:"KS-S — KSI Sentinel", description:"Auditoria e normalização de evidências de segurança", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-v", name:"KS-V — KSI Vault", description:"Integridade SHA-256 e pré-validação de restauração", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-i", name:"KS-I — KSI Intelligence", description:"Métricas operacionais e análise determinística", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-n", name:"KS-N — KSI Nexus", description:"Governança de integrações e resiliência", requiresConfirmation:"critical-actions-only", availability:"implemented" },\n  { id:"ks-ts", name:"KS-Ts — KSI Treasury", description:"Livro-caixa local e análise de orçamento sem movimentação financeira", requiresConfirmation:"critical-actions-only", availability:"implemented" },
 ] as const;
 
 export function isStingerPluginConnected(
