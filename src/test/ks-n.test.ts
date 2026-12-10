@@ -11,7 +11,7 @@ describe("KS-N", () => {
   });
 
   it("canonicalizes trailing-dot local names and blocks internal suffixes", () => {
-    for (const url of ["https://localhost.", "https://service.local.", "https://db.internal.", "https://host.localhost."]) {
+    for (const url of ["https://localhost.", "https://service.local.", "https://db.internal.", "https://host.localhost.", "https://printer", "https://router.home.arpa", "https://demo.test", "https://hidden.onion"]) {
       expect(validateIntegrationEndpoint(url).valid).toBe(false);
     }
   });
