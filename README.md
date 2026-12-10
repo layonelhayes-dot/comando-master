@@ -2,17 +2,17 @@
 
 **KSI — Kinetic Solutions Interface // Plataforma integrada de desenvolvimento e execução**
 
-KSI é a plataforma principal do ecossistema. Ela reúne o agente de desenvolvimento STINGER e a camada de empacotamento nativo KS-C, integrando projetos, persistência local, backend e serviços externos.
+KSI é o ecossistema tecnológico completo — o ambiente que reúne ferramentas, modelos de IA, APIs, integrações, infraestrutura e componentes. O STINGER é o operador central que utiliza esses recursos para conversar, pesquisar, analisar, desenvolver, criar mídias, testar, corrigir e executar operações autorizadas. O KS-C é o componente especializado em empacotamento e integração nativa.
 
 ## Arquitetura do ecossistema
 
-- **KSI:** plataforma principal e ambiente de integração/execução.
-- **STINGER:** agente de desenvolvimento. Interpreta solicitações, planeja, cria e modifica código, configura integrações e APIs autorizadas, executa testes, diagnostica falhas e corrige projetos. O objetivo é que consiga conduzir o ciclo completo de desenvolvimento de um aplicativo.
-- **KS-C:** pipeline de empacotamento multiplataforma baseado em Capacitor. Recebe do STINGER o projeto publicado no GitHub e gera pacotes nativos: APK/AAB para Android, IPA para iOS e instalador Windows por meio de um adaptador desktop como Tauri ou Electron. Não cria a aplicação nem substitui o STINGER.
+- **KSI:** ecossistema completo, como um prédio tecnológico que reúne todos os recursos disponíveis.
+- **STINGER:** operador central do ecossistema. Coordena ferramentas, modelos e serviços disponíveis na KSI para executar diferentes tipos de trabalho, não apenas programação.
+- **KS-C:** empacotamento e integração nativa. Converte projetos compatíveis em pacotes para as plataformas suportadas.
 
-O fluxo-alvo é: **usuário → STINGER (planejar, desenvolver, testar e publicar no GitHub) → KS-C (fixar o commit, empacotar e validar por plataforma) → aplicativo instalável**. Android e iOS usam Capacitor; Windows exige um adaptador desktop. STINGER pode iterar com testes e correções antes de solicitar o build final.
+O fluxo operacional é: **usuário → STINGER utiliza os recursos da KSI → projeto desenvolvido e validado → KS-C empacota e integra nativamente quando necessário → produto entregue**. Android e iOS usam Capacitor; Windows exige um adaptador desktop. O pipeline genérico para projetos arbitrários ainda está em consolidação.
 
-Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para responsabilidades, limites de segurança e critérios de conclusão.
+Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para responsabilidades e limites de segurança e [docs/KSI-CONSOLIDATION-STATUS.md](docs/KSI-CONSOLIDATION-STATUS.md) para o estado verificado, pendências e critérios de conclusão.
 
 ## Aplicativo Android
 
