@@ -29,6 +29,20 @@ const READ_ONLY_ACTIONS = new Set([
   "web-search",
 ]);
 
+// Provider-backed requests can consume paid API quota or credits. They require
+// the same explicit owner confirmation as mutating operations.
+const COST_SENSITIVE_ACTIONS = new Set([
+  "analyze",
+  "analyze-image",
+  "browser-plan",
+  "chat",
+  "chat-openai",
+  "edit-image",
+  "generate-image",
+  "integration-test-provider",
+  "web-search",
+]);
+
 const CRITICAL_ACTIONS = new Set([
   "execute",
   "repair-pr",
@@ -53,7 +67,7 @@ const CRITICAL_ACTIONS = new Set([
 export function requiresCriticalConfirmation(action: string): boolean {
   // Fail closed: a newly added or unknown action is critical until explicitly
   // classified as read-only in this policy.
-  return !READ_ONLY_ACTIONS.has(action) || CRITICAL_ACTIONS.has(action);
+  return !READ_ONLY_ACTIONS.has(action) || CRITICAL_ACTIONS.has(action) || COST_SENSITIVE_ACTIONS.has(action);
 }
 
 export function hasCriticalConfirmation(action: string, confirmedCritical: unknown): boolean {
