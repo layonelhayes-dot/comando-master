@@ -49,7 +49,7 @@ export function validateMesh(mesh: Mesh): string[] {
       errors.push("Face index is outside the vertex array.");
       break;
     }
-    const face = raw as readonly [number, number, number];
+    const face = raw as unknown as readonly [number, number, number];
     const a = points[face[0]]!, b = points[face[1]]!, c = points[face[2]]!;
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
