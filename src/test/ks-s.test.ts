@@ -76,6 +76,11 @@ describe("KS-S", () => {
 
   it("rejects unsafe paths, duplicate paths and oversized scan inputs", () => {
     expect(() => scanSecuritySources([{ path: "../secret.ts", content: "x" }])).toThrow(/unsafe path/i);
+    expect(() => scanSecuritySources([{ path: "C:/private/secret.ts", content: "x" }])).toThrow(/unsafe path/i);
+    expect(inspectSecurityEvidence([
+      { id: "bad", source: "manual", status: "inspected", summary: null as never },
+      { id: "good", source: "manual", status: "inspected", summary: "safe" },
+    ]).items).toHaveLength(1);
     expect(() => scanSecuritySources([
       { path: "src/A.ts", content: "x" }, { path: "src/a.ts", content: "y" },
     ])).toThrow(/case-colliding/i);
