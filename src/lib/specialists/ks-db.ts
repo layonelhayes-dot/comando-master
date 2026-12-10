@@ -34,7 +34,7 @@ function quoteIdentifier(value: string, dialect: DatabaseDialect): string {
   if (!validateDatabaseIdentifier(value)) throw new Error("Invalid database identifier.");
   return dialect === "postgres" ? `"${value}"` : `"${value}"`;
 }
-function placeholder(dialect: DatabaseDialect, index: number): string { assertDialect(dialect); return dialect === "postgres" ? `${index}` : "?"; }
+function placeholder(dialect: DatabaseDialect, index: number): string { assertDialect(dialect); return dialect === "postgres" ? `$${index}` : "?"; }
 function filtersSql(filters: readonly QueryFilter[], dialect: DatabaseDialect, params: QueryValue[]): string {
   validateFilters(filters);
   return filters.map(filter => {
