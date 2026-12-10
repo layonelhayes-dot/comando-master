@@ -1,0 +1,397 @@
+name: Build KSI Android APK
+# Includes KSI native bridge, offline persistence, and dual-provider AI updates.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "android-wrapper/**"
+      - "src/**"
+      - "branding/**"
+      - "supabase/**"
+      - "scripts/**"
+      - "package.json"
+      - ".github/workflows/build-android-apk.yml"
+  push:
+    branches:
+      - android/apk-wrapper
+      - android/local-native-app
+    paths:
+      - "android-wrapper/**"
+      - "src/**"
+      - "branding/**"
+      - "supabase/**"
+      - "package.json"
+      - ".github/workflows/build-android-apk.yml"
+
+concurrency:
+  group: ksi-android-apk-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Configure preinstalled Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -d "$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Pin npm to a stable release
+        run: npm install --global npm@10.9.4
+
+      - name: Install application dependencies
+        run: npm install --no-fund --legacy-peer-deps
+
+      - name: Install Capacitor dependencies
+        working-directory: android-wrapper
+        run: npm install --no-fund
+      - name: Remediate and audit application and Capacitor dependencies
+        run: |
+          npm audit fix --no-fund
+          npm audit --audit-level=high
+          npm audit --prefix android-wrapper --omit=dev --audit-level=high
+          npm audit --prefix android-wrapper --json > "$RUNNER_TEMP/ksi-android-audit.json" || true
+          node scripts/check-android-toolchain-audit.mjs "$RUNNER_TEMP/ksi-android-audit.json" android-wrapper/package-lock.json
+
+      - name: Run application tests
+        run: npm test
+
+      - name: Bundle the real Command Center interface locally
+        working-directory: android-wrapper
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node --input-type=module -e 'const url = process.env.VITE_SUPABASE_URL; const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY; const expected = "yhesbpspjprmeuehxwyp.supabase.co"; if (!url || new URL(url).hostname !== expected) throw new Error("URL do Supabase não aponta para o projeto KSI correto."); if (!key) throw new Error("VITE_SUPABASE_PUBLISHABLE_KEY ausente."); const response = await fetch(url + "/auth/v1/settings", {headers: {apikey: key}}); if (!response.ok) throw new Error("A chave pública do Supabase não foi aceita pelo projeto KSI (HTTP " + response.status + "). Confira o Secret VITE_SUPABASE_PUBLISHABLE_KEY."); console.log("URL e chave pública aceitas pelo projeto Supabase KSI.");'
+          npm run android:bundle
+
+      - name: Generate Android project
+        working-directory: android-wrapper
+        run: npx cap add android
+
+      - name: Install first-party KSIC Android bridge
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("android-wrapper/native-src/main/java/com/commandcenter/mobile/KSINativePlugin.java")
+          target = Path("android-wrapper/android/app/src/main/java/com/commandcenter/mobile/KSINativePlugin.java")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(source.read_text())
+          receiver_source = Path("android-wrapper/native-src/main/java/com/commandcenter/mobile/KSINotificationReceiver.java")
+          receiver_target = target.parent / "KSINotificationReceiver.java"
+          receiver_target.write_text(receiver_source.read_text())
+          host_source = Path("android-wrapper/native-src/main/java/com/commandcenter/mobile/KSIWebMessageHost.java")
+          host_target = target.parent / "KSIWebMessageHost.java"
+          host_target.write_text(host_source.read_text())
+          gradle = Path("android-wrapper/android/app/build.gradle")
+          gradle_text = gradle.read_text()
+          dependency = 'implementation "androidx.webkit:webkit:1.14.0"'
+          if dependency not in gradle_text:
+              marker = "dependencies {"
+              if marker not in gradle_text:
+                  raise SystemExit("Bloco dependencies não encontrado no build.gradle Android.")
+              gradle_text = gradle_text.replace(marker, marker + "\n    " + dependency, 1)
+              gradle.write_text(gradle_text)
+          java = next(Path("android-wrapper/android/app/src/main/java").rglob("MainActivity.java"), None)
+          kotlin = next(Path("android-wrapper/android/app/src/main/java").rglob("MainActivity.kt"), None)
+          if java:
+              java.write_text("""package com.commandcenter.mobile;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(KSINativePlugin.class);
+                  super.onCreate(savedInstanceState);
+                  if (KSIWebMessageHost.install(getBridge().getWebView(), this)) {\n                      getBridge().getWebView().reload();\n                  }
+              }
+          }
+          """)
+          elif kotlin:
+              kotlin.write_text("""package com.commandcenter.mobile
+
+          import android.os.Bundle
+          import com.getcapacitor.BridgeActivity
+
+          class MainActivity : BridgeActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  registerPlugin(KSINativePlugin::class.java)
+                  super.onCreate(savedInstanceState)
+                  if (KSIWebMessageHost.install(getBridge().getWebView(), this)) {\n                      getBridge().getWebView().reload()\n                  }
+              }
+          }
+          """)
+          else:
+              raise SystemExit("MainActivity Android não encontrada para registrar o KSIC.")
+          manifest = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text()
+          permission = '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'
+          camera_permission = '<uses-permission android:name="android.permission.CAMERA" />'
+          if camera_permission not in xml:
+              xml = xml.replace("<application", camera_permission + "\n    <application", 1)
+          notification_permission = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
+          if notification_permission not in xml:
+              xml = xml.replace("<application", notification_permission + "\n    <application", 1)
+          receiver = '<receiver android:name=".KSINotificationReceiver" android:enabled="true" android:exported="false" />'
+          if receiver not in xml:
+              xml = xml.replace("</application>", "    " + receiver + "\n    </application>", 1)
+          if permission not in xml:
+              xml = xml.replace("<application", permission + "\n    <application", 1)
+          manifest.write_text(xml)
+          print("Ponte KSIC Java copiada e registrada no host Android.")
+          PY
+
+      - name: Configure KSI password-recovery deep link
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
+          xml = path.read_text()
+          marker = "</activity>"
+          intent_filter = """
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="com.commandcenter.mobile" android:host="auth" android:path="/callback" />
+                  </intent-filter>
+          """
+          if 'android:scheme="com.commandcenter.mobile"' not in xml:
+              if marker not in xml:
+                  raise SystemExit("Não foi possível localizar a Activity principal no AndroidManifest.xml")
+              xml = xml.replace(marker, intent_filter + "\n        " + marker, 1)
+              path.write_text(xml)
+          print("Deep link de recuperação KSI configurado.")
+          PY
+
+      - name: Generate transparent KSI launcher icons
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil
+          python3 - <<'PY'
+          import base64
+          import re
+          from io import BytesIO
+          from pathlib import Path
+          from PIL import Image
+
+          svg = Path("branding/ksi-logo.svg").read_text()
+          match = re.search(r'data:image/png;base64,([^"]+)', svg)
+          if not match:
+              raise SystemExit("A imagem PNG transparente da logo KSI não foi encontrada no SVG.")
+          original = Image.open(BytesIO(base64.b64decode(match.group(1)))).convert("RGBA")
+          alpha = original.getchannel("A")
+          bounds = alpha.getbbox()
+          if not bounds:
+              raise SystemExit("A logo KSI original não contém pixels visíveis.")
+          artwork = original.crop(bounds)
+
+          res = Path("android-wrapper/android/app/src/main/res")
+          # Legacy launchers: transparent canvas, preserving the original logo and its alpha.
+          for density, size in [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]:
+              target = res / f"mipmap-{density}"
+              target.mkdir(parents=True, exist_ok=True)
+              canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              fitted = artwork.copy()
+              fitted.thumbnail((round(size * 0.88), round(size * 0.88)), Image.Resampling.LANCZOS)
+              canvas.alpha_composite(fitted, ((size - fitted.width) // 2, (size - fitted.height) // 2))
+              canvas.save(target / "ic_launcher.png", optimize=True)
+              canvas.save(target / "ic_launcher_round.png", optimize=True)
+
+          # Android adaptive icon foreground uses the safe central 2/3 of the 432px canvas.
+          drawable = res / "drawable"
+          drawable.mkdir(parents=True, exist_ok=True)
+          foreground = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+          fitted = artwork.copy()
+          fitted.thumbnail((288, 288), Image.Resampling.LANCZOS)
+          foreground.alpha_composite(fitted, ((432 - fitted.width) // 2, (432 - fitted.height) // 2))
+          foreground.save(drawable / "ic_launcher_foreground.png", optimize=True)
+
+          values = res / "values"
+          values.mkdir(parents=True, exist_ok=True)
+          colors = values / "ksi_launcher_colors.xml"
+          colors.write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ksi_launcher_transparent">#00000000</color>
+          </resources>
+          ''')
+          adaptive = res / "mipmap-anydpi-v26"
+          adaptive.mkdir(parents=True, exist_ok=True)
+          icon_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ksi_launcher_transparent" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          '''
+          (adaptive / "ic_launcher.xml").write_text(icon_xml)
+          (adaptive / "ic_launcher_round.xml").write_text(icon_xml)
+
+          # Verify transparent pixels remain in the source and generated launcher assets.
+          print(f"Canal alfa original: {alpha.getextrema()}; canvas transparente aplicado aos ícones gerados.")
+          if Image.open(drawable / "ic_launcher_foreground.png").getchannel("A").getextrema()[0] != 0:
+              raise SystemExit("O ícone adaptativo perdeu o fundo transparente.")
+          print(f"Logo KSI original aplicada: {original.size[0]}x{original.size[1]}; transparência preservada; ícones legacy e adaptativos gerados.")
+          PY
+
+      - name: Ensure launcher icon is declared in Android manifest
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
+          xml = path.read_text()
+          match = re.search(r"<application\b[^>]*>", xml, re.DOTALL)
+          if not match:
+              raise SystemExit("Elemento application não encontrado no AndroidManifest.xml.")
+          tag = match.group(0)
+          for attribute, value in [
+              ("android:icon", "@mipmap/ic_launcher"),
+              ("android:roundIcon", "@mipmap/ic_launcher_round"),
+          ]:
+              pattern = rf'{attribute}\s*=\s*"[^"]*"'
+              replacement = f'{attribute}="{value}"'
+              if re.search(pattern, tag):
+                  tag = re.sub(pattern, replacement, tag, count=1)
+              else:
+                  tag = tag[:-1] + f' {replacement}>'
+          xml = xml[:match.start()] + tag + xml[match.end():]
+          path.write_text(xml)
+          print("Ícones principal e circular declarados explicitamente no AndroidManifest.xml.")
+          PY
+
+      - name: Sync Capacitor
+        working-directory: android-wrapper
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android-wrapper/android
+        run: |
+          # Maven Central may throttle CI with HTTP 429. Retry transient dependency
+          # resolution failures without masking deterministic source/build errors.
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew --no-daemon --stacktrace assembleDebug 2>&1 | tee "$RUNNER_TEMP/ksi-gradle-build.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -Eq 'HTTP 429|status code 429|Too Many Requests|temporarily unavailable|Connection reset|Read timed out' "$RUNNER_TEMP/ksi-gradle-build.log"; then
+              echo "Gradle failed for a non-transient reason; not retrying."
+              exit "$status"
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Transient dependency repository failure (attempt $attempt/3); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Android APK build failed after three attempts due to transient dependency resolution errors."
+          exit 1
+
+      - name: Build debug Android App Bundle
+        working-directory: android-wrapper/android
+        run: ./gradlew --no-daemon --stacktrace bundleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: command-center-debug-apk
+          path: android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Android App Bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: command-center-debug-aab
+          path: android-wrapper/android/app/build/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Verify APK package and launch activity metadata
+        run: |
+          APK="android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -s "$APK"
+          test -x "$AAPT"
+          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/ksi-apk-badging.txt"
+          grep -F "package: name='com.commandcenter.mobile'" "$RUNNER_TEMP/ksi-apk-badging.txt"
+          grep -F "launchable-activity: name='com.commandcenter.mobile.MainActivity'" "$RUNNER_TEMP/ksi-apk-badging.txt"
+          grep -Eq "application-icon-[0-9]+:" "$RUNNER_TEMP/ksi-apk-badging.txt"
+          echo "KSI APK validado: pacote, Activity de entrada e recursos de ícone presentes. Teste visual no launcher físico ainda é necessário."
+
+      - name: Generate Android artifact provenance manifest
+        env:
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+
+          files = [
+              Path("android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk"),
+              Path("android-wrapper/android/app/build/outputs/bundle/debug/app-debug.aab"),
+          ]
+          artifacts = []
+          for path in files:
+              if not path.is_file():
+                  raise SystemExit(f"Artefato ausente: {path}")
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              artifacts.append({"file": path.name, "path": str(path), "sha256": digest, "sizeBytes": path.stat().st_size})
+          manifest = {
+              "schemaVersion": 1,
+              "builder": "KS-C",
+              "repository": os.environ["SOURCE_REPOSITORY"],
+              "commit": os.environ["SOURCE_COMMIT"],
+              "ref": os.environ["SOURCE_REF"],
+              "platform": "android",
+              "variant": "debug",
+              "packageId": "com.commandcenter.mobile",
+              "artifacts": artifacts,
+          }
+          out = Path(os.environ["RUNNER_TEMP"]) / "ksi-android-build-manifest.json"
+          out.write_text(json.dumps(manifest, indent=2) + "\n")
+          print(out)
+          PY
+
+      - name: Upload Android artifact provenance
+        uses: actions/upload-artifact@v7
+        with:
+          name: ksi-android-build-provenance
+          path: ${{ runner.temp }}/ksi-android-build-manifest.json
+          if-no-files-found: error
+          retention-days: 14

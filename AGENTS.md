@@ -1,30 +1,21 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
+# KSI Repository Operating Rules
 
-## What Lovable manages
+## Project ownership and change control
+- This repository is maintained through GitHub and the connected Supabase project. Do not use Lovable or any Lovable editor, gateway, connector, or MCP workflow.
+- Preserve published Git history. Never force-push, rebase, amend, or squash commits that are already published.
+- Work on the explicitly designated feature branch. Do not modify `main` unless the owner explicitly authorizes it.
+- Before editing, inspect the current branch, working tree, relevant files, and existing tests. Preserve working architecture and progress; do not rebuild existing systems from scratch.
+- Keep changes scoped, reviewable, and backed by tests. Do not claim a change is complete until its checks have passed.
 
-Rules outside this block are the project's own. Change the pieces below in
-Lovable, not by hand. With the [Lovable MCP](https://mcp.lovable.dev)
-connected, `send_message` asks Lovable to do it; otherwise ask the user to
-use the editor.
+## Database and Supabase
+- Supabase is the authoritative hosted backend. All schema changes must be represented by versioned SQL migrations in `supabase/migrations/`.
+- Inspect the live schema and migration ledger before changing database structures. Never blindly reapply migrations or assume the repository and hosted schema are synchronized.
+- Deploy Edge Functions through the controlled Supabase deployment workflow, including every relative dependency and the intended JWT verification setting.
+- Never commit secret values. Use Supabase secrets or the approved credential vault; never expose service-role credentials in browser code.
 
-- **Database.** Do not add or edit `supabase/migrations/` or `drizzle/`.
-  Ask Lovable to change the schema.
-- **Generated files.** Do not edit a file whose header says it is automatically
-  generated.
-- **AI gateway.** Keep model calls on Lovable's gateway, and keep
-  `LOVABLE_API_KEY` out of browser code.
-- **Connectors.** Lovable provides native connectors. `list_connectors` shows
-  which are enabled; `add_connector` only returns the dashboard link. When a
-  connector is enabled, calls go through the connector gateway and need
-  `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
-  own key and store it in Secrets.
-- **Secrets.** Lovable manages them. Do not put secret values in the repo.
-<!-- LOVABLE:END -->
+## Application and security
+- KSI is a personal owner-operated application. Authenticate with Supabase Auth and authorize privileged operations server-side using the immutable authenticated user ID and the `ksi_members.role = 'owner'` membership.
+- Never trust client metadata, email addresses, or frontend-only checks as authorization.
+- STINGER must produce its plan and wait for an explicit owner confirmation before making repository changes. No automatic execution after analysis or planning.
+- Critical external operations require their own explicit confirmation.
+- Preserve auditability: use branches, commits, Pull Requests, CI checks, and verifiable execution results.

@@ -1,0 +1,221 @@
+name: KS-C Cross-platform Packaging
+
+on:
+  push:
+    branches:
+      - android/local-native-app
+      - "ksi/**"
+    paths:
+      - "desktop-wrapper/**"
+      - "android-wrapper/**"
+      - "src/**"
+      - "ks-c/**"
+      - "scripts/**"
+      - "docs/KS-C-ROADMAP.md"
+      - ".github/workflows/ks-c-cross-platform.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "desktop-wrapper/**"
+      - "android-wrapper/**"
+      - "src/**"
+      - "ks-c/**"
+      - "scripts/**"
+      - ".github/workflows/ks-c-cross-platform.yml"
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to package
+        required: true
+        type: choice
+        options:
+          - ios
+          - windows
+          - both
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ks-c-cross-platform-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'ios' || inputs.platform == 'both'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install KSI dependencies
+        run: npm install --no-fund --legacy-peer-deps
+      - name: Install Capacitor platform dependencies
+        working-directory: android-wrapper
+        run: npm install --no-fund
+      - name: Remediate and audit iOS packaging dependencies
+        run: |
+          npm audit fix --no-fund
+          npm audit --audit-level=high
+          npm audit --prefix android-wrapper --omit=dev --audit-level=high
+          npm audit --prefix android-wrapper --json > "$RUNNER_TEMP/ksi-android-audit.json" || true
+          node scripts/check-android-toolchain-audit.mjs "$RUNNER_TEMP/ksi-android-audit.json" android-wrapper/package-lock.json
+      - name: Validate Supabase public configuration
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node --input-type=module -e 'if (!process.env.VITE_SUPABASE_PUBLISHABLE_KEY) throw new Error("VITE_SUPABASE_PUBLISHABLE_KEY ausente."); if (new URL(process.env.VITE_SUPABASE_URL).hostname !== "yhesbpspjprmeuehxwyp.supabase.co") throw new Error("Projeto Supabase incorreto.");'
+      - name: Bundle KSI locally for iOS
+        working-directory: android-wrapper
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run android:bundle
+      - name: Generate and sync Capacitor iOS project
+        working-directory: android-wrapper
+        run: |
+          npx cap add ios
+          npx cap sync ios
+      - name: Configure iOS camera privacy description
+        run: |
+          PLIST="android-wrapper/ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :NSCameraUsageDescription string "A KSI usa a câmera somente quando você solicita a captura de uma foto."' "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Set :NSCameraUsageDescription "A KSI usa a câmera somente quando você solicita a captura de uma foto."' "$PLIST"
+      - name: Compile unsigned iOS archive
+        run: |
+          set -o pipefail
+          xcodebuild -workspace android-wrapper/ios/App/App.xcworkspace -scheme App -sdk iphoneos -configuration Release -archivePath "$RUNNER_TEMP/KSI.xcarchive" CODE_SIGNING_ALLOWED=NO archive
+      - name: Verify iOS archive identity
+        run: |
+          APP="$RUNNER_TEMP/KSI.xcarchive/Products/Applications/App.app"
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -Fx 'com.commandcenter.mobile'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$APP/Info.plist"
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/KSI.xcarchive" "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip"
+          shasum -a 256 "$RUNNER_TEMP/KSI-iOS-unsigned.xcarchive.zip" | tee "$RUNNER_TEMP/KSI-iOS-SHA256.txt"
+          printf "commit=%s\nbundle_id=com.commandcenter.mobile\nplatform=ios\n" "$GITHUB_SHA" > "$RUNNER_TEMP/KSI-iOS-build-metadata.txt"
+
+      - name: Generate iOS artifact provenance manifest
+        env:
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+
+          archive = Path(os.environ["RUNNER_TEMP"]) / "KSI-iOS-unsigned.xcarchive.zip"
+          if not archive.is_file():
+              raise SystemExit("Arquivo iOS unsigned ausente.")
+          manifest = {
+              "schemaVersion": 1,
+              "builder": "KS-C",
+              "repository": os.environ["SOURCE_REPOSITORY"],
+              "commit": os.environ["SOURCE_COMMIT"],
+              "ref": os.environ["SOURCE_REF"],
+              "platform": "ios",
+              "variant": "release-unsigned",
+              "bundleId": "com.commandcenter.mobile",
+              "artifacts": [{
+                  "file": archive.name,
+                  "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+                  "sizeBytes": archive.stat().st_size,
+              }],
+          }
+          out = Path(os.environ["RUNNER_TEMP"]) / "KSI-iOS-build-manifest.json"
+          out.write_text(json.dumps(manifest, indent=2) + "\n")
+          print(out)
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ksi-ios-unsigned-archive
+          path: |
+            ${{ runner.temp }}/KSI-iOS-unsigned.xcarchive.zip
+            ${{ runner.temp }}/KSI-iOS-SHA256.txt
+            ${{ runner.temp }}/KSI-iOS-build-metadata.txt
+            ${{ runner.temp }}/KSI-iOS-build-manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'windows' || inputs.platform == 'both'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust Windows target
+        run: rustup target add x86_64-pc-windows-msvc
+      - name: Install KSI application dependencies
+        run: npm install --no-fund --legacy-peer-deps
+      - name: Install KSI Windows dependencies
+        working-directory: desktop-wrapper
+        run: npm install --no-fund
+      - name: Remediate and audit Windows packaging dependencies
+        run: |
+          npm audit fix --no-fund
+          npm audit --audit-level=high
+          npm audit fix --prefix desktop-wrapper --no-fund
+          npm audit --prefix desktop-wrapper --audit-level=high
+      - name: Validate Supabase public configuration
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node --input-type=module -e 'if (!process.env.VITE_SUPABASE_PUBLISHABLE_KEY) throw new Error("VITE_SUPABASE_PUBLISHABLE_KEY ausente."); if (new URL(process.env.VITE_SUPABASE_URL).hostname !== "yhesbpspjprmeuehxwyp.supabase.co") throw new Error("Projeto Supabase incorreto.");'
+      - name: Generate Windows installer icons
+        working-directory: desktop-wrapper
+        run: npx tauri icon ../branding/ksi-logo.svg --output src-tauri/icons
+      - name: Bundle Windows app for native host tests
+        working-directory: desktop-wrapper
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run desktop:bundle
+      - name: Test Windows native host safety and persistence
+        run: cargo test --manifest-path desktop-wrapper/src-tauri/Cargo.toml
+      - name: Build Windows MSI
+        working-directory: desktop-wrapper
+        env:
+          VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run tauri:build
+      - name: Verify Windows installer
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem "desktop-wrapper/src-tauri/target/release/bundle/msi/*.msi" | Select-Object -First 1
+          if (-not $msi) { throw "Windows MSI não foi gerado." }
+          Get-FileHash $msi.FullName -Algorithm SHA256 | Format-List | Out-File "$env:RUNNER_TEMP/KSI-Windows-SHA256.txt"
+          "commit=$env:GITHUB_SHA`nplatform=windows`ninstaller=$($msi.Name)" | Out-File "$env:RUNNER_TEMP/KSI-Windows-build-metadata.txt"
+          $hash = (Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest = @{
+            schemaVersion = 1
+            builder = "KS-C"
+            repository = $env:GITHUB_REPOSITORY
+            commit = $env:GITHUB_SHA
+            ref = $env:GITHUB_REF
+            platform = "windows"
+            variant = "release-unsigned"
+            artifacts = @(@{ file = $msi.Name; sha256 = $hash; sizeBytes = $msi.Length })
+          } | ConvertTo-Json -Depth 5
+          $manifest | Out-File "$env:RUNNER_TEMP/KSI-Windows-build-manifest.json" -Encoding utf8
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ksi-windows-msi
+          path: |
+            desktop-wrapper/src-tauri/target/release/bundle/msi/*.msi
+            ${{ runner.temp }}/KSI-Windows-SHA256.txt
+            ${{ runner.temp }}/KSI-Windows-build-metadata.txt
+            ${{ runner.temp }}/KSI-Windows-build-manifest.json
+          if-no-files-found: error
+          retention-days: 14

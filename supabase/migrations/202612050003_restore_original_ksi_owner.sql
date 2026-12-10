@@ -1,0 +1,7 @@
+-- KSI access policy: every authenticated member whose membership status is
+-- approved receives the same complete KSI capabilities.
+--
+-- Do not bind approval, ownership, or administrator privileges to a hardcoded
+-- email address. Membership approval is managed by the KSI approval workflow.
+--
+-- This migration intentionally performs no membership changes.
