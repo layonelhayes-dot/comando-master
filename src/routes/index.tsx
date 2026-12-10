@@ -702,8 +702,8 @@ export function KsiApp() {
     { id: "GITHUB", x: 700, y: 690, label: "GITHUB" },
   ];
   const lines = useMemo(() => {
-    const pairs = [[0,1],[0,2],[0,3],[0,4],[1,2],[1,3],[1,4],[2,3],[2,4],[3,4]];
-    return pairs.map(([a,b], i) => ({ a: nodes[a], b: nodes[b], i }));
+    const pairs: Array<[number, number]> = [[0,1],[0,2],[0,3],[0,4],[1,2],[1,3],[1,4],[2,3],[2,4],[3,4]];
+    return pairs.map(([a,b], i) => ({ a: nodes[a]!, b: nodes[b]!, i }));
   }, []);
 
   const brandLogos: Record<string, { src: string; alt: string; className?: string }> = {
@@ -723,7 +723,8 @@ export function KsiApp() {
       );
     }
     const logo = brandLogos[id];
-    return <img className={`brand-logo ${logo.className || ""}`} src={logo.src} alt={logo.alt} loading="eager" style={{ width: 42, height: 42, maxWidth: "42px", maxHeight: "42px", minWidth: "42px", minHeight: "42px", objectFit: "contain", objectPosition: "center", display: "block", flex: "0 0 42px", margin: "0 auto", filter: id === "SUPABASE" ? "invert(69%) sepia(72%) saturate(527%) hue-rotate(91deg) brightness(94%) contrast(93%)" : id === "GITHUB" ? "brightness(0) invert(1)" : "none" }} />;
+    if (!logo) return null;
+    return <img className={`brand-logo ${logo.className || ""}` src={logo.src} alt={logo.alt} loading="eager" style={{ width: 42, height: 42, maxWidth: "42px", maxHeight: "42px", minWidth: "42px", minHeight: "42px", objectFit: "contain", objectPosition: "center", display: "block", flex: "0 0 42px", margin: "0 auto", filter: id === "SUPABASE" ? "invert(69%) sepia(72%) saturate(527%) hue-rotate(91deg) brightness(94%) contrast(93%)" : id === "GITHUB" ? "brightness(0) invert(1)" : "none" }} />;
   };
 
   return (
