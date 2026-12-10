@@ -46,10 +46,9 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies
         run: npm install --no-fund --legacy-peer-deps
-      - name: Remediate and audit application dependencies
+      - name: Audit application dependencies without mutating the dependency tree
         run: |
-          npm audit fix --no-fund
-          npm audit --audit-level=high
+                    npm audit --audit-level=high
       - name: Lint STINGER source and tests
         run: |
           npx eslint --rule 'prettier/prettier: off' \
