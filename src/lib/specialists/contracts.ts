@@ -2,7 +2,7 @@ export type SpecialistId = "ks-bt" | "ks-t" | "ks-3d" | "ks-s" | "ks-v" | "ks-i"
 export type SpecialistPermission = "project:read" | "project:write" | "tests:run" | "network:read" | "network:write" | "assets:write" | "security:inspect" | "finance:read" | "finance:write" | "database:read" | "database:write" | "repository:read" | "repository:write";
 export type SpecialistDescriptor = Readonly<{
   id: SpecialistId; name: string; description: string; version: "1.0.0";
-  status: "core-implemented" | "implemented" | "planned"; cost: "free";
+  status: "core-implemented" | "implemented" | "planned" | "development-only"; cost: "free";
   approvalPolicy: "none" | "test-execution" | "external-integration-only" | "external-or-overwrite" | "security-remediation" | "restore-or-delete" | "connection-or-write" | "financial-sensitive-actions" | "database-write" | "repository-write";
   permissions: readonly SpecialistPermission[]; capabilities: readonly string[];
 }>;
