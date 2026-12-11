@@ -194,7 +194,7 @@ export function validatePinnedIntegrationTarget(input: {
   if (!resolved.addresses.includes(connected.addresses[0])) {
     return { valid: false, reason: "The socket connected to an address outside the validated DNS answer set." };
   }
-  const hostname = new URL(endpoint.normalized).hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+  const hostname = new URL(endpoint.normalized).hostname.replace(/^\[|\]$/g, "").toLowerCase();
   return {
     valid: true,
     url: endpoint.normalized,
