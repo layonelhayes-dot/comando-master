@@ -876,7 +876,7 @@ async function readProviderApiKey(userId:string, projectValue:unknown, provider:
   if (typeof payload.apiKey !== "string" || !payload.apiKey) throw new Error("A chave de IA armazenada está inválida.");
   return payload.apiKey;
 }
-async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "nvidia-nemotron"):Promise<string> {
+async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "vercel" | "render"):Promise<string> {
   const item = await readIntegrationVaultObject(userId, "global", provider);
   if (!item) return "";
   const key = await integrationVaultKey();
@@ -923,7 +923,7 @@ async function testProviderIntegration(
   const provider = providerValue as TestableApiProvider;
   if (scopeValue !== "ksi" && scopeValue !== "project") throw new Error("Escopo de credenciais inválido.");
   const apiKey = scopeValue === "ksi"
-    ? await readKsiProviderApiKey(userId, provider as "openai" | "gemini" | "nvidia-nemotron")
+    ? await readKsiProviderApiKey(userId, provider)
     : await readProviderApiKey(userId, projectValue, provider);
   if (!apiKey) throw new Error("Nenhuma chave " + provider.toUpperCase() + " foi encontrada no cofre KSI.");
   const request = buildProviderHealthRequest(provider, apiKey);
