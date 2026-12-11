@@ -167,3 +167,126 @@ export function validateRestorePlan(items: readonly {
     requiresOwnerApproval: true,
   };
 }
+
+export type SignedIntegrityManifest = Readonly<{
+  version: 1;
+  manifest: IntegrityManifest;
+  signature: Readonly<{
+    algorithm: "ECDSA-P256-SHA256";
+    keyId: string;
+    value: string;
+  }>;
+}>;
+
+function canonicalPublicJwk(jwk: JsonWebKey): string {
+  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") {
+    throw new Error("KS-V signing key must be an ECDSA P-256 public key.");
+  }
+  return JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y });
+}
+
+function signedManifestPayload(manifest: IntegrityManifest): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify({ version: 1, manifest }));
+}
+
+export async function generateVaultSigningKeyPair(): Promise<CryptoKeyPair> {
+  if (!globalThis.crypto?.subtle) throw new Error("Web Crypto signing is unavailable in this runtime.");
+  return globalThis.crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"],
+  ) as Promise<CryptoKeyPair>;
+}
+
+/**
+ * Signs an integrity manifest with a caller-managed private key.
+ * The private key is never embedded in the manifest or persisted by KS-V.
+ */
+export async function createSignedIntegrityManifest(
+  files: readonly VaultFile[],
+  keyPair: CryptoKeyPair,
+): Promise<SignedIntegrityManifest> {
+  if (!keyPair?.privateKey || !keyPair.publicKey
+    || keyPair.privateKey.algorithm.name !== "ECDSA"
+    || keyPair.publicKey.algorithm.name !== "ECDSA") {
+    throw new Error("A valid ECDSA P-256 key pair is required.");
+  }
+  const publicJwk = await globalThis.crypto.subtle.exportKey("jwk", keyPair.publicKey);
+  const keyId = await sha256Hex(canonicalPublicJwk(publicJwk));
+  const manifest = await createIntegrityManifest(files);
+  const signature = await globalThis.crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    keyPair.privateKey,
+    signedManifestPayload(manifest),
+  );
+  const value = btoa(String.fromCharCode(...new Uint8Array(signature)));
+  return {
+    version: 1,
+    manifest,
+    signature: { algorithm: "ECDSA-P256-SHA256", keyId, value },
+  };
+}
+
+/**
+ * Verifies both the detached signature and the file hashes.
+ * The trusted public key must come from a separately trusted source;
+ * a public key embedded in an untrusted manifest is not sufficient.
+ */
+export async function verifySignedIntegrityManifest(
+  files: readonly VaultFile[],
+  signed: SignedIntegrityManifest,
+  trustedPublicKey: JsonWebKey,
+) {
+  const errors: string[] = [];
+  if (!signed || signed.version !== 1 || !signed.manifest || !signed.signature
+    || signed.signature.algorithm !== "ECDSA-P256-SHA256"
+    || typeof signed.signature.keyId !== "string"
+    || typeof signed.signature.value !== "string"
+    || signed.signature.value.length > 256) {
+    return { valid: false, signatureValid: false, checked: 0, errors: ["Signed integrity manifest is malformed."] };
+  }
+
+  let key: CryptoKey;
+  let keyId: string;
+  let signatureBytes: Uint8Array;
+  try {
+    keyId = await sha256Hex(canonicalPublicJwk(trustedPublicKey));
+    if (keyId !== signed.signature.keyId) {
+      return { valid: false, signatureValid: false, checked: 0, errors: ["Trusted signing key does not match the manifest key id."] };
+    }
+    key = await globalThis.crypto.subtle.importKey(
+      "jwk",
+      trustedPublicKey,
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"],
+    );
+    signatureBytes = Uint8Array.from(atob(signed.signature.value), character => character.charCodeAt(0));
+    if (signatureBytes.byteLength !== 64) throw new Error("Invalid ECDSA signature size.");
+  } catch {
+    return { valid: false, signatureValid: false, checked: 0, errors: ["Trusted signing key or signature encoding is invalid."] };
+  }
+
+  let signatureValid = false;
+  try {
+    signatureValid = await globalThis.crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      key,
+      signatureBytes,
+      signedManifestPayload(signed.manifest),
+    );
+  } catch {
+    signatureValid = false;
+  }
+  if (!signatureValid) {
+    return { valid: false, signatureValid: false, checked: 0, errors: ["Integrity manifest signature verification failed."] };
+  }
+
+  const integrity = await verifyIntegrityManifest(files, signed.manifest);
+  return {
+    valid: integrity.valid,
+    signatureValid: true,
+    checked: integrity.checked,
+    errors: [...errors, ...integrity.errors],
+  };
+}
