@@ -901,7 +901,7 @@ export function KsiApp() {
         {taskHistory.map(task => <article key={task.id} className="task-history-item">
           <strong>{task.title}</strong>
           <span>{task.project}</span>
-          <small>{task.state.replace(/_/g, " ").toUpperCase()} · {task.step} · {task.attempts}/{task.max_attempts} tentativa(s)</small>
+          <small>{task.leaseExpired ? "LEASE EXPIRADO — REVISÃO NECESSÁRIA" : task.state.replace(/_/g, " ").toUpperCase()} · {task.step} · {task.attempts}/{task.max_attempts} tentativa(s)</small>
           <small>{new Date(task.updated_at).toLocaleString("pt-BR")}</small>
         </article>)}
         <p className="audit-alert-footer">Tarefas interrompidas não são retomadas automaticamente nesta versão.</p>
