@@ -98,6 +98,13 @@ export function KsiApp() {
   const [githubWorkflowMessage, setGithubWorkflowMessage] = useState("");
   const [chatVisible, setChatVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [credentialsOpen, setCredentialsOpen] = useState(false);
+  const [credentialScope, setCredentialScope] = useState<"ksi" | "project">("project");
+  const [credentialIntegrations, setCredentialIntegrations] = useState<Array<{provider:string;project:string;scope?:string;configured:boolean;updatedAt:string;fields:string[]}>>([]);
+  const [credentialProvider, setCredentialProvider] = useState<Exclude<IntegrationProvider, "supabase">>("openai");
+  const [credentialValue, setCredentialValue] = useState("");
+  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [credentialMessage, setCredentialMessage] = useState("");
   const [projectIntegrations, setProjectIntegrations] = useState<Array<{provider:string;project:string;configured:boolean;updatedAt:string;fields:string[]}>>([]);
   const pendingSetupRequest = useRef<string | null>(null);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
@@ -130,11 +137,24 @@ export function KsiApp() {
   }, []);
 
   useEffect(() => {
+    if (!credentialsOpen) return;
+    let active = true;
+    setCredentialBusy(true);
+    setCredentialMessage("");
+    void listProjectIntegrations(project, credentialScope).then(result => {
+      if (active) setCredentialIntegrations(result.integrations);
+    }).catch(error => {
+      if (active) setCredentialMessage(error instanceof Error ? error.message : "Não foi possível consultar o cofre.");
+    }).finally(() => { if (active) setCredentialBusy(false); });
+    return () => { active = false; };
+  }, [credentialsOpen, credentialScope, project]);
+
+  useEffect(() => {
     if (!settingsOpen) return;
     let active = true;
     setIntegrationStatusBusy(true);
     setIntegrationStatusError("");
-    void listProjectIntegrations(project).then(result => {
+    void listProjectIntegrations(project, "ksi").then(result => {
       if (active) setProjectIntegrations(result.integrations);
     }).catch(error => {
       if (active) setIntegrationStatusError(error instanceof Error ? error.message : "Não foi possível consultar o cofre.");
@@ -714,6 +734,32 @@ export function KsiApp() {
     }
   };
 
+  const openCredentials = (scope: "ksi" | "project") => {
+    setCredentialScope(scope);
+    setCredentialIntegrations([]);
+    setCredentialValue("");
+    setCredentialMessage("");
+    setCredentialsOpen(true);
+  };
+
+  const saveCredential = async () => {
+    const value = credentialValue.trim();
+    if (!value || credentialBusy) return;
+    setCredentialBusy(true);
+    setCredentialMessage("");
+    try {
+      await saveProjectIntegration(project, credentialProvider, { apiKey: value }, credentialScope);
+      setCredentialValue("");
+      const result = await listProjectIntegrations(project, credentialScope);
+      setCredentialIntegrations(result.integrations);
+      setCredentialMessage("Credencial salva no cofre privado e isolada no escopo " + (credentialScope === "ksi" ? "KSI." : "do projeto " + project + "."));
+    } catch (error) {
+      setCredentialMessage(error instanceof Error ? error.message : "Não foi possível salvar a credencial.");
+    } finally {
+      setCredentialBusy(false);
+    }
+  };
+
   const nodes = [
     { id: "GEMINI", x: 500, y: 105, label: "GEMINI" },
     { id: "KS-C", x: 190, y: 310, label: "K S - C" },
@@ -781,6 +827,7 @@ export function KsiApp() {
       </header>
 
       <section className="project-selector-bar" aria-label="Projeto ativo">
+        <div className="project-selector-actions">
         <div className="relative">
           <button className="project-pill" disabled={isThinking || isExecuting} onClick={() => setProjectOpen(!projectOpen)} aria-label="Selecionar repositório" aria-expanded={projectOpen}>
             <span>{project.split("/").pop()}</span><ChevronDown size={18}/>
@@ -790,6 +837,8 @@ export function KsiApp() {
             {githubRepos.map((r) => <button key={r.fullName} role="option" disabled={isThinking || isExecuting} aria-selected={project === r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}>{r.name}</button>)}
             {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando...</p>}
           </div>}
+        </div>
+        <button className="project-credentials-button" type="button" onClick={() => openCredentials("project")} aria-label="Credenciais do projeto" title={"Credenciais de " + project.split("/").pop()}><KeyRound size={18}/></button>
         </div>
       </section>
 
@@ -802,7 +851,8 @@ export function KsiApp() {
         <div className="ksi-sidebar-status"><span className="online-dot"/> ECOSSISTEMA ONLINE</div>
         <nav className="ksi-sidebar-nav">
           <button onClick={() => setSidebarOpen(false)}><Activity/><span><strong>Command Center</strong><small>Painel principal</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Zap/><span><strong>Plugins</strong><small>Adicionar, administrar e testar</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Zap/><span><strong>Plugins</strong><small>Catálogo de ferramentas externas</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); openCredentials("ksi"); }}><KeyRound/><span><strong>Credenciais da KSI</strong><small>Chaves exclusivas do núcleo KSI</small></span></button>
           <button onClick={() => setSidebarOpen(false)}><Code2/><span><strong>KS-3D</strong><small>Criação e edição 2D/3D</small></span></button>
           <button onClick={() => setSidebarOpen(false)}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Finanças e movimentações</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento</small></span></button>
