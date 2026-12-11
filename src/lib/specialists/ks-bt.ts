@@ -1,3 +1,5 @@
+import { redactSecurityText } from "./ks-s";
+
 export type TestCase = Readonly<{ id: string; title: string; kind: "unit" | "integration" | "e2e" | "regression"; required: boolean }>;
 export type TestResult = Readonly<{
   testId: string; status: "passed" | "failed" | "skipped"; durationMs: number; recordedAt: string;
@@ -10,6 +12,7 @@ const MAX_RESULTS = 5_000;
 const MAX_ID = 128;
 const MAX_TITLE = 500;
 const MAX_FAILURE_KEY = 160;
+const MAX_COMMAND_LENGTH = 1_000;
 const MAX_EVIDENCE = 20;
 const MAX_EVIDENCE_REF = 512;
 const MAX_DURATION_MS = Number.MAX_SAFE_INTEGER;
@@ -66,7 +69,7 @@ export function createTestPlan(name: string, cases: readonly TestCase[]) {
 
 type ValidTestResult = {
   testId: string; status: TestResult["status"]; durationMs: number; recordedAt: string;
-  failureKey?: string;
+  failureKey?: string; command?: string; evidence?: readonly string[];
 };
 
 function isValidTimestamp(value: unknown): value is string {
@@ -101,11 +104,13 @@ function normalizeTestResult(value: unknown): { item?: ValidTestResult; errors: 
     errors.push("Test timestamp is invalid.");
   }
   if (value.failureKey !== undefined && typeof value.failureKey !== "string") errors.push("Failure key must be text.");
-  if (value.command !== undefined && typeof value.command !== "string") errors.push("Test command must be text.");
+  if (value.command !== undefined && (typeof value.command !== "string" || value.command.length > MAX_COMMAND_LENGTH)) {
+    errors.push("Test command must be text of at most 1000 characters.");
+  }
   if (value.evidence !== undefined && (!Array.isArray(value.evidence)
     || value.evidence.length > MAX_EVIDENCE
-    || !value.evidence.every((entry) => typeof entry === "string" && entry.length <= MAX_EVIDENCE_REF))) {
-    errors.push("Test evidence must contain at most 20 text references of at most 512 characters.");
+    || !value.evidence.every((entry) => typeof entry === "string" && entry.trim().length > 0 && entry.length <= MAX_EVIDENCE_REF))) {
+    errors.push("Test evidence must contain at most 20 non-empty text references of at most 512 characters.");
   }
   if (errors.length) return { errors };
   return {
@@ -115,7 +120,11 @@ function normalizeTestResult(value: unknown): { item?: ValidTestResult; errors: 
       durationMs: value.durationMs as number,
       recordedAt: value.recordedAt as string,
       ...(typeof value.failureKey === "string" && value.failureKey.trim()
-        ? { failureKey: value.failureKey.trim().slice(0, MAX_FAILURE_KEY) } : {}),
+        ? { failureKey: redactSecurityText(value.failureKey.trim()).slice(0, MAX_FAILURE_KEY) } : {}),
+      ...(typeof value.command === "string" && value.command.trim()
+        ? { command: redactSecurityText(value.command.trim()).slice(0, MAX_COMMAND_LENGTH) } : {}),
+      ...(Array.isArray(value.evidence) && value.evidence.length
+        ? { evidence: value.evidence.map((entry) => redactSecurityText((entry as string).trim()).slice(0, MAX_EVIDENCE_REF)) } : {}),
     },
     errors,
   };
@@ -240,6 +249,15 @@ export function evaluateTestPlan(plan: unknown, results: readonly TestResult[]) 
     unknownResultIds: [...new Set(unknownResultIds)],
     duplicateResultIds: [...new Set(duplicateResultIds)],
     summary,
+    results: accepted.map((item) => ({
+      testId: item.testId,
+      status: item.status,
+      durationMs: item.durationMs,
+      recordedAt: item.recordedAt,
+      ...(item.failureKey ? { failureKey: item.failureKey } : {}),
+      ...(item.command ? { command: item.command } : {}),
+      ...(item.evidence ? { evidence: [...item.evidence] } : {}),
+    })),
     errors,
   };
 }
