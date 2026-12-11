@@ -180,6 +180,9 @@ export function validatePinnedIntegrationTarget(input: {
   resolvedAddresses: unknown;
   connectedAddress: unknown;
 }) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { valid: false, reason: "Endpoint and connected address are required." };
+  }
   if (typeof input.url !== "string" || typeof input.connectedAddress !== "string") {
     return { valid: false, reason: "Endpoint and connected address are required." };
   }
