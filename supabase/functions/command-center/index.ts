@@ -1325,42 +1325,6 @@ Deno.serve(async (req) => {
     if (action === "task-history") {
       const requestedLimit = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.floor(body.limit) : 10;
       const limit = Math.max(1, Math.min(30, requestedLimit));
-      const historyCheckedAt = new Date().toISOString();
-      const { data: expiredTasks, error: staleTaskLookupError } = await membershipClient
-        .from("stinger_tasks")
-        .select("id,checkpoint,evidence")
-        .eq("user_id", user.id)
-        .eq("state", "running")
-        .lt("lease_until", historyCheckedAt);
-      if (staleTaskLookupError) return json({ error: "Não foi possível consultar tarefas STINGER interrompidas." }, 503);
-      for (const expiredTask of expiredTasks ?? []) {
-        const previousCheckpoint = expiredTask.checkpoint && typeof expiredTask.checkpoint === "object" && !Array.isArray(expiredTask.checkpoint)
-          ? expiredTask.checkpoint as Record<string, unknown>
-          : {};
-        const previousEvidence = expiredTask.evidence && typeof expiredTask.evidence === "object" && !Array.isArray(expiredTask.evidence)
-          ? expiredTask.evidence as Record<string, unknown>
-          : {};
-        const { error: staleTaskUpdateError } = await membershipClient
-          .from("stinger_tasks")
-          .update({
-            state: "failed",
-            step: "interrupted-needs-retry",
-            lease_until: null,
-            updated_at: historyCheckedAt,
-            checkpoint: { ...previousCheckpoint, stage: "lease-expired", detectedAt: historyCheckedAt },
-            evidence: {
-              ...previousEvidence,
-              failureCode: "execution_lease_expired",
-              outcome: "uncertain",
-              note: "A execução excedeu a concessão de execução. Verifique a Pull Request antes de solicitar nova execução.",
-              detectedAt: historyCheckedAt,
-            },
-          })
-          .eq("id", expiredTask.id)
-          .eq("user_id", user.id)
-          .eq("state", "running");
-        if (staleTaskUpdateError) return json({ error: "Não foi possível reconciliar tarefas STINGER interrompidas." }, 503);
-      }
       const { data: tasks, error: taskHistoryError } = await membershipClient
         .from("stinger_tasks")
         .select("id,project,title,state,step,attempts,max_attempts,created_at,updated_at,checkpoint,evidence")
