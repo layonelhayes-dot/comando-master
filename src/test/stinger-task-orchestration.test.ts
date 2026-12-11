@@ -64,6 +64,6 @@ describe("STINGER task history side-effect boundary", () => {
     expect(end).toBeGreaterThan(start);
     const handler = source.slice(start, end);
     expect(handler).toContain('.select("id,project,title,state,step,attempts,max_attempts,created_at,updated_at,checkpoint,evidence")');
-    expect(handler).not.toMatch(/\\.(?:insert|update|upsert|delete|rpc)\\s*\\(/);
+    expect(handler).not.toMatch(/\.(?:insert|update|upsert|delete|rpc)\s*\(/);
   });
 });
