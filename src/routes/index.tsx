@@ -1292,6 +1292,23 @@ export function KsiApp() {
 .composer:focus-within .mode-picker{flex-basis:100%;justify-content:flex-end}
 }
 @media(max-width:380px){.ksi-header-logo{width:42px;height:42px;flex-basis:42px}.brand-wordmark{font-size:26px}.brand-subtitle{font-size:7px}}
+
+/* Final alignment and mobile keyboard behavior */
+.ksi-header-logo{width:62px!important;height:62px!important;flex:0 0 62px!important}
+.brand-lockup{display:flex!important;flex-direction:row!important;align-items:baseline!important;gap:12px!important}
+.brand-subtitle{margin-top:0!important;white-space:nowrap!important}
+.message,.message-user,.message-ai{border-color:#aeb2b955!important;background:rgba(14,15,18,.82)!important;box-shadow:0 8px 22px #0008!important;text-shadow:none!important}
+.message-user{background:rgba(24,29,35,.94)!important;border-color:#9ba7b477!important}
+.message-agent{color:#ff555e!important}
+.thinking{color:#d3d5da!important}
+@media(max-width:700px){
+.ksi-header-logo{width:50px!important;height:50px!important;flex:0 0 50px!important}
+.brand-lockup{gap:7px!important;align-items:baseline!important}
+.brand-wordmark{font-size:27px!important}
+.brand-subtitle{font-size:7px!important;letter-spacing:0!important}
+.composer:focus-within .mode-picker{flex:0 0 100%!important;display:flex!important;justify-content:flex-end!important}
+}
+@media(max-width:380px){.ksi-header-logo{width:42px!important;height:42px!important;flex-basis:42px!important}.brand-wordmark{font-size:24px!important}.brand-subtitle{font-size:6px!important}}
       `}</style>
       <KsiSharedChat />
     </main>
