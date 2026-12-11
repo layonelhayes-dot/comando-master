@@ -287,15 +287,13 @@ async function runGeminiChat(apiKey: string, message: string, context = "", proj
   return answer;
 }
 
-async function getRepository(token: string, project: string, requestedBranch?: string) {
+async function getRepositoryRevision(token: string, project: string, requestedBranch?: string) {
   if (typeof project !== "string" || project.length > 205) throw new Error("Nome de repositório inválido.");
   const parts = project.includes("/") ? project.split("/") : [OWNER, project];
   if (parts.length !== 2 || !parts.every(part => /^[A-Za-z0-9_.-]{1,100}$/.test(part) && part !== "." && part !== "..")) {
     throw new Error("Informe o repositório no formato proprietário/nome.");
   }
   const repository = parts.join("/");
-  // A API do GitHub valida se o token realmente pode acessar este repositório.
-  // Não restringimos o proprietário: a permissão efetiva continua sendo a do token.
   const repo = await github<{default_branch: string; archived?: boolean}>(token, `/repos/${repository}`);
   if (repo.archived) throw new Error("Este repositório está arquivado e não aceita alterações.");
   const branch = typeof requestedBranch === "string" && requestedBranch.trim() ? requestedBranch.trim() : repo.default_branch;
@@ -306,10 +304,15 @@ async function getRepository(token: string, project: string, requestedBranch?: s
     throw new Error("Nome de branch inválido.");
   }
   const ref = await github<{object: {sha: string}}>(token, `/repos/${repository}/git/ref/heads/${branchPath}`);
-  const commit = await github<{tree: {sha: string}}>(token, `/repos/${repository}/git/commits/${ref.object.sha}`);
-  const tree = await github<{tree: Array<{path: string; type: string; sha: string; size?: number}>; truncated?: boolean}>(token, `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
+  return { repository, branch, headSha: ref.object.sha };
+}
+
+async function getRepository(token: string, project: string, requestedBranch?: string) {
+  const revision = await getRepositoryRevision(token, project, requestedBranch);
+  const commit = await github<{tree: {sha: string}}>(token, `/repos/${revision.repository}/git/commits/${revision.headSha}`);
+  const tree = await github<{tree: Array<{path: string; type: string; sha: string; size?: number}>; truncated?: boolean}>(token, `/repos/${revision.repository}/git/trees/${commit.tree.sha}?recursive=1`);
   if (tree.truncated) throw new Error("O GitHub truncou a árvore do repositório; não é seguro continuar.");
-  return { repository, branch, headSha: ref.object.sha, treeSha: commit.tree.sha, tree: tree.tree };
+  return { ...revision, treeSha: commit.tree.sha, tree: tree.tree };
 }
 
 async function readBlob(token: string, repository: string, sha: string) {
@@ -412,8 +415,11 @@ async function analyze(project: string, request: string, keys: {github: string; 
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
 }
 
-async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string; nemotron: string}, context = "", requestedBranch?: string) {
+async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string; nemotron: string}, context = "", requestedBranch?: string, expectedHeadSha?: string) {
   const repo = await getRepository(keys.github, project, requestedBranch);
+  if (expectedHeadSha && repo.headSha !== expectedHeadSha) {
+    throw new Error("A revisão do repositório mudou depois da aprovação. Nenhuma alteração foi publicada; solicite uma nova análise e aprovação.");
+  }
   const paths = repo.tree.map(x => x.path);
   const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
