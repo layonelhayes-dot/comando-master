@@ -1,0 +1,102 @@
+import { describe, expect, it, vi } from "vitest";
+import { invokeSpecialistThroughRuntime } from "../lib/specialists/runtime";
+
+const baseRequest = {
+  requestId: "ksi-runtime-0001",
+  component: "ks-i" as const,
+  operation: "aggregate",
+  input: {
+    events: [{
+      id: "event-1",
+      component: "stinger",
+      operation: "build",
+      durationMs: 25,
+      success: true,
+      occurredAt: "2026-12-11T00:00:00.000Z",
+    }],
+  },
+  grantedPermissions: ["project:read"] as const,
+};
+
+describe("central specialist runtime", () => {
+  it("dispatches registered local operations and emits metadata-only events", async () => {
+    const onEvent = vi.fn();
+    const result = await invokeSpecialistThroughRuntime(baseRequest, {
+      now: (() => { let value = 10; return () => value++; })(),
+      timestamp: () => "2026-12-11T00:00:00.000Z",
+      onEvent,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.event).toMatchObject({
+      requestId: baseRequest.requestId,
+      component: "ks-i",
+      operation: "aggregate",
+      outcome: "succeeded",
+    });
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(result.event)).not.toContain("event-1");
+  });
+
+  it("rejects operations when the caller lacks the operation-specific permission", async () => {
+    const result = await invokeSpecialistThroughRuntime({
+      ...baseRequest,
+      grantedPermissions: [],
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.event.errorCode).toBe("permission_denied");
+  });
+
+  it("does not require write permission for read-only treasury analysis", async () => {
+    const result = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-0002",
+      component: "ks-ts",
+      operation: "summarize",
+      input: { entries: [] },
+      grantedPermissions: ["finance:read"],
+    });
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("keeps KS-DB and KS-F blocked even when permissions are supplied", async () => {
+    for (const component of ["ks-db", "ks-f"] as const) {
+      const result = await invokeSpecialistThroughRuntime({
+        requestId: `ksi-runtime-${component}`,
+        component,
+        operation: "inspect",
+        input: {},
+        grantedPermissions: ["database:read", "database:write", "repository:read", "repository:write"],
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.event.errorCode).toBe("component_disabled");
+    }
+  });
+
+  it("rejects unknown operations and malformed request identifiers", async () => {
+    const unknown = await invokeSpecialistThroughRuntime({ ...baseRequest, operation: "shell" });
+    const invalid = await invokeSpecialistThroughRuntime({ ...baseRequest, requestId: "bad" });
+
+    expect(unknown.ok).toBe(false);
+    if (!unknown.ok) expect(unknown.event.errorCode).toBe("unknown_operation");
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) expect(invalid.event.errorCode).toBe("invalid_request_id");
+  });
+
+  it("reports local operation failures without exposing the input payload in telemetry", async () => {
+    const onEvent = vi.fn();
+    const result = await invokeSpecialistThroughRuntime({
+      ...baseRequest,
+      operation: "aggregate",
+      input: null,
+    }, { onEvent });
+
+    expect(result.ok).toBe(false);
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({
+      outcome: "failed",
+      errorCode: "specialist_operation_failed",
+    }));
+    expect(JSON.stringify(onEvent.mock.calls)).not.toContain("secret");
+  });
+});
