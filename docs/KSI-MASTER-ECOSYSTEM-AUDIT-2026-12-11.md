@@ -17,7 +17,7 @@
 - `pdv-loja-paqueta` não foi localizado entre os repositórios GitHub acessíveis nesta sessão.
 
 ### Estado das branches/PRs
-- `main`: `ff8e1ef0b9d9dd7c72346bd9de4bb98d89701672`; ainda não contém as consolidações das PRs.
+- `main`: `9490db603fcf39d88fdf9cc34c269a45868ac277`; ainda não contém as consolidações das PRs e contém três arquivos adicionados por engano, alvo da PR #48.
 - PR #42: aberta, Draft, não mesclada; fase 1, independente.
 - PR #43: aberta, Draft, não mesclada; fase 2, deriva de `main`.
 - PR #44: aberta, Draft, não mesclada; redesign de interface, deriva do head da PR #43 (`20034dbc...`).
@@ -161,12 +161,10 @@ No head `0756dedc...`:
 **Nenhuma vulnerabilidade crítica foi confirmada nas evidências acessíveis nesta linha de base.** O scan Gitleaks passou; as tabelas KSI têm RLS; tabelas sem policies não concedem SELECT a clientes; o cofre de integrações é privado. A paridade de backend ainda é uma pendência P1, não uma falha confirmada.
 
 ### P1 — muito alta
-- **P1-01 — Paridade de backend:** comparar código implantado do Command Center com o código versionado e migrations. O bundle implantado não pôde ser recuperado e o metadado de deploy é anterior às migrations recentes. Responsável: KSI/KS-N. Critério: fonte/hash implantado e testes de contrato.
+- **P1-01 — Paridade de backend:** divergência confirmada entre o bundle implantado (versão 160, atualizado em 08/12) e a branch #46: faltam escopos separados, aprovação server-issued, revogação e tarefas persistentes. Preparar release e testes de contrato; deploy depende de aprovação explícita. Responsável: KSI/KS-N.
 - **P1-02 — Fila STINGER:** implementar worker, claim atômico, heartbeat, checkpoints incrementais, retry, cancelamento e recuperação; hoje a execução ocorre na requisição. A execução atual usa branch aleatória (`ksi/agent-<uuid>`), então a retomada precisa de branch determinística por task ID e reconciliação de PR/commit para evitar duplicação após timeout.
-- **P1-03 — KS-C Windows:** corrigir geração de ícones e validar MSI + testes nativos. Critério: workflow Windows verde e artefato com SHA/proveniência.
 - **P1-04 — Intake genérico KS-C:** substituir dependência de branch fixa por repositório/commit SHA imutável, checkout isolado e build sem modificar origem. Responsável: KS-C/STINGER.
 - **P1-05 — Grafo de PRs:** documentar e normalizar a sequência #43 → branch-base da #45 → mudanças subsequentes, sem mesclar automaticamente.
-- **P1-06 — Reprodutibilidade:** auditar os três lockfiles (root, Android e Windows), instalar com modo frozen e verificar a mesma árvore em CI.
 - **P1-07 — Verificação de owner:** manter owner-only e confirmar que o único owner aprovado é a conta correta; o registro pendente não deve receber privilégios.
 - **P1-08 — Testes físicos:** validar APK instalado, persistência após reinício, bridge, rede, permissões e comportamento offline; validar Windows em máquina real.
 - **P1-09 — Integração operacional dos especialistas:** os dez módulos possuem funções e testes, mas o dispatcher local não tem call sites de produção na UI nem na Edge Function. Criar contrato compartilhado e roteamento explícito pelo STINGER, com permissões, limites e evidências; não contabilizar módulos como operacionais antes de teste ponta a ponta.
@@ -176,7 +174,7 @@ No head `0756dedc...`:
 - **P1-13 — Exposição de propriedade intelectual:** comando-master está público. Avaliar mudança para privado e revisar permissões/histórico; decisão de visibilidade permanece com o proprietário e não será executada automaticamente.
 
 ### P2 — alta
-- **P2-01 — Credenciais:** a revogação por provedor e escopo foi implementada na branch da auditoria, com confirmação explícita no modal e policy server-side de operação crítica. Falta validação automatizada no head atual e teste de integração com o Storage real; permanecem pendentes testes de conexão para Tavily/Browserless.
+- **P2-01 — Credenciais:** revogação por provedor e escopo implementada na branch #46; policy classifica a ação como crítica e a UI exige confirmação. Falta teste de integração com Storage real e validação no backend implantado; permanecem pendentes testes de conexão para Tavily/Browserless.
 - **P2-02 — Cofre Supabase por projeto:** permitir configuração controlada no painel do projeto, mantendo credenciais administrativas fora do chat/modelo.
 - **P2-03 — Infraestrutura do worker:** aproveitar a tabela existente e a função SQL `ksi_claim_stinger_task` já implementada; criar worker isolado, heartbeat, checkpoint e agendamento. Não instalar `pg_cron`/`pg_net`/`pgmq` sem demonstrar necessidade. Agendamento e extensão em produção exigem aprovação/deploy.
 - **P2-04 — KS-BT runner:** executar testes em ambiente isolado com evidências reproduzíveis.
@@ -381,6 +379,11 @@ Este repositório é um projeto gerenciado pela KSI, não um dos 13 componentes.
 - Foi identificada uma lacuna de gatilho: build-android-apk.yml só incluía branches KSI antigas e não executava o build Android para a branch de auditoria. O workflow foi atualizado na PR #46 para incluir ksi/** em push e pull_request.
 - No novo head 655814df: o Security Scan passou; a validação da PR e o build KSI Android estavam em execução no momento deste registro. O build Android ainda não pode ser marcado como validado até concluir e publicar os artifacts.
 
+
+
+- A correção da geração de ícones e os builds Windows/iOS deixaram de ser pendência P1: run 48794165391 terminou com ambos os jobs verdes e artifacts ksi-windows-msi (6,3 MB) e ksi-ios-unsigned-archive (7,5 MB). O iOS continua unsigned; nenhum teste físico foi feito.
+- Os três lockfiles foram instalados/auditados com sucesso nos workflows da branch de consolidação; isso valida reprodutibilidade CI, não compatibilidade em hardware real.
+
 ### 14.5 Grafo de PRs e branches concorrentes
 
 - PR #46 é a linha de auditoria/consolidação ativa, Draft e sem merge.
@@ -408,6 +411,8 @@ Este repositório é um projeto gerenciado pela KSI, não um dos 13 componentes.
 | AUD-04 | Diagnóstico do STINGER durável | STINGER | Validado | Claim SQL existe; worker/heartbeat/checkpoint/retomada ausentes |
 | AUD-05 | Auditoria individual dos 13 componentes | KSI | Baseline validada | Estimativas da seção 3; aprofundamento e execução por fase continuam |
 | AUD-06 | Auditoria funcional integral do molde-master | KS-F / KS-BT | Parcial | 563 arquivos; relatório de 05/12 e PR #1 consultados; suíte atual não reexecutada |
+| AUD-07 | Lockfiles e builds multiplataforma | KS-C / KS-BT | Validado | npm ci/audits e Windows MSI + iOS unsigned archive no run 48794165391 |
+| AUD-08 | Correção do gatilho de APK para branches KSI | KS-C | Em validação | Novo workflow inclui ksi/**; build do head 2e6f4d em andamento |
 | FIX-01 | Ampliar gatilhos do build Android KSI para branches KSI | KS-C | Em testes | Commit 655814df; build run 48797917234 em andamento |
 | FIX-02 | Revalidar PR #46 após ajuste do workflow | KS-BT | Em testes | Run 48797917329 em andamento |
 | EXT-01 | Publicar Edge Functions para paridade com a branch | KSI / KS-N | Bloqueado por aprovação | Não fazer deploy sem autorização explícita |
