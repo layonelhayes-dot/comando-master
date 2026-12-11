@@ -4,7 +4,7 @@ import { invokeSpecialistLocalOperation } from "./index";
 
 export type SpecialistRuntimeEvent = Readonly<{
   requestId: string;
-  component: SpecialistId;
+  component: SpecialistId | "ksi";
   operation: string;
   outcome: "succeeded" | "rejected" | "failed";
   occurredAt: string;
@@ -21,8 +21,8 @@ export type SpecialistRuntimeRequest = Readonly<{
 }>;
 
 export type SpecialistRuntimeResult =
-  | Readonly<{ ok: true; data: unknown; event: SpecialistRuntimeEvent }>
-  | Readonly<{ ok: false; error: string; event: SpecialistRuntimeEvent }>;
+  | Readonly<{ ok: true; data: unknown; event: SpecialistRuntimeEvent; telemetryDelivered: boolean }>
+  | Readonly<{ ok: false; error: string; event: SpecialistRuntimeEvent; telemetryDelivered: boolean }>;
 
 type OperationPermissionMap = Readonly<Record<string, readonly SpecialistPermission[]>>;
 
@@ -123,6 +123,15 @@ export async function invokeSpecialistThroughRuntime(
 ): Promise<SpecialistRuntimeResult> {
   const started = (options.now ?? monotonicNow)();
   const timestamp = options.timestamp ?? (() => new Date().toISOString());
+  const deliverEvent = async (event: SpecialistRuntimeEvent): Promise<boolean> => {
+    if (!options.onEvent) return false;
+    try {
+      await options.onEvent(event);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const finish = async (
     outcome: SpecialistRuntimeEvent["outcome"],
     error?: string,
@@ -135,22 +144,24 @@ export async function invokeSpecialistThroughRuntime(
       (options.now ?? monotonicNow)() - started,
       errorCode,
     );
-    await options.onEvent?.(event);
+    const telemetryDelivered = await deliverEvent(event);
     return error
-      ? { ok: false, error, event }
-      : { ok: true, data: undefined, event };
+      ? { ok: false, error, event, telemetryDelivered }
+      : { ok: true, data: undefined, event, telemetryDelivered };
   };
 
-  if (!request || typeof request !== "object" || !REQUEST_ID_PATTERN.test(request.requestId)) {
-    const event = createEvent(
-      { requestId: "invalid-request", component: "ks-bt", operation: "invalid-request", input: null, grantedPermissions: [] },
-      "rejected",
-      timestamp(),
-      0,
-      "invalid_request_id",
-    );
-    await options.onEvent?.(event);
-    return { ok: false, error: "A valid requestId (8–128 safe characters) is required.", event };
+  if (!request || typeof request !== "object" || typeof request.requestId !== "string" || !REQUEST_ID_PATTERN.test(request.requestId)) {
+    const event: SpecialistRuntimeEvent = Object.freeze({
+      requestId: "invalid-request",
+      component: "ksi",
+      operation: "request-validation",
+      outcome: "rejected",
+      occurredAt: timestamp(),
+      durationMs: 0,
+      errorCode: "invalid_request_id",
+    });
+    const telemetryDelivered = await deliverEvent(event);
+    return { ok: false, error: "A valid requestId (8–128 safe characters) is required.", event, telemetryDelivered };
   }
 
   const descriptor = getSpecialist(request.component);
@@ -172,6 +183,6 @@ export async function invokeSpecialistThroughRuntime(
   if (!result.ok) return await finish("failed", result.error, "specialist_operation_failed");
 
   const event = createEvent(request, "succeeded", timestamp(), (options.now ?? monotonicNow)() - started);
-  await options.onEvent?.(event);
-  return { ok: true, data: result.data, event };
+  const telemetryDelivered = await deliverEvent(event);
+  return { ok: true, data: result.data, event, telemetryDelivered };
 }
