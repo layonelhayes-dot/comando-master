@@ -3,8 +3,8 @@
 **Checkpoint:** 2026-12-11  
 **Branch:** `ksi/phase3-execution-2026-12-11`  
 **PR:** [#51](https://github.com/layonelhayes-dot/comando-master/pull/51) — Draft, aberta, não mesclada  
-**SHA com CI integral aprovado:** `802aece02a7372a57b4949aad228a50afcb4cc4a`  
-**HEAD atual da PR:** `a407dc147ab69254121aa69296bb6b9d3a26aa76` (inclui correção de entrada KS-N e documentação; CI integral ainda não repetido neste HEAD)  
+**Último SHA com CI integral aprovado:** `802aece02a7372a57b4949aad228a50afcb4cc4a`  
+**Commits posteriores auditados:** `afd440f9706177650de1d41fcaa7e46b3d650705`, `a407dc147ab69254121aa69296bb6b9d3a26aa76`, `800fedc35dd39b37b6603c946fd2e92b560e3be9` e `c3bd42fa55cdb473cc980418f28b47ecc2564d08`. Incluem a correção/novos testes KS-N e atualizações documentais; o CI integral não foi repetido nesses commits. O Security Scan passou no commit `afd440f9706177650de1d41fcaa7e46b3d650705`.  
 **Baseline:** `20a0964f5119921ce6ffb4426ffb2dfe630725c9`
 
 ## 1. Conclusão executiva
