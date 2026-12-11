@@ -145,8 +145,8 @@ function sqlPlaceholderPattern(dialect: DatabaseDialect): string {
   return dialect === "postgres" ? "\\$[1-9][0-9]*" : "\\?";
 }
 function hasExactPlaceholders(sql: string, dialect: DatabaseDialect, count: number): boolean {
-  if (dialect === "sqlite") return (sql.match(/\\?/g) ?? []).length === count;
-  const found = Array.from(sql.matchAll(/\\$([1-9][0-9]*)/g), match => Number(match[1]));
+  if (dialect === "sqlite") return sql.split("?").length - 1 === count;
+  const found = Array.from(sql.matchAll(/\$([1-9][0-9]*)/g), match => Number(match[1]));
   return found.length === count && found.every((value, index) => value === index + 1);
 }
 function isGeneratedSqlShape(sql: string, dialect: DatabaseDialect, paramCount: number): boolean {
