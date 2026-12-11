@@ -88,7 +88,7 @@ describe("STINGER critical operation policy", () => {
     const readOnlyActions = [
       "alerts", "file-process", "github-file", "github-pr-checks",
       "github-repositories", "github-runs", "github-tree", "github-workflows",
-      "integration-list", "integration-test",
+      "integration-list", "integration-test", "intelligence-events",
       "ks-c-generate-spec", "render-services", "task-history", "vercel-projects",
     ];
     for (const action of readOnlyActions) {
