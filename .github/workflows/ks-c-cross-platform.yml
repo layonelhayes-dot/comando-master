@@ -174,7 +174,7 @@ jobs:
           node --input-type=module -e 'if (!process.env.VITE_SUPABASE_PUBLISHABLE_KEY) throw new Error("VITE_SUPABASE_PUBLISHABLE_KEY ausente."); if (new URL(process.env.VITE_SUPABASE_URL).hostname !== "yhesbpspjprmeuehxwyp.supabase.co") throw new Error("Projeto Supabase incorreto.");'
       - name: Generate Windows installer icons
         working-directory: desktop-wrapper
-        run: npx tauri icon ../branding/ksi-logo.svg --output src-tauri/icons
+        run: npx tauri icon ../branding/ksi-logo.svg --fit contain --output src-tauri/icons
       - name: Bundle Windows app for native host tests
         working-directory: desktop-wrapper
         env:
