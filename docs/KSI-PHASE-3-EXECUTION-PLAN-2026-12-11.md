@@ -125,3 +125,19 @@ Correções internas, testes automatizados, documentação, refatorações rever
 - `src/test/ks-n.test.ts`: adicionados testes para socket fora da resposta DNS validada, resposta DNS com IP privado e entrada nula.
 - O novo CI ainda precisa terminar antes de marcar EXEC-09 como Validado.
 
+
+
+## 6. Inspeção externa somente leitura — Supabase
+
+Projeto consultado: `yhesbpspjprmeuehxwyp` (ACTIVE_HEALTHY, PostgreSQL 17.12).
+
+- Edge Functions ativas: `command-center` v160 e `ksi-access` v64.
+- Histórico remoto de migrations termina em `20261210005235`.
+- Migrations desta branch `202612110001`, `202612110002` e `202612110003` não foram aplicadas.
+- Schema remoto confirma ausência de `ksi_operation_approvals.head_sha`, `stinger_tasks.lease_token` e da tabela `ksi_operational_events`.
+- A função `command-center` não pôde ser baixada pelo conector para diff linha a linha; o serviço retornou erro interno de recuperação de bundle.
+- Cinco tabelas server-only têm RLS ativo, sem policies, e ACL restrita a `postgres` e `service_role`; advisor INFO é consistente com esse desenho.
+- Advisor reporta Leaked Password Protection Disabled. Nenhuma configuração Auth foi alterada.
+
+**Bloqueio externo:** aplicar migrations ou mudar Auth é uma alteração remota de produção e requer aprovação do proprietário. Não executar sem autorização.
+
