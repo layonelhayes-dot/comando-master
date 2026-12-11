@@ -14,13 +14,366 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      ksi_access_requests: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          decision: string
+          expires_at: string
+          id: string
+          token_hash: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          decision?: string
+          expires_at?: string
+          id?: string
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          decision?: string
+          expires_at?: string
+          id?: string
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ksi_chat_messages: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          body: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      ksi_members: {
+        Row: {
+          approved_at: string | null
+          created_at: string
+          email: string
+          role: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          created_at?: string
+          email: string
+          role?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          approved_at?: string | null
+          created_at?: string
+          email?: string
+          role?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ksi_operation_approvals: {
+        Row: {
+          action: string
+          approval_id: string
+          branch: string
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          issued_at: string
+          project: string
+          request_digest: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          approval_id: string
+          branch?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          issued_at?: string
+          project: string
+          request_digest: string
+          user_id: string
+        }
+        Update: {
+          action?: string
+          approval_id?: string
+          branch?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          issued_at?: string
+          project?: string
+          request_digest?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ksi_project_chat_messages: {
+        Row: {
+          agent: string | null
+          body: string
+          chat_id: string
+          created_at: string
+          id: string
+          ordinal: number
+          repository: string
+          role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent?: string | null
+          body: string
+          chat_id: string
+          created_at?: string
+          id?: string
+          ordinal: number
+          repository: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          agent?: string | null
+          body?: string
+          chat_id?: string
+          created_at?: string
+          id?: string
+          ordinal?: number
+          repository?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ksi_project_chat_messages_chat_id_user_id_repository_fkey"
+            columns: ["chat_id", "user_id", "repository"]
+            isOneToOne: false
+            referencedRelation: "ksi_project_chats"
+            referencedColumns: ["id", "user_id", "repository"]
+          },
+        ]
+      }
+      ksi_project_chats: {
+        Row: {
+          created_at: string
+          id: string
+          last_message_at: string | null
+          repository: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          last_message_at?: string | null
+          repository: string
+          title?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_message_at?: string | null
+          repository?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ksi_signup_rate_limits: {
+        Row: {
+          attempts: number
+          bucket_key: string
+          window_started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts: number
+          bucket_key: string
+          window_started_at: string
+        }
+        Update: {
+          attempts?: number
+          bucket_key?: string
+          window_started_at?: string
+        }
+        Relationships: []
+      }
+      stinger_project_memory: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          memory_key: string
+          project: string
+          source_task_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          memory_key: string
+          project: string
+          source_task_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          memory_key?: string
+          project?: string
+          source_task_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stinger_project_memory_source_task_id_fkey"
+            columns: ["source_task_id"]
+            isOneToOne: false
+            referencedRelation: "stinger_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stinger_tasks: {
+        Row: {
+          attempts: number
+          available_at: string
+          checkpoint: NonNullable<Json>
+          context: string
+          created_at: string
+          evidence: NonNullable<Json>
+          id: string
+          idempotency_key: string
+          lease_until: string | null
+          max_attempts: number
+          project: string
+          request: string
+          state: string
+          step: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          available_at?: string
+          checkpoint?: NonNullable<Json>
+          context?: string
+          created_at?: string
+          evidence?: NonNullable<Json>
+          id?: string
+          idempotency_key: string
+          lease_until?: string | null
+          max_attempts?: number
+          project: string
+          request: string
+          state?: string
+          step?: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          available_at?: string
+          checkpoint?: NonNullable<Json>
+          context?: string
+          created_at?: string
+          evidence?: NonNullable<Json>
+          id?: string
+          idempotency_key?: string
+          lease_until?: string | null
+          max_attempts?: number
+          project?: string
+          request?: string
+          state?: string
+          step?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      ksi_claim_stinger_task: {
+        Args: { p_lease_seconds?: number; p_user_id: string }
+        Returns: {
+          attempts: number
+          available_at: string
+          checkpoint: NonNullable<Json>
+          context: string
+          created_at: string
+          evidence: NonNullable<Json>
+          id: string
+          idempotency_key: string
+          lease_until: string | null
+          max_attempts: number
+          project: string
+          request: string
+          state: string
+          step: string
+          title: string
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "stinger_tasks"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      ksi_consume_signup_limit: {
+        Args: {
+          p_bucket_key: string
+          p_max_attempts: number
+          p_window_seconds: number
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

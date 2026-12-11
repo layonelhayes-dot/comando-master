@@ -1,0 +1,31 @@
+import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { buildNemotronPayload, extractNemotronContent, NEMOTRON_CHAT_COMPLETIONS_URL, NEMOTRON_MODEL } from "./nemotron-provider.ts";
+
+Deno.test("Nemotron uses the official NVIDIA NIM endpoint and Ultra model ID", () => {
+  assertEquals(NEMOTRON_CHAT_COMPLETIONS_URL, "https://integrate.api.nvidia.com/v1/chat/completions");
+  assertEquals(NEMOTRON_MODEL, "nvidia/nemotron-3-ultra-550b-a55b");
+});
+
+Deno.test("Nemotron payload enables high reasoning and disables streaming", () => {
+  const payload = buildNemotronPayload([{ role: "user", content: "Analise o risco." }], { maxTokens: 1200 });
+  assertEquals(payload.reasoning_effort, "high");
+  assertEquals(payload.stream, false);
+  assertEquals(payload.max_tokens, 1200);
+});
+
+Deno.test("Nemotron JSON mode is opt-in", () => {
+  const payload = buildNemotronPayload([{ role: "user", content: "Retorne JSON." }], { jsonMode: true });
+  assertEquals(payload.response_format, { type: "json_object" });
+});
+
+Deno.test("Nemotron rejects malformed messages and token limits", () => {
+  assertThrows(() => buildNemotronPayload([]));
+  assertThrows(() => buildNemotronPayload([{ role: "user", content: "x".repeat(30001) }]));
+  assertThrows(() => buildNemotronPayload([{ role: "user", content: "x" }], { maxTokens: 9000 }));
+});
+
+Deno.test("Nemotron response parser extracts assistant content safely", () => {
+  assertEquals(extractNemotronContent({ choices: [{ message: { content: "  resposta  " } }] }), "resposta");
+  assertEquals(extractNemotronContent({ choices: [{ message: { content: null } }] }), "");
+  assertEquals(extractNemotronContent(null), "");
+});

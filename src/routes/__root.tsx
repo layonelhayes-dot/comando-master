@@ -11,7 +11,9 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+import ksiLogo from "../../branding/ksi-logo.svg";
+import "../lib/ks-c/bootstrap";
+import { bootKsCRuntime } from "../lib/ks-c";
 
 function NotFoundComponent() {
   return (
@@ -38,10 +40,6 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
-
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
@@ -81,21 +79,21 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { title: "KSI — Kinetic Solutions Interface" },
+      { name: "description", content: "KSI — Kinetic Solutions Interface" },
+      { name: "author", content: "KSI" },
+      { property: "og:title", content: "KSI — Kinetic Solutions Interface" },
+      { property: "og:description", content: "Plataforma de soluções e criação de aplicativos" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
+      
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: ksiLogo, type: "image/svg+xml" },
     ],
   }),
   shellComponent: RootShell,
@@ -106,7 +104,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="pt-BR">
       <head>
         <HeadContent />
       </head>
@@ -120,6 +118,16 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    let active = true;
+    void bootKsCRuntime().then((info) => {
+      if (active) console.info("[KS-C] Runtime initialized", info);
+    }).catch((error) => {
+      if (active) console.error("[KS-C] Runtime entered degraded startup", error);
+    });
+    return () => { active = false; };
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
