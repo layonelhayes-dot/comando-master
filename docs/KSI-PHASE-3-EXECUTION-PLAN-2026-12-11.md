@@ -90,3 +90,38 @@ A ordem foi ajustada: gates de segurança, runtime e SHA precedem integração a
 - Dar acesso ao repositório `pdv-loja-paqueta`, caso faça parte do escopo.
 
 Correções internas, testes automatizados, documentação, refatorações reversíveis e desenvolvimento em branches isoladas continuam sob execução autônoma.
+
+
+## 5. Checkpoint de execução — revisão CI e correções adicionais
+
+| ID | Componente | Prioridade | Status | Alterações | Testes | Resultado | Evidência | Pendência |
+|---|---|---|---|---|---|---|---|---|
+| EXEC-01 | KS-DB | P0 | Validado no CI | Gramática SQL restrita e validação de parâmetros/placeholders | Casos válidos dos quatro builders e payloads adversariais | 378 testes da suíte passaram no SHA `802aece02a7372a57b4949aad228a50afcb4cc4a` | [CI 48874572002](https://github.com/layonelhayes-dot/comando-master/actions/runs/48874572002) | Driver real permanece bloqueado; testes de banco real não fazem parte do escopo |
+| EXEC-02 | KSI/STINGER | P1 | Validado no CI | Runtime central, permissões por operação, aprovação vinculada ao SHA e histórico de leitura sem mutação | Runtime, política de aprovação, contratos de tarefa e type-check Deno | Testes e type-check passaram no SHA acima | CI 48874572002 | Worker durável ainda não foi provisionado nem conectado ao handler |
+| EXEC-03 | KS-C | P1 | Validado no CI | Build Android debug, AAB debug, ícone e Activity de entrada | Compilação e verificação do APK | Build concluído; pacote/Activity/ícones encontrados | [Android CI 48874572176](https://github.com/layonelhayes-dot/comando-master/actions/runs/48874572176) | Hardware e assinatura release pendentes |
+| EXEC-04 | KS-BT | P2 | Validado como contrato | Plano isolado por SHA e validação de resultado | Testes do planner e validação de resultados | Testes aprovados | CI 48874572002 | Não existe executor sandbox real |
+| EXEC-05 | KS-3D | P2 | Validado no CI | Transformações, composição, bounds e winding | Testes geométricos | Testes aprovados | CI 48874572002 | Editor/renderer/importadores pendentes |
+| EXEC-06 | KS-T | P2 | Validado no CI | Confiança conservadora para referências não verificadas | Testes de avaliação e ranking | Testes aprovados | CI 48874572002 | Pesquisa externa rastreável pendente |
+| EXEC-07 | KS-V | P2 | Validado no CI | Manifesto assinado ECDSA e preflight de restauração | Testes de assinatura, adulteração e chave confiável | Testes aprovados | CI 48874572002 | Backup/restore real e gestão de chaves pendentes |
+| EXEC-08 | KS-I | P2 | Parcial | Migration e instrumentação inicial de eventos STINGER | Type-check e testes de integração local | Código compilado; migration não aplicada | CI 48874572002 | Aplicação e validação de migration exigem autorização externa |
+| EXEC-09 | KS-N | P2 | Em validação | Validador de IP fixado endurecido para entrada malformada; testes de mismatch de IP, DNS privado e null | Novo teste unitário adicionado | Aguardando CI do SHA `afd440f9706177650de1d41fcaa7e46b3d650705` | [PR #51](https://github.com/layonelhayes-dot/comando-master/pull/51) | Adapter de transporte com socket pinning continua pendente |
+| EXEC-10 | KSI | P3 | Validado documentalmente | Relatório final atualizado com evidências e limitações verificadas | Revisão dos logs dos workflows | Contagens confirmadas: 56 arquivos / 378 testes; 18 testes Deno; Android debug compilado | CI 48874572002 e 48874572176 | Atualizar SHA e status após o próximo CI |
+ 
+### Evidência de CI no SHA `802aece02a7372a57b4949aad228a50afcb4cc4a`
+
+- 56 arquivos de teste aprovados.
+- 378 testes aprovados.
+- 18 testes Deno de processamento de arquivos aprovados.
+- Type-check da Edge Function STINGER aprovado.
+- Build web aprovado.
+- Template Android KS-C compilado.
+- APK e AAB debug gerados; metadados do APK verificados.
+- npm audit do app principal: zero vulnerabilidades.
+- Dependência `node-tar` com advisory high restrita à ferramenta de build Capacitor; runtime auditado separadamente sem vulnerabilidades.
+
+### Correção adicional após o checkpoint
+
+- `src/lib/specialists/ks-n.ts`: o validador de destino fixado agora rejeita entrada nula/não-objeto sem lançar exceção.
+- `src/test/ks-n.test.ts`: adicionados testes para socket fora da resposta DNS validada, resposta DNS com IP privado e entrada nula.
+- O novo CI ainda precisa terminar antes de marcar EXEC-09 como Validado.
+
