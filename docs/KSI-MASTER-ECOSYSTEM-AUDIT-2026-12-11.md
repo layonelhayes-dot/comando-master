@@ -48,7 +48,7 @@ Uma interface ou função isolada não conta como funcionalidade concluída. Rec
 |---|---:|---:|---:|---|
 | KSI | 75% | 95% | 20 pp | UI, auth owner-only, Supabase, sessões, cofres e bridge nativa; falta validação física, sincronização offline completa e observabilidade integrada. |
 | STINGER | 70% | 95% | 25 pp | Chat, análise, GitHub, PR/CI, provedores, aprovações e histórico; execução síncrona, sem worker/heartbeat/retomada automática. |
-| KS-C | 55% | 90% | 35 pp | Android debug/AAB, iOS archive unsigned, Tauri Windows; sem intake/build genérico de qualquer repo e Windows falha na geração de ícones. |
+| KS-C | 55% | 90% | 35 pp | Android debug/AAB, iOS archive unsigned e Tauri Windows; geração de ícones corrigida e pipeline iOS/Windows passou no run 48791167326. Falta intake/build genérico por SHA e validação física/assinatura. |
 | KS-BT | 50% | 95% | 45 pp | Planejamento e avaliação de testes, CI e suíte automatizada; não executa projetos externos em runner isolado próprio. |
 | KS-3D | 40% | 90% | 50 pp | Primitivas box/esfera/cilindro/cone e exportação OBJ/STL; sem editor, importação, materiais ou pipeline 3D integrado. |
 | KS-T | 35% | 95% | 60 pp | Avaliação determinística de candidatos e relatórios; não há pesquisa autônoma contínua com fontes, datas e evidências verificadas. |
@@ -64,7 +64,7 @@ Uma interface ou função isolada não conta como funcionalidade concluída. Rec
 
 ### KSI — ecossistema e plataforma
 **Existe:** interface React/TanStack, autenticação com verificação server-side do owner, persistência local, sessões por projeto, integrações Supabase, catálogo de plugins, cofres separados KSI/projeto, ponte Capacitor e rotas de diagnóstico/build.  
-**Limites:** validação física Android/Windows/iOS não comprovada; sincronização offline transacional permanece planejada; a rota principal contém grande concentração de UI/estado em um arquivo extenso; credenciais não têm ação de revogação na UI; a tela de plugins não oferece teste para Tavily/Browserless.  
+**Limites:** validação física Android/Windows/iOS não comprovada; sincronização offline transacional permanece planejada; a rota principal contém grande concentração de UI/estado em um arquivo extenso; a revogação individual de credenciais foi adicionada na PR #46 e passou pelo build web/type-check do head atual; ainda falta teste integrado com Storage real. A tela de plugins não oferece teste para Tavily/Browserless.  
 **Próximo:** modularizar sem redesenhar, concluir testes de dispositivo, implementar revogação explícita, fechar observabilidade e sincronização.
 
 ### STINGER — executor central
@@ -287,3 +287,10 @@ A linha de base cobre o repositório central e evidências disponíveis no Supab
 - Pipeline multimídia completo e recursos 3D avançados.
 - Telemetria estratégica e previsões financeiras avançadas.
 - Novos provedores, plugins e serviços externos que impliquem permissões, custos ou compartilhamento de dados.
+
+
+### Atualização de validação — head `cad0cabe9b2c511306f77afb45b8679809845b90`
+- Workflow `48793124997`: lint, auditoria de dependências, type-check dos módulos especializados, testes automatizados, testes KS-C e type-check da Edge Function concluídos com sucesso; build web concluído com sucesso.
+- O job de compilação do template Android ainda estava em execução na última consulta; não declarar build Android aprovado até terminar.
+- Security Scan `48793118243`: Gitleaks no histórico concluído com sucesso.
+- A revogação de credenciais e a correção de nome KS-BT passaram pelos checks de código do head atual. A operação de revogação não foi executada contra credenciais reais.
