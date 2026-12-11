@@ -36,7 +36,7 @@ Requisitos: Node.js e npm.
 ```sh
 git clone https://github.com/layonelhayes-dot/comando-master.git
 cd comando-master
-npm install
+npm ci
 npm run dev
 ```
 
@@ -46,7 +46,7 @@ A partir da raiz do projeto:
 
 ```sh
 cd android-wrapper
-npm install
+npm ci
 npm run android:bundle
 ```
 
