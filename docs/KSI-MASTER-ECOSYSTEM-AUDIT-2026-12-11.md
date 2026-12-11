@@ -18,10 +18,12 @@
 
 ### Estado das branches/PRs
 - `main`: `ff8e1ef0b9d9dd7c72346bd9de4bb98d89701672`; ainda não contém as consolidações das PRs.
-- PR #42: aberta, Draft, não mesclada.
-- PR #43: aberta, Draft, não mesclada; branch de consolidação deriva de `main`.
-- PR #45: aberta, Draft, não mesclada; head `0756dedcdaac8ba1b5b9cfc40d6a245d1c486e7c`, base `ksi/interface-redesign-2026-12-11`.
-- A base da PR #45 está 19 commits à frente do head da PR #43; a PR #45 é uma camada posterior, não uma substituição da PR #43.
+- PR #42: aberta, Draft, não mesclada; fase 1, independente.
+- PR #43: aberta, Draft, não mesclada; fase 2, deriva de `main`.
+- PR #44: aberta, Draft, não mesclada; redesign de interface, deriva do head da PR #43 (`20034dbc...`).
+- PR #45: aberta, Draft, não mesclada; correções de interface/cofres, deriva do head da PR #44 (`207501c4...`).
+- PR #46: aberta, Draft, não mesclada; auditoria-mestre, deriva do head da PR #45 (`0756dedc...`).
+- Grafo correto: #43 → #44 → #45 → #46. A PR #42 é uma linha de trabalho independente. Não mesclar/rebasear automaticamente.
 - A branch histórica `android/local-native-app` continua existente em `66ea1be1...`. O arquivo Kotlin `MainActivity.kt` tem o mesmo blob SHA da branch auditada, mas o workflow nessa branch tem versão diferente/mais antiga; o builder fixa o dispatch nela. É risco de deriva de pipeline, não falha funcional comprovada.
 - Não mesclar PRs nem reescrever histórico durante a consolidação sem autorização.
 
@@ -294,3 +296,28 @@ A linha de base cobre o repositório central e evidências disponíveis no Supab
 - O job de compilação do template Android ainda estava em execução na última consulta; não declarar build Android aprovado até terminar.
 - Security Scan `48793118243`: Gitleaks no histórico concluído com sucesso.
 - A revogação de credenciais e a correção de nome KS-BT passaram pelos checks de código do head atual. A operação de revogação não foi executada contra credenciais reais.
+
+
+## 13. Repositório de projeto vinculado — `molde-master`
+
+Este repositório é um projeto gerenciado pela KSI, não um dos 13 componentes. Foi incluído na auditoria como repositório de projeto, mantendo sua autonomia comercial e de backend.
+
+### Inventário verificado
+- Repositório privado `layonelhayes-dot/molde-master`, branch `main`, 520 arquivos no tree consultado.
+- Stack React 19, TypeScript, Vite/TanStack Start, Capacitor 7, PostgreSQL/Drizzle.
+- 73 migrations SQL (`0000` a `0072`), 73 snapshots e 73 entradas no journal; sequência e contagem verificadas no tree e em `drizzle/migrations/meta/_journal.json`.
+- O documento `docs/molde-mestre.md` dizia 72; a contagem foi corrigida para 73 na PR #1 do próprio repositório. O relatório V6 foi marcado como snapshot histórico de 72, sem afirmar que a migration 0072 foi aplicada no backend remoto.
+- `.env` está versionado e contém somente variáveis de conexão pública Supabase (URL, project ref e publishable key); a inspeção de nomes de variáveis não encontrou service-role, senha, token privado, signing secret ou database URL. Ainda assim, o pacote de distribuição exclui `.env` e o repositório mantém `.env.example`. A ausência de segredo no arquivo atual não transforma `.env` versionado em boa prática.
+- O README e o script de empacotamento explicitam que cada cliente recebe backend/Auth/Storage/hospedagem/APK independentes; não é SaaS multi-tenant. O script de pacote exclui vínculo Git, `.env`, configurações gerenciadas, credenciais, certificados e artefatos.
+- O relatório técnico de 05/12 registra recursos existentes e testes dirigidos para lotes, folha e compras, mas não substitui uma nova execução integral de todos os testes nem comprova a aplicação de 73 migrations em backend novo.
+
+### Falhas de CI e correção preparada
+- O workflow `Build Android APK` falhou no run `48081804200` antes da instalação de dependências/build. O log confirma que `android-actions/setup-android@v3` tentou instalar `sdkmanager tools`, pacote que não existe mais.
+- PR #1 (`molde-master`) remove a action antiga e configura o Android SDK diretamente, instalando `platform-tools`, `platforms;android-35` e `build-tools;35.0.0`; também corrige a contagem documental das migrations. PR aberta como Draft, sem merge: https://github.com/layonelhayes-dot/molde-master/pull/1.
+- O workflow `validate-master.yml` também aparece como falha nos runs recentes, mas a API consultada não retornou jobs para esses runs; a causa permanece não diagnosticada. Não declarar o CI do projeto aprovado.
+- O workflow de APK não é disparado por pull request; a correção do setup só poderá ser validada integralmente por execução autorizada do workflow após merge ou por uma rotina de smoke-test específica. Nenhum APK foi gerado nesta auditoria.
+
+### Limite e próximos passos
+- A auditoria do `molde-master` é estrutural/documental e baseada em tree, arquivos de configuração, migrations e evidências de CI; não é uma auditoria completa de cada uma das 520 entradas.
+- Prioridade: resolver a falha de SDK, diagnosticar o workflow de validação sem jobs, executar testes/build com ambiente de CI e verificar a migration 0072 no backend correto antes de afirmar paridade.
+- O projeto `pdv-loja-paqueta` não está acessível na instalação GitHub atual; o projeto Supabase chamado `Controle` não possui repositório GitHub correspondente disponível nesta conexão. Não presumir acesso aos dados/código desses projetos.
