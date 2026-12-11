@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
-import { validateIntegrationProject } from "../../supabase/functions/command-center/integration-project";
+import { resolveIntegrationScope, validateIntegrationProject } from "../../supabase/functions/command-center/integration-project";
 
 describe("KSI integration project isolation key", () => {
   beforeEach(() => vi.stubGlobal("crypto", webcrypto));
@@ -30,6 +30,20 @@ describe("KSI integration project isolation key", () => {
     for (const value of ["", "../repo", "owner/../repo", "owner/repo/extra", "/repo", "owner/", "a".repeat(206)]) {
       await expect(validateIntegrationProject(value)).rejects.toThrow();
     }
+  });
+
+  it("keeps the KSI vault namespace separate from every repository namespace", async () => {
+    const ksi = await resolveIntegrationScope("ksi", "ignored/project");
+    const project = await resolveIntegrationScope("project", "owner/project");
+    expect(ksi).toEqual({ key: "global", display: "KSI", scope: "ksi" });
+    expect(project.scope).toBe("project");
+    expect(project.key).toMatch(/^repo-[a-f0-9]{40}$/);
+    expect(project.key).not.toBe(ksi.key);
+  });
+
+  it("rejects unknown credential scopes instead of silently falling back", async () => {
+    await expect(resolveIntegrationScope("shared", "owner/project")).rejects.toThrow(/Escopo/);
+    await expect(resolveIntegrationScope(undefined, "owner/project")).rejects.toThrow(/Escopo/);
   });
 
   it("rejects non-string identifiers", async () => {
