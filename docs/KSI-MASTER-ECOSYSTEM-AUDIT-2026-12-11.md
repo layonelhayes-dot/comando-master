@@ -69,7 +69,7 @@ Uma interface ou função isolada não conta como funcionalidade concluída. Rec
 
 ### STINGER — executor central
 **Existe:** chat, análise, fallback de provedores, leitura de árvores GitHub, alterações limitadas, branches/PRs, consulta de CI, reparo limitado, arquivos, navegador e aprovação server-issued de uso único vinculada a owner/repositório/branch/pedido/contexto.  
-**Limites:** o caminho `execute` cria registro em `stinger_tasks` e executa dentro da requisição da Edge Function. Estados `queued`, `retry_wait` e `checkpointed` e índice de fila existem, mas não foi localizado worker que reivindique tarefas, renove lease, grave checkpoints incrementais e retome após reinício. A inferência real com credenciais do owner ainda não foi validada.  
+**Limites:** o caminho `execute` cria registro em `stinger_tasks` e executa dentro da requisição da Edge Function. Estados `queued`, `retry_wait` e `checkpointed` e índice de fila existem, mas não foi localizado worker que reivindique tarefas, renove lease, grave checkpoints incrementais e retome após reinício. O `task-history` reconcilia leases expirados somente quando o usuário abre o histórico, marcando a tarefa como `failed`; isso não é recuperação automática. A inferência real com credenciais do owner ainda não foi validada.  
 **Próximo:** separar submissão e execução, worker durável, claim atômico, heartbeat, idempotência, retries limitados, cancelamento e recuperação verificável.
 
 ### KS-C — empacotamento
