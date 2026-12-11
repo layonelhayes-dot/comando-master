@@ -308,6 +308,32 @@ jobs:
         working-directory: android-wrapper
         run: npx cap sync android
 
+      - name: Reassert KSI adaptive launcher icon after Capacitor sync
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          res = Path("android-wrapper/android/app/src/main/res")
+          foreground = res / "drawable" / "ic_launcher_foreground.png"
+          if not foreground.is_file():
+              raise SystemExit("Foreground transparente da logo KSI não foi gerado.")
+          shadow = res / "drawable-anydpi-v24" / "ic_launcher_foreground.xml"
+          shadow.unlink(missing_ok=True)
+          adaptive = res / "mipmap-anydpi-v26"
+          adaptive.mkdir(parents=True, exist_ok=True)
+          icon_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ksi_launcher_transparent" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          '''
+          (adaptive / "ic_launcher.xml").write_text(icon_xml)
+          (adaptive / "ic_launcher_round.xml").write_text(icon_xml)
+          if shadow.exists():
+              raise SystemExit("Vetor padrão do Capacitor continua sobrescrevendo a logo KSI.")
+          print("Ícone adaptativo KSI reaplicado depois do Capacitor sync.")
+          PY
+
       - name: Build debug APK
         working-directory: android-wrapper/android
         run: |
