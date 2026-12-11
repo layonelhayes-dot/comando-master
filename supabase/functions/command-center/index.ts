@@ -875,7 +875,7 @@ async function readProviderApiKey(userId:string, projectValue:unknown, provider:
   if (typeof payload.apiKey !== "string" || !payload.apiKey) throw new Error("A chave de IA armazenada está inválida.");
   return payload.apiKey;
 }
-async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "vercel" | "render"):Promise<string> {
+async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const item = await readIntegrationVaultObject(userId, "global", provider);
   if (!item) return "";
   const key = await integrationVaultKey();
@@ -1366,7 +1366,7 @@ Deno.serve(async (req) => {
     }
     if (action === "vercel-projects") {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const token = await readProviderApiKey(user.id, projectValue, "vercel");
+      const token = await readKsiProviderApiKey(user.id, "vercel");
       if (!token) throw new Error("Conecte VERCEL_TOKEN=... pelo chat para habilitar o plugin Vercel.");
       const response = await fetchWithTimeout("https://api.vercel.com/v9/projects?limit=50", { headers:{ Authorization:"Bearer " + token } }, 20_000);
       if (!response.ok) throw new Error("A API da Vercel recusou a conexão (" + response.status + ").");
@@ -1375,7 +1375,7 @@ Deno.serve(async (req) => {
     }
     if (action === "render-services") {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const token = await readProviderApiKey(user.id, projectValue, "render");
+      const token = await readKsiProviderApiKey(user.id, "render");
       if (!token) throw new Error("Conecte RENDER_API_KEY=... pelo chat para habilitar o plugin Render.");
       const services: Array<{id:string;name:string;type:string}> = [];
       let cursor: string | undefined;
@@ -1398,7 +1398,7 @@ Deno.serve(async (req) => {
     if (action === "web-search") {
       if (typeof body.query !== "string" || body.query.trim().length < 2 || body.query.length > 500) return json({error:"Consulta de pesquisa inválida."},400);
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const tavily = await readProviderApiKey(user.id, projectValue, "tavily") || Deno.env.get("TAVILY_API_KEY") || "";
+      const tavily = await readKsiProviderApiKey(user.id, "tavily") || Deno.env.get("TAVILY_API_KEY") || "";
       if (!tavily) throw new Error("Conecte uma chave TAVILY_API_KEY pelo chat para habilitar a pesquisa na web.");
       const response = await fetchWithTimeout("https://api.tavily.com/search", {
         method:"POST", headers:{ "Content-Type":"application/json" },
@@ -1457,7 +1457,7 @@ Deno.serve(async (req) => {
     if (action === "browser-automate") {
       const task = validateBrowserTask(body.task);
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const browserless = await readProviderApiKey(user.id, projectValue, "browserless") || Deno.env.get("BROWSERLESS_API_KEY") || "";
+      const browserless = await readKsiProviderApiKey(user.id, "browserless") || Deno.env.get("BROWSERLESS_API_KEY") || "";
       if (!browserless) throw new Error("Conecte BROWSERLESS_API_KEY pelo chat para habilitar o navegador automatizado.");
       const endpoint = new URL("https://production-sfo.browserless.io/function");
       endpoint.searchParams.set("token", browserless);
@@ -1591,7 +1591,7 @@ Deno.serve(async (req) => {
     }
     // Compatibilidade com os dois nomes usados nas configurações do Supabase.
     const githubProject = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-    const githubToken = await readProviderApiKey(user.id, githubProject, "github") || Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
+    const githubToken = await readKsiProviderApiKey(user.id, "github") || Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
     if (!githubToken) throw new Error("Configure COMMAND_CENTER_GITHUB_TOKEN (ou GITHUB_TOKEN) nos segredos do Supabase.");
 
     if (action === "github-pr-checks") {
