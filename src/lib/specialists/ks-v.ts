@@ -295,3 +295,23 @@ export async function verifySignedIntegrityManifest(
     errors: [...errors, ...integrity.errors],
   };
 }
+
+
+/** Verifies signed backup contents and a restore plan without writing any files. */
+export async function verifySignedRestorePreflight(
+  files: readonly VaultFile[],
+  signed: SignedIntegrityManifest,
+  trustedPublicKey: JsonWebKey,
+  items: readonly { sourcePath: string; targetPath: string; expectedHash: string; actualHash: string }[],
+) {
+  const integrity = await verifySignedIntegrityManifest(files, signed, trustedPublicKey);
+  const restorePlan = validateRestorePlan(items);
+  return {
+    valid: integrity.valid && restorePlan.valid,
+    signatureValid: integrity.signatureValid,
+    integrity,
+    restorePlan,
+    requiresOwnerApproval: true as const,
+    action: "preflight-only" as const,
+  };
+}
