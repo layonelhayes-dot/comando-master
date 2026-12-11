@@ -19,6 +19,7 @@ on:
     branches:
       - android/apk-wrapper
       - android/local-native-app
+      - ksi/interface-redesign-2026-12-11
     paths:
       - "android-wrapper/**"
       - "src/**"
