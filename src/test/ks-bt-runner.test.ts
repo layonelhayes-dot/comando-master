@@ -62,5 +62,13 @@ describe("KS-BT isolated runner planning", () => {
       .toContain("Runner result commit SHA does not match the requested immutable revision.");
     expect(validateIsolatedRunnerResult({ ...result, status: "passed", failed: 1 }, { repository: "owner/project", headSha: sha }))
       .toContain("A passed runner result must account for every test and contain no failures.");
+    expect(validateIsolatedRunnerResult({
+      ...result, testCount: 0, passed: 0, skipped: 0, evidenceRefs: [],
+    }, { repository: "owner/project", headSha: sha }))
+      .toContain("A passed runner result must include executed tests and at least one evidence reference.");
+    expect(validateIsolatedRunnerResult({
+      ...result, evidenceRefs: [],
+    }, { repository: "owner/project", headSha: sha }))
+      .toContain("A passed runner result must include executed tests and at least one evidence reference.");
   });
 });
