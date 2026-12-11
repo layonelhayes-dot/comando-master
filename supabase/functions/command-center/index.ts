@@ -413,8 +413,11 @@ async function analyze(project: string, request: string, keys: {github: string; 
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
 }
 
-async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string; nemotron: string}, context = "", requestedBranch?: string) {
+async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string; nemotron: string}, context = "", requestedBranch?: string, expectedHeadSha?: string) {
   const repo = await getRepository(keys.github, project, requestedBranch);
+  if (expectedHeadSha && repo.headSha !== expectedHeadSha) {
+    throw new Error("A branch mudou depois da aprovação do proprietário. A execução foi bloqueada; analise novamente e solicite nova aprovação.");
+  }
   const paths = repo.tree.map(x => x.path);
   const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
@@ -1291,10 +1294,13 @@ Deno.serve(async (req) => {
           [...branch].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
         return json({ error: "Escopo de aprovação inválido." }, 400);
       }
+      const approvalGithubToken = await readKsiProviderApiKey(user.id, "github") || Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
+      if (!approvalGithubToken) return json({ error: "Configure o acesso GitHub do STINGER antes de aprovar uma execução." }, 503);
+      const approvalRepo = await getRepository(approvalGithubToken, project, branch || undefined);
       const approvalId = crypto.randomUUID();
       const issuedAt = new Date();
       const expiresAt = new Date(issuedAt.getTime() + 5 * 60_000);
-      const requestDigest = await createOperationRequestDigest(project, branch, request, context);
+      const requestDigest = await createOperationRequestDigest(project, approvalRepo.branch, request, context, approvalRepo.headSha);
       const { error: expiredApprovalCleanupError } = await membershipClient
         .from("ksi_operation_approvals")
         .delete()
@@ -1308,7 +1314,8 @@ Deno.serve(async (req) => {
         user_id: user.id,
         action: "execute",
         project,
-        branch,
+        branch: approvalRepo.branch,
+        head_sha: approvalRepo.headSha,
         request_digest: requestDigest,
         issued_at: issuedAt.toISOString(),
         expires_at: expiresAt.toISOString(),
@@ -1317,7 +1324,7 @@ Deno.serve(async (req) => {
         console.error("[command-center] Não foi possível registrar aprovação de execução.");
         return json({ error: "O registro seguro de aprovação não está disponível. Aplique a migration de aprovações da KSI." }, 503);
       }
-      return json({ approvalId, expiresAt: expiresAt.toISOString() });
+      return json({ approvalId, expiresAt: expiresAt.toISOString(), headSha: approvalRepo.headSha, branch: approvalRepo.branch });
     }
 
     if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
@@ -1816,7 +1823,10 @@ Deno.serve(async (req) => {
       if (!approvalId || !/^[0-9a-f-]{36}$/i.test(approvalId) || !request.trim() || request.length > 40_000 || context.length > 24_000) {
         return json({ error: "A execução exige uma aprovação válida e vinculada à solicitação e ao contexto." }, 409);
       }
-      const requestDigest = await createOperationRequestDigest(project, branch, request, context);
+      const executionRepo = await getRepository(githubToken, project, branch || undefined);
+      const effectiveBranch = executionRepo.branch;
+      const expectedHeadSha = executionRepo.headSha;
+      const requestDigest = await createOperationRequestDigest(project, effectiveBranch, request, context, expectedHeadSha);
       const now = new Date().toISOString();
       const { data: approval, error: approvalLookupError } = await membershipClient
         .from("ksi_operation_approvals")
@@ -1825,7 +1835,8 @@ Deno.serve(async (req) => {
         .eq("user_id", user.id)
         .eq("action", "execute")
         .eq("project", project)
-        .eq("branch", branch)
+        .eq("branch", effectiveBranch)
+        .eq("head_sha", expectedHeadSha)
         .eq("request_digest", requestDigest)
         .gt("expires_at", now)
         .is("consumed_at", null)
@@ -1887,7 +1898,8 @@ Deno.serve(async (req) => {
           body.request,
           {github: githubToken, gemini, openai, nemotron},
           context,
-          branch || undefined,
+          effectiveBranch,
+          expectedHeadSha,
         );
         const completedAt = new Date().toISOString();
         const { error: taskCompleteError } = await membershipClient
