@@ -9,7 +9,7 @@ import ksiLogo from "../../branding/ksi-logo.png";
 import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
-import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
+import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, removeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
@@ -104,6 +104,7 @@ export function KsiApp() {
   const [credentialProvider, setCredentialProvider] = useState<Exclude<IntegrationProvider, "supabase">>("openai");
   const [credentialValue, setCredentialValue] = useState("");
   const [credentialBusy, setCredentialBusy] = useState(false);
+  const [credentialRemoveProvider, setCredentialRemoveProvider] = useState<string | null>(null);
   const [credentialMessage, setCredentialMessage] = useState("");
   const [projectIntegrations, setProjectIntegrations] = useState<Array<{provider:string;project:string;configured:boolean;updatedAt:string;fields:string[]}>>([]);
   const pendingSetupRequest = useRef<string | null>(null);
@@ -737,6 +738,7 @@ export function KsiApp() {
     setCredentialIntegrations([]);
     setCredentialValue("");
     setCredentialMessage("");
+    setCredentialRemoveProvider(null);
     setCredentialsOpen(true);
   };
 
@@ -753,6 +755,25 @@ export function KsiApp() {
       setCredentialMessage("Credencial salva no cofre privado e isolada no escopo " + (credentialScope === "ksi" ? "KSI." : "do projeto " + project + "."));
     } catch (error) {
       setCredentialMessage(error instanceof Error ? error.message : "Não foi possível salvar a credencial.");
+    } finally {
+      setCredentialBusy(false);
+    }
+  };
+
+  const removeCredential = async (provider: IntegrationProvider) => {
+    if (credentialBusy) return;
+    setCredentialBusy(true);
+    setCredentialMessage("");
+    try {
+      const result = await removeProjectIntegration(project, provider, credentialScope);
+      const refreshed = await listProjectIntegrations(project, credentialScope);
+      setCredentialIntegrations(refreshed.integrations);
+      setCredentialRemoveProvider(null);
+      setCredentialMessage(result.removed
+        ? "CREDENCIAL REMOVIDA DO COFRE · " + provider.toUpperCase() + ". " + result.note
+        : "NENHUMA CREDENCIAL REMOVIDA · " + provider.toUpperCase() + ". " + result.note);
+    } catch (error) {
+      setCredentialMessage(error instanceof Error ? error.message : "Não foi possível remover a credencial.");
     } finally {
       setCredentialBusy(false);
     }
@@ -1162,16 +1183,23 @@ export function KsiApp() {
           <button className="save-settings" disabled={credentialBusy || !credentialValue.trim()} onClick={() => void saveCredential()}>{credentialBusy ? "SALVANDO..." : "SALVAR NO COFRE"}</button>
           {credentialMessage && <p className="settings-copy" role="status">{credentialMessage}</p>}
           <div className="settings-section-heading"><strong>CREDENCIAIS CADASTRADAS</strong><span>{credentialIntegrations.length}</span></div>
+          <p className="settings-copy">Remover apaga somente a cópia criptografada deste cofre. Não revoga o token no serviço externo nem remove secrets já provisionados em Supabase, Vercel ou Render.</p>
           {credentialIntegrations.map(item => <div className="connection-row" key={item.provider}>
             <span>{item.provider.toUpperCase()}<small style={{display:"block",opacity:.7,fontSize:10}}>•••••••• · {item.fields.join(" · ")} · {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
-            {(["openai","gemini","nvidia-nemotron","github","vercel","render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
-              setCredentialBusy(true); setCredentialMessage("");
-              try {
-                const result = await testProjectProviderIntegration(project, item.provider as Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">, credentialScope);
-                setCredentialMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · " + item.provider.toUpperCase() + " · HTTP " + result.status + " · " + result.message);
-              } catch(error) { setCredentialMessage(error instanceof Error ? error.message : "Não foi possível testar a conexão."); }
-              finally { setCredentialBusy(false); }
-            }}>TESTAR</button>}
+            <div className="credential-actions">
+              {(["openai","gemini","nvidia-nemotron","github","vercel","render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
+                setCredentialBusy(true); setCredentialMessage("");
+                try {
+                  const result = await testProjectProviderIntegration(project, item.provider as Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">, credentialScope);
+                  setCredentialMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · " + item.provider.toUpperCase() + " · HTTP " + result.status + " · " + result.message);
+                } catch(error) { setCredentialMessage(error instanceof Error ? error.message : "Não foi possível testar a conexão."); }
+                finally { setCredentialBusy(false); }
+              }}>TESTAR</button>}
+              {credentialRemoveProvider === item.provider ? <>
+                <button className="save-settings" disabled={credentialBusy} onClick={() => setCredentialRemoveProvider(null)}>CANCELAR</button>
+                <button className="save-settings" disabled={credentialBusy} onClick={() => void removeCredential(item.provider as IntegrationProvider)}>{credentialBusy ? "REMOVENDO..." : "CONFIRMAR REMOÇÃO"}</button>
+              </> : <button className="save-settings" disabled={credentialBusy} onClick={() => setCredentialRemoveProvider(item.provider)}>REMOVER DO COFRE</button>}
+            </div>
           </div>)}
           {!credentialBusy && credentialIntegrations.length === 0 && <p className="settings-copy">Nenhuma credencial cadastrada neste escopo.</p>}
           <button className="save-settings" onClick={() => setCredentialsOpen(false)}>FECHAR</button>
@@ -1188,6 +1216,7 @@ export function KsiApp() {
         .project-selector-bar>.relative{pointer-events:auto}
         .credential-label{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:#bfc2c9;font-size:10px;font-weight:700;letter-spacing:1px}
         .credential-input{width:100%;min-height:44px;border:1px solid #777b8490;border-radius:10px;background:#090a0c;color:#f1f2f4;padding:10px 12px;font-size:14px;letter-spacing:normal}
+        .credential-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
         .credential-input:focus{outline:2px solid #d94b52;outline-offset:1px}
         .credentials-modal{max-height:min(84dvh,760px);overflow-y:auto}
         .project-selector-bar .project-pill{width:min(320px,72vw);min-width:0;height:48px;justify-content:center;gap:14px;border-radius:16px!important}

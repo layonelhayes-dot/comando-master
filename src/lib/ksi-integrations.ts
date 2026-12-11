@@ -112,6 +112,20 @@ export async function saveProjectSupabaseIntegration(project: string, credential
   return saveProjectIntegration(project, "supabase", credentials);
 }
 
+/** Removes only the encrypted copy in the selected KSI/project vault; it does not revoke provider-side tokens. */
+export async function removeProjectIntegration(
+  project: string,
+  provider: IntegrationProvider,
+  scope: "ksi" | "project" = "project",
+) {
+  const { data, error } = await supabase.functions.invoke("command-center", {
+    body: { action: "integration-remove", project, provider, scope, confirmedCritical: true },
+  });
+  if (error) throw new Error("Não foi possível remover a credencial do cofre selecionado.");
+  if (!data || data.error) throw new Error(String(data?.error || "Falha ao remover credencial."));
+  return data as { success: boolean; removed: boolean; provider: string; project: string; scope: string; note: string };
+}
+
 export async function configureProjectIntegrations(project: string) {
   const { data, error } = await supabase.functions.invoke("command-center", {
     body: { action: "integration-configure", project, confirmedCritical: true },

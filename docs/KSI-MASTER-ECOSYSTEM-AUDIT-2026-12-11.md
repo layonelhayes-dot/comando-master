@@ -169,7 +169,7 @@ No head `0756dedc...`:
 - **P1-08 — Testes físicos:** validar APK instalado, persistência após reinício, bridge, rede, permissões e comportamento offline; validar Windows em máquina real.
 
 ### P2 — alta
-- **P2-01 — Credenciais:** adicionar revogação explícita por provedor, confirmação, auditoria e testes; incluir testes de conexão para Tavily/Browserless.
+- **P2-01 — Credenciais:** a remoção confirmada da cópia criptografada do cofre está implementada nesta branch/PR #47, com paths validados e aviso de que isso não revoga tokens no provedor nem secrets já provisionados; aguarda CI. Permanecem pendentes revogação real no provedor e testes de conexão para Tavily/Browserless.
 - **P2-02 — Cofre Supabase por projeto:** permitir configuração controlada no painel do projeto, mantendo credenciais administrativas fora do chat/modelo.
 - **P2-03 — Infraestrutura do worker:** escolher fila na tabela existente com `FOR UPDATE SKIP LOCKED` ou instalar `pg_cron`/`pg_net` em migration; não depender de `pgmq` sem necessidade. Agendamento e extensão em produção exigem aprovação/deploy.
 - **P2-04 — KS-BT runner:** executar testes em ambiente isolado com evidências reproduzíveis.
@@ -230,3 +230,13 @@ No head `0756dedc...`:
 - KS-DB e KS-F continuam development-only.
 - Toda tecnologia externa pesquisada pelo KS-T depende de aprovação antes de incorporação.
 - Todo trabalho autônomo deve ocorrer em branch isolada, com testes e evidências.
+
+
+## 11. Registro de execução autônoma — 2026-12-11
+
+- **Fase 0:** baseline da auditoria registrada em `docs/KSI-MASTER-ECOSYSTEM-AUDIT-2026-12-11.md`.
+- **Fase 1:** README, lockfiles/documentação de segurança, arquitetura KSI Core e status histórico foram reconciliados; correção `--fit contain` para ícones Windows está em PR #46.
+- **KS-C:** no run `48791167326`, iOS concluiu com sucesso; Windows passou geração de ícones e testes do host nativo e está/esteve em etapa de build MSI. O resultado final precisa ser conferido antes de marcar KS-C Windows como validado.
+- **Credenciais:** remoção scoped no cofre foi implementada em PR #47, com confirmação de duas etapas; nenhum objeto real foi removido.
+- **Segurança:** Gitleaks e type-check da Edge Function passaram nos workflows da PR #47; os testes web/Android ainda precisam concluir.
+- **Produção:** nenhuma migration aplicada, extensão instalada, Edge Function publicada, credencial alterada, dado excluído, PR mesclada ou deploy executado.

@@ -20,3 +20,35 @@ export async function resolveIntegrationScope(scope: unknown, projectValue: unkn
   if (scope === "project") return { ...(await validateIntegrationProject(projectValue)), scope:"project" };
   throw new Error("Escopo de credenciais inválido.");
 }
+
+
+export type IntegrationVaultProvider =
+  | "supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github"
+  | "tavily" | "vercel" | "render" | "browserless";
+
+/** Builds a storage path only from authenticated user ID, validated namespace and provider allowlist. */
+export function resolveIntegrationObjectPath(
+  userId: unknown,
+  projectKey: unknown,
+  provider: unknown,
+): string {
+  if (typeof userId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+    throw new Error("Identificador do usuário inválido para o cofre.");
+  }
+  if (typeof projectKey !== "string" || !(projectKey === "global" || /^repo-[a-f0-9]{40}$/.test(projectKey))) {
+    throw new Error("Namespace inválido para o cofre.");
+  }
+  const providers: readonly string[] = [
+    "supabase", "openai", "gemini", "nvidia-nemotron", "github",
+    "tavily", "vercel", "render", "browserless",
+  ];
+  if (typeof provider !== "string" || !providers.includes(provider)) {
+    throw new Error("Provedor inválido para o cofre.");
+  }
+  if (provider === "supabase" && projectKey === "global") {
+    throw new Error("A integração Supabase pertence somente a um projeto.");
+  }
+  return provider === "supabase"
+    ? `${userId}/${projectKey}.json`
+    : `${userId}/${projectKey}.${provider}.json`;
+}
