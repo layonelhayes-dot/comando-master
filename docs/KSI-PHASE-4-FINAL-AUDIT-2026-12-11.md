@@ -3,13 +3,13 @@
 **Checkpoint:** 2026-12-11  
 **Branch:** `ksi/phase3-execution-2026-12-11`  
 **PR:** [#51](https://github.com/layonelhayes-dot/comando-master/pull/51) — Draft, aberta, não mesclada  
-**Último SHA com CI integral aprovado:** `802aece02a7372a57b4949aad228a50afcb4cc4a`  
+**Último SHA com CI integral aprovado:** `7f30afb07869ee17441e941429d73f4e5c2b27a8`  
 **Commits posteriores auditados:** `afd440f9706177650de1d41fcaa7e46b3d650705`, `a407dc147ab69254121aa69296bb6b9d3a26aa76`, `800fedc35dd39b37b6603c946fd2e92b560e3be9` e `c3bd42fa55cdb473cc980418f28b47ecc2564d08`. Incluem a correção/novos testes KS-N e atualizações documentais; o CI integral não foi repetido nesses commits. O Security Scan passou no commit `afd440f9706177650de1d41fcaa7e46b3d650705`.  
 **Baseline:** `20a0964f5119921ce6ffb4426ffb2dfe630725c9`
 
 ## 1. Conclusão executiva
 
-A auditoria diagnóstica dos 13 componentes está consolidada e há avanços de implementação na branch. A revisão atual passou nos workflows de validação web/Edge/Android. Isso comprova os testes e builds executados no SHA acima, mas **não comprova integração operacional de ponta a ponta nem conclusão das metas individuais**.
+A auditoria diagnóstica dos 13 componentes está consolidada e há avanços de implementação na branch. A revisão no SHA `7f30afb07869ee17441e941429d73f4e5c2b27a8` passou nos workflows de validação web/Edge e Android. A suíte passou com 56 arquivos e 386 testes. O scan Gitleaks também passou. Os builds Android debug e iOS unsigned foram gerados; o MSI Windows permanece em compilação na última consulta. Isso comprova os testes e builds executados, mas **não comprova integração operacional de ponta a ponta nem conclusão das metas individuais**.
 
 Não houve merge, deploy, alteração no Supabase de produção, operação destrutiva, contratação ou ativação operacional de KS-DB/KS-F. A PR permanece Draft.
 
@@ -53,11 +53,27 @@ Os percentuais abaixo são as estimativas de implementação registradas na Part
 
 - Run: [48874572176](https://github.com/layonelhayes-dot/comando-master/actions/runs/48874572176)
 - Resultado: **success**
-- Testes da aplicação: 56 arquivos / 378 testes aprovados.
+- Testes da aplicação: 56 arquivos / 386 testes aprovados.
 - APK debug e AAB debug gerados e enviados como artefatos.
 - Verificação do APK: pacote `com.commandcenter.mobile`, Activity de entrada e recursos de ícone presentes.
 - A instalação e o teste visual em dispositivo físico ainda não foram realizados.
 - O audit do pacote de build identifica um advisory high em `node-tar` no caminho de ferramenta de build Capacitor; a auditoria separada de dependências runtime não encontrou vulnerabilidades. O workflow registra essa distinção e não empacota esse pacote como dependência runtime.
+
+### Evidências no checkpoint mais recente — SHA `7f30afb07869ee17441e941429d73f4e5c2b27a8`
+
+- KSI PR validation — [run 48900851945](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900851945): **success**. Type-check STINGER Edge, lint, scripts de auditoria, type-check dos módulos, 56 arquivos / 386 testes Vitest, testes KS-C nativos e build web passaram.
+- KS-C template Android independente compilado e verificado no mesmo run.
+- Security Scan — [run 48900847871](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900847871): **success**, Gitleaks no histórico completo.
+- Android — [run 48900851938](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900851938): **success**. APK debug e AAB debug gerados, verificados e enviados, com manifesto de proveniência. Artefatos disponíveis por 14 dias após a geração.
+- iOS — run [48900847926](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900847926): **success**. Archive XCFramework/Xcode `.xcarchive` unsigned gerado, identidade do bundle conferida e proveniência enviada. Não é distribuição assinada.
+- Windows — run [48900847926](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900847926): a etapa de compilação MSI ainda estava em andamento na última consulta; não declarar instalador final até `Verify MSI` e upload concluírem.
+
+### Hardening adicional KS-I e KS-V no SHA atual
+
+- KS-I substitui somas de durações por média incremental nas métricas gerais, gargalos e distribuição de latência. Teste com múltiplos valores `Number.MAX_SAFE_INTEGER` confirma que a média não ultrapassa o limite seguro.
+- KS-V gera par ECDSA P-256 com chave privada não exportável; a chave pública permanece exportável para publicação/verificação.
+- KS-V exige curva P-256 e uso criptográfico compatível, normaliza apenas campos conhecidos do manifesto assinado e limita o manifesto a 1.000 entradas, 2 MiB por tamanho declarado e 512 KiB serializados antes da verificação criptográfica. Entradas malformadas/excessivas retornam inválido sem propagar exceção.
+- Testes novos cobrem chave privada não exportável, rejeição de P-384, manifestos acima do limite e durações extremas. O type-check e a suíte completa de 386 testes passaram.
 
 ### Advertências restantes
 
@@ -172,3 +188,12 @@ Projeto `yhesbpspjprmeuehxwyp` consultado sem executar DDL, migration ou altera�
 - A alteração defensiva mais recente do KS-N (entrada nula/malformada e testes correspondentes) está incluída no checkpoint consultado; a validação PR acima passou após essa alteração.
 
 Este checkpoint acrescenta evidência de CI e scan de histórico, mas não altera os limites de produção: migrations Supabase continuam não aplicadas, worker e sandbox não foram provisionados, KS-N ainda não tem transporte HTTP real com socket pinning, e nenhum merge/deploy foi executado.
+
+
+## 12. Continuação autônoma — checkpoint `7f30afb07869ee17441e941429d73f4e5c2b27a8`
+
+- Commits adicionais nesta branch: `b89777b26a4e7d088770450470a619b21a69bdc7`, `80bdd5770607049e1efd69036a37c67032f80ac7`, `53df95f5942999c7060ff693711e1fd633a4081e` e `7f30afb07869ee17441e941429d73f4e5c2b27a8`.
+- Alterações limitadas aos módulos KS-I/KS-V e seus testes.
+- A PR #51 permanece Draft, aberta e não mesclada.
+- Nenhuma migration Supabase foi aplicada; nenhuma configuração Auth foi alterada; nenhum deploy, release assinado ou operação destrutiva foi executada.
+- O artefato MSI Windows ainda depende da conclusão do job de empacotamento. A validação física continua pendente.
