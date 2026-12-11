@@ -3,7 +3,8 @@
 **Checkpoint:** 2026-12-11  
 **Branch:** `ksi/phase3-execution-2026-12-11`  
 **PR:** [#51](https://github.com/layonelhayes-dot/comando-master/pull/51) — Draft, aberta, não mesclada  
-**SHA validado:** `802aece02a7372a57b4949aad228a50afcb4cc4a`  
+**SHA com CI integral aprovado:** `802aece02a7372a57b4949aad228a50afcb4cc4a`  
+**HEAD atual da PR:** `a407dc147ab69254121aa69296bb6b9d3a26aa76` (inclui correção de entrada KS-N e documentação; CI integral ainda não repetido neste HEAD)  
 **Baseline:** `20a0964f5119921ce6ffb4426ffb2dfe630725c9`
 
 ## 1. Conclusão executiva
@@ -142,3 +143,20 @@ Nenhuma dessas ações impede continuar o desenvolvimento local em branches e a 
 - Releases comerciais assinadas: não geradas.
 
 **Conclusão:** a revisão de código no SHA indicado passou nos workflows automatizados e os artefatos Android debug foram gerados. A auditoria não certifica o ecossistema como 95%/90% concluído: os 13 componentes ainda têm lacunas operacionais documentadas e a integração real de ponta a ponta não foi demonstrada.
+
+
+## 10. Verificação somente leitura do Supabase
+
+Projeto `yhesbpspjprmeuehxwyp` consultado sem executar DDL, migration ou alteração de configuração.
+
+- Projeto está `ACTIVE_HEALTHY`, PostgreSQL 17.12.
+- Edge Function `command-center` está ativa na versão 160; `ksi-access` está ativa na versão 64.
+- A leitura do bundle da Edge Function falhou no serviço de inspeção (erro interno ao recuperar bundle); portanto não foi possível comparar o código implantado linha a linha.
+- Histórico remoto de migrations termina em `20261210005235`.
+- As migrations novas desta branch — `202612110001_stinger_approval_bind_head_sha.sql`, `202612110002_stinger_durable_worker_primitives.sql` e `202612110003_ksi_operational_events.sql` — **não estão aplicadas** no projeto consultado.
+- A tabela remota `ksi_operation_approvals` ainda não possui `head_sha`; `stinger_tasks` ainda não possui `lease_token`; `ksi_operational_events` ainda não existe. O código que depende dessas estruturas não pode ser considerado pronto para produção.
+- As tabelas `ksi_access_requests`, `ksi_operation_approvals`, `ksi_signup_rate_limits`, `stinger_project_memory` e `stinger_tasks` têm RLS habilitado, nenhuma policy e privilégios somente para `postgres` e `service_role`. O advisor reporta isso como INFO; a ACL confirma que não há grants diretos para `anon` ou `authenticated`, compatível com o uso server-only atual.
+- O Supabase Security Issues reporta **Leaked Password Protection Disabled**. É um aviso real de configuração do Auth e não foi alterado remotamente.
+
+**Bloqueio:** as migrations e a configuração Auth afetam o projeto externo. Não foram aplicadas/alteradas porque isso ultrapassa a autorização para mudanças somente em branch. A intervenção do proprietário será necessária antes de ativar as novas capacidades no ambiente Supabase.
+
