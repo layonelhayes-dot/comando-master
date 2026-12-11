@@ -66,15 +66,11 @@ export function evaluateTechnology(item: TechnologyCandidate): TechnologyEvaluat
   } else if (criteria.licenseClarity < 2) {
     screeningDecision = "reject";
     decisionReasons.push("License clarity is below the minimum screening threshold.");
-  } else if (confidence !== "high") {
-    screeningDecision = "needs-review";
-    decisionReasons.push("References were supplied by the caller and have not been independently verified; owner review is required.");
-  } else if (score >= 80) {
-    screeningDecision = "shortlist";
-    decisionReasons.push("Provided scores and evidence meet the shortlist screening threshold.");
   } else {
     screeningDecision = "needs-review";
-    decisionReasons.push("Overall score is below the shortlist threshold.");
+    decisionReasons.push(evidenceCount
+      ? "References were supplied by the caller and have not been independently verified; owner review is required."
+      : "No source references were supplied; owner review and independent research are required.");
   }
   return {
     id: id.slice(0, MAX_ID_LENGTH), name: name.slice(0, MAX_NAME_LENGTH), score,
