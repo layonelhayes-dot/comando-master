@@ -67,6 +67,9 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="create-cylinder")result=KS3D.createCylinderMesh(Number(data.radius),Number(data.height),data.segments===undefined?32:Number(data.segments));
         else if(operation==="create-cone")result=KS3D.createConeMesh(Number(data.radius),Number(data.height),data.segments===undefined?32:Number(data.segments));
         else if(operation==="validate-mesh")result=KS3D.validateMesh(data.mesh as KS3D.Mesh);
+        else if(operation==="transform-mesh")result=KS3D.transformMesh(data.mesh as KS3D.Mesh,data.transform as KS3D.MeshTransform);
+        else if(operation==="merge-meshes")result=KS3D.mergeMeshes(requiredArray<KS3D.Mesh>(data.meshes,"meshes"));
+        else if(operation==="mesh-bounds")result=KS3D.calculateMeshBounds(data.mesh as KS3D.Mesh);
         else if(operation==="export-obj")result=KS3D.exportMeshToObj(data.mesh as KS3D.Mesh);
         else if(operation==="export-stl")result=KS3D.exportMeshToAsciiStl(data.mesh as KS3D.Mesh);
         else throw new Error("Unsupported KS-3D operation."); break;
