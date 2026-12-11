@@ -1078,7 +1078,7 @@ export function KsiApp() {
           <p className="settings-copy">Gerencie as conexões da KSI. Envie uma chave no chat do STINGER para cadastrá-la com criptografia. Segredos nunca aparecem nesta tela.</p>
           <div className="connection-row"><span><span className="online-dot"/> Integrações do projeto · {project}</span><span className="connection-status">{integrationStatusBusy ? "Consultando cofre..." : projectIntegrations.length ? "Credenciais protegidas" : "Nenhuma integração cadastrada"}</span></div>
           {integrationStatusError && <p className="settings-copy">{integrationStatusError}</p>}
-          <div className="settings-section-heading"><strong>PLUGINS E SERVIÇOS</strong><span>Estado das conexões</span></div>
+          <div className="settings-section-heading"><strong>PLUGINS E INTEGRAÇÕES EXTERNAS</strong><span>Estado das conexões</span></div>
           <div className="settings-plugin-grid">
           {STINGER_PLUGIN_CATALOG.map((plugin) => {
             const connected = isStingerPluginConnected(plugin, projectIntegrations.map(item => item.provider));
@@ -1144,15 +1144,15 @@ export function KsiApp() {
           .project-selector-bar .project-menu{top:49px}
           .chat-layer{inset:132px 8px 176px!important}
           .command-dock{left:2.2%;right:2.2%;bottom:calc(8px + env(safe-area-inset-bottom))}
-          .composer{grid-template-columns:42px minmax(0,1fr) 40px 44px;grid-template-areas:"attach text mic send";grid-template-rows:44px;gap:5px;padding:6px 7px;min-height:62px;height:62px}
-          .mode-picker{display:none}
+          .composer{grid-template-columns:42px minmax(0,1fr) 40px 44px 138px;grid-template-areas:"attach text mic send mode";grid-template-rows:44px;gap:5px;padding:6px 7px;min-height:62px;height:62px}
+          .mode-picker{display:block;width:138px;min-width:138px;height:38px;justify-self:end;flex:none!important;overflow:visible}
           .composer:focus-within{grid-template-columns:42px minmax(0,1fr) 40px 44px;grid-template-rows:44px 38px;grid-template-areas:"attach text mic send" ". . mode mode";min-height:104px;height:104px;align-items:center}
           .composer:focus-within .mode-picker{grid-area:mode;display:block;width:138px;min-width:138px;height:38px;justify-self:end;flex:none!important;padding:0;margin:0;overflow:visible}
           .composer:focus-within .mode-pill{width:138px!important;min-width:138px!important;height:38px!important;min-height:38px!important;max-height:38px!important}
           .mode-menu{bottom:43px!important}
         }
         @media(max-width:380px){
-          .composer{grid-template-columns:38px minmax(0,1fr) 36px 40px}
+          .composer{grid-template-columns:38px minmax(0,1fr) 36px 40px 132px}
           .composer:focus-within{grid-template-columns:38px minmax(0,1fr) 36px 40px}
           .mode-pill,.composer:focus-within .mode-pill{width:132px!important;min-width:132px!important}
           .mode-picker,.composer:focus-within .mode-picker{width:132px;min-width:132px}
