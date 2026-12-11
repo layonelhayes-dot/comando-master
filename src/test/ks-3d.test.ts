@@ -82,3 +82,40 @@ describe("KS-3D offline geometry", () => {
   });
 
 });
+
+
+describe("KS-3D mesh transformations and composition", () => {
+  it("transforms a mesh without mutating the original and keeps valid topology", () => {
+    const source = createBoxMesh(2, 2, 2);
+    const transformed = transformMesh(source, {
+      scale: [2, 1, 1],
+      translation: [3, 0, 0],
+      rotationRadians: [0, 0, 0],
+    });
+    expect(source.vertices[0]).toEqual([-1, -1, -1]);
+    expect(transformed.vertices[0]).toEqual([1, -1, -1]);
+    expect(validateMesh(transformed)).toEqual([]);
+  });
+
+  it("preserves outward face winding when a transform mirrors an axis", () => {
+    const source = createBoxMesh(1, 1, 1);
+    const mirrored = transformMesh(source, { scale: [-1, 1, 1] });
+    expect(validateMesh(mirrored)).toEqual([]);
+    expect(mirrored.faces[0]).toEqual([0, 1, 2]);
+  });
+
+  it("merges multiple meshes with correctly offset face indices", () => {
+    const merged = mergeMeshes([createBoxMesh(1, 1, 1), createBoxMesh(2, 2, 2)]);
+    expect(merged.vertices).toHaveLength(16);
+    expect(merged.faces).toHaveLength(24);
+    expect(Math.max(...merged.faces.flat())).toBe(15);
+  });
+
+  it("calculates bounds and rejects oversized or invalid mesh composition", () => {
+    expect(calculateMeshBounds(createBoxMesh(2, 4, 6))).toMatchObject({
+      min: [-1, -2, -3], max: [1, 2, 3], size: [2, 4, 6],
+    });
+    expect(() => mergeMeshes([])).toThrow(/between 1 and 100/);
+    expect(() => transformMesh(createBoxMesh(1, 1, 1), { scale: [0, 1, 1] })).toThrow(/three finite/);
+  });
+});
