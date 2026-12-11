@@ -18,8 +18,8 @@ begin
       step='lease-expired-needs-review',
       lease_until=null,
       updated_at=now_at,
-      checkpoint=checkpoint || pg_catalog.jsonb_build_object('stage','lease-expired','detectedAt',now_at),
-      evidence=evidence || pg_catalog.jsonb_build_object(
+      checkpoint=pg_catalog.jsonb_build_object('stage','lease-expired','detectedAt',now_at),
+      evidence=pg_catalog.jsonb_build_object(
         'failureCode','execution_lease_expired',
         'outcome','uncertain',
         'note','A execução foi interrompida. Verifique os efeitos externos antes de solicitar nova tentativa.',
