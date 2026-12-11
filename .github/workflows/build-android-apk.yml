@@ -242,6 +242,14 @@ jobs:
           foreground.alpha_composite(fitted, ((432 - fitted.width) // 2, (432 - fitted.height) // 2))
           foreground.save(drawable / "ic_launcher_foreground.png", optimize=True)
 
+          # Capacitor's generated drawable-anydpi vector would override the PNG
+          # by Android resource precedence and show its stock blue mark.
+          # Remove that shadowing vector so the adaptive icon resolves to our logo.
+          anydpi = res / "drawable-anydpi-v24"
+          for stale in [anydpi / "ic_launcher_foreground.xml", anydpi / "$ic_launcher_foreground__0.xml"]:
+              if stale.exists():
+                  stale.unlink()
+
           values = res / "values"
           values.mkdir(parents=True, exist_ok=True)
           colors = values / "ksi_launcher_colors.xml"
@@ -265,6 +273,8 @@ jobs:
           print(f"Canal alfa original: {alpha.getextrema()}; canvas transparente aplicado aos ícones gerados.")
           if Image.open(drawable / "ic_launcher_foreground.png").getchannel("A").getextrema()[0] != 0:
               raise SystemExit("O ícone adaptativo perdeu o fundo transparente.")
+          if (anydpi / "ic_launcher_foreground.xml").exists():
+              raise SystemExit("O vetor padrão do Capacitor ainda pode sobrescrever a logo adaptativa.")
           print(f"Logo KSI original aplicada: {original.size[0]}x{original.size[1]}; transparência preservada; ícones legacy e adaptativos gerados.")
           PY
 
