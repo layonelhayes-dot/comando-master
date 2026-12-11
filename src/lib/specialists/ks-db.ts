@@ -154,7 +154,7 @@ function isGeneratedSqlShape(sql: string, dialect: DatabaseDialect, paramCount: 
   const placeholder = sqlPlaceholderPattern(dialect);
   const predicate = id + " (?:IS NULL|IS NOT NULL|(?:=|<>|>=|<=|>|<) " + placeholder + ")";
   const where = predicate + "(?: AND " + predicate + ")*";
-  const select = new RegExp("^SELECT " + id + "(?:, " + id + ")* FROM " + id + "(?: WHERE " + where + ")?(?: ORDER BY " + id + " (?:ASC|DESC))?(?: LIMIT [1-9][0-9]{0,2})?$");
+  const select = new RegExp("^SELECT " + id + "(?:, " + id + ")* FROM " + id + "(?: WHERE " + where + ")?(?: ORDER BY " + id + " (?:ASC|DESC))?(?: LIMIT (?:[1-9][0-9]{0,2}|1000))?$");
   const insert = new RegExp("^INSERT INTO " + id + " \\((?:" + id + ")(?:, " + id + ")*\\) VALUES \\(" + placeholder + "(?:, " + placeholder + ")*\\)$");
   const update = new RegExp("^UPDATE " + id + " SET " + id + " = " + placeholder + "(?:, " + id + " = " + placeholder + ")* WHERE " + where + "$");
   const remove = new RegExp("^DELETE FROM " + id + " WHERE " + where + "$");
