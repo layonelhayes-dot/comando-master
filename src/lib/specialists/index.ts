@@ -80,6 +80,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         if(operation==="create-manifest")result=await KSV.createIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"));
         else if(operation==="verify-manifest")result=await KSV.verifyIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"),data.manifest as KSV.IntegrityManifest);
         else if(operation==="restore-preflight")result=KSV.validateRestorePlan(requiredArray<{sourcePath:string;targetPath:string;expectedHash:string;actualHash:string}>(data.items,"items"));
+        else if(operation==="signed-restore-preflight")result=await KSV.verifySignedRestorePreflight(requiredArray<KSV.VaultFile>(data.files,"files"),data.signedManifest as KSV.SignedIntegrityManifest,data.trustedPublicKey as JsonWebKey,requiredArray<{sourcePath:string;targetPath:string;expectedHash:string;actualHash:string}>(data.items,"items"));
         else throw new Error("Unsupported KS-V operation."); break;
       case "ks-i":
         if(operation==="aggregate")result=KSI.aggregateOperationalMetrics(requiredArray<KSI.OperationalEvent>(data.events,"events"));
