@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBoxMesh, createConeMesh, createCylinderMesh, createSphereMesh, exportMeshToAsciiStl, exportMeshToObj, validateMesh } from "../lib/specialists/ks-3d";
+import { calculateMeshBounds, createBoxMesh, createConeMesh, createCylinderMesh, createSphereMesh, exportMeshToAsciiStl, exportMeshToObj, mergeMeshes, transformMesh, validateMesh } from "../lib/specialists/ks-3d";
 
 
 function expectOutwardNormals(mesh: { vertices: readonly (readonly [number, number, number])[]; faces: readonly (readonly [number, number, number])[] }) {
@@ -102,6 +102,7 @@ describe("KS-3D mesh transformations and composition", () => {
     const mirrored = transformMesh(source, { scale: [-1, 1, 1] });
     expect(validateMesh(mirrored)).toEqual([]);
     expect(mirrored.faces[0]).toEqual([0, 1, 2]);
+    expectOutwardNormals(mirrored);
   });
 
   it("merges multiple meshes with correctly offset face indices", () => {
