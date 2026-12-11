@@ -129,4 +129,35 @@ describe("central specialist runtime", () => {
     }));
     expect(JSON.stringify(onEvent.mock.calls)).not.toContain("secret");
   });
+  it("fails closed for malformed, unknown, duplicate, or oversized permission grants", async () => {
+    const malformedGrants = [
+      null,
+      {},
+      "project:read",
+      [null],
+      ["admin"],
+      ["project:read", "project:read"],
+      Array.from({ length: 14 }, () => "project:read"),
+    ];
+    for (const grants of malformedGrants) {
+      const result = await invokeSpecialistThroughRuntime({
+        ...baseRequest,
+        grantedPermissions: grants as never,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.event.errorCode).toBe("invalid_runtime_request");
+    }
+  });
+
+  it("does not resolve inherited object properties as registered operations", async () => {
+    for (const operation of ["constructor", "toString", "__proto__"]) {
+      const result = await invokeSpecialistThroughRuntime({
+        ...baseRequest,
+        operation,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(["unknown_operation", "invalid_runtime_request"]).toContain(result.event.errorCode);
+    }
+  });
+
 });
