@@ -7,8 +7,8 @@ import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 
 const KSI_RECOVERY_REDIRECT = "com.commandcenter.mobile://auth/callback";
-const fieldStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 9, border: "1px solid #00ff6655", background: "#020704", color: "#fff", fontSize: 16 };
-const buttonStyle: React.CSSProperties = { marginTop: 14, width: "100%", padding: 13, borderRadius: 10, border: "1px solid #00ff66", background: "#063817", color: "#caffd7", fontWeight: 700, letterSpacing: 1, fontSize: 13, cursor: "pointer" };
+const fieldStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 9, border: "1px solid #aeb2b9", background: "#08090b", color: "#fff", fontSize: 16 };
+const buttonStyle: React.CSSProperties = { marginTop: 14, width: "100%", padding: 13, borderRadius: 10, border: "1px solid #e0444b", background: "#351014", color: "#f1f2f4", fontWeight: 700, letterSpacing: 1, fontSize: 13, cursor: "pointer" };
 
 export function KsiAuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -183,33 +183,33 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     finally { setBusy(false); }
   };
 
-  const gateStyle: React.CSSProperties = { minHeight: "100vh", width: "100%", boxSizing: "border-box", display: "grid", placeItems: "center", padding: 24, background: "#050a07", color: "#f2fff6", fontFamily: "system-ui, sans-serif" };
-  const cardStyle: React.CSSProperties = { width: "100%", maxWidth: 440, margin: "auto", padding: 24, border: "1px solid #00ff6680", borderRadius: 20, background: "#06100b", color: "#f2fff6", boxShadow: "0 0 35px #00ff6630", boxSizing: "border-box" };
-  const labelStyle: React.CSSProperties = { display: "grid", gap: 8, margin: "18px 0", color: "#82ffa7", fontSize: 12, fontWeight: 700 };
-  if (!ready) return <main style={gateStyle}><p style={{ color: "#00ff66", fontSize: 16 }}>KSI — Verificando acesso seguro...</p></main>;
+  const gateStyle: React.CSSProperties = { minHeight: "100vh", width: "100%", boxSizing: "border-box", display: "grid", placeItems: "center", padding: 24, background: "#050608", color: "#f2fff6", fontFamily: "system-ui, sans-serif" };
+  const cardStyle: React.CSSProperties = { width: "100%", maxWidth: 440, margin: "auto", padding: 24, border: "1px solid #e0444b80", borderRadius: 20, background: "#101114", color: "#f2fff6", boxShadow: "0 0 35px #e0444b30", boxSizing: "border-box" };
+  const labelStyle: React.CSSProperties = { display: "grid", gap: 8, margin: "18px 0", color: "#c8cbd1", fontSize: 12, fontWeight: 700 };
+  if (!ready) return <main style={gateStyle}><p style={{ color: "#e0444b", fontSize: 16 }}>KSI — Verificando acesso seguro...</p></main>;
   if (recoveryMode) return <main style={gateStyle}><form onSubmit={saveNewPassword} style={cardStyle}>
     <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 104, height: 104, objectFit: "contain" }}/></div>
-    <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700 }}><ShieldCheck size={20}/> NOVA SENHA KSI</div>
+    <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#e5e7eb", fontWeight: 700 }}><ShieldCheck size={20}/> NOVA SENHA KSI</div>
     <label style={labelStyle}>NOVA SENHA<input style={fieldStyle} type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} required minLength={8}/></label>
     {error && <p role="alert" style={{ color: "#ffb4b4", fontSize: 12 }}>{error}</p>}
-    {notice && <p role="status" style={{ color: "#9dffb8", fontSize: 12 }}>{notice}</p>}
+    {notice && <p role="status" style={{ color: "#e5e7eb", fontSize: 12 }}>{notice}</p>}
     <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "SALVANDO..." : "SALVAR NOVA SENHA"}</button>
   </form></main>;
   if (!session) return <main style={gateStyle}><form onSubmit={forgotMode ? event => { event.preventDefault(); void requestPasswordReset(); } : signIn} style={cardStyle}>
     <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 112, height: 112, objectFit: "contain" }}/></div>
-    <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#9dffb8", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> ACESSO AO KSI</div>
-    <p style={{ color: "#b7c9bc", fontSize: 13, lineHeight: 1.6 }}>Entre com a conta de proprietário cadastrada na KSI.</p>
+    <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#e5e7eb", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> ACESSO AO KSI</div>
+    <p style={{ color: "#aeb2b9", fontSize: 13, lineHeight: 1.6 }}>Entre com a conta de proprietário cadastrada na KSI.</p>
     <label style={labelStyle}>E-MAIL<input style={fieldStyle} type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required/></label>
     {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required/></label>}
     {error && <p role="alert" style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }}>{error}</p>}
-    {accessCheckFailed && <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" disabled={busy} onClick={() => void retryAccessCheck()}>{busy ? "VERIFICANDO..." : "TENTAR NOVAMENTE"}</button>}
-    {notice && <p role="status" style={{ color: "#9dffb8", fontSize: 12, lineHeight: 1.6 }}>{notice}</p>}
+    {accessCheckFailed && <button style={{ ...buttonStyle, background: "transparent", borderColor: "#777d86" }} type="button" disabled={busy} onClick={() => void retryAccessCheck()}>{busy ? "VERIFICANDO..." : "TENTAR NOVAMENTE"}</button>}
+    {notice && <p role="status" style={{ color: "#e5e7eb", fontSize: 12, lineHeight: 1.6 }}>{notice}</p>}
     {forgotMode ? <>
       <button style={buttonStyle} type="button" disabled={busy} onClick={() => void requestPasswordReset()}>{busy ? "ENVIANDO..." : "ENVIAR LINK DE RECUPERAÇÃO"}</button>
-      <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setForgotMode(false); setError(""); setNotice(""); }}><ArrowLeft size={14}/> VOLTAR AO LOGIN</button>
+      <button style={{ ...buttonStyle, background: "transparent", borderColor: "#777d86" }} type="button" onClick={() => { setForgotMode(false); setError(""); setNotice(""); }}><ArrowLeft size={14}/> VOLTAR AO LOGIN</button>
     </> : <>
       <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "AGUARDE..." : "ENTRAR"}</button>
-      <button style={{ ...buttonStyle, background: "transparent", borderColor: "#315c40" }} type="button" onClick={() => { setForgotMode(true); setError(""); setNotice(""); }}>ESQUECI MINHA SENHA</button>
+      <button style={{ ...buttonStyle, background: "transparent", borderColor: "#777d86" }} type="button" onClick={() => { setForgotMode(true); setError(""); setNotice(""); }}>ESQUECI MINHA SENHA</button>
     </>}
   </form></main>;
   return <>{children}</>;
