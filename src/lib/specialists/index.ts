@@ -1,6 +1,7 @@
 import { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 import type { SpecialistId } from "./contracts";
 import * as KSBt from "./ks-bt";
+import { createIsolatedRunnerPlan, validateIsolatedRunnerResult } from "./ks-bt-runner";
 import * as KST from "./ks-t";
 import * as KS3D from "./ks-3d";
 import * as KSS from "./ks-s";
@@ -12,6 +13,7 @@ export { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 export { validateSpecialistDescriptor } from "./contracts";
 export type { SpecialistDescriptor, SpecialistId, SpecialistPermission, SpecialistResult } from "./contracts";
 export * from "./ks-bt";
+export * from "./ks-bt-runner";
 export * from "./ks-t";
 export * from "./ks-3d";
 export * from "./ks-s";
@@ -47,7 +49,9 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
     const data=inputRecord(input); let result:unknown;
     switch(id){
       case "ks-bt":
-        if(operation==="create-test-plan")result=KSBt.createTestPlan(String(data.name??""),requiredArray<KSBt.TestCase>(data.cases,"cases"));
+        if(operation==="create-runner-plan")result=createIsolatedRunnerPlan({repository:data.repository,headSha:data.headSha,paths:requiredArray<string>(data.paths,"paths")});
+        else if(operation==="validate-runner-result")result=validateIsolatedRunnerResult(data.result,{repository:String(data.repository??""),headSha:String(data.headSha??"")});
+        else if(operation==="create-test-plan")result=KSBt.createTestPlan(String(data.name??""),requiredArray<KSBt.TestCase>(data.cases,"cases"));
         else if(operation==="summarize-results")result=KSBt.summarizeTestResults(requiredArray<KSBt.TestResult>(data.results,"results"));
         else if(operation==="group-failures")result=KSBt.groupRegressionFailures(requiredArray<KSBt.TestResult>(data.results,"results"));
         else if(operation==="evaluate-plan")result=KSBt.evaluateTestPlan(data.plan as KSBt.TestPlan,requiredArray<KSBt.TestResult>(data.results,"results"));
