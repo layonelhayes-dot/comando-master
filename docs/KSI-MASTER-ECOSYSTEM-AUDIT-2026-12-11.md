@@ -155,17 +155,17 @@ No head `0756dedc...`:
 ## 7. Pendências consolidadas por prioridade
 
 ### P0 — crítica
-- **P0-01 — Integridade da execução:** concluir worker persistente e garantir que uma tarefa não seja considerada concluída sem evidência real de execução e finalização do registro. Responsável: STINGER/KSI. Critério: teste de interrupção/reinício, lease, idempotência e retomada.
-- **P0-02 — Paridade de backend:** comparar código implantado do Command Center com o código versionado e migrations. Responsável: KSI/KS-N. Critério: bundle recuperado ou nova evidência de versão/hash e testes de contrato.
+**Nenhuma vulnerabilidade crítica foi confirmada nas evidências acessíveis nesta linha de base.** O scan Gitleaks passou; as tabelas KSI têm RLS; tabelas sem policies não concedem SELECT a clientes; o cofre de integrações é privado. A paridade de backend ainda é uma pendência P1, não uma falha confirmada.
 
 ### P1 — muito alta
-- **P1-01 — KS-C Windows:** corrigir geração de ícones e validar MSI + testes nativos. Responsável: KS-C. Critério: workflow Windows verde e artefato com SHA/proveniência.
-- **P1-02 — Intake genérico KS-C:** substituir dependência de branch fixa por repositório/commit SHA imutável, checkout isolado e build sem modificar origem. Responsável: KS-C/STINGER.
-- **P1-03 — Fila STINGER:** implementar worker, claim atômico, heartbeat, checkpoints incrementais, retry, cancelamento e recuperação.
-- **P1-04 — Grafo de PRs:** documentar e normalizar a sequência #43 → branch-base da #45 → mudanças subsequentes, sem mesclar automaticamente.
-- **P1-05 — Reprodutibilidade:** auditar os três lockfiles (root, Android e Windows), instalar com modo frozen e verificar a mesma árvore em CI.
-- **P1-06 — Verificação de owner:** manter owner-only e confirmar que o único owner aprovado é a conta correta; o registro pendente não deve receber privilégios.
-- **P1-07 — Testes físicos:** validar APK instalado, persistência após reinício, bridge, rede, permissões e comportamento offline; validar Windows em máquina real.
+- **P1-01 — Paridade de backend:** comparar código implantado do Command Center com o código versionado e migrations. O bundle implantado não pôde ser recuperado e o metadado de deploy é anterior às migrations recentes. Responsável: KSI/KS-N. Critério: fonte/hash implantado e testes de contrato.
+- **P1-02 — Fila STINGER:** implementar worker, claim atômico, heartbeat, checkpoints incrementais, retry, cancelamento e recuperação; hoje a execução ocorre na requisição.
+- **P1-03 — KS-C Windows:** corrigir geração de ícones e validar MSI + testes nativos. Critério: workflow Windows verde e artefato com SHA/proveniência.
+- **P1-04 — Intake genérico KS-C:** substituir dependência de branch fixa por repositório/commit SHA imutável, checkout isolado e build sem modificar origem. Responsável: KS-C/STINGER.
+- **P1-05 — Grafo de PRs:** documentar e normalizar a sequência #43 → branch-base da #45 → mudanças subsequentes, sem mesclar automaticamente.
+- **P1-06 — Reprodutibilidade:** auditar os três lockfiles (root, Android e Windows), instalar com modo frozen e verificar a mesma árvore em CI.
+- **P1-07 — Verificação de owner:** manter owner-only e confirmar que o único owner aprovado é a conta correta; o registro pendente não deve receber privilégios.
+- **P1-08 — Testes físicos:** validar APK instalado, persistência após reinício, bridge, rede, permissões e comportamento offline; validar Windows em máquina real.
 
 ### P2 — alta
 - **P2-01 — Credenciais:** adicionar revogação explícita por provedor, confirmação, auditoria e testes; incluir testes de conexão para Tavily/Browserless.
@@ -178,6 +178,7 @@ No head `0756dedc...`:
 - **P2-08 — KS-T:** pesquisa com fontes verificáveis e validade temporal.
 - **P2-09 — KS-Ts:** persistência e relatórios financeiros.
 - **P2-10 — Documentação:** reconciliar docs de 09/12 com o estado de 11/12; há texto de lockfiles e estado de componentes que não reflete a árvore atual.
+- **P2-11 — Auth hardening:** leaked-password protection está desabilitado no plano Free; a documentação Supabase o disponibiliza a partir do Pro. Manter como hardening pendente, sem upgrade/billing automático.
 
 ### P3 — média
 - **P3-00 — KS-C Builder:** migrar o dispatch do workflow nativo da branch histórica para uma referência versionada/selecionável, depois que a sequência de PRs for consolidada; hoje o template Kotlin é idêntico, mas o YAML do workflow diverge.
