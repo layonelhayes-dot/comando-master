@@ -78,6 +78,7 @@ function renderChatLinks(value: string): ReactNode[] {
 export function KsiApp() {
   const [mode, setMode] = useState<Mode>("Criar");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sharedChatOpenRequest, setSharedChatOpenRequest] = useState(0);
   const [projectOpen, setProjectOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
@@ -779,6 +780,19 @@ export function KsiApp() {
         </button>
       </header>
 
+      <section className="project-selector-bar" aria-label="Projeto ativo">
+        <div className="relative">
+          <button className="project-pill" disabled={isThinking || isExecuting} onClick={() => setProjectOpen(!projectOpen)} aria-label="Selecionar repositório" aria-expanded={projectOpen}>
+            <span>{project.split("/").pop()}</span><ChevronDown size={18}/>
+          </button>
+          {projectOpen && <div className="floating-menu project-menu" role="listbox" aria-label="Repositórios disponíveis">
+            {githubReposError && <p className="menu-note">{githubReposError}</p>}
+            {githubRepos.map((r) => <button key={r.fullName} role="option" disabled={isThinking || isExecuting} aria-selected={project === r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}>{r.name}</button>)}
+            {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando...</p>}
+          </div>}
+        </div>
+      </section>
+
       {sidebarOpen && <div className="ksi-sidebar-scrim" onClick={() => setSidebarOpen(false)} />}
       <aside className={sidebarOpen ? "ksi-sidebar open" : "ksi-sidebar"} aria-label="Menu principal KSI" aria-hidden={!sidebarOpen}>
         <div className="ksi-sidebar-head">
@@ -802,6 +816,7 @@ export function KsiApp() {
         </nav>
         <div className="ksi-sidebar-divider"/>
         <div className="ksi-sidebar-tools">
+          <button onClick={() => { setSidebarOpen(false); setSharedChatOpenRequest(value => value + 1); }}><MessageCircle/><span>Chat compartilhado</span></button>
           <button onClick={() => { setSidebarOpen(false); setTaskHistoryOpen(true); }}><History/><span>Histórico do STINGER</span></button>
           <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><Bell/><span>Notificações e alertas</span></button>
           <button onClick={() => { setSidebarOpen(false); setChatVisible(!chatVisible); }}><EyeOff/><span>Visibilidade do chat</span></button>
@@ -939,18 +954,6 @@ export function KsiApp() {
       </section>}
 
       <section className="command-dock">
-        <div className="dock-top">
-          <div className="relative">
-            <button className="project-pill" disabled={isThinking || isExecuting} onClick={() => setProjectOpen(!projectOpen)} aria-label="Selecionar repositório" aria-expanded={projectOpen}>
-              <span>{project.split("/").pop()}</span><ChevronDown size={18}/>
-            </button>
-            {projectOpen && <div className="floating-menu project-menu" role="listbox" aria-label="Repositórios disponíveis">
-              {githubReposError && <p className="menu-note">{githubReposError}</p>}
-              {githubRepos.map((r) => <button key={r.fullName} role="option" disabled={isThinking || isExecuting} aria-selected={project === r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}>{r.name}</button>)}
-              {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando...</p>}
-            </div>}
-          </div>
-        </div>
         <div className="composer">
           <div className="relative attach-control">
             <button className="attach-button" type="button" title="Abrir menu de anexos" aria-label="Abrir menu de anexos" aria-expanded={attachMenuOpen} onClick={() => setAttachMenuOpen(value => !value)}><Plus size={34}/></button>
@@ -1122,6 +1125,38 @@ export function KsiApp() {
         </div>
       </div>}
       <style>{`
+
+        /* Correções de layout KSI conforme referências aprovadas */
+        .project-selector-bar{position:absolute;z-index:36;top:84px;left:16px;right:16px;display:flex;justify-content:center;pointer-events:none}
+        .project-selector-bar>.relative{pointer-events:auto}
+        .project-selector-bar .project-pill{width:min(320px,72vw);min-width:0;height:48px;justify-content:center;gap:14px;border-radius:16px!important}
+        .project-selector-bar .project-menu{left:50%;transform:translateX(-50%);top:54px;bottom:auto;min-width:min(300px,86vw)}
+        .chat-layer{inset:146px 16px 175px!important}
+        .composer{display:grid!important;grid-template-columns:48px minmax(0,1fr) 44px 48px 148px;grid-template-areas:"attach text mic send mode";grid-template-rows:48px;align-items:center;gap:8px;min-height:70px;height:70px;flex-wrap:nowrap;padding:8px 10px}
+        .attach-control{grid-area:attach}.composer textarea{grid-area:text;width:100%;min-width:0}
+        .mic-button{grid-area:mic}.send-button{grid-area:send}
+        .mode-picker{grid-area:mode;width:148px;min-width:148px;height:40px;flex:none!important}
+        .mode-pill{width:148px!important;min-width:148px!important;height:40px!important;min-height:40px!important;max-height:40px!important;justify-content:space-between!important;white-space:nowrap}
+        .mode-menu{right:0;bottom:46px!important;min-width:190px}
+        @media(max-width:700px){
+          .project-selector-bar{top:76px;left:12px;right:12px}
+          .project-selector-bar .project-pill{width:min(320px,76vw);height:44px}
+          .project-selector-bar .project-menu{top:49px}
+          .chat-layer{inset:132px 8px 176px!important}
+          .command-dock{left:2.2%;right:2.2%;bottom:calc(8px + env(safe-area-inset-bottom))}
+          .composer{grid-template-columns:42px minmax(0,1fr) 40px 44px;grid-template-areas:"attach text mic send";grid-template-rows:44px;gap:5px;padding:6px 7px;min-height:62px;height:62px}
+          .mode-picker{display:none}
+          .composer:focus-within{grid-template-columns:42px minmax(0,1fr) 40px 44px;grid-template-rows:44px 38px;grid-template-areas:"attach text mic send" ". . mode mode";min-height:104px;height:104px;align-items:center}
+          .composer:focus-within .mode-picker{grid-area:mode;display:block;width:138px;min-width:138px;height:38px;justify-self:end;flex:none!important;padding:0;margin:0;overflow:visible}
+          .composer:focus-within .mode-pill{width:138px!important;min-width:138px!important;height:38px!important;min-height:38px!important;max-height:38px!important}
+          .mode-menu{bottom:43px!important}
+        }
+        @media(max-width:380px){
+          .composer{grid-template-columns:38px minmax(0,1fr) 36px 40px}
+          .composer:focus-within{grid-template-columns:38px minmax(0,1fr) 36px 40px}
+          .mode-pill,.composer:focus-within .mode-pill{width:132px!important;min-width:132px!important}
+          .mode-picker,.composer:focus-within .mode-picker{width:132px;min-width:132px}
+        }
         @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap');
         *{box-sizing:border-box} .command-shell{background:#050608;font-family:Inter,system-ui,sans-serif;color:#e7e8eb}
         .github-workflow-tools{border:1px solid #f12b3533;border-radius:9px;padding:10px;margin:12px 0}.github-workflow-row,.github-run-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border-top:1px solid #f12b3522;color:#e5e7eb;font-size:10px;text-decoration:none}.github-workflow-row span,.github-run-row span{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}.github-workflow-row small,.github-run-row small{color:#a5a8af;font-size:9px}.github-workflow-row button,.github-file-title button{color:#f12b35;border:1px solid #f12b3555;border-radius:6px;padding:5px 8px;font-size:9px;white-space:nowrap}.github-workflow-row button:disabled{opacity:.4}
@@ -1311,7 +1346,7 @@ export function KsiApp() {
 }
 @media(max-width:380px){.ksi-header-logo{width:42px!important;height:42px!important;flex-basis:42px!important}.brand-wordmark{font-size:24px!important}.brand-subtitle{font-size:6px!important}}
       `}</style>
-      <KsiSharedChat />
+      <KsiSharedChat openRequest={sharedChatOpenRequest} />
     </main>
   );
 }
