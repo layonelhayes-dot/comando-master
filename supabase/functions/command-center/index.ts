@@ -914,13 +914,17 @@ async function testProviderIntegration(
   userId: string,
   projectValue: unknown,
   providerValue: unknown,
+  scopeValue: unknown = "project",
 ) {
   const supported = ["openai", "gemini", "nvidia-nemotron", "github", "vercel", "render"] as const;
   if (typeof providerValue !== "string" || !supported.includes(providerValue as TestableApiProvider)) {
     throw new Error("Provedor inválido ou sem endpoint de verificação somente leitura.");
   }
   const provider = providerValue as TestableApiProvider;
-  const apiKey = await readProviderApiKey(userId, projectValue, provider);
+  if (scopeValue !== "ksi" && scopeValue !== "project") throw new Error("Escopo de credenciais inválido.");
+  const apiKey = scopeValue === "ksi"
+    ? await readKsiProviderApiKey(userId, provider as "openai" | "gemini" | "nvidia-nemotron")
+    : await readProviderApiKey(userId, projectValue, provider);
   if (!apiKey) throw new Error("Nenhuma chave " + provider.toUpperCase() + " foi encontrada no cofre KSI.");
   const request = buildProviderHealthRequest(provider, apiKey);
   const response = await fetchWithTimeout(
@@ -1197,12 +1201,12 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
     return readIntegrationVaultObject(userId, project.key, provider);
   }));
   const serverProviders = new Set<string>([
-    ...(Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
-    ...(Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
-    ...(Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
-    ...(Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") ? ["github"] : []),
-    ...(Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
-    ...(Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
+    ...(scope === "ksi" && Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
+    ...(scope === "ksi" && Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
+    ...(scope === "ksi" && Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
+    ...(scope === "ksi" && (Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN")) ? ["github"] : []),
+    ...(scope === "ksi" && Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
+    ...(scope === "ksi" && Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
   ]);
   return {
     integrations: items.flatMap((item,index) => item ? [{
@@ -1360,7 +1364,7 @@ Deno.serve(async (req) => {
       return json(await testIntegration(user.id, body.project));
     }
     if (action === "integration-test-provider") {
-      return json(await testProviderIntegration(user.id, body.project, body.provider));
+      return json(await testProviderIntegration(user.id, body.project, body.provider, body.scope));
     }
     if (action === "vercel-projects") {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
