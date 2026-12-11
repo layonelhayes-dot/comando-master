@@ -1,35 +1,39 @@
-# KSI Core — arquitetura inicial
+# KSI Core — estado e arquitetura
+**Revisão:** 2026-12-11  
+**Escopo:** camada comum entre a interface KSI, recursos nativos, persistência, Supabase e provedores de IA.
 
-## Objetivo
-Criar uma camada reutilizável entre a interface KSI, plugins Capacitor, persistência local, Supabase e provedores de IA.
+## Camadas e estado
 
-## Camadas
-- **KSI UI:** interface React existente.
-- **KSI Core / Native Bridge:** único ponto de entrada para recursos nativos.
-- **KSI Storage:** arquivos no diretório privado do app e Preferences para pequenos valores.
-- **KSI Sync:** fila local e sincronização versionada com Supabase (próxima etapa).
-- **KSI AI Gateway:** backend autenticado que conversa com OpenAI/Gemini (próxima etapa).
-- **KSI Permissions:** política de capacidades; ações destrutivas/externas exigem confirmação explícita (próxima etapa).
+- **KSI UI — implementada:** interface React/TanStack, sessões por projeto, catálogo de plugins, cofres separados e rotas de diagnóstico/build.
+- **KSI Core / Native Bridge — parcialmente implementada:** ponte Capacitor Android e adaptador Tauri Windows com allowlists e limites de entrada; instalação e comportamento em hardware real ainda precisam de validação.
+- **KSI Storage — parcialmente implementada:** arquivos e preferências em armazenamento privado local. Persistência em hardware, reinício, recuperação e testes multiplataforma ainda precisam ser concluídos.
+- **KSI Sync — planejada:** fila offline transacional, sincronização versionada com Supabase e resolução de conflitos ainda não estão implementadas como fluxo completo.
+- **KSI AI Gateway — implementada no backend:** Edge Function Command Center autenticada com roteamento de provedores e limites de request. A inferência real com as credenciais do owner ainda requer validação; a recuperação do bundle implantado falhou nesta auditoria, portanto a paridade exata entre produção e branch precisa ser confirmada.
+- **KSI Permissions — parcialmente implementada:** owner-only com verificação server-side e aprovações de uso único para execução de repositório. A política granular de capacidades por módulo/app ainda precisa ser integrada de ponta a ponta.
 
-## Capacidades nativas adicionadas
-- Informações básicas do dispositivo (sem identificadores persistentes).
+## Capacidades nativas presentes no código
+
+- Informações básicas do dispositivo sem identificadores persistentes.
 - Estado da conexão de rede.
 - Verificação e solicitação de permissão de câmera.
 - Leitura/gravação no diretório privado do aplicativo.
 - Preferências locais com namespace `ksi.core`.
-- Agendamento de notificações locais após permissão.
+- Recursos de câmera e armazenamento através das bridges nativas permitidas.
+- Notificações Windows permanecem dependentes da sessão WebView; não equivalem a notificações nativas persistentes do sistema operacional.
 
 ## Segurança
-- Não usar chave secreta de IA no APK.
-- Nunca expor service-role key do Supabase no cliente.
+
+- Não colocar chaves privadas de IA no APK ou bundle cliente.
+- Nunca expor service-role/secret key do Supabase no cliente.
 - Não conceder acesso amplo a arquivos/fotos automaticamente.
-- O backend deve validar usuário, ferramenta, argumentos e permissões em cada chamada.
-- Operações sensíveis devem solicitar confirmação dentro do KSI.
-- Registrar auditoria sem guardar conteúdo privado desnecessário.
+- Validar usuário, ferramenta, argumentos, permissões e escopo no backend.
+- Operações críticas exigem confirmação explícita; execução de repositório também exige aprovação server-issued de uso único.
+- Registrar evidências sem guardar conteúdo privado ou credenciais desnecessárias.
 
 ## Próximas etapas
-1. Integrar a camada de permissões à UI e testes.
-2. Implementar fila offline transacional (SQLite) e resolução de conflitos.
-3. Criar Edge Function como gateway de IA com limites e validação.
-4. Implementar execução de ferramentas por allowlist e confirmação.
-5. Testar instalação, permissões, modo avião, reinício e sincronização.
+
+1. Implementar fila offline transacional com SQLite, idempotência e resolução de conflitos.
+2. Completar a matriz de capacidades e grants por app/módulo, incluindo revogação.
+3. Validar o gateway de IA com provedores reais sem expor chaves.
+4. Testar instalação, permissões, modo avião, reinício, persistência e sincronização em dispositivos físicos.
+5. Comparar o código implantado do Command Center com a versão versionada e validar migrations/RLS.
