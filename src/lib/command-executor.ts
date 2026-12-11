@@ -3,6 +3,7 @@ import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { getCommandCenterFailure } from "@/lib/stinger-response-guard";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 import { requiresProviderCostConsent } from "@/lib/stinger-cost-consent";
+import { invokeSpecialistThroughRuntime } from "@/lib/specialists/runtime";
 
 type Project = string;
 
@@ -238,4 +239,17 @@ export async function listKsiOperationalEvents(limit = 500): Promise<{ events: A
   id: string; component: string; operation: string; durationMs: number; success: boolean; occurredAt: string;
 }> }> {
   return invokeCommandCenter({ action: "intelligence-events", limit });
+}
+
+
+/** Loads persisted, redacted operational events and analyzes them through KS-I locally. */
+export async function buildKsiIntelligenceReport(limit = 500) {
+  const { events } = await listKsiOperationalEvents(limit);
+  return invokeSpecialistThroughRuntime({
+    requestId: crypto.randomUUID(),
+    component: "ks-i",
+    operation: "report",
+    input: { events },
+    grantedPermissions: ["project:read"],
+  });
 }
