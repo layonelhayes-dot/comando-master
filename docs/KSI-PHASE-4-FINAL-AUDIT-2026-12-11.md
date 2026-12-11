@@ -160,3 +160,15 @@ Projeto `yhesbpspjprmeuehxwyp` consultado sem executar DDL, migration ou altera�
 
 **Bloqueio:** as migrations e a configuração Auth afetam o projeto externo. Não foram aplicadas/alteradas porque isso ultrapassa a autorização para mudanças somente em branch. A intervenção do proprietário será necessária antes de ativar as novas capacidades no ambiente Supabase.
 
+
+
+## 11. Revalidação incremental do checkpoint mais recente
+
+**Commit de referência consultado:** `6b493ba6a629f746fe877b6ba5b7d66e40de8336`.
+
+- KSI pull request validation — run [48897499248](https://github.com/layonelhayes-dot/comando-master/actions/runs/48897499248): **success**. Os três jobs concluíram: template Android KS-C, type-check/helpers da Edge Function STINGER e testes/build web. O job web executou lint, auditoria de dependências, scripts de auditoria, type-check dos módulos e testes automatizados.
+- KSI Security Scan — run [48897491339](https://github.com/layonelhayes-dot/comando-master/actions/runs/48897491339): **success**. Checkout do histórico completo e Gitleaks concluídos sem falha do workflow.
+- Build KSI Android APK — run [48897499263](https://github.com/layonelhayes-dot/comando-master/actions/runs/48897499263): **em andamento na última consulta**. O build chegou à etapa de compilação do APK; AAB, upload e verificação de proveniência ainda estavam pendentes. Não declarar artefato concluído até o job terminar.
+- A alteração defensiva mais recente do KS-N (entrada nula/malformada e testes correspondentes) está incluída no checkpoint consultado; a validação PR acima passou após essa alteração.
+
+Este checkpoint acrescenta evidência de CI e scan de histórico, mas não altera os limites de produção: migrations Supabase continuam não aplicadas, worker e sandbox não foram provisionados, KS-N ainda não tem transporte HTTP real com socket pinning, e nenhum merge/deploy foi executado.
