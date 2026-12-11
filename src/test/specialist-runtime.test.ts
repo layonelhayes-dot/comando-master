@@ -38,6 +38,15 @@ describe("central specialist runtime", () => {
     expect(JSON.stringify(result.event)).not.toContain("event-1");
   });
 
+
+  it("does not convert a successful operation into a failure when the telemetry sink fails", async () => {
+    const result = await invokeSpecialistThroughRuntime(baseRequest, {
+      onEvent: async () => { throw new Error("telemetry unavailable"); },
+    });
+    expect(result.ok).toBe(true);
+    expect(result.telemetryDelivered).toBe(false);
+  });
+
   it("rejects operations when the caller lacks the operation-specific permission", async () => {
     const result = await invokeSpecialistThroughRuntime({
       ...baseRequest,
