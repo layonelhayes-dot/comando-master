@@ -9,7 +9,7 @@ import ksiLogo from "../../branding/ksi-logo.png";
 import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
-import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
+import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
@@ -109,8 +109,6 @@ export function KsiApp() {
   const pendingSetupRequest = useRef<string | null>(null);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
   const [integrationStatusBusy, setIntegrationStatusBusy] = useState(false);
-  const [integrationTestBusy, setIntegrationTestBusy] = useState(false);
-  const [integrationTestMessage, setIntegrationTestMessage] = useState("");
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
