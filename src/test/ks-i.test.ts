@@ -58,6 +58,14 @@ describe("KS-I", () => {
     expect(aggregateOperationalMetrics([longTimestamp]).eventCount).toBe(0);
   });
 
+  it("calculates averages without overflowing near the safe integer limit", () => {
+    const maximum = Number.MAX_SAFE_INTEGER;
+    const events = [event({ id: "max-a", durationMs: maximum }), event({ id: "max-b", durationMs: maximum })];
+    expect(aggregateOperationalMetrics(events).averageDurationMs).toBe(maximum);
+    expect(detectOperationalBottlenecks(events)[0]?.averageDurationMs).toBe(maximum);
+    expect(summarizeLatencyDistribution(events).overall.averageMs).toBe(maximum);
+  });
+
   it("bounds batches to prevent unbounded aggregation work", () => {
     const batch = Array.from({ length: 10_001 }, (_, index) => event({ id: `event-${index}` }));
     const result = aggregateOperationalMetrics(batch);
