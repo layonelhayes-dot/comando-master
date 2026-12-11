@@ -5,7 +5,7 @@ import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { analyzeProjectIdea, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, listStingerTaskHistory, type StingerTaskHistoryItem, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
 import type { StingerOperation } from "@/lib/stinger-operation-state";
 import { createFileRoute } from "@tanstack/react-router";
-import ksiLogo from "../../branding/ksi-logo.svg";
+import ksiLogo from "../../branding/ksi-logo.png";
 import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
