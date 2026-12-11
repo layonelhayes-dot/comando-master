@@ -1,7 +1,15 @@
 import { describe, expect, it, beforeAll } from "vitest";
 import { webcrypto } from "node:crypto";
 beforeAll(() => { Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true }); });
-import { createIntegrityManifest, sha256Hex, validateRestorePlan, verifyIntegrityManifest } from "../lib/specialists/ks-v";
+import {
+  createIntegrityManifest,
+  createSignedIntegrityManifest,
+  generateVaultSigningKeyPair,
+  sha256Hex,
+  validateRestorePlan,
+  verifyIntegrityManifest,
+  verifySignedIntegrityManifest,
+} from "../lib/specialists/ks-v";
 
 describe("KS-V", () => {
   it("creates and verifies SHA-256 integrity manifests", async () => {
@@ -9,6 +17,32 @@ describe("KS-V", () => {
     const manifest = await createIntegrityManifest(files);
     expect(await verifyIntegrityManifest(files, manifest)).toMatchObject({ valid: true, checked: 2 });
     expect(await sha256Hex("hello")).toHaveLength(64);
+  });
+
+
+  it("signs manifests with a detached key and rejects tampering or an untrusted key", async () => {
+    const files = [{ path: "src/core.ts", content: "export const ksi = true;" }];
+    const keyPair = await generateVaultSigningKeyPair();
+    const publicJwk = await webcrypto.subtle.exportKey("jwk", keyPair.publicKey);
+    const signed = await createSignedIntegrityManifest(files, keyPair);
+
+    await expect(verifySignedIntegrityManifest(files, signed, publicJwk))
+      .resolves.toMatchObject({ valid: true, signatureValid: true, checked: 1 });
+
+    const tampered = {
+      ...signed,
+      manifest: {
+        ...signed.manifest,
+        entries: signed.manifest.entries.map(entry => ({ ...entry, sha256: "0".repeat(64) })),
+      },
+    };
+    await expect(verifySignedIntegrityManifest(files, tampered, publicJwk))
+      .resolves.toMatchObject({ valid: false, signatureValid: false });
+
+    const otherKey = await generateVaultSigningKeyPair();
+    const otherPublicJwk = await webcrypto.subtle.exportKey("jwk", otherKey.publicKey);
+    await expect(verifySignedIntegrityManifest(files, signed, otherPublicJwk))
+      .resolves.toMatchObject({ valid: false, signatureValid: false });
   });
 
   it("detects changed or missing files", async () => {
