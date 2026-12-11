@@ -8,6 +8,8 @@
 - Explicit finalization states and retry delay limits.
 - SQL RPC migration for atomic claim, lease heartbeat, checkpoint and finalization.
 - Claiming uses row locks with `SKIP LOCKED`.
+- Each claim issues a fresh UUIDv4 lease token; heartbeat, checkpoint and finalization require that token, fencing off stale workers from later attempts.
+- Lease-expiry reconciliation preserves prior checkpoint/evidence and appends uncertainty metadata.
 - Expired running tasks are marked as uncertain and require review; they are not automatically replayed.
 - Expiry reconciliation preserves the previous checkpoint and evidence, adding lease-expiry metadata instead of overwriting the execution history.
 - Checkpointed tasks are resumable only when the checkpoint explicitly contains `resumeSafe: true`.
