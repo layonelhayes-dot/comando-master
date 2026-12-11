@@ -1175,11 +1175,53 @@ export function KsiApp() {
           <button className="save-settings" onClick={() => setSettingsOpen(false)}>FECHAR</button>
         </div>
       </div>}
+      {credentialsOpen && <div className="modal-backdrop" onClick={() => setCredentialsOpen(false)}>
+        <div className="settings-modal credentials-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-title"><div><KeyRound size={19}/> {credentialScope === "ksi" ? "CREDENCIAIS DA KSI" : "CREDENCIAIS DO PROJETO"}</div><button onClick={() => setCredentialsOpen(false)} aria-label="Fechar credenciais"><X/></button></div>
+          <p className="settings-copy">{credentialScope === "ksi"
+            ? "Cofre exclusivo do núcleo KSI. Estas chaves são usadas pelos serviços internos da KSI e nunca são herdadas por repositórios."
+            : "Cofre isolado do repositório selecionado. As chaves cadastradas aqui pertencem somente a este projeto."}</p>
+          {credentialScope === "project" && <div className="connection-row"><span>REPOSITÓRIO</span><strong>{project}</strong></div>}
+          <div className="settings-section-heading"><strong>ADICIONAR CREDENCIAL</strong><span>Criptografia AES-GCM</span></div>
+          <label className="credential-label">SERVIÇO EXTERNO
+            <select className="credential-input" value={credentialProvider} onChange={(e) => setCredentialProvider(e.target.value as Exclude<IntegrationProvider, "supabase">)}>
+              <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="nvidia-nemotron">NVIDIA Nemotron</option><option value="github">GitHub</option><option value="tavily">Tavily</option><option value="vercel">Vercel</option><option value="render">Render</option><option value="browserless">Browserless</option>
+            </select>
+          </label>
+          <label className="credential-label">CHAVE / TOKEN
+            <input className="credential-input" type="password" autoComplete="new-password" value={credentialValue} onChange={(e) => setCredentialValue(e.target.value)} placeholder="Cole a chave secreta aqui" spellCheck={false}/>
+          </label>
+          <button className="save-settings" disabled={credentialBusy || !credentialValue.trim()} onClick={() => void saveCredential()}>{credentialBusy ? "SALVANDO..." : "SALVAR NO COFRE"}</button>
+          {credentialMessage && <p className="settings-copy" role="status">{credentialMessage}</p>}
+          <div className="settings-section-heading"><strong>CREDENCIAIS CADASTRADAS</strong><span>{credentialIntegrations.length}</span></div>
+          {credentialIntegrations.map(item => <div className="connection-row" key={item.provider}>
+            <span>{item.provider.toUpperCase()}<small style={{display:"block",opacity:.7,fontSize:10}}>•••••••• · {item.fields.join(" · ")} · {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
+            {(["openai","gemini","nvidia-nemotron","github","vercel","render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
+              setCredentialBusy(true); setCredentialMessage("");
+              try {
+                const result = await testProjectProviderIntegration(project, item.provider as Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">, credentialScope);
+                setCredentialMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · " + item.provider.toUpperCase() + " · HTTP " + result.status + " · " + result.message);
+              } catch(error) { setCredentialMessage(error instanceof Error ? error.message : "Não foi possível testar a conexão."); }
+              finally { setCredentialBusy(false); }
+            }}>TESTAR</button>}
+          </div>)}
+          {!credentialBusy && credentialIntegrations.length === 0 && <p className="settings-copy">Nenhuma credencial cadastrada neste escopo.</p>}
+          <button className="save-settings" onClick={() => setCredentialsOpen(false)}>FECHAR</button>
+        </div>
+      </div>}
+
       <style>{`
 
         /* Correções de layout KSI conforme referências aprovadas */
         .project-selector-bar{position:absolute;z-index:36;top:84px;left:16px;right:16px;display:flex;justify-content:center;pointer-events:none}
+        .project-selector-actions{display:flex;align-items:center;justify-content:center;gap:8px;pointer-events:auto}
+        .project-credentials-button{width:44px;height:44px;display:grid;place-items:center;border:1px solid #aeb2b988;border-radius:14px;background:rgba(20,21,24,.94);color:#d7d9dd;box-shadow:0 4px 16px #0008}
+        .project-credentials-button:active{border-color:#e0444b;color:#fff}
         .project-selector-bar>.relative{pointer-events:auto}
+        .credential-label{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:#bfc2c9;font-size:10px;font-weight:700;letter-spacing:1px}
+        .credential-input{width:100%;min-height:44px;border:1px solid #777b8490;border-radius:10px;background:#090a0c;color:#f1f2f4;padding:10px 12px;font-size:14px;letter-spacing:normal}
+        .credential-input:focus{outline:2px solid #d94b52;outline-offset:1px}
+        .credentials-modal{max-height:min(84dvh,760px);overflow-y:auto}
         .project-selector-bar .project-pill{width:min(320px,72vw);min-width:0;height:48px;justify-content:center;gap:14px;border-radius:16px!important}
         .project-selector-bar .project-menu{left:50%;transform:translateX(-50%);top:54px;bottom:auto;min-width:min(300px,86vw)}
         .chat-layer{inset:146px 16px 175px!important}
