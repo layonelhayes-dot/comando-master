@@ -168,3 +168,41 @@ export function validateIntegrationRedirectChain(input: unknown) {
   }
   return { valid: true, urls, reason: null };
 }
+
+
+/**
+ * Builds a pinned connection target after DNS resolution.
+ * The transport adapter must connect to pinnedAddress directly, preserve tlsServerName,
+ * and disable automatic redirects; a normal fetch(url) does not enforce this contract.
+ */
+export function validatePinnedIntegrationTarget(input: {
+  url: unknown;
+  resolvedAddresses: unknown;
+  connectedAddress: unknown;
+}) {
+  if (typeof input.url !== "string" || typeof input.connectedAddress !== "string") {
+    return { valid: false, reason: "Endpoint and connected address are required." };
+  }
+  const endpoint = validateIntegrationEndpoint(input.url);
+  if (!endpoint.valid || !endpoint.normalized) return { valid: false, reason: endpoint.reason };
+  const resolved = validateResolvedIntegrationAddresses(input.resolvedAddresses);
+  if (!resolved.valid) return { valid: false, reason: resolved.reason };
+  const connected = validateResolvedIntegrationAddresses([input.connectedAddress]);
+  if (!connected.valid || !connected.addresses[0]) {
+    return { valid: false, reason: connected.reason ?? "Connected address is invalid." };
+  }
+  if (!resolved.addresses.includes(connected.addresses[0])) {
+    return { valid: false, reason: "The socket connected to an address outside the validated DNS answer set." };
+  }
+  const hostname = new URL(endpoint.normalized).hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+  return {
+    valid: true,
+    url: endpoint.normalized,
+    hostname,
+    pinnedAddress: connected.addresses[0],
+    tlsServerName: hostname,
+    redirectsAllowed: false as const,
+    requiresPinnedTransport: true as const,
+    reason: null,
+  };
+}
