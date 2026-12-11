@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
-import { resolveIntegrationScope, validateIntegrationProject } from "../../supabase/functions/command-center/integration-project";
+import { resolveIntegrationObjectPath, resolveIntegrationScope, validateIntegrationProject } from "../../supabase/functions/command-center/integration-project";
 
 describe("KSI integration project isolation key", () => {
   beforeEach(() => vi.stubGlobal("crypto", webcrypto));
@@ -49,5 +49,27 @@ describe("KSI integration project isolation key", () => {
   it("rejects non-string identifiers", async () => {
     await expect(validateIntegrationProject(null)).rejects.toThrow();
     await expect(validateIntegrationProject({ owner: "owner", repo: "repo" })).rejects.toThrow();
+  });
+});
+
+
+describe("KSI integration vault object paths", () => {
+  const userId = "11111111-1111-4111-8111-111111111111";
+  it("keeps KSI and project credentials in distinct object paths", () => {
+    const ksi = resolveIntegrationObjectPath(userId, "global", "openai");
+    const project = resolveIntegrationObjectPath(userId, "repo-" + "a".repeat(40), "openai");
+    expect(ksi).toBe(userId + "/global.openai.json");
+    expect(project).toBe(userId + "/repo-" + "a".repeat(40) + ".openai.json");
+    expect(ksi).not.toBe(project);
+  });
+  it("stores Supabase connection objects only in project namespaces", () => {
+    expect(resolveIntegrationObjectPath(userId, "repo-" + "b".repeat(40), "supabase"))
+      .toBe(userId + "/repo-" + "b".repeat(40) + ".json");
+    expect(() => resolveIntegrationObjectPath(userId, "global", "supabase")).toThrow(/somente a um projeto/i);
+  });
+  it("rejects unsafe user, namespace and provider values", () => {
+    expect(() => resolveIntegrationObjectPath("../user", "global", "openai")).toThrow();
+    expect(() => resolveIntegrationObjectPath(userId, "../../project", "openai")).toThrow();
+    expect(() => resolveIntegrationObjectPath(userId, "global", "unknown")).toThrow();
   });
 });
