@@ -19,6 +19,7 @@ describe("KS-BT isolated runner planning", () => {
       commands: [
         { phase: "install", executable: "npm", args: ["ci", "--ignore-scripts", "--no-audit", "--no-fund"] },
         { phase: "test", executable: "npm", args: ["test"] },
+        { phase: "build", executable: "npm", args: ["run", "build", "--if-present"] },
       ],
     });
   });
