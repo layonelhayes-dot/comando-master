@@ -168,9 +168,9 @@ function isValidSqlPlan(plan: unknown): plan is SqlPlan {
     || typeof plan.readOnly !== "boolean" || typeof plan.requiresOwnerApproval !== "boolean") return false;
   try { assertDialect(plan.dialect); } catch { return false; }
   if (plan.readOnly) return plan.requiresOwnerApproval === false
-    && /^SELECT\\b/.test(plan.sql) && isGeneratedSqlShape(plan.sql, plan.dialect, plan.params.length);
+    && /^SELECT\b/.test(plan.sql) && isGeneratedSqlShape(plan.sql, plan.dialect, plan.params.length);
   return plan.requiresOwnerApproval === true
-    && /^(?:INSERT|UPDATE|DELETE)\\b/.test(plan.sql) && isGeneratedSqlShape(plan.sql, plan.dialect, plan.params.length);
+    && /^(?:INSERT|UPDATE|DELETE)\b/.test(plan.sql) && isGeneratedSqlShape(plan.sql, plan.dialect, plan.params.length);
 }
 export function canRunDatabasePlan(plan: SqlPlan, context: { permissions: readonly SpecialistPermission[]; ownerApproved: boolean }): boolean {
   if (!isValidSqlPlan(plan) || !isRecord(context) || !Array.isArray(context.permissions)
