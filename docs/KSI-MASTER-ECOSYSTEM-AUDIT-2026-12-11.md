@@ -321,3 +321,23 @@ Este repositório é um projeto gerenciado pela KSI, não um dos 13 componentes.
 - A auditoria do `molde-master` é estrutural/documental e baseada em tree, arquivos de configuração, migrations e evidências de CI; não é uma auditoria completa de cada uma das 520 entradas.
 - Prioridade: resolver a falha de SDK, diagnosticar o workflow de validação sem jobs, executar testes/build com ambiente de CI e verificar a migration 0072 no backend correto antes de afirmar paridade.
 - O projeto `pdv-loja-paqueta` não está acessível na instalação GitHub atual; o projeto Supabase chamado `Controle` não possui repositório GitHub correspondente disponível nesta conexão. Não presumir acesso aos dados/código desses projetos.
+
+
+## 14. Execução incremental posterior — 2026-12-11
+
+### KS-BT — evidência de testes
+- A estrutura de KS-BT declarava `command` e `evidence` em `TestResult`, mas descartava esses campos durante a normalização e não os retornava em `evaluateTestPlan`.
+- Corrigido na branch #46: preserva referências e comando no relatório de avaliação, limita o comando a 1.000 caracteres, exige referências não vazias e aplica `redactSecurityText` antes de retornar conteúdo.
+- Dois testes novos cobrem preservação, redação de texto sensível, limite de comando e referências vazias.
+- Workflow de validação `48794170519` passou em testes automatizados, lint, type-check de módulos, testes KS-C, build web, type-check/testes da Edge Function e build Android nativo, no head `e7136c84...`.
+- Security Scan `48794165599` passou. A nomenclatura oficial KS-BT também está corrigida.
+
+### Molde Master — validação PagBank
+- A auditoria encontrou que `validarTokenPagbank` fazia GET em `/public-keys/card` e, em HTTP 404, executava POST para criar uma chave pública. A documentação oficial define GET como consulta e POST como criação; o aplicativo mantém cartão manual e não utiliza criptografia de cartão no PagBank. Portanto, criar a chave durante uma simples validação de token era um efeito colateral desnecessário.
+- PR #1 remove o POST automático: validação usa somente GET; 401/403 rejeitam o token; 404 significa que não há chave pública criada e é aceito para o fluxo Pix; outros erros permanecem falhas. Testes novos cobrem esses estados.
+- Nenhum token real foi enviado e nenhuma chave pública foi criada durante a auditoria.
+- A validação CI do `molde-master` continua inconclusiva: o workflow `validate-master.yml` aparece como falha sem jobs retornados pela API; o workflow APK não executa em pull requests. A alteração de SDK e os testes PagBank permanecem sem execução completa nessa instalação.
+
+### Restauração de integridade de branches
+- A PR #48 contém somente a remoção de três arquivos adicionados indevidamente a `main` durante uma atualização sem o parâmetro `branch`. Os arquivos e versões de trabalho permanecem preservados na PR #46.
+- A PR #48 está Draft e não mesclada; até a aprovação/merge, a árvore de `main` ainda contém esses três arquivos. Não foi feito reset forçado nem merge automático.
