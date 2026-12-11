@@ -99,9 +99,9 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
   return null;
 }
 
-export async function saveProjectIntegration(project: string, provider: IntegrationProvider, credentials: SupabaseCredentialBundle | ApiCredentialBundle) {
+export async function saveProjectIntegration(project: string, provider: IntegrationProvider, credentials: SupabaseCredentialBundle | ApiCredentialBundle, scope: "ksi" | "project" = "project") {
   const { data, error } = await supabase.functions.invoke("command-center", {
-    body: { action: "integration-save", project, provider, credentials, confirmedCritical: true },
+    body: { action: "integration-save", project, provider, credentials, scope, confirmedCritical: true },
   });
   if (error) throw new Error("Não foi possível salvar a integração. Verifique a configuração segura do servidor.");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao salvar integração."));
@@ -130,9 +130,9 @@ export async function configureProjectPlatform(project: string, platform: "verce
   return data as { success: boolean; provider: string; target: string; configured: string[]; count: number; message: string };
 }
 
-export async function listProjectIntegrations(project: string) {
+export async function listProjectIntegrations(project: string, scope: "ksi" | "project" = "project") {
   const { data, error } = await supabase.functions.invoke("command-center", {
-    body: { action: "integration-list", project },
+    body: { action: "integration-list", project, scope },
   });
   if (error) throw new Error("Não foi possível consultar as integrações deste projeto.");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao consultar integrações."));
@@ -142,9 +142,10 @@ export async function listProjectIntegrations(project: string) {
 export async function testProjectProviderIntegration(
   project: string,
   provider: Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">,
+  scope: "ksi" | "project" = "project",
 ) {
   const { data, error } = await supabase.functions.invoke("command-center", {
-    body: { action: "integration-test-provider", project, provider },
+    body: { action: "integration-test-provider", project, provider, scope },
   });
   if (error) throw new Error("Não foi possível testar a conexão " + provider.toUpperCase() + ".");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao testar a conexão."));

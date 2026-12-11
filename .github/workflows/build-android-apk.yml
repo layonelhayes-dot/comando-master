@@ -20,6 +20,7 @@ on:
       - android/apk-wrapper
       - android/local-native-app
       - ksi/interface-redesign-2026-12-11
+      - ksi/interface-fixes-2026-12-11
     paths:
       - "android-wrapper/**"
       - "src/**"
@@ -210,6 +211,11 @@ jobs:
               raise SystemExit("O arquivo PNG original da logo KSI não foi encontrado.")
           original = Image.open(logo_path).convert("RGBA")
           alpha = original.getchannel("A")
+          if alpha.getextrema()[0] != 0:
+              raise SystemExit("A logo KSI precisa ter pixels totalmente transparentes; fundo opaco detectado.")
+          corner_alpha = [alpha.getpixel(point) for point in [(0, 0), (original.width - 1, 0), (0, original.height - 1), (original.width - 1, original.height - 1)]]
+          if any(value != 0 for value in corner_alpha):
+              raise SystemExit(f"Os quatro cantos da logo precisam ser transparentes; alfa encontrado: {corner_alpha}.")
           bounds = alpha.getbbox()
           if not bounds:
               raise SystemExit("A logo KSI original não contém pixels visíveis.")
@@ -234,7 +240,15 @@ jobs:
           fitted = artwork.copy()
           fitted.thumbnail((288, 288), Image.Resampling.LANCZOS)
           foreground.alpha_composite(fitted, ((432 - fitted.width) // 2, (432 - fitted.height) // 2))
-          foreground.save(drawable / "ic_launcher_foreground.png", optimize=True)
+          foreground.save(drawable / "ksi_launcher_foreground.png", optimize=True)
+
+          # Capacitor's generated drawable-anydpi vector would override the PNG
+          # by Android resource precedence and show its stock blue mark.
+          # Remove that shadowing vector so the adaptive icon resolves to our logo.
+          anydpi = res / "drawable-anydpi-v24"
+          for stale in [anydpi / "ic_launcher_foreground.xml", anydpi / "$ic_launcher_foreground__0.xml"]:
+              if stale.exists():
+                  stale.unlink()
 
           values = res / "values"
           values.mkdir(parents=True, exist_ok=True)
@@ -257,7 +271,7 @@ jobs:
 
           # Verify transparent pixels remain in the source and generated launcher assets.
           print(f"Canal alfa original: {alpha.getextrema()}; canvas transparente aplicado aos ícones gerados.")
-          if Image.open(drawable / "ic_launcher_foreground.png").getchannel("A").getextrema()[0] != 0:
+          if Image.open(drawable / "ksi_launcher_foreground.png").getchannel("A").getextrema()[0] != 0:
               raise SystemExit("O ícone adaptativo perdeu o fundo transparente.")
           print(f"Logo KSI original aplicada: {original.size[0]}x{original.size[1]}; transparência preservada; ícones legacy e adaptativos gerados.")
           PY
@@ -291,6 +305,41 @@ jobs:
       - name: Sync Capacitor
         working-directory: android-wrapper
         run: npx cap sync android
+
+      - name: Reassert KSI adaptive launcher icon after Capacitor sync
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          res = Path("android-wrapper/android/app/src/main/res")
+          foreground = res / "drawable" / "ksi_launcher_foreground.png"
+          if not foreground.is_file():
+              raise SystemExit("Foreground transparente da logo KSI não foi gerado.")
+          # Override the Capacitor dependency's same-named vector at app priority.
+          # The wrapper references a uniquely named PNG so Android resource merging
+          # cannot silently select the stock Capacitor artwork.
+          anydpi = res / "drawable-anydpi-v24"
+          anydpi.mkdir(parents=True, exist_ok=True)
+          foreground_xml = anydpi / "ic_launcher_foreground.xml"
+          foreground_xml.write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+              android:src="@drawable/ksi_launcher_foreground"
+              android:gravity="center" />
+          ''')
+          adaptive = res / "mipmap-anydpi-v26"
+          adaptive.mkdir(parents=True, exist_ok=True)
+          icon_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ksi_launcher_transparent" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          '''
+          (adaptive / "ic_launcher.xml").write_text(icon_xml)
+          (adaptive / "ic_launcher_round.xml").write_text(icon_xml)
+          if "@drawable/ksi_launcher_foreground" not in foreground_xml.read_text():
+              raise SystemExit("O override adaptativo não aponta para a logo KSI.")
+          print("Ícone adaptativo KSI reaplicado após o Capacitor sync, sobrepondo o vetor padrão.")
+          PY
 
       - name: Build debug APK
         working-directory: android-wrapper/android

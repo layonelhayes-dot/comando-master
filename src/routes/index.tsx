@@ -9,7 +9,7 @@ import ksiLogo from "../../branding/ksi-logo.png";
 import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
-import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
+import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
@@ -98,12 +98,17 @@ export function KsiApp() {
   const [githubWorkflowMessage, setGithubWorkflowMessage] = useState("");
   const [chatVisible, setChatVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [credentialsOpen, setCredentialsOpen] = useState(false);
+  const [credentialScope, setCredentialScope] = useState<"ksi" | "project">("project");
+  const [credentialIntegrations, setCredentialIntegrations] = useState<Array<{provider:string;project:string;scope?:string;configured:boolean;updatedAt:string;fields:string[]}>>([]);
+  const [credentialProvider, setCredentialProvider] = useState<Exclude<IntegrationProvider, "supabase">>("openai");
+  const [credentialValue, setCredentialValue] = useState("");
+  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [credentialMessage, setCredentialMessage] = useState("");
   const [projectIntegrations, setProjectIntegrations] = useState<Array<{provider:string;project:string;configured:boolean;updatedAt:string;fields:string[]}>>([]);
   const pendingSetupRequest = useRef<string | null>(null);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
   const [integrationStatusBusy, setIntegrationStatusBusy] = useState(false);
-  const [integrationTestBusy, setIntegrationTestBusy] = useState(false);
-  const [integrationTestMessage, setIntegrationTestMessage] = useState("");
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
@@ -130,11 +135,24 @@ export function KsiApp() {
   }, []);
 
   useEffect(() => {
+    if (!credentialsOpen) return;
+    let active = true;
+    setCredentialBusy(true);
+    setCredentialMessage("");
+    void listProjectIntegrations(project, credentialScope).then(result => {
+      if (active) setCredentialIntegrations(result.integrations);
+    }).catch(error => {
+      if (active) setCredentialMessage(error instanceof Error ? error.message : "Não foi possível consultar o cofre.");
+    }).finally(() => { if (active) setCredentialBusy(false); });
+    return () => { active = false; };
+  }, [credentialsOpen, credentialScope, project]);
+
+  useEffect(() => {
     if (!settingsOpen) return;
     let active = true;
     setIntegrationStatusBusy(true);
     setIntegrationStatusError("");
-    void listProjectIntegrations(project).then(result => {
+    void listProjectIntegrations(project, "ksi").then(result => {
       if (active) setProjectIntegrations(result.integrations);
     }).catch(error => {
       if (active) setIntegrationStatusError(error instanceof Error ? error.message : "Não foi possível consultar o cofre.");
@@ -714,6 +732,32 @@ export function KsiApp() {
     }
   };
 
+  const openCredentials = (scope: "ksi" | "project") => {
+    setCredentialScope(scope);
+    setCredentialIntegrations([]);
+    setCredentialValue("");
+    setCredentialMessage("");
+    setCredentialsOpen(true);
+  };
+
+  const saveCredential = async () => {
+    const value = credentialValue.trim();
+    if (!value || credentialBusy) return;
+    setCredentialBusy(true);
+    setCredentialMessage("");
+    try {
+      await saveProjectIntegration(project, credentialProvider, { apiKey: value }, credentialScope);
+      setCredentialValue("");
+      const result = await listProjectIntegrations(project, credentialScope);
+      setCredentialIntegrations(result.integrations);
+      setCredentialMessage("Credencial salva no cofre privado e isolada no escopo " + (credentialScope === "ksi" ? "KSI." : "do projeto " + project + "."));
+    } catch (error) {
+      setCredentialMessage(error instanceof Error ? error.message : "Não foi possível salvar a credencial.");
+    } finally {
+      setCredentialBusy(false);
+    }
+  };
+
   const nodes = [
     { id: "GEMINI", x: 500, y: 105, label: "GEMINI" },
     { id: "KS-C", x: 190, y: 310, label: "K S - C" },
@@ -781,6 +825,7 @@ export function KsiApp() {
       </header>
 
       <section className="project-selector-bar" aria-label="Projeto ativo">
+        <div className="project-selector-actions">
         <div className="relative">
           <button className="project-pill" disabled={isThinking || isExecuting} onClick={() => setProjectOpen(!projectOpen)} aria-label="Selecionar repositório" aria-expanded={projectOpen}>
             <span>{project.split("/").pop()}</span><ChevronDown size={18}/>
@@ -790,6 +835,8 @@ export function KsiApp() {
             {githubRepos.map((r) => <button key={r.fullName} role="option" disabled={isThinking || isExecuting} aria-selected={project === r.fullName} onClick={() => { setProject(r.fullName); setProjectOpen(false); }}>{r.name}</button>)}
             {!githubReposError && githubRepos.length === 0 && <p className="menu-note">Carregando...</p>}
           </div>}
+        </div>
+        <button className="project-credentials-button" type="button" onClick={() => openCredentials("project")} aria-label="Credenciais do projeto" title={"Credenciais de " + project.split("/").pop()}><KeyRound size={18}/></button>
         </div>
       </section>
 
@@ -802,7 +849,8 @@ export function KsiApp() {
         <div className="ksi-sidebar-status"><span className="online-dot"/> ECOSSISTEMA ONLINE</div>
         <nav className="ksi-sidebar-nav">
           <button onClick={() => setSidebarOpen(false)}><Activity/><span><strong>Command Center</strong><small>Painel principal</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Zap/><span><strong>Plugins</strong><small>Adicionar, administrar e testar</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Zap/><span><strong>Plugins</strong><small>Catálogo de ferramentas externas</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); openCredentials("ksi"); }}><KeyRound/><span><strong>Credenciais da KSI</strong><small>Chaves exclusivas do núcleo KSI</small></span></button>
           <button onClick={() => setSidebarOpen(false)}><Code2/><span><strong>KS-3D</strong><small>Criação e edição 2D/3D</small></span></button>
           <button onClick={() => setSidebarOpen(false)}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Finanças e movimentações</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento</small></span></button>
@@ -1074,61 +1122,74 @@ export function KsiApp() {
 
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
         <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
-          <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
-          <p className="settings-copy">Gerencie as conexões da KSI. Envie uma chave no chat do STINGER para cadastrá-la com criptografia. Segredos nunca aparecem nesta tela.</p>
-          <div className="connection-row"><span><span className="online-dot"/> Integrações do projeto · {project}</span><span className="connection-status">{integrationStatusBusy ? "Consultando cofre..." : projectIntegrations.length ? "Credenciais protegidas" : "Nenhuma integração cadastrada"}</span></div>
+          <div className="modal-title"><div><Settings size={19}/> PLUGINS DA KSI</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
+          <p className="settings-copy">Catálogo de ferramentas e provedores externos disponíveis para o núcleo KSI. Os componentes KS-* são módulos nativos do ecossistema, não plugins. As credenciais são gerenciadas separadamente no Cofre da KSI ou no painel do projeto.</p>
+          <div className="connection-row"><span><span className="online-dot"/> Conexões do núcleo KSI</span><span className="connection-status">{integrationStatusBusy ? "Consultando cofre..." : projectIntegrations.length ? "Credenciais protegidas" : "Nenhuma credencial cadastrada"}</span></div>
           {integrationStatusError && <p className="settings-copy">{integrationStatusError}</p>}
-          <div className="settings-section-heading"><strong>PLUGINS E INTEGRAÇÕES EXTERNAS</strong><span>Estado das conexões</span></div>
+          <div className="settings-section-heading"><strong>CATÁLOGO DE PLUGINS</strong><span>Estado das conexões KSI</span></div>
           <div className="settings-plugin-grid">
           {STINGER_PLUGIN_CATALOG.map((plugin) => {
             const connected = isStingerPluginConnected(plugin, projectIntegrations.map(item => item.provider));
-            const status = plugin.availability === "planned" ? "PRÓXIMA ETAPA" : connected ? "CONECTADO" : "AGUARDANDO CHAVE";
+            const status = plugin.availability === "planned" ? "PRÓXIMA ETAPA" : connected ? "CONECTADO À KSI" : "AGUARDANDO CREDENCIAL KSI";
             return <div className="settings-plugin-card" key={plugin.id}>
               <span>{plugin.name}<small style={{ display:"block", opacity:.7, fontSize:10 }}>{plugin.description}</small></span>
               <span className="connection-status">{status}</span>
             </div>;
           })}
           </div>
-          <div className="settings-section-heading"><strong>CREDENCIAIS DESTE PROJETO</strong><span>{projectIntegrations.length} cadastrada(s)</span></div>
-          {projectIntegrations.map((item) => <div className="connection-row" key={item.provider}>
-            <span>{item.provider.toUpperCase()}<small style={{ display:"block", opacity:.7, fontSize:10 }}>{item.fields.join(" · ")} · atualizado {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
-            {(["openai", "gemini", "nvidia-nemotron", "github", "vercel", "render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
-              setIntegrationTestBusy(true);
-              setIntegrationTestMessage("");
-              try {
-                const provider = item.provider as Exclude<IntegrationProvider, "supabase" | "tavily">;
-                const result = await testProjectProviderIntegration(project, provider);
-                setIntegrationTestMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · " + provider.toUpperCase() + " · HTTP " + result.status + " · " + result.message);
-              } catch (error) {
-                setIntegrationTestMessage(error instanceof Error ? error.message : "Não foi possível testar a conexão.");
-              } finally {
-                setIntegrationTestBusy(false);
-              }
-            }}>{integrationTestBusy ? "TESTANDO..." : "TESTAR"}</button>}
-          </div>)}
-          {projectIntegrations.some(item => item.provider === "supabase") && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
-            setIntegrationTestBusy(true);
-            setIntegrationTestMessage("");
-            try {
-              const result = await testProjectSupabaseIntegration(project);
-              setIntegrationTestMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · HTTP " + result.status + " · " + result.message);
-            } catch (error) {
-              setIntegrationTestMessage(error instanceof Error ? error.message : "Não foi possível testar a integração.");
-            } finally {
-              setIntegrationTestBusy(false);
-            }
-          }}>{integrationTestBusy ? "TESTANDO CONEXÃO..." : "TESTAR CONEXÃO SUPABASE"}</button>}
-          {integrationTestMessage && <p className="settings-copy">{integrationTestMessage}</p>}
+          <button className="save-settings" onClick={() => { setSettingsOpen(false); openCredentials("ksi"); }}>ABRIR COFRE DE CREDENCIAIS KSI</button>
           <a className="save-settings block text-center" href="/ks-c-diagnostics" onClick={() => setSettingsOpen(false)}>ABRIR DIAGNÓSTICOS KS-C</a>
           <a className="save-settings block text-center mt-2" href="/ks-c-builder" onClick={() => setSettingsOpen(false)}>ABRIR CONSTRUTOR DE APPS KS-C</a>
           <button className="save-settings" onClick={() => setSettingsOpen(false)}>FECHAR</button>
         </div>
       </div>}
+      {credentialsOpen && <div className="modal-backdrop" onClick={() => setCredentialsOpen(false)}>
+        <div className="settings-modal credentials-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-title"><div><KeyRound size={19}/> {credentialScope === "ksi" ? "CREDENCIAIS DA KSI" : "CREDENCIAIS DO PROJETO"}</div><button onClick={() => setCredentialsOpen(false)} aria-label="Fechar credenciais"><X/></button></div>
+          <p className="settings-copy">{credentialScope === "ksi"
+            ? "Cofre exclusivo do núcleo KSI. Estas chaves são usadas pelos serviços internos da KSI e nunca são herdadas por repositórios."
+            : "Cofre isolado do repositório selecionado. As chaves cadastradas aqui pertencem somente a este projeto."}</p>
+          {credentialScope === "project" && <div className="connection-row"><span>REPOSITÓRIO</span><strong>{project}</strong></div>}
+          <div className="settings-section-heading"><strong>ADICIONAR CREDENCIAL</strong><span>Criptografia AES-GCM</span></div>
+          <label className="credential-label">SERVIÇO EXTERNO
+            <select className="credential-input" value={credentialProvider} onChange={(e) => setCredentialProvider(e.target.value as Exclude<IntegrationProvider, "supabase">)}>
+              <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="nvidia-nemotron">NVIDIA Nemotron</option><option value="github">GitHub</option><option value="tavily">Tavily</option><option value="vercel">Vercel</option><option value="render">Render</option><option value="browserless">Browserless</option>
+            </select>
+          </label>
+          <label className="credential-label">CHAVE / TOKEN
+            <input className="credential-input" type="password" autoComplete="new-password" value={credentialValue} onChange={(e) => setCredentialValue(e.target.value)} placeholder="Cole a chave secreta aqui" spellCheck={false}/>
+          </label>
+          <button className="save-settings" disabled={credentialBusy || !credentialValue.trim()} onClick={() => void saveCredential()}>{credentialBusy ? "SALVANDO..." : "SALVAR NO COFRE"}</button>
+          {credentialMessage && <p className="settings-copy" role="status">{credentialMessage}</p>}
+          <div className="settings-section-heading"><strong>CREDENCIAIS CADASTRADAS</strong><span>{credentialIntegrations.length}</span></div>
+          {credentialIntegrations.map(item => <div className="connection-row" key={item.provider}>
+            <span>{item.provider.toUpperCase()}<small style={{display:"block",opacity:.7,fontSize:10}}>•••••••• · {item.fields.join(" · ")} · {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
+            {(["openai","gemini","nvidia-nemotron","github","vercel","render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
+              setCredentialBusy(true); setCredentialMessage("");
+              try {
+                const result = await testProjectProviderIntegration(project, item.provider as Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">, credentialScope);
+                setCredentialMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · " + item.provider.toUpperCase() + " · HTTP " + result.status + " · " + result.message);
+              } catch(error) { setCredentialMessage(error instanceof Error ? error.message : "Não foi possível testar a conexão."); }
+              finally { setCredentialBusy(false); }
+            }}>TESTAR</button>}
+          </div>)}
+          {!credentialBusy && credentialIntegrations.length === 0 && <p className="settings-copy">Nenhuma credencial cadastrada neste escopo.</p>}
+          <button className="save-settings" onClick={() => setCredentialsOpen(false)}>FECHAR</button>
+        </div>
+      </div>}
+
       <style>{`
 
         /* Correções de layout KSI conforme referências aprovadas */
         .project-selector-bar{position:absolute;z-index:36;top:84px;left:16px;right:16px;display:flex;justify-content:center;pointer-events:none}
+        .project-selector-actions{display:flex;align-items:center;justify-content:center;gap:8px;pointer-events:auto}
+        .project-credentials-button{width:44px;height:44px;display:grid;place-items:center;border:1px solid #aeb2b988;border-radius:14px;background:rgba(20,21,24,.94);color:#d7d9dd;box-shadow:0 4px 16px #0008}
+        .project-credentials-button:active{border-color:#e0444b;color:#fff}
         .project-selector-bar>.relative{pointer-events:auto}
+        .credential-label{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:#bfc2c9;font-size:10px;font-weight:700;letter-spacing:1px}
+        .credential-input{width:100%;min-height:44px;border:1px solid #777b8490;border-radius:10px;background:#090a0c;color:#f1f2f4;padding:10px 12px;font-size:14px;letter-spacing:normal}
+        .credential-input:focus{outline:2px solid #d94b52;outline-offset:1px}
+        .credentials-modal{max-height:min(84dvh,760px);overflow-y:auto}
         .project-selector-bar .project-pill{width:min(320px,72vw);min-width:0;height:48px;justify-content:center;gap:14px;border-radius:16px!important}
         .project-selector-bar .project-menu{left:50%;transform:translateX(-50%);top:54px;bottom:auto;min-width:min(300px,86vw)}
         .chat-layer{inset:146px 16px 175px!important}
@@ -1345,6 +1406,58 @@ export function KsiApp() {
 .composer:focus-within .mode-picker{flex:0 0 100%!important;display:flex!important;justify-content:flex-end!important}
 }
 @media(max-width:380px){.ksi-header-logo{width:42px!important;height:42px!important;flex-basis:42px!important}.brand-wordmark{font-size:24px!important}.brand-subtitle{font-size:6px!important}}
+
+        /* KSI UI correction pass — fixed project/chat separation and stable mobile composer */
+        .project-selector-bar{position:absolute!important;top:88px!important;left:12px!important;right:12px!important;z-index:34!important;display:flex!important;justify-content:center!important;pointer-events:none!important}
+        .project-selector-bar>.relative{pointer-events:auto!important}
+        .project-selector-bar .project-pill{width:min(320px,76vw)!important;min-width:0!important;height:46px!important;justify-content:center!important;gap:14px!important}
+        .project-selector-bar .project-menu{z-index:90!important}
+        .chat-layer{top:150px!important;bottom:178px!important}
+        .command-dock{z-index:45!important}
+        .ksi-sidebar{width:min(420px,92vw)!important;padding:20px 16px 26px!important}
+        .ksi-sidebar-status{font-size:12px!important;letter-spacing:1.6px!important;padding:16px 9px!important}
+        .ksi-sidebar-nav,.ksi-sidebar-tools{gap:7px!important}
+        .ksi-sidebar-nav button,.ksi-sidebar-tools button{gap:14px!important;padding:13px 11px!important;min-height:48px!important}
+        .ksi-sidebar-nav button>svg,.ksi-sidebar-tools button>svg{width:22px!important;height:22px!important}
+        .ksi-sidebar-nav button strong{font-size:15px!important;line-height:1.25!important}
+        .ksi-sidebar-nav button small{font-size:13px!important;line-height:1.35!important}
+        .ksi-sidebar-tools button{font-size:14px!important}
+        .settings-copy{font-size:13px!important;line-height:1.55!important}
+        .settings-section-heading strong{font-size:12px!important}
+        .ksi-header-logo{background:transparent!important;object-fit:contain!important}
+        @media(max-width:700px){
+          .project-selector-bar{top:76px!important;left:10px!important;right:10px!important}
+          .project-selector-bar .project-pill{width:min(320px,78vw)!important;height:44px!important}
+          .chat-layer{top:132px!important;bottom:166px!important}
+          .command-dock{left:12px!important;right:12px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important}
+          .composer{display:grid!important;grid-template-columns:42px minmax(0,1fr) 40px 44px 138px!important;grid-template-areas:"attach text mic send mode"!important;grid-template-rows:44px!important;align-items:center!important;gap:5px!important;height:62px!important;min-height:62px!important;max-height:62px!important;flex-wrap:nowrap!important;padding:6px 7px!important;overflow:visible!important}
+          .attach-control{grid-area:attach!important}
+          .composer textarea{grid-area:text!important;min-width:0!important;width:100%!important;min-height:38px!important;max-height:44px!important}
+          .mic-button{grid-area:mic!important;justify-self:center!important;width:40px!important;height:40px!important}
+          .send-button{grid-area:send!important;justify-self:center!important;width:44px!important;height:44px!important}
+          .mode-picker{grid-area:mode!important;display:block!important;width:138px!important;min-width:138px!important;max-width:138px!important;height:38px!important;justify-self:end!important;flex:none!important;padding:0!important;margin:0!important;overflow:visible!important}
+          .mode-pill,.composer:has(textarea:focus) .mode-pill{display:flex!important;width:138px!important;min-width:138px!important;max-width:138px!important;height:38px!important;min-height:38px!important;max-height:38px!important;padding:0 10px!important;white-space:nowrap!important;flex:none!important}
+          /* Only textarea focus (keyboard), not any composer button, triggers the second row. */
+          .composer:has(textarea:focus){grid-template-columns:42px minmax(0,1fr) 40px 44px!important;grid-template-areas:"attach text mic send" ". . mode mode"!important;grid-template-rows:44px 38px!important;height:104px!important;min-height:104px!important;max-height:104px!important;align-content:center!important}
+          .composer:has(textarea:focus) .mode-picker{grid-area:auto!important;grid-column:2 / 5!important;grid-row:2!important;justify-self:end!important;width:138px!important;min-width:138px!important;max-width:138px!important;height:38px!important;min-height:38px!important;max-height:38px!important}
+          .composer:has(textarea:focus) .mode-pill{width:138px!important;min-width:138px!important;max-width:138px!important;height:38px!important;min-height:38px!important;max-height:38px!important}
+          .mode-menu{bottom:43px!important;right:0!important}
+          .ksi-sidebar{width:min(420px,94vw)!important;padding:18px 14px 24px!important}
+          .ksi-sidebar-nav button,.ksi-sidebar-tools button{min-height:52px!important;padding:13px 10px!important}
+          .ksi-sidebar-nav button strong{font-size:15px!important}
+          .ksi-sidebar-nav button small{font-size:13px!important}
+        }
+        @media(max-width:380px){
+          .composer{grid-template-columns:38px minmax(0,1fr) 36px 40px 132px!important}
+          .composer:has(textarea:focus){grid-template-columns:38px minmax(0,1fr) 36px 40px!important}
+          .mode-picker,.composer:has(textarea:focus) .mode-picker{width:132px!important;min-width:132px!important;max-width:132px!important}
+          .mode-pill,.composer:has(textarea:focus) .mode-pill{width:132px!important;min-width:132px!important;max-width:132px!important}
+          .mic-button{width:36px!important;height:38px!important}
+          .send-button{width:40px!important;height:40px!important}
+        }
+
+        /* The shared-chat entry is accessed from the retractable sidebar, not as a floating screen button. */
+        .ksi-shared-chat-launcher:not(.is-open){display:none!important}
       `}</style>
       <KsiSharedChat openRequest={sharedChatOpenRequest} />
     </main>

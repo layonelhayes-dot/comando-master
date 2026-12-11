@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isKsiOwner } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ks-c-spec.ts";
-import { validateIntegrationProject } from "./integration-project.ts";
+import { resolveIntegrationScope, validateIntegrationProject } from "./integration-project.ts";
 import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, isStingerTestPath, normalizePullRequestChecks } from "./pr-checks.ts";
 import { parseStingerModelJson } from "./model-output.ts";
 import { validateStingerGeneratedFiles, validateStingerTestPreservation } from "./generated-files.ts";
@@ -787,8 +787,11 @@ async function writeIntegrationVaultObject(userId:string, projectKey:string, val
   if (!response.ok) throw new Error(`Não foi possível persistir a integração no cofre privado (${response.status}): ${(await response.text()).slice(0,300)}`);
 }
 
-async function saveIntegration(userId: string, projectValue: unknown, provider: unknown, rawCredentials: unknown) {
-  const project = await validateIntegrationProject(projectValue);
+async function saveIntegration(userId: string, projectValue: unknown, provider: unknown, rawCredentials: unknown, scopeValue: unknown = "project") {
+  const project = await resolveIntegrationScope(scopeValue, projectValue);
+  const scope = project.scope;
+  if (scope === "ksi" && provider === "supabase") throw new Error("A conexão Supabase é específica de cada projeto. Configure-a no painel do repositório.");
+
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
@@ -810,11 +813,13 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await integrationVaultKey();
     const encrypted = await crypto.subtle.encrypt({ name:"AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify({ apiKey })));
-    await writeIntegrationVaultObject(userId, "global", {
+    await writeIntegrationVaultObject(userId, project.key, {
       version:1, provider, encrypted_payload:encodeBase64(new Uint8Array(encrypted)), encryption_iv:encodeBase64(iv),
-      metadata:{ projectName:"Conta do usuário", scope:"user", keyType:"api", provider }, updated_at:new Date().toISOString(),
+      metadata:{ projectName:project.display, scope, keyType:"api", provider }, updated_at:new Date().toISOString(),
     });
-    return { success:true, provider, project:"Conta do usuário", stored:["chave de API"], note:"Chave criptografada com AES-GCM no cofre privado e vinculada à sua conta. Ela poderá ser usada nos diferentes projetos sem precisar ser cadastrada novamente; o valor não foi enviado ao modelo nem incluído no histórico." };
+    return { success:true, provider, project:project.display, scope, stored:["chave de API"], note:scope === "ksi"
+      ? "Chave criptografada com AES-GCM no cofre privado e vinculada exclusivamente ao núcleo KSI. Não é herdada nem compartilhada com projetos."
+      : "Chave criptografada com AES-GCM no cofre privado e vinculada exclusivamente a este repositório." };
   }
   if (provider !== "supabase") throw new Error("Provedor não suportado.");
   const input = rawCredentials as Record<string, unknown>;
@@ -860,7 +865,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
 
 async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
-  const item = await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
+  const item = await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
   const key = await integrationVaultKey();
   const iv = Uint8Array.from(decodeBase64(item.encryption_iv)).buffer;
@@ -870,6 +875,18 @@ async function readProviderApiKey(userId:string, projectValue:unknown, provider:
   if (typeof payload.apiKey !== "string" || !payload.apiKey) throw new Error("A chave de IA armazenada está inválida.");
   return payload.apiKey;
 }
+async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
+  const item = await readIntegrationVaultObject(userId, "global", provider);
+  if (!item) return "";
+  const key = await integrationVaultKey();
+  const iv = Uint8Array.from(decodeBase64(item.encryption_iv)).buffer;
+  const ciphertext = Uint8Array.from(decodeBase64(item.encrypted_payload)).buffer;
+  const decrypted = await crypto.subtle.decrypt({ name:"AES-GCM", iv }, key, ciphertext);
+  const payload = JSON.parse(new TextDecoder().decode(decrypted)) as {apiKey?:unknown};
+  if (typeof payload.apiKey !== "string" || !payload.apiKey) throw new Error("A chave de IA armazenada na KSI está inválida.");
+  return payload.apiKey;
+}
+
 async function testIntegration(userId: string, projectValue: unknown) {
   const project = await validateIntegrationProject(projectValue);
   const stored = await readIntegrationVaultObject(userId,project.key);
@@ -896,13 +913,17 @@ async function testProviderIntegration(
   userId: string,
   projectValue: unknown,
   providerValue: unknown,
+  scopeValue: unknown = "project",
 ) {
   const supported = ["openai", "gemini", "nvidia-nemotron", "github", "vercel", "render"] as const;
   if (typeof providerValue !== "string" || !supported.includes(providerValue as TestableApiProvider)) {
     throw new Error("Provedor inválido ou sem endpoint de verificação somente leitura.");
   }
   const provider = providerValue as TestableApiProvider;
-  const apiKey = await readProviderApiKey(userId, projectValue, provider);
+  if (scopeValue !== "ksi" && scopeValue !== "project") throw new Error("Escopo de credenciais inválido.");
+  const apiKey = scopeValue === "ksi"
+    ? await readKsiProviderApiKey(userId, provider)
+    : await readProviderApiKey(userId, projectValue, provider);
   if (!apiKey) throw new Error("Nenhuma chave " + provider.toUpperCase() + " foi encontrada no cofre KSI.");
   const request = buildProviderHealthRequest(provider, apiKey);
   const response = await fetchWithTimeout(
@@ -1169,24 +1190,25 @@ async function configureExternalPlatformIntegration(
   };
 }
 
-async function listIntegrations(userId: string, projectValue: unknown) {
-  const project = await validateIntegrationProject(projectValue);
+async function listIntegrations(userId: string, projectValue: unknown, scopeValue: unknown = "project") {
+  const project = await resolveIntegrationScope(scopeValue, projectValue);
+  const scope = project.scope;
   const providers:Array<"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","nvidia-nemotron","github","tavily","vercel","render","browserless"];
   const items = await Promise.all(providers.map(async provider => {
-    if (provider === "supabase") return readIntegrationVaultObject(userId, project.key, provider);
-    return await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
+    if (scope === "ksi" && provider === "supabase") return null;
+    return readIntegrationVaultObject(userId, project.key, provider);
   }));
   const serverProviders = new Set<string>([
-    ...(Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
-    ...(Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
-    ...(Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
-    ...(Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") ? ["github"] : []),
-    ...(Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
-    ...(Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
+    ...(scope === "ksi" && Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
+    ...(scope === "ksi" && Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
+    ...(scope === "ksi" && Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
+    ...(scope === "ksi" && (Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN")) ? ["github"] : []),
+    ...(scope === "ksi" && Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
+    ...(scope === "ksi" && Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
   ]);
   return {
     integrations: items.flatMap((item,index) => item ? [{
-      provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display,
+      provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display, scope,
       configured:true, updatedAt:item.updated_at,
       fields:providers[index] === "supabase"
         ? ["URL",...(item.metadata.hasPublishableKey?["chave pública"]:[]),...(item.metadata.hasSecretKey?["chave secreta"]:[]),...(item.metadata.hasManagementToken?["token de gerenciamento"]:[])]
@@ -1325,7 +1347,7 @@ Deno.serve(async (req) => {
       return json({ tasks: tasks ?? [] });
     }
     if (action === "integration-save") {
-      return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
+      return json(await saveIntegration(user.id, body.project, body.provider, body.credentials, body.scope));
     }
     if (action === "integration-configure-platform") {
       return json(await configureExternalPlatformIntegration(user.id, body.project, body.platform, body.targetId));
@@ -1334,17 +1356,17 @@ Deno.serve(async (req) => {
       return json(await configureSupabaseIntegration(user.id, body.project));
     }
     if (action === "integration-list") {
-      return json(await listIntegrations(user.id, body.project));
+      return json(await listIntegrations(user.id, body.project, body.scope));
     }
     if (action === "integration-test") {
       return json(await testIntegration(user.id, body.project));
     }
     if (action === "integration-test-provider") {
-      return json(await testProviderIntegration(user.id, body.project, body.provider));
+      return json(await testProviderIntegration(user.id, body.project, body.provider, body.scope));
     }
     if (action === "vercel-projects") {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const token = await readProviderApiKey(user.id, projectValue, "vercel");
+      const token = await readKsiProviderApiKey(user.id, "vercel");
       if (!token) throw new Error("Conecte VERCEL_TOKEN=... pelo chat para habilitar o plugin Vercel.");
       const response = await fetchWithTimeout("https://api.vercel.com/v9/projects?limit=50", { headers:{ Authorization:"Bearer " + token } }, 20_000);
       if (!response.ok) throw new Error("A API da Vercel recusou a conexão (" + response.status + ").");
@@ -1353,7 +1375,7 @@ Deno.serve(async (req) => {
     }
     if (action === "render-services") {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const token = await readProviderApiKey(user.id, projectValue, "render");
+      const token = await readKsiProviderApiKey(user.id, "render");
       if (!token) throw new Error("Conecte RENDER_API_KEY=... pelo chat para habilitar o plugin Render.");
       const services: Array<{id:string;name:string;type:string}> = [];
       let cursor: string | undefined;
@@ -1376,7 +1398,7 @@ Deno.serve(async (req) => {
     if (action === "web-search") {
       if (typeof body.query !== "string" || body.query.trim().length < 2 || body.query.length > 500) return json({error:"Consulta de pesquisa inválida."},400);
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const tavily = await readProviderApiKey(user.id, projectValue, "tavily") || Deno.env.get("TAVILY_API_KEY") || "";
+      const tavily = await readKsiProviderApiKey(user.id, "tavily") || Deno.env.get("TAVILY_API_KEY") || "";
       if (!tavily) throw new Error("Conecte uma chave TAVILY_API_KEY pelo chat para habilitar a pesquisa na web.");
       const response = await fetchWithTimeout("https://api.tavily.com/search", {
         method:"POST", headers:{ "Content-Type":"application/json" },
@@ -1392,7 +1414,7 @@ Deno.serve(async (req) => {
         return json({error:"Descreva a imagem em até 2.500 caracteres."},400);
       }
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Conecte uma chave OpenAI pelo chat para habilitar a geração de imagens.");
       const response = await fetchModelWithTimeout("https://api.openai.com/v1/images/generations", {
         method:"POST",
@@ -1413,7 +1435,7 @@ Deno.serve(async (req) => {
       }
       const target = validateBrowserTask({ url: body.url, steps: [] }).url;
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Conecte uma chave OpenAI para planejar a navegação.");
       const rawPlan = await askOpenAI(openai,
         'Planeje uma tarefa de navegador. Retorne somente JSON {"steps":[...]}. Use apenas ações click, fill, select, wait, read, screenshot, download e upload. Cada etapa deve conter somente os campos exigidos: click/download usam selector CSS; fill/select também value; upload usa selector CSS; wait usa milliseconds até 3000; read/screenshot não recebem campos. Não invente JavaScript, scripts, URLs alternativas, comandos de pagamento ou ações de exclusão. Se a tarefa for ambígua, prefira read e screenshot. Nunca execute ações; apenas planeje.',
@@ -1435,7 +1457,7 @@ Deno.serve(async (req) => {
     if (action === "browser-automate") {
       const task = validateBrowserTask(body.task);
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const browserless = await readProviderApiKey(user.id, projectValue, "browserless") || Deno.env.get("BROWSERLESS_API_KEY") || "";
+      const browserless = await readKsiProviderApiKey(user.id, "browserless") || Deno.env.get("BROWSERLESS_API_KEY") || "";
       if (!browserless) throw new Error("Conecte BROWSERLESS_API_KEY pelo chat para habilitar o navegador automatizado.");
       const endpoint = new URL("https://production-sfo.browserless.io/function");
       endpoint.searchParams.set("token", browserless);
@@ -1503,7 +1525,7 @@ Deno.serve(async (req) => {
       }
       const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 2000) : "Descreva a imagem e identifique seus elementos importantes.";
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Conecte uma chave OpenAI para habilitar a análise visual.");
       const response = await fetchModelWithTimeout("https://api.openai.com/v1/chat/completions", {
         method: "POST",
@@ -1535,7 +1557,7 @@ Deno.serve(async (req) => {
       form.append("prompt", body.prompt.trim());
       form.append("image[]", new Blob([bytes], { type: mimeType }), "input." + extension);
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Conecte uma chave OpenAI para habilitar a edição de imagens.");
       const response = await fetchModelWithTimeout("https://api.openai.com/v1/images/edits", {
         method: "POST", headers: { Authorization: "Bearer " + openai }, body: form,
@@ -1551,7 +1573,7 @@ Deno.serve(async (req) => {
         return json({error: "Mensagem inválida."}, 400);
       }
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
       if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
       return json({reply: await runOpenAIChat(openai, body.message, typeof body.context === "string" ? body.context : "", projectValue)});
@@ -1561,15 +1583,15 @@ Deno.serve(async (req) => {
         return json({error: "Mensagem inválida."}, 400);
       }
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
-      const gemini = await readProviderApiKey(user.id, projectValue, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      const nemotron = await readProviderApiKey(user.id, projectValue, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+      const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
+      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
       if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
       return json({reply: await runStingerChat(openai, gemini, nemotron, body.message, typeof body.context === "string" ? body.context : "", projectValue)});
     }
     // Compatibilidade com os dois nomes usados nas configurações do Supabase.
     const githubProject = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-    const githubToken = await readProviderApiKey(user.id, githubProject, "github") || Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
+    const githubToken = await readKsiProviderApiKey(user.id, "github") || Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
     if (!githubToken) throw new Error("Configure COMMAND_CENTER_GITHUB_TOKEN (ou GITHUB_TOKEN) nos segredos do Supabase.");
 
     if (action === "github-pr-checks") {
@@ -1638,7 +1660,7 @@ Deno.serve(async (req) => {
         return json({error:"O nome do aplicativo deve ter entre 1 e 50 caracteres."},400);
       }
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
-      const openai = await readProviderApiKey(user.id, projectValue, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
       const generated = await askOpenAI(openai,
         'Você é o gerador de aplicativos declarativos do KS-C. Retorne somente JSON válido: {"summary":"...","limitations":["..."],"spec":{"start":"home","screens":[...]}}. Gere uma aplicação nativa Android útil e coerente com a descrição. O formato aceito tem no máximo 12 telas. Cada tela aceita id (a-z, números, _ e -), title (até 60), message (até 240), showCounter boolean, showRecords boolean, fields (até 12; cada campo id, label até 40, placeholder até 60, required boolean, maxLength inteiro 1-200) e actions (até 8; tipos permitidos: navigate com target existente, save_form, reset_form, save_record, reset_records, increment_counter, reset_counter). save_form/reset_form/save_record exigem fields. save_record/reset_records exigem showRecords=true. Não invente integrações cloud, login, pagamentos, APIs externas, câmera ou hardware: liste esses pedidos em limitations e entregue o melhor fluxo local suportado. Use CRUD local quando o pedido envolver cadastros, contatos, produtos, tarefas, estoque ou registros. Não inclua código, scripts, URLs, credenciais nem propriedades fora do esquema.',
@@ -1758,9 +1780,9 @@ Deno.serve(async (req) => {
       if (typeof body.project !== "string" || typeof body.pullRequestNumber !== "number" || !Number.isInteger(body.pullRequestNumber) || body.pullRequestNumber <= 0) {
         return json({error:"Repositório ou número da Pull Request inválido."},400);
       }
-      const openai = await readProviderApiKey(user.id, body.project, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
-      const gemini = await readProviderApiKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      const nemotron = await readProviderApiKey(user.id, body.project, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+      const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+      const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
+      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
       if (!openai && !gemini && !nemotron) throw new Error("Configure ao menos um provedor de IA: OpenAI, Gemini ou NVIDIA Nemotron.");
       return json(await repairPullRequest(body.project,body.pullRequestNumber,{github:githubToken,openai,gemini,nemotron}));
     }
@@ -1776,9 +1798,9 @@ Deno.serve(async (req) => {
         typeof body.request !== "string" || body.request.trim().length < 3 || body.request.length > 40000 || (body.context != null && (typeof body.context !== "string" || body.context.length > 24000))) {
       return json({error: "Dados da solicitação inválidos."}, 400);
     }
-    const openai = await readProviderApiKey(user.id, body.project, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
-    const gemini = await readProviderApiKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-    const nemotron = await readProviderApiKey(user.id, body.project, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+    const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+    const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
+    const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
     if (!openai && !gemini && !nemotron) {
       throw new Error("Configure ao menos um provedor de IA: OpenAI, Gemini ou NVIDIA Nemotron.");
     }
@@ -1858,7 +1880,7 @@ Deno.serve(async (req) => {
         return json({ error: "Não foi possível registrar a execução no histórico persistente do STINGER. A solicitação não foi executada; solicite uma nova aprovação." }, 503);
       }
 
-      const gemini = await readProviderApiKey(user.id, body.project, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
+      const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
       try {
         const result = await execute(
           body.project,
