@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildStingerTaskTransition, canTransitionStingerTask, sanitizeStingerProjectMemory,
@@ -57,7 +58,7 @@ describe("STINGER durable task contracts", () => {
 
 describe("STINGER task history side-effect boundary", () => {
   it("keeps task-history strictly read-only", () => {
-    const source = readFileSync(new URL("../../supabase/functions/command-center/index.ts", import.meta.url), "utf8");
+    const source = readFileSync(resolve(process.cwd(), "supabase/functions/command-center/index.ts"), "utf8");
     const start = source.indexOf('if (action === "task-history") {');
     const end = source.indexOf('if (action === "credential-revoke") {', start);
     expect(start).toBeGreaterThanOrEqual(0);
