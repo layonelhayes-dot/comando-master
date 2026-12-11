@@ -20,6 +20,7 @@ on:
       - android/apk-wrapper
       - android/local-native-app
       - ksi/interface-redesign-2026-12-11
+      - ksi/interface-fixes-2026-12-11
     paths:
       - "android-wrapper/**"
       - "src/**"
@@ -210,6 +211,11 @@ jobs:
               raise SystemExit("O arquivo PNG original da logo KSI não foi encontrado.")
           original = Image.open(logo_path).convert("RGBA")
           alpha = original.getchannel("A")
+          if alpha.getextrema()[0] != 0:
+              raise SystemExit("A logo KSI precisa ter pixels totalmente transparentes; fundo opaco detectado.")
+          corner_alpha = [alpha.getpixel(point) for point in [(0, 0), (original.width - 1, 0), (0, original.height - 1), (original.width - 1, original.height - 1)]]
+          if any(value != 0 for value in corner_alpha):
+              raise SystemExit(f"Os quatro cantos da logo precisam ser transparentes; alfa encontrado: {corner_alpha}.")
           bounds = alpha.getbbox()
           if not bounds:
               raise SystemExit("A logo KSI original não contém pixels visíveis.")
