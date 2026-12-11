@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { ShieldCheck, ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Session } from "@supabase/supabase-js";
-import ksiLogo from "../../branding/ksi-logo.svg";
+import ksiLogo from "../../branding/ksi-logo.png";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 
