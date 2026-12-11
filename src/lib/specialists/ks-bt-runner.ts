@@ -197,5 +197,10 @@ export function validateIsolatedRunnerResult(value: unknown, expected: {
   )) {
     errors.push("A passed runner result must account for every test and contain no failures.");
   }
+  if (result.status === "passed" && (
+    testCount === 0 || !Array.isArray(result.evidenceRefs) || result.evidenceRefs.length === 0
+  )) {
+    errors.push("A passed runner result must include executed tests and at least one evidence reference.");
+  }
   return errors;
 }
