@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isKsiOwner } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ks-c-spec.ts";
-import { validateIntegrationProject } from "./integration-project.ts";
+import { resolveIntegrationScope, validateIntegrationProject } from "./integration-project.ts";
 import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, isStingerTestPath, normalizePullRequestChecks } from "./pr-checks.ts";
 import { parseStingerModelJson } from "./model-output.ts";
 import { validateStingerGeneratedFiles, validateStingerTestPreservation } from "./generated-files.ts";
@@ -788,9 +788,8 @@ async function writeIntegrationVaultObject(userId:string, projectKey:string, val
 }
 
 async function saveIntegration(userId: string, projectValue: unknown, provider: unknown, rawCredentials: unknown, scopeValue: unknown = "project") {
-  if (scopeValue !== "ksi" && scopeValue !== "project") throw new Error("Escopo de credenciais inválido.");
-  const scope = scopeValue as "ksi" | "project";
-  const project = scope === "project" ? await validateIntegrationProject(projectValue) : { key: "global", display: "KSI" };
+  const project = await resolveIntegrationScope(scopeValue, projectValue);
+  const scope = project.scope;
   if (scope === "ksi" && provider === "supabase") throw new Error("A conexão Supabase é específica de cada projeto. Configure-a no painel do repositório.");
 
   if (!rawCredentials || typeof rawCredentials !== "object") {
@@ -1192,9 +1191,8 @@ async function configureExternalPlatformIntegration(
 }
 
 async function listIntegrations(userId: string, projectValue: unknown, scopeValue: unknown = "project") {
-  if (scopeValue !== "ksi" && scopeValue !== "project") throw new Error("Escopo de credenciais inválido.");
-  const scope = scopeValue as "ksi" | "project";
-  const project = scope === "project" ? await validateIntegrationProject(projectValue) : { key: "global", display: "KSI" };
+  const project = await resolveIntegrationScope(scopeValue, projectValue);
+  const scope = project.scope;
   const providers:Array<"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","nvidia-nemotron","github","tavily","vercel","render","browserless"];
   const items = await Promise.all(providers.map(async provider => {
     if (scope === "ksi" && provider === "supabase") return null;
