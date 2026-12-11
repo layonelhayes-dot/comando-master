@@ -1,5 +1,7 @@
 -- Durable STINGER worker primitives. This migration is code-only until explicitly applied.
 -- Expired running tasks are marked uncertain and require review; they are never auto-replayed.
+-- A fresh lease token fences off stale workers from later attempts of the same task.
+alter table public.stinger_tasks add column if not exists lease_token uuid;
 create or replace function public.ksi_claim_stinger_task(p_user_id uuid,p_lease_seconds integer default 120)
 returns setof public.stinger_tasks
 language plpgsql
@@ -17,6 +19,7 @@ begin
   set state='failed',
       step='lease-expired-needs-review',
       lease_until=null,
+      lease_token=null,
       updated_at=now_at,
       checkpoint=coalesce(checkpoint,'{}'::jsonb) || pg_catalog.jsonb_build_object(
         'stage','lease-expired',
@@ -61,6 +64,7 @@ begin
       step='running',
       attempts=attempts+1,
       lease_until=now_at+pg_catalog.make_interval(secs=>p_lease_seconds),
+      lease_token=pg_catalog.gen_random_uuid(),
       updated_at=now_at
   where id=claimed_id and user_id=p_user_id
   returning *;
@@ -70,6 +74,7 @@ $$;
 create or replace function public.ksi_heartbeat_stinger_task(
   p_task_id uuid,
   p_user_id uuid,
+  p_lease_token uuid,
   p_lease_seconds integer default 120
 )
 returns timestamptz
@@ -78,7 +83,7 @@ set search_path=''
 as $$
 declare new_lease timestamptz;
 begin
-  if p_task_id is null or p_user_id is null or p_lease_seconds is null or p_lease_seconds < 15 or p_lease_seconds > 900 then
+  if p_task_id is null or p_user_id is null or p_lease_token is null or p_lease_seconds is null or p_lease_seconds < 15 or p_lease_seconds > 900 then
     raise exception 'Invalid STINGER heartbeat parameters';
   end if;
 
@@ -87,6 +92,7 @@ begin
       updated_at=pg_catalog.now()
   where id=p_task_id and user_id=p_user_id
     and state='running' and lease_until>pg_catalog.now()
+    and lease_token=p_lease_token
   returning lease_until into new_lease;
 
   if new_lease is null then raise exception 'STINGER task lease is not active'; end if;
@@ -97,6 +103,7 @@ $$;
 create or replace function public.ksi_checkpoint_stinger_task(
   p_task_id uuid,
   p_user_id uuid,
+  p_lease_token uuid,
   p_step text,
   p_checkpoint jsonb,
   p_lease_seconds integer default 120
@@ -107,7 +114,7 @@ set search_path=''
 as $$
 declare new_lease timestamptz;
 begin
-  if p_task_id is null or p_user_id is null
+  if p_task_id is null or p_user_id is null or p_lease_token is null
     or p_step is null or p_step !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$'
     or p_checkpoint is null or pg_catalog.jsonb_typeof(p_checkpoint)<>'object'
     or pg_catalog.pg_column_size(p_checkpoint)>32768
@@ -124,6 +131,7 @@ begin
       updated_at=pg_catalog.now()
   where id=p_task_id and user_id=p_user_id
     and state='running' and lease_until>pg_catalog.now()
+    and lease_token=p_lease_token
   returning lease_until into new_lease;
 
   if new_lease is null then raise exception 'STINGER task lease is not active'; end if;
@@ -134,6 +142,7 @@ $$;
 create or replace function public.ksi_finalize_stinger_task(
   p_task_id uuid,
   p_user_id uuid,
+  p_lease_token uuid,
   p_state text,
   p_step text,
   p_evidence jsonb,
@@ -145,7 +154,7 @@ set search_path=''
 as $$
 declare changed_id uuid;
 begin
-  if p_task_id is null or p_user_id is null
+  if p_task_id is null or p_user_id is null or p_lease_token is null
     or p_state not in ('completed','failed','retry_wait','checkpointed','cancelled')
     or p_step is null or p_step !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$'
     or p_evidence is null or pg_catalog.jsonb_typeof(p_evidence)<>'object'
@@ -161,12 +170,14 @@ begin
       step=p_step,
       evidence=p_evidence,
       lease_until=null,
+      lease_token=null,
       available_at=case when p_state='retry_wait'
         then pg_catalog.now()+pg_catalog.make_interval(secs=>p_retry_delay_seconds)
         else available_at end,
       updated_at=pg_catalog.now()
   where id=p_task_id and user_id=p_user_id
     and state='running' and lease_until>pg_catalog.now()
+    and lease_token=p_lease_token
   returning id into changed_id;
 
   if changed_id is null then return false; end if;
@@ -175,19 +186,19 @@ end;
 $$;
 
 revoke all on function public.ksi_claim_stinger_task(uuid,integer) from public,anon,authenticated;
-revoke all on function public.ksi_heartbeat_stinger_task(uuid,uuid,integer) from public,anon,authenticated;
-revoke all on function public.ksi_checkpoint_stinger_task(uuid,uuid,text,jsonb,integer) from public,anon,authenticated;
-revoke all on function public.ksi_finalize_stinger_task(uuid,uuid,text,text,jsonb,integer) from public,anon,authenticated;
+revoke all on function public.ksi_heartbeat_stinger_task(uuid,uuid,uuid,integer) from public,anon,authenticated;
+revoke all on function public.ksi_checkpoint_stinger_task(uuid,uuid,uuid,text,jsonb,integer) from public,anon,authenticated;
+revoke all on function public.ksi_finalize_stinger_task(uuid,uuid,uuid,text,text,jsonb,integer) from public,anon,authenticated;
 grant execute on function public.ksi_claim_stinger_task(uuid,integer) to service_role;
-grant execute on function public.ksi_heartbeat_stinger_task(uuid,uuid,integer) to service_role;
-grant execute on function public.ksi_checkpoint_stinger_task(uuid,uuid,text,jsonb,integer) to service_role;
-grant execute on function public.ksi_finalize_stinger_task(uuid,uuid,text,text,jsonb,integer) to service_role;
+grant execute on function public.ksi_heartbeat_stinger_task(uuid,uuid,uuid,integer) to service_role;
+grant execute on function public.ksi_checkpoint_stinger_task(uuid,uuid,uuid,text,jsonb,integer) to service_role;
+grant execute on function public.ksi_finalize_stinger_task(uuid,uuid,uuid,text,text,jsonb,integer) to service_role;
 
 comment on function public.ksi_claim_stinger_task(uuid,integer) is
   'Atomically claims queued/retryable tasks; expired running tasks are marked uncertain and never replayed automatically.';
-comment on function public.ksi_heartbeat_stinger_task(uuid,uuid,integer) is
+comment on function public.ksi_heartbeat_stinger_task(uuid,uuid,uuid,integer) is
   'Renews an active STINGER task lease; expired leases cannot be revived.';
-comment on function public.ksi_checkpoint_stinger_task(uuid,uuid,text,jsonb,integer) is
+comment on function public.ksi_checkpoint_stinger_task(uuid,uuid,uuid,text,jsonb,integer) is
   'Stores a bounded, credential-free checkpoint only while the caller holds an active task lease.';
-comment on function public.ksi_finalize_stinger_task(uuid,uuid,text,text,jsonb,integer) is
+comment on function public.ksi_finalize_stinger_task(uuid,uuid,uuid,text,text,jsonb,integer) is
   'Finalizes an active STINGER task lease with bounded evidence and an explicit terminal/retry state.';
