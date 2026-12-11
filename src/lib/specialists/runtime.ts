@@ -90,6 +90,12 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
 };
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
+const OPERATION_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const ALLOWED_PERMISSIONS = new Set<SpecialistPermission>([
+  "project:read", "project:write", "tests:run", "network:read", "network:write",
+  "assets:write", "security:inspect", "finance:read", "finance:write",
+  "database:read", "database:write", "repository:read", "repository:write",
+]);
 const monotonicNow = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 function createEvent(
@@ -167,13 +173,36 @@ export async function invokeSpecialistThroughRuntime(
     return { ok: false, error: "A valid requestId (8–128 safe characters) is required.", event, telemetryDelivered };
   }
 
+  if (typeof request.component !== "string" || typeof request.operation !== "string"
+    || !OPERATION_PATTERN.test(request.operation)
+    || !Array.isArray(request.grantedPermissions)
+    || request.grantedPermissions.length > ALLOWED_PERMISSIONS.size
+    || !request.grantedPermissions.every((permission) =>
+      typeof permission === "string" && ALLOWED_PERMISSIONS.has(permission as SpecialistPermission))
+    || new Set(request.grantedPermissions).size !== request.grantedPermissions.length) {
+    const event: SpecialistRuntimeEvent = Object.freeze({
+      requestId: request.requestId,
+      component: "ksi",
+      operation: "request-validation",
+      outcome: "rejected",
+      occurredAt: timestamp(),
+      durationMs: Math.max(0, Math.round((options.now ?? monotonicNow)() - started)),
+      errorCode: "invalid_runtime_request",
+    });
+    const telemetryDelivered = await deliverEvent(event);
+    return { ok: false, error: "The specialist request contains malformed component, operation, or permission data.", event, telemetryDelivered };
+  }
+
   const descriptor = getSpecialist(request.component);
   if (!descriptor) return await finish("rejected", "Unknown specialist.", "unknown_component");
   if (descriptor.status === "development-only") {
     return await finish("rejected", `${request.component.toUpperCase()} remains development-only.`, "component_disabled");
   }
 
-  const permissions = OPERATION_PERMISSIONS[request.component]?.[request.operation];
+  const operationMap = OPERATION_PERMISSIONS[request.component];
+  const permissions = operationMap && Object.prototype.hasOwnProperty.call(operationMap, request.operation)
+    ? operationMap[request.operation]
+    : undefined;
   if (!permissions) return await finish("rejected", "Operation is not registered in the central runtime.", "unknown_operation");
 
   const granted = new Set(request.grantedPermissions);
