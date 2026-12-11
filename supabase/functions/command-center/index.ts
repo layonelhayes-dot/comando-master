@@ -787,8 +787,12 @@ async function writeIntegrationVaultObject(userId:string, projectKey:string, val
   if (!response.ok) throw new Error(`Não foi possível persistir a integração no cofre privado (${response.status}): ${(await response.text()).slice(0,300)}`);
 }
 
-async function saveIntegration(userId: string, projectValue: unknown, provider: unknown, rawCredentials: unknown) {
-  const project = await validateIntegrationProject(projectValue);
+async function saveIntegration(userId: string, projectValue: unknown, provider: unknown, rawCredentials: unknown, scopeValue: unknown = "project") {
+  if (scopeValue !== "ksi" && scopeValue !== "project") throw new Error("Escopo de credenciais inválido.");
+  const scope = scopeValue as "ksi" | "project";
+  const project = scope === "project" ? await validateIntegrationProject(projectValue) : { key: "global", display: "KSI" };
+  if (scope === "ksi" && provider === "supabase") throw new Error("A conexão Supabase é específica de cada projeto. Configure-a no painel do repositório.");
+
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
@@ -810,11 +814,13 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await integrationVaultKey();
     const encrypted = await crypto.subtle.encrypt({ name:"AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify({ apiKey })));
-    await writeIntegrationVaultObject(userId, "global", {
+    await writeIntegrationVaultObject(userId, project.key, {
       version:1, provider, encrypted_payload:encodeBase64(new Uint8Array(encrypted)), encryption_iv:encodeBase64(iv),
-      metadata:{ projectName:"Conta do usuário", scope:"user", keyType:"api", provider }, updated_at:new Date().toISOString(),
+      metadata:{ projectName:project.display, scope, keyType:"api", provider }, updated_at:new Date().toISOString(),
     });
-    return { success:true, provider, project:"Conta do usuário", stored:["chave de API"], note:"Chave criptografada com AES-GCM no cofre privado e vinculada à sua conta. Ela poderá ser usada nos diferentes projetos sem precisar ser cadastrada novamente; o valor não foi enviado ao modelo nem incluído no histórico." };
+    return { success:true, provider, project:project.display, scope, stored:["chave de API"], note:scope === "ksi"
+      ? "Chave criptografada com AES-GCM no cofre privado e vinculada exclusivamente ao núcleo KSI. Não é herdada nem compartilhada com projetos."
+      : "Chave criptografada com AES-GCM no cofre privado e vinculada exclusivamente a este repositório." };
   }
   if (provider !== "supabase") throw new Error("Provedor não suportado.");
   const input = rawCredentials as Record<string, unknown>;
@@ -860,7 +866,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
 
 async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
-  const item = await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
+  const item = await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
   const key = await integrationVaultKey();
   const iv = Uint8Array.from(decodeBase64(item.encryption_iv)).buffer;
@@ -1169,12 +1175,14 @@ async function configureExternalPlatformIntegration(
   };
 }
 
-async function listIntegrations(userId: string, projectValue: unknown) {
-  const project = await validateIntegrationProject(projectValue);
+async function listIntegrations(userId: string, projectValue: unknown, scopeValue: unknown = "project") {
+  if (scopeValue !== "ksi" && scopeValue !== "project") throw new Error("Escopo de credenciais inválido.");
+  const scope = scopeValue as "ksi" | "project";
+  const project = scope === "project" ? await validateIntegrationProject(projectValue) : { key: "global", display: "KSI" };
   const providers:Array<"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","nvidia-nemotron","github","tavily","vercel","render","browserless"];
   const items = await Promise.all(providers.map(async provider => {
-    if (provider === "supabase") return readIntegrationVaultObject(userId, project.key, provider);
-    return await readIntegrationVaultObject(userId, "global", provider) ?? await readIntegrationVaultObject(userId, project.key, provider);
+    if (scope === "ksi" && provider === "supabase") return null;
+    return readIntegrationVaultObject(userId, project.key, provider);
   }));
   const serverProviders = new Set<string>([
     ...(Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
@@ -1186,7 +1194,7 @@ async function listIntegrations(userId: string, projectValue: unknown) {
   ]);
   return {
     integrations: items.flatMap((item,index) => item ? [{
-      provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display,
+      provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display, scope,
       configured:true, updatedAt:item.updated_at,
       fields:providers[index] === "supabase"
         ? ["URL",...(item.metadata.hasPublishableKey?["chave pública"]:[]),...(item.metadata.hasSecretKey?["chave secreta"]:[]),...(item.metadata.hasManagementToken?["token de gerenciamento"]:[])]
@@ -1325,7 +1333,7 @@ Deno.serve(async (req) => {
       return json({ tasks: tasks ?? [] });
     }
     if (action === "integration-save") {
-      return json(await saveIntegration(user.id, body.project, body.provider, body.credentials));
+      return json(await saveIntegration(user.id, body.project, body.provider, body.credentials, body.scope));
     }
     if (action === "integration-configure-platform") {
       return json(await configureExternalPlatformIntegration(user.id, body.project, body.platform, body.targetId));
@@ -1334,7 +1342,7 @@ Deno.serve(async (req) => {
       return json(await configureSupabaseIntegration(user.id, body.project));
     }
     if (action === "integration-list") {
-      return json(await listIntegrations(user.id, body.project));
+      return json(await listIntegrations(user.id, body.project, body.scope));
     }
     if (action === "integration-test") {
       return json(await testIntegration(user.id, body.project));
