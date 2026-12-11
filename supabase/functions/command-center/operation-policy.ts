@@ -74,8 +74,8 @@ export function hasCriticalConfirmation(action: string, confirmedCritical: unkno
   return !requiresCriticalConfirmation(action) || confirmedCritical === true;
 }
 
-export async function createOperationRequestDigest(project: string, branch: string, request: string, context = ""): Promise<string> {
-  const payload = JSON.stringify([project, branch, request, context]);
+export async function createOperationRequestDigest(project: string, branch: string, request: string, context = "", headSha = ""): Promise<string> {
+  const payload = JSON.stringify([project, branch, request, context, headSha]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }

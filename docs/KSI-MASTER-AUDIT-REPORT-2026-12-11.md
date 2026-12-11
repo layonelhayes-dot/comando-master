@@ -364,3 +364,15 @@ Não são pendências do proprietário: correções internas, testes automatizad
 - Adicionado teste de regressão estático que impede chamadas de mutação (`insert/update/upsert/delete/rpc`) dentro do bloco `task-history`.
 - Arquivos: `supabase/functions/command-center/index.ts` e `src/test/stinger-task-orchestration.test.ts`.
 - Status: implementado na branch `ksi/stinger-history-readonly-2026-12-11`; aguardando CI. Nenhum deploy.
+
+
+## Execução incremental — aprovação STINGER vinculada ao SHA
+
+- O digest de aprovação de execução agora inclui o SHA do commit da branch, além de projeto, branch, pedido e contexto.
+- A emissão da aprovação resolve a branch efetiva (ou default branch) e registra o digest vinculado à revisão atual.
+- A execução resolve novamente a revisão antes de consumir a aprovação. Se o SHA mudou, a aprovação não corresponde e a execução é bloqueada.
+- A função de execução recebe o SHA aprovado e confere novamente antes de iniciar leitura/análise e antes das guardas de publicação existentes.
+- O checkpoint da tarefa registra a branch e o SHA aprovado para rastreabilidade.
+- Não exige migration nova: utiliza o campo request_digest já existente.
+- Teste unitário adicional cobre a mudança de digest quando o SHA é diferente.
+- Status: implementado na branch `ksi/stinger-approval-head-sha-2026-12-11`; aguardando CI. Nenhum deploy.

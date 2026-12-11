@@ -44,6 +44,9 @@ describe("STINGER critical operation policy", () => {
     await expect(createOperationRequestDigest("owner/repo", "main", "add a settings page", "selected source files")).resolves.not.toBe(digest);
     await expect(createOperationRequestDigest("owner/repo", "feature/work", "delete settings", "selected source files")).resolves.not.toBe(digest);
     await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "different source files")).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files", "sha-one")).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files", "sha-one"))
+      .resolves.not.toBe(await createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files", "sha-two"));
   });
 
   it("requires confirmation for every currently registered mutating integration and deployment action", () => {
