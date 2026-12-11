@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateRetryDelay, canInvokeIntegration, validateIntegrationEndpoint, validateIntegrationRedirectChain, validateResolvedIntegrationAddresses } from "../lib/specialists/ks-n";
+import { calculateRetryDelay, canInvokeIntegration, validateIntegrationEndpoint, validateIntegrationRedirectChain, validatePinnedIntegrationTarget, validateResolvedIntegrationAddresses } from "../lib/specialists/ks-n";
 
 describe("KS-N", () => {
   it("accepts secure public endpoints and rejects unsafe URL schemes and credentials", () => {
