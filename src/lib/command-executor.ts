@@ -211,6 +211,8 @@ export type StingerTaskHistoryItem = {
   max_attempts: number;
   created_at: string;
   updated_at: string;
+  lease_until: string | null;
+  leaseExpired: boolean;
   checkpoint: unknown;
   evidence: unknown;
 };
