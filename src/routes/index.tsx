@@ -6,6 +6,7 @@ import { analyzeProjectIdea, executeProjectChanges, requestStingerOperationAppro
 import type { StingerOperation } from "@/lib/stinger-operation-state";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.svg";
+import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, testProjectSupabaseIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
@@ -955,7 +956,7 @@ export function KsiApp() {
             <button className="attach-button" type="button" title="Abrir menu de anexos" aria-label="Abrir menu de anexos" aria-expanded={attachMenuOpen} onClick={() => setAttachMenuOpen(value => !value)}><Plus size={34}/></button>
             {attachMenuOpen && <div className="floating-menu attach-menu" role="menu" aria-label="Anexos e ferramentas">
               <button type="button" role="menuitem" onClick={() => { setAttachMenuOpen(false); fileInputRef.current?.click(); }}><Folder size={16}/><span>Arquivos</span></button>
-              <button type="button" role="menuitem" onClick={() => { setAttachMenuOpen(false); setDiabloActive(true); setDraft(value => value || ""); }}><img src="/branding/diablo-mask-silver.svg" alt="" className="diablo-menu-mask"/><span>DIABLO</span><small>ChatGPT</small></button>
+              <button type="button" role="menuitem" onClick={() => { setAttachMenuOpen(false); setDiabloActive(true); setDraft(value => value || ""); }}><img src={diabloMask} alt="" className="diablo-menu-mask"/><span>DIABLO</span><small>ChatGPT</small></button>
             </div>}
             <input ref={fileInputRef} type="file" multiple hidden accept=".json,.sql,.ts,.tsx,.js,.jsx,.py,.txt,.md,.csv,.xml,.html,.yml,.yaml,.toml,.png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.zip" onChange={(e) => { const files = Array.from(e.target.files || []); setAttachedFiles(files); setAttachments(files.map(f => f.name)); e.currentTarget.value = ""; }}/>
           </div>
