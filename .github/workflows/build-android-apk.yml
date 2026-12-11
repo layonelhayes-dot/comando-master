@@ -240,7 +240,7 @@ jobs:
           fitted = artwork.copy()
           fitted.thumbnail((288, 288), Image.Resampling.LANCZOS)
           foreground.alpha_composite(fitted, ((432 - fitted.width) // 2, (432 - fitted.height) // 2))
-          foreground.save(drawable / "ic_launcher_foreground.png", optimize=True)
+          foreground.save(drawable / "ksi_launcher_foreground.png", optimize=True)
 
           # Capacitor's generated drawable-anydpi vector would override the PNG
           # by Android resource precedence and show its stock blue mark.
@@ -314,11 +314,20 @@ jobs:
           from pathlib import Path
 
           res = Path("android-wrapper/android/app/src/main/res")
-          foreground = res / "drawable" / "ic_launcher_foreground.png"
+          foreground = res / "drawable" / "ksi_launcher_foreground.png"
           if not foreground.is_file():
               raise SystemExit("Foreground transparente da logo KSI não foi gerado.")
-          shadow = res / "drawable-anydpi-v24" / "ic_launcher_foreground.xml"
-          shadow.unlink(missing_ok=True)
+          # Override the Capacitor dependency's same-named vector at app priority.
+          # The wrapper references a uniquely named PNG so Android resource merging
+          # cannot silently select the stock Capacitor artwork.
+          anydpi = res / "drawable-anydpi-v24"
+          anydpi.mkdir(parents=True, exist_ok=True)
+          foreground_xml = anydpi / "ic_launcher_foreground.xml"
+          foreground_xml.write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+              android:src="@drawable/ksi_launcher_foreground"
+              android:gravity="center" />
+          ''')
           adaptive = res / "mipmap-anydpi-v26"
           adaptive.mkdir(parents=True, exist_ok=True)
           icon_xml = '''<?xml version="1.0" encoding="utf-8"?>
@@ -329,9 +338,9 @@ jobs:
           '''
           (adaptive / "ic_launcher.xml").write_text(icon_xml)
           (adaptive / "ic_launcher_round.xml").write_text(icon_xml)
-          if shadow.exists():
-              raise SystemExit("Vetor padrão do Capacitor continua sobrescrevendo a logo KSI.")
-          print("Ícone adaptativo KSI reaplicado depois do Capacitor sync.")
+          if "@drawable/ksi_launcher_foreground" not in foreground_xml.read_text():
+              raise SystemExit("O override adaptativo não aponta para a logo KSI.")
+          print("Ícone adaptativo KSI reaplicado após o Capacitor sync, sobrepondo o vetor padrão.")
           PY
 
       - name: Build debug APK
