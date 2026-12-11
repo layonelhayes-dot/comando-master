@@ -1,5 +1,3 @@
-import { validateTestCase } from "./ks-bt";
-
 export type RunnerPlatform = "node" | "android-gradle" | "python" | "go" | "rust";
 export type RunnerPhase = "install" | "test" | "build";
 export type RunnerCommand = Readonly<{
@@ -67,25 +65,25 @@ export function createIsolatedRunnerPlan(input: {
     platform = "node";
     if (paths.has("package-lock.json")) {
       commands = [
-        { phase: "install", executable: "npm", args: ["ci", "--ignore-scripts=false", "--no-audit", "--no-fund"] },
+        { phase: "install", executable: "npm", args: ["ci", "--ignore-scripts", "--no-audit", "--no-fund"] },
         { phase: "test", executable: "npm", args: ["test"] },
         { phase: "build", executable: "npm", args: ["run", "build", "--if-present"] },
       ];
     } else if (paths.has("pnpm-lock.yaml")) {
       commands = [
-        { phase: "install", executable: "pnpm", args: ["install", "--frozen-lockfile"] },
+        { phase: "install", executable: "pnpm", args: ["install", "--frozen-lockfile", "--ignore-scripts"] },
         { phase: "test", executable: "pnpm", args: ["test"] },
         { phase: "build", executable: "pnpm", args: ["run", "build", "--if-present"] },
       ];
     } else if (paths.has("yarn.lock")) {
       commands = [
-        { phase: "install", executable: "yarn", args: ["install", "--immutable"] },
+        { phase: "install", executable: "yarn", args: ["install", "--immutable", "--mode=skip-builds"] },
         { phase: "test", executable: "yarn", args: ["test"] },
         { phase: "build", executable: "yarn", args: ["run", "build"] },
       ];
     } else if (paths.has("bun.lock") || paths.has("bun.lockb")) {
       commands = [
-        { phase: "install", executable: "bun", args: ["install", "--frozen-lockfile"] },
+        { phase: "install", executable: "bun", args: ["install", "--frozen-lockfile", "--ignore-scripts"] },
         { phase: "test", executable: "bun", args: ["test"] },
         { phase: "build", executable: "bun", args: ["run", "build"] },
       ];
@@ -192,7 +190,11 @@ export function validateIsolatedRunnerResult(value: unknown, expected: {
     || !result.evidenceRefs.every(ref => typeof ref === "string" && ref.length > 0 && ref.length <= 512)) {
     errors.push("Runner evidence references are invalid or exceed the 100-item limit.");
   }
-  if (result.status === "passed" && (failed !== 0 || testCount !== passed + skipped)) {
+  if (result.status === "passed" && (
+    typeof failed !== "number" || typeof testCount !== "number"
+    || typeof passed !== "number" || typeof skipped !== "number"
+    || failed !== 0 || testCount !== passed + skipped
+  )) {
     errors.push("A passed runner result must account for every test and contain no failures.");
   }
   return errors;
