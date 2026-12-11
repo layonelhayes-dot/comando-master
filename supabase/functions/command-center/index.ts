@@ -1850,7 +1850,8 @@ Deno.serve(async (req) => {
         .eq("user_id", user.id)
         .eq("action", "execute")
         .eq("project", project)
-        .eq("branch", branch)
+        .eq("branch", effectiveBranch)
+        .eq("head_sha", expectedHeadSha)
         .eq("request_digest", requestDigest)
         .gt("expires_at", now)
         .is("consumed_at", null)
@@ -1879,7 +1880,8 @@ Deno.serve(async (req) => {
             stage: "execution-started",
             approvalId,
             requestDigest,
-            branch,
+            branch: effectiveBranch,
+            headSha: expectedHeadSha,
             startedAt: taskStartedAt,
           },
           evidence: { approvalConsumedAt: taskStartedAt },
@@ -1913,7 +1915,8 @@ Deno.serve(async (req) => {
               stage: "completed",
               approvalId,
               requestDigest,
-              branch,
+              branch: effectiveBranch,
+              headSha: expectedHeadSha,
               completedAt,
             },
             evidence: {
@@ -1943,7 +1946,8 @@ Deno.serve(async (req) => {
               stage: "failed",
               approvalId,
               requestDigest,
-              branch,
+              branch: effectiveBranch,
+              headSha: expectedHeadSha,
               failedAt,
             },
             evidence: { failureCode: "stinger_execution_failed", failedAt },
