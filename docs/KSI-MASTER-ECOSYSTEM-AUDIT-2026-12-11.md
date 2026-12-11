@@ -173,14 +173,14 @@ No head `0756dedc...`:
 - **P2-02 — Cofre Supabase por projeto:** permitir configuração controlada no painel do projeto, mantendo credenciais administrativas fora do chat/modelo.
 - **P2-03 — Infraestrutura do worker:** escolher fila na tabela existente com `FOR UPDATE SKIP LOCKED` ou instalar `pg_cron`/`pg_net` em migration; não depender de `pgmq` sem necessidade. Agendamento e extensão em produção exigem aprovação/deploy.
 - **P2-04 — KS-BT runner:** executar testes em ambiente isolado com evidências reproduzíveis.
-- **P2-04 — KS-S:** SAST/DAST, SBOM, alertas e resposta.
-- **P2-05 — KS-V:** backups versionados, assinados e restauração ensaiada.
-- **P2-06 — KS-I:** telemetria persistente e dashboard.
-- **P2-07 — KS-N:** adapters reais, webhooks e observabilidade.
-- **P2-08 — KS-T:** pesquisa com fontes verificáveis e validade temporal.
-- **P2-09 — KS-Ts:** persistência e relatórios financeiros.
-- **P2-10 — Documentação:** reconciliar docs de 09/12 com o estado de 11/12; há texto de lockfiles e estado de componentes que não reflete a árvore atual.
-- **P2-11 — Auth hardening:** leaked-password protection está desabilitado no plano Free; a documentação Supabase o disponibiliza a partir do Pro. Manter como hardening pendente, sem upgrade/billing automático.
+- **P2-05 — KS-S:** SAST/DAST, SBOM, alertas e resposta.
+- **P2-06 — KS-V:** backups versionados, assinados e restauração ensaiada.
+- **P2-07 — KS-I:** telemetria persistente e dashboard.
+- **P2-08 — KS-N:** adapters reais, webhooks e observabilidade.
+- **P2-09 — KS-T:** pesquisa com fontes verificáveis e validade temporal.
+- **P2-10 — KS-Ts:** persistência e relatórios financeiros.
+- **P2-11 — Documentação:** reconciliar docs de 09/12 com o estado de 11/12; há texto de lockfiles e estado de componentes que não reflete a árvore atual.
+- **P2-12 — Auth hardening:** leaked-password protection está desabilitado no plano Free; a documentação Supabase o disponibiliza a partir do Pro. Manter como hardening pendente, sem upgrade/billing automático.
 
 ### P3 — média
 - **P3-00 — KS-C Builder:** migrar o dispatch do workflow nativo da branch histórica para uma referência versionada/selecionável, depois que a sequência de PRs for consolidada; hoje o template Kotlin é idêntico, mas o YAML do workflow diverge.
