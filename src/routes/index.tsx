@@ -1075,7 +1075,8 @@ export function KsiApp() {
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
         <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
           <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
-          <p className="settings-copy">Gerencie as conexões da KSI. Envie uma chave no chat do STINGER para cadastrá-la com criptografia. Segredos nunca aparecem nesta tela.</p>
+          <p className="settings-copy">Gerencie ferramentas e provedores externos conectados à KSI. Os componentes nativos do ecossistema (KS-3D, KS-Ts, KS-F, KS-S, KS-V, KS-I, KS-N, KS-DB, KS-BT e KS-T) são módulos próprios da KSI, não plugins, e permanecem organizados no menu principal.</p>
+          <p className="settings-copy">Envie uma chave no chat do STINGER para cadastrá-la com criptografia. Segredos nunca aparecem nesta tela.</p>
           <div className="connection-row"><span><span className="online-dot"/> Integrações do projeto · {project}</span><span className="connection-status">{integrationStatusBusy ? "Consultando cofre..." : projectIntegrations.length ? "Credenciais protegidas" : "Nenhuma integração cadastrada"}</span></div>
           {integrationStatusError && <p className="settings-copy">{integrationStatusError}</p>}
           <div className="settings-section-heading"><strong>PLUGINS E INTEGRAÇÕES EXTERNAS</strong><span>Estado das conexões</span></div>
@@ -1345,6 +1346,56 @@ export function KsiApp() {
 .composer:focus-within .mode-picker{flex:0 0 100%!important;display:flex!important;justify-content:flex-end!important}
 }
 @media(max-width:380px){.ksi-header-logo{width:42px!important;height:42px!important;flex-basis:42px!important}.brand-wordmark{font-size:24px!important}.brand-subtitle{font-size:6px!important}}
+
+        /* KSI UI correction pass — fixed project/chat separation and stable mobile composer */
+        .project-selector-bar{position:absolute!important;top:88px!important;left:12px!important;right:12px!important;z-index:34!important;display:flex!important;justify-content:center!important;pointer-events:none!important}
+        .project-selector-bar>.relative{pointer-events:auto!important}
+        .project-selector-bar .project-pill{width:min(320px,76vw)!important;min-width:0!important;height:46px!important;justify-content:center!important;gap:14px!important}
+        .project-selector-bar .project-menu{z-index:90!important}
+        .chat-layer{top:150px!important;bottom:178px!important}
+        .command-dock{z-index:45!important}
+        .ksi-sidebar{width:min(420px,92vw)!important;padding:20px 16px 26px!important}
+        .ksi-sidebar-status{font-size:12px!important;letter-spacing:1.6px!important;padding:16px 9px!important}
+        .ksi-sidebar-nav,.ksi-sidebar-tools{gap:7px!important}
+        .ksi-sidebar-nav button,.ksi-sidebar-tools button{gap:14px!important;padding:13px 11px!important;min-height:48px!important}
+        .ksi-sidebar-nav button>svg,.ksi-sidebar-tools button>svg{width:22px!important;height:22px!important}
+        .ksi-sidebar-nav button strong{font-size:15px!important;line-height:1.25!important}
+        .ksi-sidebar-nav button small{font-size:13px!important;line-height:1.35!important}
+        .ksi-sidebar-tools button{font-size:14px!important}
+        .settings-copy{font-size:13px!important;line-height:1.55!important}
+        .settings-section-heading strong{font-size:12px!important}
+        .ksi-header-logo{background:transparent!important;object-fit:contain!important}
+        @media(max-width:700px){
+          .project-selector-bar{top:76px!important;left:10px!important;right:10px!important}
+          .project-selector-bar .project-pill{width:min(320px,78vw)!important;height:44px!important}
+          .chat-layer{top:132px!important;bottom:166px!important}
+          .command-dock{left:12px!important;right:12px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important}
+          .composer{display:grid!important;grid-template-columns:42px minmax(0,1fr) 40px 44px 138px!important;grid-template-areas:"attach text mic send mode"!important;grid-template-rows:44px!important;align-items:center!important;gap:5px!important;height:62px!important;min-height:62px!important;max-height:62px!important;flex-wrap:nowrap!important;padding:6px 7px!important;overflow:visible!important}
+          .attach-control{grid-area:attach!important}
+          .composer textarea{grid-area:text!important;min-width:0!important;width:100%!important;min-height:38px!important;max-height:44px!important}
+          .mic-button{grid-area:mic!important;justify-self:center!important;width:40px!important;height:40px!important}
+          .send-button{grid-area:send!important;justify-self:center!important;width:44px!important;height:44px!important}
+          .mode-picker{grid-area:mode!important;display:block!important;width:138px!important;min-width:138px!important;max-width:138px!important;height:38px!important;justify-self:end!important;flex:none!important;padding:0!important;margin:0!important;overflow:visible!important}
+          .mode-pill,.composer:has(textarea:focus) .mode-pill{display:flex!important;width:138px!important;min-width:138px!important;max-width:138px!important;height:38px!important;min-height:38px!important;max-height:38px!important;padding:0 10px!important;white-space:nowrap!important;flex:none!important}
+          /* Only textarea focus (keyboard), not any composer button, triggers the second row. */
+          .composer:has(textarea:focus){grid-template-columns:42px minmax(0,1fr) 40px 44px!important;grid-template-areas:"attach text mic send" ". . mode mode"!important;grid-template-rows:44px 38px!important;height:104px!important;min-height:104px!important;max-height:104px!important;align-content:center!important}
+          .composer:has(textarea:focus) .mode-picker{grid-area:auto!important;grid-column:2 / 5!important;grid-row:2!important;justify-self:end!important;width:138px!important;min-width:138px!important;max-width:138px!important;height:38px!important;min-height:38px!important;max-height:38px!important}
+          .composer:has(textarea:focus) .mode-pill{width:138px!important;min-width:138px!important;max-width:138px!important;height:38px!important;min-height:38px!important;max-height:38px!important}
+          .mode-menu{bottom:43px!important;right:0!important}
+          .ksi-sidebar{width:min(420px,94vw)!important;padding:18px 14px 24px!important}
+          .ksi-sidebar-nav button,.ksi-sidebar-tools button{min-height:52px!important;padding:13px 10px!important}
+          .ksi-sidebar-nav button strong{font-size:15px!important}
+          .ksi-sidebar-nav button small{font-size:13px!important}
+        }
+        @media(max-width:380px){
+          .composer{grid-template-columns:38px minmax(0,1fr) 36px 40px 132px!important}
+          .composer:has(textarea:focus){grid-template-columns:38px minmax(0,1fr) 36px 40px!important}
+          .mode-picker,.composer:has(textarea:focus) .mode-picker{width:132px!important;min-width:132px!important;max-width:132px!important}
+          .mode-pill,.composer:has(textarea:focus) .mode-pill{width:132px!important;min-width:132px!important;max-width:132px!important}
+          .mic-button{width:36px!important;height:38px!important}
+          .send-button{width:40px!important;height:40px!important}
+        }
+
       `}</style>
       <KsiSharedChat openRequest={sharedChatOpenRequest} />
     </main>
