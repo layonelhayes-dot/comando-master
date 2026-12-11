@@ -252,3 +252,38 @@ A linha de base cobre o repositório central e evidências disponíveis no Supab
 - O modal de credenciais agora apresenta ação **REVOGAR**, exige confirmação explícita e atualiza a lista após a remoção.
 - Adicionado teste explícito de que `credential-revoke` exige confirmação do owner.
 - Esta implementação está somente na branch/PR #46. Nenhuma credencial real foi removida. A validação completa do código atualizado ainda está pendente.
+
+
+## 12. Registro de decisões e propostas anteriores
+
+### Decisões oficiais preservadas
+- **Identidade:** KSI significa **Kinetic Solutions Interface** e representa o ecossistema completo; STINGER é o executor central.
+- **Responsabilidades:** KS-C cuida do empacotamento nativo; KS-BT de testes/validação; KS-3D de recursos tridimensionais; KS-T de pesquisa tecnológica; KS-S de segurança; KS-V de propriedade intelectual e recuperação; KS-I de inteligência; KS-N de integrações; KS-Ts de finanças; KS-F de repositórios/versionamento; KS-DB de dados.
+- **Aprovação externa:** tecnologias avaliadas pelo KS-T não são incorporadas sem aprovação do usuário; depois da aprovação, o STINGER pode executar.
+- **Segurança operacional:** KSI é de uso pessoal; não exigir autorização por e-mail como substituto do owner gate server-side.
+- **Cofres:** credenciais KSI são isoladas das credenciais de cada projeto. Plugins são catálogo de ferramentas, não cofre. Credenciais recebidas pelo chat do STINGER pertencem ao repositório ativo.
+- **Ativação controlada:** KS-DB e KS-F permanecem development-only até existirem drivers/adapters isolados, aprovação, backup/rollback e autorização específica.
+- **Entrega nativa:** objetivo é APK nativo instalado em hardware, não apenas atalho/web preview. Builds debug e artefatos unsigned não equivalem a distribuição pronta.
+- **Custo:** priorizar ferramentas gratuitas/open source; não contratar serviços, alterar planos ou gerar custos sem aprovação.
+- **Preservação:** branches e PRs isoladas; sem merge, deploy, publicação, exclusão ou alterações externas sensíveis sem autorização.
+
+### Decisões de interface aprovadas a preservar
+- Linguagem visual industrial/mecânica, inspirada na KSI de *Transformers: A Era da Extinção* e no Stinger.
+- Paleta aprovada para testes: preto/grafite, aço/prata fosco e vermelho; verde neon não é obrigatório nem dominante.
+- Logo original sem fundo branco, integrada ao fundo; não redesenhar a marca nem o símbolo DIABLO aprovado.
+- Menu retrátil compacto; controles de conversa, sino, visibilidade e configurações dentro do menu.
+- Seletor de repositório acima das mensagens e separado do chat; conversas separadas por projeto.
+- Modos dentro do compositor; não alterar o símbolo DIABLO nem fazer redesenho amplo durante correções funcionais.
+
+### Propostas aprovadas ou em andamento, ainda não comprovadas como concluídas
+- Execução independente do STINGER com fila persistente, worker, recuperação e checkpoints: a tabela e função SQL de claim atômico existem, mas o worker operacional ainda não foi localizado.
+- Integração nativa Android/Windows e persistência local: há código e CI, mas falta validação física.
+- Cofres separados KSI/projeto: implementados nas PRs #45/#46; revogação adicionada na PR #46, aguardando validação.
+- Consolidação dos 13 componentes: contratos e testes existem, mas os níveis operacionais variam; não presumir que todos sejam agentes autônomos.
+- Roadmap: consolidar KSI/STINGER/KS-C, depois KS-BT, KS-T e KS-3D; KS-DB/KS-F permanecem posteriores, respeitando dependências.
+
+### Propostas futuras, ainda não aprovadas para incorporação
+- Pesquisa externa contínua com coleta automática de fontes.
+- Pipeline multimídia completo e recursos 3D avançados.
+- Telemetria estratégica e previsões financeiras avançadas.
+- Novos provedores, plugins e serviços externos que impliquem permissões, custos ou compartilhamento de dados.
