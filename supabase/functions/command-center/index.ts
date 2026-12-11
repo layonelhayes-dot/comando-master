@@ -1350,6 +1350,28 @@ Deno.serve(async (req) => {
         })),
       });
     }
+
+    if (action === "intelligence-events") {
+      const requestedLimit = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.floor(body.limit) : 500;
+      const limit = Math.max(1, Math.min(5_000, requestedLimit));
+      const { data: rows, error: eventError } = await membershipClient
+        .from("ksi_operational_events")
+        .select("request_id,component,operation,outcome,duration_ms,occurred_at")
+        .eq("user_id", user.id)
+        .order("occurred_at", { ascending: false })
+        .limit(limit);
+      if (eventError) return json({ error: "A telemetria persistente ainda não está disponível. Verifique a migration do KS-I." }, 503);
+      return json({
+        events: (rows ?? []).map(event => ({
+          id: event.request_id,
+          component: event.component,
+          operation: event.operation,
+          durationMs: Number(event.duration_ms),
+          success: event.outcome === "succeeded",
+          occurredAt: event.occurred_at,
+        })),
+      });
+    }
     if (action === "credential-revoke") {
       return json(await revokeIntegration(user.id, body.project, body.provider, body.scope));
     }
@@ -1861,6 +1883,7 @@ Deno.serve(async (req) => {
       if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
 
       const taskStartedAt = new Date().toISOString();
+      const taskStartedClock = Date.now();
       const taskTitle = normalizeStingerTaskTitle(request);
       const { data: task, error: taskInsertError } = await membershipClient
         .from("stinger_tasks")
@@ -1932,6 +1955,17 @@ Deno.serve(async (req) => {
         if (taskCompleteError) {
           console.warn("[command-center] STINGER execution completed but task history finalization needs reconciliation.");
         }
+        const { error: telemetryError } = await membershipClient.rpc("ksi_record_operational_event", {
+          p_user_id: user.id,
+          p_request_id: approvalId,
+          p_component: "stinger",
+          p_operation: "execute",
+          p_outcome: "succeeded",
+          p_duration_ms: Math.min(86_400_000, Math.max(0, Date.now() - taskStartedClock)),
+          p_error_code: null,
+          p_occurred_at: completedAt,
+        });
+        if (telemetryError) console.warn("[command-center] STINGER telemetry was not persisted; verify the KS-I migration.");
         return json({ ...result, taskId: task.id });
       } catch (executionError) {
         const failedAt = new Date().toISOString();
@@ -1957,6 +1991,17 @@ Deno.serve(async (req) => {
         if (taskFailureError) {
           console.error("[command-center] STINGER execution failed and task history finalization also failed.");
         }
+        const { error: telemetryError } = await membershipClient.rpc("ksi_record_operational_event", {
+          p_user_id: user.id,
+          p_request_id: approvalId,
+          p_component: "stinger",
+          p_operation: "execute",
+          p_outcome: "failed",
+          p_duration_ms: Math.min(86_400_000, Math.max(0, Date.now() - taskStartedClock)),
+          p_error_code: "stinger_execution_failed",
+          p_occurred_at: failedAt,
+        });
+        if (telemetryError) console.warn("[command-center] STINGER failure telemetry was not persisted; verify the KS-I migration.");
         throw executionError;
       }
     }
