@@ -66,7 +66,7 @@ Os percentuais abaixo são as estimativas de implementação registradas na Part
 - Security Scan — [run 48900847871](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900847871): **success**, Gitleaks no histórico completo.
 - Android — [run 48900851938](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900851938): **success**. APK debug e AAB debug gerados, verificados e enviados, com manifesto de proveniência. Artefatos disponíveis por 14 dias após a geração.
 - iOS — run [48900847926](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900847926): **success**. Archive XCFramework/Xcode `.xcarchive` unsigned gerado, identidade do bundle conferida e proveniência enviada. Não é distribuição assinada.
-- Windows — run [48900847926](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900847926): a etapa de compilação MSI ainda estava em andamento na última consulta; não declarar instalador final até `Verify MSI` e upload concluírem.
+- Windows — run [48900847926](https://github.com/layonelhayes-dot/comando-master/actions/runs/48900847926): **success**. Testes do host nativo, compilação MSI, verificação do instalador e upload concluídos. Artefato `ksi-windows-msi` enviado; SHA-256 do artefato ZIP: `e94bfeb6540962a8391dedb6bf856d564797fb43184081147844b5800bfeaeca`.
 
 ### Hardening adicional KS-I e KS-V no SHA atual
 
@@ -196,4 +196,4 @@ Este checkpoint acrescenta evidência de CI e scan de histórico, mas não alter
 - Alterações limitadas aos módulos KS-I/KS-V e seus testes.
 - A PR #51 permanece Draft, aberta e não mesclada.
 - Nenhuma migration Supabase foi aplicada; nenhuma configuração Auth foi alterada; nenhum deploy, release assinado ou operação destrutiva foi executada.
-- O artefato MSI Windows ainda depende da conclusão do job de empacotamento. A validação física continua pendente.
+- O artefato MSI Windows foi compilado, verificado e enviado. A validação física continua pendente.
