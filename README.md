@@ -12,7 +12,7 @@ KSI é o ecossistema tecnológico completo — o ambiente que reúne ferramentas
 
 O fluxo operacional é: **usuário → STINGER utiliza os recursos da KSI → projeto desenvolvido e validado → KS-C empacota e integra nativamente quando necessário → produto entregue**. Android e iOS usam Capacitor; Windows exige um adaptador desktop. O pipeline genérico para projetos arbitrários ainda está em consolidação.
 
-Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para responsabilidades e limites de segurança e [docs/KSI-CONSOLIDATION-STATUS.md](docs/KSI-CONSOLIDATION-STATUS.md) para o estado verificado, pendências e critérios de conclusão.
+Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para responsabilidades e limites de segurança, [docs/KSI-MASTER-ECOSYSTEM-AUDIT-2026-12-11.md](docs/KSI-MASTER-ECOSYSTEM-AUDIT-2026-12-11.md) para a auditoria-mestre atual e [docs/KSI-CONSOLIDATION-STATUS.md](docs/KSI-CONSOLIDATION-STATUS.md) como registro histórico da consolidação inicial.
 
 ## Aplicativo Android
 
@@ -36,7 +36,7 @@ Requisitos: Node.js e npm.
 ```sh
 git clone https://github.com/layonelhayes-dot/comando-master.git
 cd comando-master
-npm install
+npm ci
 npm run dev
 ```
 
@@ -46,7 +46,7 @@ A partir da raiz do projeto:
 
 ```sh
 cd android-wrapper
-npm install
+npm ci
 npm run android:bundle
 ```
 
@@ -58,4 +58,4 @@ Configure as variáveis e secrets exigidos pelos workflows e pelo backend direta
 
 ## Estado do projeto
 
-A branch `android/local-native-app` concentra o trabalho de empacotamento Android e integração do backend. A publicação e os testes de ponta a ponta dos serviços devem ser concluídos antes de considerar a integração pronta para produção.
+A branch `android/local-native-app` é uma base histórica do template Android nativo. A consolidação atual está sendo conduzida em branches e PRs isoladas; consulte a auditoria-mestre para o estado, evidências, pendências e sequência de integração. Builds de CI não comprovam instalação física, assinatura de distribuição ou operação em produção.

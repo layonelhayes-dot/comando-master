@@ -9,7 +9,7 @@ import ksiLogo from "../../branding/ksi-logo.png";
 import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
-import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
+import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
@@ -1172,6 +1172,18 @@ export function KsiApp() {
               } catch(error) { setCredentialMessage(error instanceof Error ? error.message : "Não foi possível testar a conexão."); }
               finally { setCredentialBusy(false); }
             }}>TESTAR</button>}
+            <button className="save-settings" disabled={credentialBusy} onClick={async () => {
+              const scopeLabel = credentialScope === "ksi" ? "cofre da KSI" : "projeto " + project;
+              if (!window.confirm("Revogar a credencial " + item.provider.toUpperCase() + " do " + scopeLabel + "? Esta ação remove o segredo armazenado e não pode ser desfeita.")) return;
+              setCredentialBusy(true); setCredentialMessage("");
+              try {
+                await revokeProjectIntegration(project, item.provider as IntegrationProvider, credentialScope);
+                const result = await listProjectIntegrations(project, credentialScope);
+                setCredentialIntegrations(result.integrations);
+                setCredentialMessage("Credencial " + item.provider.toUpperCase() + " revogada do " + scopeLabel + ".");
+              } catch(error) { setCredentialMessage(error instanceof Error ? error.message : "Não foi possível revogar a credencial."); }
+              finally { setCredentialBusy(false); }
+            }}>REVOGAR</button>
           </div>)}
           {!credentialBusy && credentialIntegrations.length === 0 && <p className="settings-copy">Nenhuma credencial cadastrada neste escopo.</p>}
           <button className="save-settings" onClick={() => setCredentialsOpen(false)}>FECHAR</button>

@@ -6,6 +6,7 @@ on:
   pull_request:
     branches:
       - main
+      - "ksi/**"
     paths:
       - "android-wrapper/**"
       - "src/**"
@@ -21,6 +22,7 @@ on:
       - android/local-native-app
       - ksi/interface-redesign-2026-12-11
       - ksi/interface-fixes-2026-12-11
+      - "ksi/**"
     paths:
       - "android-wrapper/**"
       - "src/**"

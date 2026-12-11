@@ -130,6 +130,15 @@ export async function configureProjectPlatform(project: string, platform: "verce
   return data as { success: boolean; provider: string; target: string; configured: string[]; count: number; message: string };
 }
 
+export async function revokeProjectIntegration(project: string, provider: IntegrationProvider, scope: "ksi" | "project" = "project") {
+  const { data, error } = await supabase.functions.invoke("command-center", {
+    body: { action: "credential-revoke", project, provider, scope, confirmedCritical: true },
+  });
+  if (error) throw new Error("Não foi possível revogar a credencial. Verifique a configuração segura do servidor.");
+  if (!data || data.error) throw new Error(String(data?.error || "Falha ao revogar credencial."));
+  return data as { success: boolean; provider: string; project: string; scope: string; revoked: boolean };
+}
+
 export async function listProjectIntegrations(project: string, scope: "ksi" | "project" = "project") {
   const { data, error } = await supabase.functions.invoke("command-center", {
     body: { action: "integration-list", project, scope },

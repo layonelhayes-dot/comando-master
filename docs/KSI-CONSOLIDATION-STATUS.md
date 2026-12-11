@@ -1,7 +1,7 @@
 # KSI — Estado de consolidação
 
-**Data da revisão:** 2026-12-09 (atualização contínua)  
-**Escopo:** KSI, STINGER e KS-C. Os componentes especializados futuros não fazem parte desta consolidação.
+**Data da revisão:** 2026-12-09 (snapshot histórico; não representa o estado completo em 2026-12-11)  
+**Escopo:** registro histórico da consolidação inicial de KSI, STINGER e KS-C. Para o estado atual dos 13 componentes, consultar [KSI Master Ecosystem Audit](KSI-MASTER-ECOSYSTEM-AUDIT-2026-12-11.md).
 
 ## Modelo arquitetural oficial
 

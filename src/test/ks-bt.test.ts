@@ -90,6 +90,42 @@ describe("KS-BT", () => {
     });
   });
 
+  it("preserves test evidence and redacts secret-shaped command/reference text", () => {
+    const plan = { name: "evidence", cases: [
+      { id: "unit-a", title: "unit A", kind: "unit" as const, required: true },
+    ] };
+    const result = evaluateTestPlan(plan, [{
+      testId: "unit-a",
+      status: "passed",
+      durationMs: 4,
+      recordedAt: "2026-12-10T00:00:00Z",
+      command: "npm test -- api_key=do-not-persist",
+      evidence: ["artifact://runs/123", "report token=private-value"],
+    }]);
+    expect(result.status).toBe("passed");
+    expect(result.results).toEqual([{
+      testId: "unit-a",
+      status: "passed",
+      durationMs: 4,
+      recordedAt: "2026-12-10T00:00:00Z",
+      command: "npm test -- api_key=[REDACTED]",
+      evidence: ["artifact://runs/123", "report token=[REDACTED]"],
+    }]);
+  });
+
+  it("rejects oversized commands and empty evidence references", () => {
+    const plan = { name: "bounded", cases: [
+      { id: "unit-a", title: "unit A", kind: "unit" as const, required: true },
+    ] };
+    const result = evaluateTestPlan(plan, [{
+      testId: "unit-a", status: "passed", durationMs: 1, recordedAt: "2026-12-10T00:00:00Z",
+      command: "x".repeat(1001), evidence: [" "],
+    } as never]);
+    expect(result.recorded).toBe(0);
+    expect(result.errors.some(error => /command/i.test(error))).toBe(true);
+    expect(result.errors.some(error => /evidence/i.test(error))).toBe(true);
+  });
+
   it("marks a plan failed when an accepted test result failed", () => {
     const plan = { name: "small", cases: [
       { id: "known", title: "known", kind: "unit" as const, required: true },

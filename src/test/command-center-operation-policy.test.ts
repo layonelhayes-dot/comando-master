@@ -26,6 +26,12 @@ describe("STINGER critical operation policy", () => {
     expect(hasCriticalConfirmation("repair-pr", true)).toBe(true);
   });
 
+  it("requires owner confirmation before revoking stored credentials", () => {
+    expect(requiresCriticalConfirmation("credential-revoke")).toBe(true);
+    expect(hasCriticalConfirmation("credential-revoke", false)).toBe(false);
+    expect(hasCriticalConfirmation("credential-revoke", true)).toBe(true);
+  });
+
   it("requires owner confirmation before storing integration credentials", () => {
     expect(requiresCriticalConfirmation("integration-save")).toBe(true);
     expect(hasCriticalConfirmation("integration-save", false)).toBe(false);
