@@ -1,177 +1,144 @@
 # KSI — Master Ecosystem Audit | Parte 4/4
 
-**Data do checkpoint:** 2026-12-11  
-**Branch de trabalho:** `ksi/phase3-execution-2026-12-11`  
-**PR:** #51 (Draft; não mesclada)  
-**Baseline de auditoria:** `20a0964f5119921ce6ffb4426ffb2dfe630725c9`  
-**Escopo:** consolidação das Partes 1–3; sem deploy, merge, alteração de produção, operação destrutiva ou ativação de KS-DB/KS-F.
+**Checkpoint:** 2026-12-11  
+**Branch:** `ksi/phase3-execution-2026-12-11`  
+**PR:** [#51](https://github.com/layonelhayes-dot/comando-master/pull/51) — Draft, aberta, não mesclada  
+**SHA validado:** `802aece02a7372a57b4949aad228a50afcb4cc4a`  
+**Baseline:** `20a0964f5119921ce6ffb4426ffb2dfe630725c9`
 
 ## 1. Conclusão executiva
 
-A auditoria está consolidada para os 13 componentes, mas o ecossistema **não está pronto para ser declarado concluído**. A Parte 2 identificou capacidades parciais e lacunas operacionais; a Parte 3 iniciou uma correção de segurança no validador SQL do KS-DB. O CI encontrou erros de tipagem nos testes novos; as correções foram aplicadas e a validação da revisão mais recente ainda precisa terminar.
+A auditoria diagnóstica dos 13 componentes está consolidada e há avanços de implementação na branch. A revisão atual passou nos workflows de validação web/Edge/Android. Isso comprova os testes e builds executados no SHA acima, mas **não comprova integração operacional de ponta a ponta nem conclusão das metas individuais**.
 
-Nenhum percentual foi aumentado com base em código apenas escrito. As estimativas de implementação da Parte 2 permanecem como baseline provisória, não como certificação de funcionamento integrado.
+Não houve merge, deploy, alteração no Supabase de produção, operação destrutiva, contratação ou ativação operacional de KS-DB/KS-F. A PR permanece Draft.
 
-## 2. Matriz de metas e estado comprovado
+## 2. Matriz de metas
 
-| Componente | Meta | Estimativa baseline Parte 2 | Diferença até meta | Limitação principal |
+Os percentuais abaixo são as estimativas de implementação registradas na Parte 2, mantidas como baseline conservadora. Não foram recalculados para cima porque os testes de CI não comprovam todas as capacidades de cada componente, nem a integração em produção.
+
+| Componente | Meta | Estado estimado | Diferença | Bloqueio principal |
 |---|---:|---:|---:|---|
-| KSI | 95% | 75% | 20 p.p. | Runtime, persistência, modos, backend divergente e integração de especialistas |
-| STINGER | 95% | 70% | 25 p.p. | Worker durável, checkpoint, retomada, cancelamento, idempotência e aprovação vinculada ao SHA |
-| KS-C | 90% | 55% | 35 p.p. | Build genérico por SHA, proveniência, assinatura e testes físicos |
-| KS-BT | 95% | 50% | 45 p.p. | Runner isolado, testes externos, E2E e performance |
-| KS-3D | 90% | 40% | 50 p.p. | Editor, renderer, importação, materiais e pipeline |
-| KS-T | 95% | 35% | 60 p.p. | Pesquisa externa rastreável e verificação real de fontes/custos |
-| KS-S | 95% | 50% | 45 p.p. | Monitoramento contínuo, resposta a incidentes e SAST/DAST mais amplo |
-| KS-V | 95% | 35% | 60 p.p. | Backup automatizado, restore testado, assinatura e retenção |
-| KS-I | 95% | 35% | 60 p.p. | Telemetria persistente, histórico e previsões validadas |
-| KS-N | 95% | 40% | 55 p.p. | Adapters universais, webhooks, circuit breaker e monitoramento |
+| KSI | 95% | 75% | 20 p.p. | Persistência completa, modos, runtime integral, paridade do backend e integração E2E |
+| STINGER | 95% | 70% | 25 p.p. | Worker executável, retomada, cancelamento, idempotência ponta a ponta e operação durável |
+| KS-C | 90% | 55% | 35 p.p. | Build genérico por SHA, release assinado e teste físico |
+| KS-BT | 95% | 50% | 45 p.p. | Serviço runner isolado real; hoje há contrato/plano, não sandbox executora |
+| KS-3D | 90% | 40% | 50 p.p. | Editor, renderer, importação ampla, materiais e pipeline |
+| KS-T | 95% | 35% | 60 p.p. | Busca externa rastreável, fonte autenticada e atualização automatizada |
+| KS-S | 95% | 50% | 45 p.p. | Monitoramento contínuo, resposta a incidentes e SAST/DAST abrangentes |
+| KS-V | 95% | 35% | 60 p.p. | Backup automatizado, armazenamento confiável, restore real e gestão de chaves |
+| KS-I | 95% | 35% | 60 p.p. | Instrumentação dos 13 componentes, retenção e análise histórica |
+| KS-N | 95% | 40% | 55 p.p. | Transporte HTTP que fixa IP validado, adapters, webhooks e circuit breaker |
 | KS-Ts | 90% | 30% | 60 p.p. | Ledger persistente, consumo real, billing e conciliação |
-| KS-F | 90% | 35% | 55 p.p. | Adapter Git concreto; permanece development-only |
-| KS-DB | 90% | 35% | 55 p.p. | Driver, isolamento, migrations e hardening integral; permanece development-only |
+| KS-F | 90% | 35% | 55 p.p. | Adapter Git concreto e operações isoladas; development-only |
+| KS-DB | 90% | 35% | 55 p.p. | Driver, isolamento, migrações e validação de banco real; development-only |
 
-**Importante:** os valores acima são estimativas técnicas da auditoria anterior. Não equivalem a percentuais de testes aprovados, nem a uma validação de ponta a ponta. A mudança no validador KS-DB não altera sua estimativa antes da aprovação de todos os testes e da revisão de segurança.
+**Interpretação:** diferença é meta menos estimativa atual. Os percentuais são estimativas de maturidade de implementação, não taxas de aprovação dos testes.
 
-## 3. Evidência por componente
+## 3. Evidências de CI no SHA validado
 
-- **KSI:** aplicação central, UI, catálogo, sessões e integrações presentes; persistência limitada, modos incompletos, modularização pendente e divergência entre código e Edge Function implantada.
-- **STINGER:** análise e execução GitHub existentes; execução HTTP síncrona, sem worker durável, checkpoint e retomada. Aprovação ainda precisa vincular o SHA exato.
-- **KS-C:** wrappers e workflows existentes; artefatos observados anteriormente eram debug/não assinados. Intake ainda não faz build genérico confiável de qualquer projeto.
-- **KS-BT:** planos, casos, resultados e regressões existem; falta runner isolado para projetos arbitrários e cobertura E2E/performance gerenciada.
-- **KS-3D:** primitivas e exportação OBJ/STL ASCII; sem editor/renderer e pipeline de produção.
-- **KS-T:** avaliação determinística de candidatos; evidência não atesta autenticidade de fontes nem pesquisa automatizada contínua.
-- **KS-S:** redação de segredos, alertas e varredura heurística; falta monitoramento contínuo e resposta completa a incidentes.
-- **KS-V:** hashes e manifestos; hash isolado não autentica o manifesto. Backup/restore real e assinatura pendentes.
-- **KS-I:** métricas calculadas de eventos fornecidos pelo chamador; sem telemetria histórica persistente e previsões comprovadas.
-- **KS-N:** validações HTTPS/DNS e controles básicos; falta garantir que o IP validado é o IP efetivamente conectado e controlar redirects contra DNS rebinding.
-- **KS-Ts:** registros locais manuais; sem ledger persistente e conciliação de consumo real.
-- **KS-F:** contratos e validações; sem adapter Git concreto. Manter development-only.
-- **KS-DB:** builders SQL e contratos de driver sem conexão real. A validação permissiva anterior foi substituída por gramática restrita, mas os testes novos ainda aguardam CI verde. Manter development-only.
+### Workflow: KSI pull request validation
 
-## 4. Histórico de alterações da Parte 3
+- Run: [48874572002](https://github.com/layonelhayes-dot/comando-master/actions/runs/48874572002)
+- Resultado: **success**
+- Type-check da Edge Function STINGER: aprovado.
+- Compilação do template Android KS-C: aprovada.
+- Web tests e production build: aprovados.
+- Testes Vitest: **56 arquivos aprovados; 378 testes aprovados; 0 falhas**.
+- Deno file-processing helpers: **18 testes aprovados; 0 falhas**.
+- npm audit do app principal: **0 vulnerabilidades**.
+- Build web: concluído.
 
-### KS-DB — validação estrita de planos SQL
+### Workflow: Build KSI Android APK
 
-Arquivos:
-- `src/lib/specialists/ks-db.ts`
-- `src/test/ks-db-plan-validation.test.ts`
+- Run: [48874572176](https://github.com/layonelhayes-dot/comando-master/actions/runs/48874572176)
+- Resultado: **success**
+- Testes da aplicação: 56 arquivos / 378 testes aprovados.
+- APK debug e AAB debug gerados e enviados como artefatos.
+- Verificação do APK: pacote `com.commandcenter.mobile`, Activity de entrada e recursos de ícone presentes.
+- A instalação e o teste visual em dispositivo físico ainda não foram realizados.
+- O audit do pacote de build identifica um advisory high em `node-tar` no caminho de ferramenta de build Capacitor; a auditoria separada de dependências runtime não encontrou vulnerabilidades. O workflow registra essa distinção e não empacota esse pacote como dependência runtime.
 
-Problema corrigido:
-- A validação anterior aceitava SQL com base no prefixo da instrução, sem demonstrar que o restante correspondia aos formatos produzidos pelos builders.
+### Advertências restantes
 
-Solução:
-- Gramática restrita para SELECT/INSERT/UPDATE/DELETE gerados internamente.
-- Identificadores delimitados.
-- Placeholders e parâmetros conferidos em quantidade e ordem.
-- Coerência entre readOnly, aprovação e tipo de operação.
-- Testes negativos para UNION, comentários, CTEs, tautologias, funções arbitrárias e metadados inconsistentes.
+- Warnings de peer dependencies no Deno.
+- Warnings de `flatDir` no Gradle.
+- Warning de tamanho de chunk no Vite.
+- O warning de `node-tar` na dependência de build exige acompanhamento e atualização planejada, sem upgrade automático que possa quebrar o toolchain.
 
-Histórico de CI:
-- A primeira execução identificou incompatibilidade de tipos em permissões nos testes.
-- Foi corrigida a tipagem literal dos contextos.
-- O limite de SELECT foi ajustado para permitir LIMIT 1000, conforme o builder.
-- O Security Scan passou em execuções da branch.
-- A validação funcional mais recente deve ser conferida na PR; não declarar a correção validada antes de CI verde.
+## 4. Alterações registradas na branch
 
-**Segurança:** nenhum driver, conexão, migration ou operação real foi habilitada. KS-DB permanece development-only.
+| Área | Arquivos principais | Implementação | Validação |
+|---|---|---|---|
+| Runtime KSI | `src/lib/specialists/runtime.ts`, `registry.ts`, `index.ts` | Dispatcher local, grants por operação e eventos sem payload sensível | Testes Vitest aprovados |
+| STINGER | `command-executor.ts`, `stinger-task-contracts.ts`, `supabase/functions/command-center/**` | Aprovação vinculada ao SHA, histórico de leitura pura e contratos de lease/checkpoint | Testes e type-check aprovados; worker real não provisionado |
+| KS-C | `android-wrapper/**`, `ks-c/**`, workflows | Build Android e verificação de pacote/launcher | APK/AAB debug compilados; sem teste físico/assinatura |
+| KS-BT | `ks-bt-runner.ts` | Plano de execução por SHA, perfil de stack, argumentos e validação de resultado | Testes de contrato aprovados; não executa sandbox |
+| KS-3D | `ks-3d.ts` | Transformação, espelhamento, composição, bounds e exportação | Testes geométricos aprovados |
+| KS-T | `ks-t.ts` | Confiança conservadora para referências não verificadas | Testes aprovados |
+| KS-S | políticas, runtime e workflows | Gates e controles de autorização | CI de segurança aprovado; monitoramento contínuo pendente |
+| KS-V | `ks-v.ts` | Manifestos assinados ECDSA e preflight de restore | Testes criptográficos aprovados; backup/restore real pendente |
+| KS-I | migration `202612110003_ksi_operational_events.sql`, Edge Function | Esquema e leitura de eventos; instrumentação de execução STINGER | Type-check aprovado; migration não aplicada em produção |
+| KS-N | `ks-n.ts` | Validação DNS/IP fixado e cadeia de redirects | Testes de contrato aprovados; adapter de transporte real ausente |
+| KS-Ts | `ks-ts.ts` | Valores em centavos, moedas separadas, limites e validações | Testes aprovados; ledger persistente pendente |
+| KS-F | `registry.ts` e contratos | Mantido bloqueado em development-only | Testes runtime comprovam bloqueio |
+| KS-DB | `ks-db.ts`, `ks-db-plan-validation.test.ts` | Gramática SQL restrita aos formatos dos builders e correspondência de parâmetros | Testes aprovados no CI; sem driver/conexão; development-only |
 
-### Documentação
+## 5. Segurança e limitações
 
-- Plano e backlog da Parte 3: `docs/KSI-PHASE-3-EXECUTION-PLAN-2026-12-11.md`.
-- Este documento registra o checkpoint final da auditoria, evidências, limitações e intervenções externas.
-- Documentação histórica das Partes 1 e 2 deve ser preservada; este relatório complementa, não substitui.
+- O validador KS-DB aceita somente formas SQL restritas produzidas pelos builders e valida parâmetros/placeholders. Isso não substitui isolamento do driver; nenhum driver real foi ativado.
+- Aprovações STINGER são vinculadas ao projeto, branch, SHA, request e contexto; a execução consulta novamente o head antes de prosseguir.
+- As primitivas SQL de lease/checkpoint do worker existem como migration, mas não há worker provisionado nem migration aplicada em produção.
+- KS-N valida a correspondência entre endereço conectado e DNS previamente validado, mas não existe ainda um adapter HTTP universal que garanta o socket conectado ao IP fixado. Não declarar conectores SSRF-safe.
+- KS-V assina manifestos com chave fornecida pelo chamador; a gestão segura e recuperação da chave não está implementada.
+- KS-I persiste eventos de execução STINGER somente depois de a migration ser aplicada. Não há instrumentação de todos os componentes.
+- KS-DB e KS-F continuam `development-only`.
+- Nenhuma credencial privada foi incluída neste documento.
 
-## 5. Qualidade e regressões
+## 6. Fases e estado
 
-Evidências disponíveis:
-- Security Scan concluído com sucesso em commits da branch.
-- Auditoria npm reportou zero vulnerabilidades na execução observada.
-- Type-check da Edge Function STINGER concluiu com sucesso em uma execução.
-- A validação TypeScript dos módulos especialistas encontrou erros nos testes KS-DB; correções foram aplicadas, mas a nova execução ainda precisa ser confirmada.
-- Build Android e empacotamento multiplataforma foram iniciados, mas execuções anteriores foram canceladas por novas atualizações da branch.
-
-Não há evidência suficiente para declarar:
-- suíte completa Vitest aprovada após as alterações;
-- build web aprovado no SHA final;
-- APK/AAB final validado;
-- builds Windows/iOS concluídos na revisão final;
-- instalação e execução em hardware;
-- integração operacional de ponta a ponta dos 13 componentes.
-
-## 6. Fases
-
-| Fase | Estado |
+| Fase | Estado comprovado |
 |---|---|
 | 0 — Diagnóstico e planejamento | Concluída documentalmente |
-| 1 — Correções estruturais | Parcial; CI e divergências ainda pendentes |
-| 2 — KSI/STINGER | Parcial; worker e aprovação SHA pendentes |
-| 3 — KS-C | Parcial; builds CI e hardware pendentes |
-| 4 — KS-BT | Parcial; runner isolado pendente |
-| 5 — KS-S/KS-V | Parcial; monitoramento e restore pendentes |
-| 6 — KS-I/KS-T | Parcial |
-| 7 — KS-N/KS-DB | Parcial; KS-DB development-only |
-| 8 — KS-Ts/KS-F | Parcial; KS-F development-only |
-| 9 — KS-3D | Parcial |
-| 10 — Validação geral | Não concluída |
-| 11 — Intervenção do proprietário | Não iniciada |
+| 1 — Correções estruturais | Parcial; CI atual verde, divergência de backend/configuração ainda pendente |
+| 2 — KSI/STINGER | Parcial; runtime e aprovação SHA implementados, worker real pendente |
+| 3 — KS-C | Parcial; build Android debug no CI, assinatura/hardware pendentes |
+| 4 — KS-BT | Parcial; contrato de runner, sem executor sandbox real |
+| 5 — KS-S/KS-V | Parcial; controles e assinatura de manifestos, sem monitoramento/backup real |
+| 6 — KS-I/KS-T | Parcial; telemetria inicial e avaliação conservadora, sem crawler/histórico abrangente |
+| 7 — KS-N/KS-DB | Parcial; validações e contratos, sem transporte fixado/driver real |
+| 8 — KS-Ts/KS-F | Parcial; cálculo local e contratos, sem ledger/adapter Git |
+| 9 — KS-3D | Parcial; geometria offline, sem editor/renderer |
+| 10 — Validação geral | CI do SHA validado passou; integração E2E e hardware não concluídos |
+| 11 — Intervenção do proprietário | Pendente |
 
-A Parte 4 não autoriza encerrar fases que ainda tenham tarefas autônomas executáveis. A lista de prioridades e dependências permanece no plano da Parte 3.
+## 7. Intervenções externas realmente necessárias
 
-## 7. Intervenções realmente externas
+1. **Decidir a visibilidade do repositório** (público ou privado). A auditoria não muda isso automaticamente.
+2. **Disponibilizar hardware físico** para testar Android/Windows/iOS, permissões, bridge, persistência e launcher.
+3. **Fornecer certificados/perfis de assinatura** para builds de distribuição.
+4. **Disponibilizar credenciais ausentes** apenas quando um teste de integração específico precisar delas; não inserir credenciais em documentação ou código.
+5. **Aprovar tecnologias externas** antes da incorporação pelo KS-T.
+6. **Autorizar explicitamente** qualquer merge, deploy, release, alteração de produção/Supabase ou operação sensível depois dos gates.
+7. **Disponibilizar acesso ao repositório `pdv-loja-paqueta`** somente se ele fizer parte do escopo desta auditoria.
 
-Estas ações não podem ser concluídas autonomamente com as permissões atuais:
+Nenhuma dessas ações impede continuar o desenvolvimento local em branches e a validação automatizada.
 
-1. **Visibilidade do repositório**
-   - Decidir se o repositório deve continuar público ou ser privado.
-   - Impacto: proteção de propriedade intelectual.
-   - Preparação: risco documentado; nenhuma alteração de visibilidade feita.
+## 8. Próximas tarefas autônomas
 
-2. **Hardware e assinatura**
-   - Disponibilizar dispositivos Android/Windows/iOS e certificados/perfis quando necessário.
-   - Impacto: testes físicos, bridge nativa, permissões e releases assinados.
-   - Preparação: wrappers e pipelines existentes; testes automatizados não substituem hardware.
+1. Rever e fechar gaps do runtime e dos grants dos especialistas.
+2. Implementar testes adicionais de contrato para aprovação SHA e migrações sem aplicá-las em produção.
+3. Criar worker executável apenas em ambiente isolado de desenvolvimento, sem provisionar serviço pago.
+4. Implementar adapter KS-N com socket pinning apenas se o runtime suportar controle de conexão e redirect seguro; até lá, manter o bloqueio.
+5. Completar a validação de regressões e manter CI verde em cada atualização.
+6. Atualizar matriz de percentuais apenas quando novas evidências funcionais justificarem.
 
-3. **Credenciais externas ausentes**
-   - Fornecer apenas quando um teste/integrador específico exigir uma credencial que não esteja configurada.
-   - Impacto: KS-N, KS-T e testes de provedores.
-   - Preparação: separação de credenciais KSI/projeto já implementada na PR #45.
+## 9. Estado de operações
 
-4. **Aprovação de tecnologia externa**
-   - Avaliar e aprovar qualquer tecnologia que o KS-T recomende incorporar.
-   - Impacto: KS-T e KS-N.
-   - Preparação: processo de avaliação definido; integração não deve ocorrer sem aprovação.
+- Merge em `main`: não realizado.
+- Deploy: não realizado.
+- Migrações Supabase de produção: não aplicadas.
+- Alterações em serviços externos: não realizadas.
+- Operações destrutivas: não realizadas.
+- Releases comerciais assinadas: não geradas.
 
-5. **Operações sensíveis**
-   - Autorizar explicitamente merge, deploy, release e alterações de produção quando os gates técnicos estiverem verdes.
-   - Impacto: KSI, STINGER, KS-C e serviços associados.
-   - Preparação: branches e PRs Draft; nenhuma operação de produção executada.
-
-6. **Repositórios não conectados**
-   - Disponibilizar acesso ao `pdv-loja-paqueta` apenas se confirmar que ele faz parte do escopo desta auditoria.
-   - Impacto: auditoria desse projeto específico.
-   - Preparação: nenhum código desse repositório foi alterado.
-
-## 8. Bloqueios técnicos e próximos passos autônomos
-
-1. Concluir CI no SHA mais recente da PR #51 e corrigir eventuais falhas.
-2. Revisar a gramática SQL contra todos os builders e manter KS-DB bloqueado para execução real.
-3. Resolver divergência de versão entre código e Edge Function; preparar checklist sem deploy.
-4. Implementar aprovação vinculada ao SHA e separar consulta pura de reconciliação de tarefas.
-5. Projetar worker durável e runtime de especialistas com contratos e testes.
-6. Completar pipeline KS-C por SHA e runner isolado KS-BT.
-7. Expandir controles KS-S e backup/restore KS-V.
-8. Desenvolver telemetria KS-I e pesquisa rastreável KS-T.
-9. Desenvolver adapters KS-N e manter KS-DB/KS-F isolados.
-10. Prosseguir com KS-Ts e KS-3D conforme dependências e roadmap.
-
-## 9. Estado de segurança e operações
-
-- Nenhum merge em `main`.
-- Nenhum deploy.
-- Nenhuma alteração de produção/Supabase.
-- Nenhuma operação destrutiva.
-- KS-DB e KS-F permanecem development-only.
-- Nenhum certificado ou assinatura comercial foi criado.
-- Nenhuma credencial privada deve ser incluída neste documento.
-
-**Conclusão:** a auditoria diagnóstica dos 13 componentes e o planejamento consolidado estão documentados. A execução autônoma e a validação integral ainda não terminaram. A KSI não deve ser declarada 95% concluída nem pronta para release com as evidências atuais.
+**Conclusão:** a revisão de código no SHA indicado passou nos workflows automatizados e os artefatos Android debug foram gerados. A auditoria não certifica o ecossistema como 95%/90% concluído: os 13 componentes ainda têm lacunas operacionais documentadas e a integração real de ponta a ponta não foi demonstrada.
