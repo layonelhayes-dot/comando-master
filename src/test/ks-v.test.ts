@@ -21,6 +21,19 @@ describe("KS-V", () => {
   });
 
 
+  it("generates a non-exportable private signing key and keeps the public key exportable", async () => {
+    const pair = await generateVaultSigningKeyPair();
+    expect(pair.privateKey.extractable).toBe(false);
+    expect(pair.publicKey.extractable).toBe(true);
+    await expect(webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).rejects.toThrow();
+    await expect(webcrypto.subtle.exportKey("jwk", pair.publicKey)).resolves.toMatchObject({ kty: "EC", crv: "P-256" });
+  });
+
+  it("rejects non-P-256 signing keys", async () => {
+    const pair = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, false, ["sign", "verify"]) as CryptoKeyPair;
+    await expect(createSignedIntegrityManifest([{ path: "a.txt", content: "x" }], pair)).rejects.toThrow(/P-256/i);
+  });
+
   it("signs manifests with a detached key and rejects tampering or an untrusted key", async () => {
     const files = [{ path: "src/core.ts", content: "export const ksi = true;" }];
     const keyPair = await generateVaultSigningKeyPair();
@@ -82,6 +95,19 @@ describe("KS-V", () => {
     await expect(createIntegrityManifest(excessiveFiles)).rejects.toThrow(/1000/);
     const excessiveManifest = { version: 1, algorithm: "SHA-256", entries: Array.from({ length: 1001 }, () => ({})) };
     expect(await verifyIntegrityManifest([], excessiveManifest as never)).toMatchObject({ valid: false, checked: 0 });
+  });
+
+  it("rejects oversized or malformed signed manifests before cryptographic verification", async () => {
+    const pair = await generateVaultSigningKeyPair();
+    const publicJwk = await webcrypto.subtle.exportKey("jwk", pair.publicKey);
+    const signed = await createSignedIntegrityManifest([{ path: "a.txt", content: "x" }], pair);
+    const excessive = { ...signed, manifest: { version: 1, algorithm: "SHA-256", entries: Array.from({ length: 1001 }, (_, i) => ({
+      path: `f${i}.txt`, sha256: "a".repeat(64), sizeBytes: 1,
+    })) } };
+    await expect(verifySignedIntegrityManifest([], excessive as never, publicJwk)).resolves.toMatchObject({ valid: false, signatureValid: false, checked: 0 });
+    const invalidSize = { ...signed, manifest: { ...signed.manifest, entries: [{ ...signed.manifest.entries[0]!, sizeBytes: Number.MAX_SAFE_INTEGER }] } };
+    await expect(verifySignedIntegrityManifest([], invalidSize as never, publicJwk)).resolves.toMatchObject({ valid: false, signatureValid: false, checked: 0 });
+    await expect(verifySignedIntegrityManifest([], null as never, publicJwk)).resolves.toMatchObject({ valid: false, signatureValid: false, checked: 0 });
   });
 
   it("rejects Windows reserved names and case-colliding paths", async () => {
