@@ -12,7 +12,7 @@ describe("free-first specialist registry", () => {
     for (const item of SPECIALIST_CATALOG) expect(validateSpecialistDescriptor(item)).toEqual([]);
   });
   it("looks up modules without exposing mutable catalog state", () => {
-    expect(getSpecialist("ks-bt")?.name).toBe("KSI Bot Tester");
+    expect(getSpecialist("ks-bt")?.name).toBe("KSI Build & Testing");
     expect(Object.isFrozen(SPECIALIST_CATALOG)).toBe(true);
   });
 });
