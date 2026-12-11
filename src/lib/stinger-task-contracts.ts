@@ -1,3 +1,5 @@
+import { validateStingerCheckpoint } from "../../supabase/functions/command-center/task-orchestration";
+
 export function validateStingerLeaseSeconds(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 15 || value > 900) {
     throw new Error("Lease STINGER deve ser um inteiro entre 15 e 900 segundos.");
