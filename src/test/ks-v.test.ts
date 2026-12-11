@@ -9,6 +9,7 @@ import {
   validateRestorePlan,
   verifyIntegrityManifest,
   verifySignedIntegrityManifest,
+  verifySignedRestorePreflight,
 } from "../lib/specialists/ks-v";
 
 describe("KS-V", () => {
@@ -43,6 +44,23 @@ describe("KS-V", () => {
     const otherPublicJwk = await webcrypto.subtle.exportKey("jwk", otherKey.publicKey);
     await expect(verifySignedIntegrityManifest(files, signed, otherPublicJwk))
       .resolves.toMatchObject({ valid: false, signatureValid: false });
+  });
+
+
+  it("requires a trusted signed manifest before accepting a restore preflight", async () => {
+    const files = [{ path: "src/restore.ts", content: "export const restore = true;" }];
+    const keyPair = await generateVaultSigningKeyPair();
+    const publicJwk = await webcrypto.subtle.exportKey("jwk", keyPair.publicKey);
+    const signed = await createSignedIntegrityManifest(files, keyPair);
+    const hash = signed.manifest.entries[0]!.sha256;
+    const items = [{ sourcePath: "src/restore.ts", targetPath: "src/restore.ts", expectedHash: hash, actualHash: hash }];
+
+    await expect(verifySignedRestorePreflight(files, signed, publicJwk, items))
+      .resolves.toMatchObject({ valid: true, signatureValid: true, requiresOwnerApproval: true, action: "preflight-only" });
+
+    const tampered = { ...signed, manifest: { ...signed.manifest, entries: [] } };
+    await expect(verifySignedRestorePreflight(files, tampered, publicJwk, items))
+      .resolves.toMatchObject({ valid: false, signatureValid: false, requiresOwnerApproval: true });
   });
 
   it("detects changed or missing files", async () => {
