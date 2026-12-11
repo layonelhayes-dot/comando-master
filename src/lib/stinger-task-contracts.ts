@@ -7,6 +7,13 @@ export function validateStingerLeaseSeconds(value: unknown): number {
   return value;
 }
 
+export function validateStingerLeaseToken(value: unknown): string {
+  if (typeof value !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
+    throw new Error("Token de lease STINGER inválido.");
+  }
+  return value.toLowerCase();
+}
+
 export function validateStingerTaskStep(value: unknown): string {
   if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(value)) {
     throw new Error("Etapa STINGER inválida.");
