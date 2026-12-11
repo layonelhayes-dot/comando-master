@@ -1124,52 +1124,22 @@ export function KsiApp() {
 
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
         <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
-          <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
-          <p className="settings-copy">Gerencie ferramentas e provedores externos conectados à KSI. Os componentes nativos do ecossistema (KS-3D, KS-Ts, KS-F, KS-S, KS-V, KS-I, KS-N, KS-DB, KS-BT e KS-T) são módulos próprios da KSI, não plugins, e permanecem organizados no menu principal.</p>
-          <p className="settings-copy">Envie uma chave no chat do STINGER para cadastrá-la com criptografia. Segredos nunca aparecem nesta tela.</p>
-          <div className="connection-row"><span><span className="online-dot"/> Integrações do projeto · {project}</span><span className="connection-status">{integrationStatusBusy ? "Consultando cofre..." : projectIntegrations.length ? "Credenciais protegidas" : "Nenhuma integração cadastrada"}</span></div>
+          <div className="modal-title"><div><Settings size={19}/> PLUGINS DA KSI</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
+          <p className="settings-copy">Catálogo de ferramentas e provedores externos disponíveis para o núcleo KSI. Os componentes KS-* são módulos nativos do ecossistema, não plugins. As credenciais são gerenciadas separadamente no Cofre da KSI ou no painel do projeto.</p>
+          <div className="connection-row"><span><span className="online-dot"/> Conexões do núcleo KSI</span><span className="connection-status">{integrationStatusBusy ? "Consultando cofre..." : projectIntegrations.length ? "Credenciais protegidas" : "Nenhuma credencial cadastrada"}</span></div>
           {integrationStatusError && <p className="settings-copy">{integrationStatusError}</p>}
-          <div className="settings-section-heading"><strong>PLUGINS E INTEGRAÇÕES EXTERNAS</strong><span>Estado das conexões</span></div>
+          <div className="settings-section-heading"><strong>CATÁLOGO DE PLUGINS</strong><span>Estado das conexões KSI</span></div>
           <div className="settings-plugin-grid">
           {STINGER_PLUGIN_CATALOG.map((plugin) => {
             const connected = isStingerPluginConnected(plugin, projectIntegrations.map(item => item.provider));
-            const status = plugin.availability === "planned" ? "PRÓXIMA ETAPA" : connected ? "CONECTADO" : "AGUARDANDO CHAVE";
+            const status = plugin.availability === "planned" ? "PRÓXIMA ETAPA" : connected ? "CONECTADO À KSI" : "AGUARDANDO CREDENCIAL KSI";
             return <div className="settings-plugin-card" key={plugin.id}>
               <span>{plugin.name}<small style={{ display:"block", opacity:.7, fontSize:10 }}>{plugin.description}</small></span>
               <span className="connection-status">{status}</span>
             </div>;
           })}
           </div>
-          <div className="settings-section-heading"><strong>CREDENCIAIS DESTE PROJETO</strong><span>{projectIntegrations.length} cadastrada(s)</span></div>
-          {projectIntegrations.map((item) => <div className="connection-row" key={item.provider}>
-            <span>{item.provider.toUpperCase()}<small style={{ display:"block", opacity:.7, fontSize:10 }}>{item.fields.join(" · ")} · atualizado {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
-            {(["openai", "gemini", "nvidia-nemotron", "github", "vercel", "render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
-              setIntegrationTestBusy(true);
-              setIntegrationTestMessage("");
-              try {
-                const provider = item.provider as Exclude<IntegrationProvider, "supabase" | "tavily">;
-                const result = await testProjectProviderIntegration(project, provider);
-                setIntegrationTestMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · " + provider.toUpperCase() + " · HTTP " + result.status + " · " + result.message);
-              } catch (error) {
-                setIntegrationTestMessage(error instanceof Error ? error.message : "Não foi possível testar a conexão.");
-              } finally {
-                setIntegrationTestBusy(false);
-              }
-            }}>{integrationTestBusy ? "TESTANDO..." : "TESTAR"}</button>}
-          </div>)}
-          {projectIntegrations.some(item => item.provider === "supabase") && <button className="save-settings" disabled={integrationTestBusy} onClick={async () => {
-            setIntegrationTestBusy(true);
-            setIntegrationTestMessage("");
-            try {
-              const result = await testProjectSupabaseIntegration(project);
-              setIntegrationTestMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · HTTP " + result.status + " · " + result.message);
-            } catch (error) {
-              setIntegrationTestMessage(error instanceof Error ? error.message : "Não foi possível testar a integração.");
-            } finally {
-              setIntegrationTestBusy(false);
-            }
-          }}>{integrationTestBusy ? "TESTANDO CONEXÃO..." : "TESTAR CONEXÃO SUPABASE"}</button>}
-          {integrationTestMessage && <p className="settings-copy">{integrationTestMessage}</p>}
+          <button className="save-settings" onClick={() => { setSettingsOpen(false); openCredentials("ksi"); }}>ABRIR COFRE DE CREDENCIAIS KSI</button>
           <a className="save-settings block text-center" href="/ks-c-diagnostics" onClick={() => setSettingsOpen(false)}>ABRIR DIAGNÓSTICOS KS-C</a>
           <a className="save-settings block text-center mt-2" href="/ks-c-builder" onClick={() => setSettingsOpen(false)}>ABRIR CONSTRUTOR DE APPS KS-C</a>
           <button className="save-settings" onClick={() => setSettingsOpen(false)}>FECHAR</button>
