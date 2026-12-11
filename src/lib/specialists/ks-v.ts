@@ -185,8 +185,11 @@ function canonicalPublicJwk(jwk: JsonWebKey): string {
   return JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y });
 }
 
-function signedManifestPayload(manifest: IntegrityManifest): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify({ version: 1, manifest }));
+function signedManifestPayload(manifest: IntegrityManifest): Uint8Array<ArrayBuffer> {
+  const encoded = new TextEncoder().encode(JSON.stringify({ version: 1, manifest }));
+  const payload = new Uint8Array(new ArrayBuffer(encoded.byteLength));
+  payload.set(encoded);
+  return payload;
 }
 
 export async function generateVaultSigningKeyPair(): Promise<CryptoKeyPair> {
@@ -248,7 +251,7 @@ export async function verifySignedIntegrityManifest(
 
   let key: CryptoKey;
   let keyId: string;
-  let signatureBytes: Uint8Array;
+  let signatureBytes: Uint8Array<ArrayBuffer>;
   try {
     keyId = await sha256Hex(canonicalPublicJwk(trustedPublicKey));
     if (keyId !== signed.signature.keyId) {
@@ -261,8 +264,10 @@ export async function verifySignedIntegrityManifest(
       false,
       ["verify"],
     );
-    signatureBytes = Uint8Array.from(atob(signed.signature.value), character => character.charCodeAt(0));
-    if (signatureBytes.byteLength !== 64) throw new Error("Invalid ECDSA signature size.");
+    const decoded = Uint8Array.from(atob(signed.signature.value), character => character.charCodeAt(0));
+    if (decoded.byteLength !== 64) throw new Error("Invalid ECDSA signature size.");
+    signatureBytes = new Uint8Array(new ArrayBuffer(decoded.byteLength));
+    signatureBytes.set(decoded);
   } catch {
     return { valid: false, signatureValid: false, checked: 0, errors: ["Trusted signing key or signature encoding is invalid."] };
   }
