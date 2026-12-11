@@ -52,9 +52,9 @@ export function evaluateTechnology(item: TechnologyCandidate): TechnologyEvaluat
   const valid = errors.length === 0;
   const score = valid ? Math.round((CRITERIA.reduce((total, key) => total + criteria[key]!, 0) / 25) * 100) : 0;
   const evidenceCount = Array.isArray(item.evidence) ? item.evidence.length : 0;
-  const confidence: TechnologyEvaluation["confidence"] = !valid || evidenceCount === 0
-    ? "low"
-    : evidenceCount >= 2 && criteria.licenseClarity >= 3 && criteria.security >= 3 ? "high" : "medium";
+  // Plain text references are caller-supplied and have not been independently fetched or authenticated.
+  // They can support triage, but must never produce high confidence or an automatic shortlist.
+  const confidence: TechnologyEvaluation["confidence"] = !valid || evidenceCount === 0 ? "low" : "medium";
   const decisionReasons: string[] = [];
   let screeningDecision: TechnologyEvaluation["screeningDecision"];
   if (!valid) {
@@ -68,7 +68,7 @@ export function evaluateTechnology(item: TechnologyCandidate): TechnologyEvaluat
     decisionReasons.push("License clarity is below the minimum screening threshold.");
   } else if (confidence !== "high") {
     screeningDecision = "needs-review";
-    decisionReasons.push("Evidence is not sufficient for a high-confidence shortlist.");
+    decisionReasons.push("References were supplied by the caller and have not been independently verified; owner review is required.");
   } else if (score >= 80) {
     screeningDecision = "shortlist";
     decisionReasons.push("Provided scores and evidence meet the shortlist screening threshold.");
@@ -99,6 +99,7 @@ export function buildTechnologyReport(items: readonly TechnologyCandidate[]) {
     validCandidateCount: candidates.filter((candidate) => candidate.valid).length,
     candidates,
     requiresOwnerApproval: true,
-    notice: "Avaliação técnica não equivale a aprovação, instalação ou integração.",
+    evidenceTrust: "unverified-references-only" as const,
+    notice: "Referências fornecidas não foram verificadas de forma independente; nenhuma avaliação autoriza instalação ou integração.",
   };
 }
