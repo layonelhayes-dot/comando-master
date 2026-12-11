@@ -14,7 +14,7 @@ describe("KS-DB strict SQL plan validation", () => {
   });
 
   it("rejects SELECT-prefix payloads, unions, comments and boolean-tautology injection", () => {
-    const context = { permissions: ["database:read"] as const as const, ownerApproved: false };
+    const context = { permissions: ["database:read"] as const, ownerApproved: false };
     for (const sql of [
       "SELECT 1 UNION SELECT secret FROM credentials",
       "SELECT 1 FROM customers; DELETE FROM customers",
