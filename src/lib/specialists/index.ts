@@ -93,6 +93,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="can-invoke")result=KSN.canInvokeIntegration(data.integration as Parameters<typeof KSN.canInvokeIntegration>[0],data.context as Parameters<typeof KSN.canInvokeIntegration>[1]);
         else if(operation==="validate-resolved-addresses")result=KSN.validateResolvedIntegrationAddresses(data.addresses);
         else if(operation==="validate-redirect-chain")result=KSN.validateIntegrationRedirectChain(data.urls);
+        else if(operation==="validate-pinned-target")result=KSN.validatePinnedIntegrationTarget({url:data.url,resolvedAddresses:data.resolvedAddresses,connectedAddress:data.connectedAddress});
         else throw new Error("Unsupported KS-N operation."); break;
       case "ks-ts":
         if(operation==="create-entry")result=KSTs.createTreasuryEntry(data.entry as KSTs.TreasuryEntry);
