@@ -47,9 +47,9 @@ declare event_id uuid;
 begin
   if p_user_id is null
     or p_request_id is null or p_request_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$'
-    or p_component not in ('ksi','stinger','ks-c','ks-bt','ks-3d','ks-t','ks-s','ks-v','ks-i','ks-n','ks-ts','ks-f','ks-db')
+    or p_component is null or p_component not in ('ksi','stinger','ks-c','ks-bt','ks-3d','ks-t','ks-s','ks-v','ks-i','ks-n','ks-ts','ks-f','ks-db')
     or p_operation is null or p_operation !~ '^[a-z0-9][a-z0-9._:-]{0,127}$'
-    or p_outcome not in ('succeeded','failed','rejected','cancelled')
+    or p_outcome is null or p_outcome not in ('succeeded','failed','rejected','cancelled')
     or p_duration_ms is null or p_duration_ms<0 or p_duration_ms>86400000
     or (p_error_code is not null and p_error_code !~ '^[a-z0-9][a-z0-9._:-]{0,79}$') then
     raise exception 'Invalid KSI operational event';
