@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { MessageCircle, Send, X } from "lucide-react";
+import { Send, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 
@@ -108,7 +108,7 @@ export function KsiSharedChat({ openRequest = 0 }: { openRequest?: number }) {
   return <div className="ksi-shared-chat-panel" style={{ position: "fixed", inset: 0, zIndex: 130, color: "#e7e8eb", fontFamily: "system-ui,sans-serif", background: "rgba(5,6,8,.985)", padding: "max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom))", display: "flex", flexDirection: "column" }}>
     {open && <section style={{ width: "100%", height: "100%", minHeight: 0, display: "flex", flexDirection: "column", border: "1px solid #aeb2b980", borderRadius: 16, background: "rgba(14,15,18,.98)", boxShadow: "0 0 24px #000b", overflow: "hidden", flex: 1 }}>
       <header style={{ padding: "12px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #aeb2b944", color: "#e5e7eb", fontWeight: 700, fontSize: 12, letterSpacing: 1 }}>
-        <span>CHAT COMPARTILHADO KSI</span><button onClick={() => setOpen(false)} aria-label="Fechar chat" style={{ border: 0, background: "transparent", color: "#baffd0" }}><X size={18}/></button>
+        <span>CHAT COMPARTILHADO KSI</span><button onClick={() => setOpen(false)} aria-label="Fechar chat" style={{ border: 0, background: "transparent", color: "#e5e7eb" }}><X size={18}/></button>
       </header>
       <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 9 }}>
         {messages.length === 0 && <p style={{ color: "#aeb2b9", fontSize: 12, textAlign: "center" }}>O espaço da equipe está pronto. Envie a primeira mensagem.</p>}
@@ -120,7 +120,7 @@ export function KsiSharedChat({ openRequest = 0 }: { openRequest?: number }) {
       {error && <p role="alert" style={{ color: "#ffaaaa", fontSize: 10, padding: "0 12px" }}>{error}</p>}
       <form onSubmit={send} style={{ display: "flex", gap: 7, padding: 10, borderTop: "1px solid #aeb2b944" }}>
         <input value={draft} onChange={event => setDraft(event.target.value)} maxLength={4000} placeholder="Mensagem para todos..." style={{ minWidth: 0, flex: 1, borderRadius: 9, border: "1px solid #aeb2b955", background: "#08090b", color: "white", padding: "10px", fontSize: 12 }} />
-        <button type="submit" disabled={busy || !draft.trim()} aria-label="Enviar mensagem" style={{ width: 40, borderRadius: 9, border: "1px solid #00ff66", background: "#063817", color: "#caffd7" }}><Send size={16}/></button>
+        <button type="submit" disabled={busy || !draft.trim()} aria-label="Enviar mensagem" style={{ width: 40, borderRadius: 9, border: "1px solid #e0444b", background: "#351014", color: "#f1f2f4" }}><Send size={16}/></button>
       </form>
     </section>}
 
