@@ -63,6 +63,7 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "create-manifest": ["project:read"],
     "verify-manifest": ["project:read"],
     "restore-preflight": ["project:read"],
+    "signed-restore-preflight": ["project:read"],
   },
   "ks-i": {
     aggregate: ["project:read"],
