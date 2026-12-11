@@ -232,3 +232,10 @@ export async function listDailyAuditAlerts(project: string): Promise<{alerts: Ar
 }>}> {
   return invokeCommandCenter({ action: "alerts", project });
 }
+
+
+export async function listKsiOperationalEvents(limit = 500): Promise<{ events: Array<{
+  id: string; component: string; operation: string; durationMs: number; success: boolean; occurredAt: string;
+}> }> {
+  return invokeCommandCenter({ action: "intelligence-events", limit });
+}
