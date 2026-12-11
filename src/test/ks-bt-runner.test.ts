@@ -17,7 +17,7 @@ describe("KS-BT isolated runner planning", () => {
       platform: "node",
       sandbox: { required: true, checkout: "disposable", credentials: "none", network: "restricted" },
       commands: [
-        { phase: "install", executable: "npm", args: ["ci", "--ignore-scripts=false", "--no-audit", "--no-fund"] },
+        { phase: "install", executable: "npm", args: ["ci", "--ignore-scripts", "--no-audit", "--no-fund"] },
         { phase: "test", executable: "npm", args: ["test"] },
       ],
     });
