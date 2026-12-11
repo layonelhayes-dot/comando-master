@@ -9,6 +9,7 @@
 - SQL RPC migration for atomic claim, lease heartbeat, checkpoint and finalization.
 - Claiming uses row locks with `SKIP LOCKED`.
 - Expired running tasks are marked as uncertain and require review; they are not automatically replayed.
+- Expiry reconciliation preserves the previous checkpoint and evidence, adding lease-expiry metadata instead of overwriting the execution history.
 - Checkpointed tasks are resumable only when the checkpoint explicitly contains `resumeSafe: true`.
 - RPC execution is restricted to `service_role`.
 
