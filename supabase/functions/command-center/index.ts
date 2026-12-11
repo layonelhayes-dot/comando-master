@@ -14,6 +14,7 @@ import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runStingerProviderChain, runWithProviderFallback } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
+import { isStingerTaskLeaseExpired } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
@@ -1326,49 +1327,21 @@ Deno.serve(async (req) => {
       const requestedLimit = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.floor(body.limit) : 10;
       const limit = Math.max(1, Math.min(30, requestedLimit));
       const historyCheckedAt = new Date().toISOString();
-      const { data: expiredTasks, error: staleTaskLookupError } = await membershipClient
-        .from("stinger_tasks")
-        .select("id,checkpoint,evidence")
-        .eq("user_id", user.id)
-        .eq("state", "running")
-        .lt("lease_until", historyCheckedAt);
-      if (staleTaskLookupError) return json({ error: "Não foi possível consultar tarefas STINGER interrompidas." }, 503);
-      for (const expiredTask of expiredTasks ?? []) {
-        const previousCheckpoint = expiredTask.checkpoint && typeof expiredTask.checkpoint === "object" && !Array.isArray(expiredTask.checkpoint)
-          ? expiredTask.checkpoint as Record<string, unknown>
-          : {};
-        const previousEvidence = expiredTask.evidence && typeof expiredTask.evidence === "object" && !Array.isArray(expiredTask.evidence)
-          ? expiredTask.evidence as Record<string, unknown>
-          : {};
-        const { error: staleTaskUpdateError } = await membershipClient
-          .from("stinger_tasks")
-          .update({
-            state: "failed",
-            step: "interrupted-needs-retry",
-            lease_until: null,
-            updated_at: historyCheckedAt,
-            checkpoint: { ...previousCheckpoint, stage: "lease-expired", detectedAt: historyCheckedAt },
-            evidence: {
-              ...previousEvidence,
-              failureCode: "execution_lease_expired",
-              outcome: "uncertain",
-              note: "A execução excedeu a concessão de execução. Verifique a Pull Request antes de solicitar nova execução.",
-              detectedAt: historyCheckedAt,
-            },
-          })
-          .eq("id", expiredTask.id)
-          .eq("user_id", user.id)
-          .eq("state", "running");
-        if (staleTaskUpdateError) return json({ error: "Não foi possível reconciliar tarefas STINGER interrompidas." }, 503);
-      }
       const { data: tasks, error: taskHistoryError } = await membershipClient
         .from("stinger_tasks")
-        .select("id,project,title,state,step,attempts,max_attempts,created_at,updated_at,checkpoint,evidence")
+        .select("id,project,title,state,step,attempts,max_attempts,created_at,updated_at,checkpoint,evidence,lease_until")
         .eq("user_id", user.id)
         .order("updated_at", { ascending: false })
         .limit(limit);
       if (taskHistoryError) return json({ error: "Não foi possível carregar o histórico persistente do STINGER." }, 503);
-      return json({ tasks: tasks ?? [] });
+      // History is a read-only query. Expired leases are surfaced as derived metadata;
+      // a separate, explicit recovery operation must reconcile task state.
+      return json({
+        tasks: (tasks ?? []).map(task => ({
+          ...task,
+          leaseExpired: task.state === "running" && isStingerTaskLeaseExpired(task.lease_until, historyCheckedAt),
+        })),
+      });
     }
     if (action === "credential-revoke") {
       return json(await revokeIntegration(user.id, body.project, body.provider, body.scope));
