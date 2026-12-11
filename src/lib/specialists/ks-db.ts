@@ -140,19 +140,37 @@ export function planSchemaMigration(input: { dialect: DatabaseDialect; table: Ta
   if (!input.table || !validateDatabaseIdentifier(input.table.name)) throw new Error("Invalid table name.");
   return { sql: `DROP TABLE ${quoteIdentifier(input.table.name, input.dialect)}`, requiresOwnerApproval: true, destructive: true };
 }
+const SQL_IDENTIFIER = '"[A-Za-z_][A-Za-z0-9_]{0,62}"';
+function sqlPlaceholderPattern(dialect: DatabaseDialect): string {
+  return dialect === "postgres" ? "\\$[1-9][0-9]*" : "\\?";
+}
+function hasExactPlaceholders(sql: string, dialect: DatabaseDialect, count: number): boolean {
+  if (dialect === "sqlite") return (sql.match(/\\?/g) ?? []).length === count;
+  const found = Array.from(sql.matchAll(/\\$([1-9][0-9]*)/g), match => Number(match[1]));
+  return found.length === count && found.every((value, index) => value === index + 1);
+}
+function isGeneratedSqlShape(sql: string, dialect: DatabaseDialect, paramCount: number): boolean {
+  const id = SQL_IDENTIFIER;
+  const placeholder = sqlPlaceholderPattern(dialect);
+  const predicate = id + " (?:IS NULL|IS NOT NULL|(?:=|<>|>=|<=|>|<) " + placeholder + ")";
+  const where = predicate + "(?: AND " + predicate + ")*";
+  const select = new RegExp("^SELECT " + id + "(?:, " + id + ")* FROM " + id + "(?: WHERE " + where + ")?(?: ORDER BY " + id + " (?:ASC|DESC))?(?: LIMIT [1-9][0-9]{0,2})?$");
+  const insert = new RegExp("^INSERT INTO " + id + " \\((?:" + id + ")(?:, " + id + ")*\\) VALUES \\(" + placeholder + "(?:, " + placeholder + ")*\\)$");
+  const update = new RegExp("^UPDATE " + id + " SET " + id + " = " + placeholder + "(?:, " + id + " = " + placeholder + ")* WHERE " + where + "$");
+  const remove = new RegExp("^DELETE FROM " + id + " WHERE " + where + "$");
+  return (select.test(sql) || insert.test(sql) || update.test(sql) || remove.test(sql))
+    && hasExactPlaceholders(sql, dialect, paramCount);
+}
 function isValidSqlPlan(plan: unknown): plan is SqlPlan {
   if (!isRecord(plan) || typeof plan.sql !== "string" || !plan.sql.trim() || plan.sql.length > 65_536
     || !Array.isArray(plan.params) || plan.params.length > MAX_COLUMNS + MAX_FILTERS
     || !plan.params.every(isQueryValue)
     || typeof plan.readOnly !== "boolean" || typeof plan.requiresOwnerApproval !== "boolean") return false;
-  try {
-    assertDialect(plan.dialect);
-  } catch {
-    return false;
-  }
-  if (plan.sql.includes(";")) return false;
-  if (plan.readOnly) return plan.requiresOwnerApproval === false && /^\s*SELECT\b/i.test(plan.sql);
-  return plan.requiresOwnerApproval === true && /^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(plan.sql);
+  try { assertDialect(plan.dialect); } catch { return false; }
+  if (plan.readOnly) return plan.requiresOwnerApproval === false
+    && /^SELECT\\b/.test(plan.sql) && isGeneratedSqlShape(plan.sql, plan.dialect, plan.params.length);
+  return plan.requiresOwnerApproval === true
+    && /^(?:INSERT|UPDATE|DELETE)\\b/.test(plan.sql) && isGeneratedSqlShape(plan.sql, plan.dialect, plan.params.length);
 }
 export function canRunDatabasePlan(plan: SqlPlan, context: { permissions: readonly SpecialistPermission[]; ownerApproved: boolean }): boolean {
   if (!isValidSqlPlan(plan) || !isRecord(context) || !Array.isArray(context.permissions)
