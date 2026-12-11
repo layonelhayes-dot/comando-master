@@ -47,6 +47,27 @@ describe("central specialist runtime", () => {
     expect(result.telemetryDelivered).toBe(false);
   });
 
+
+  it("routes runner planning and pinned connector validation through operation-level grants", async () => {
+    const runner = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-runner",
+      component: "ks-bt",
+      operation: "create-runner-plan",
+      input: { repository: "owner/project", headSha: "a".repeat(40), paths: ["package.json", "package-lock.json"] },
+      grantedPermissions: ["project:read"],
+    });
+    expect(runner.ok).toBe(true);
+
+    const pinned = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-network",
+      component: "ks-n",
+      operation: "validate-pinned-target",
+      input: { url: "https://api.example.com", resolvedAddresses: ["8.8.8.8"], connectedAddress: "8.8.8.8" },
+      grantedPermissions: ["network:read"],
+    });
+    expect(pinned.ok).toBe(true);
+  });
+
   it("rejects operations when the caller lacks the operation-specific permission", async () => {
     const result = await invokeSpecialistThroughRuntime({
       ...baseRequest,
