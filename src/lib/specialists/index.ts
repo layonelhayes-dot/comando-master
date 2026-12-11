@@ -99,3 +99,6 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
     return {ok:true,data:result};
   }catch(error){return {ok:false,error:error instanceof Error?error.message:"Specialist operation failed."};}
 }
+
+export { invokeSpecialistThroughRuntime } from "./runtime";
+export type { SpecialistRuntimeEvent, SpecialistRuntimeRequest, SpecialistRuntimeResult } from "./runtime";
