@@ -775,6 +775,30 @@ async function readIntegrationVaultObject(userId:string, projectKey:string, prov
   return value as IntegrationVaultObject;
 }
 
+async function revokeIntegration(userId:string, projectValue:unknown, providerValue:unknown, scopeValue:unknown = "project") {
+  const supported = ["supabase", "openai", "gemini", "nvidia-nemotron", "github", "tavily", "vercel", "render", "browserless"];
+  if (typeof providerValue !== "string" || !supported.includes(providerValue)) {
+    throw new Error("Provedor inválido para revogação.");
+  }
+  const provider = providerValue as IntegrationVaultObject["provider"];
+  const scope = await resolveIntegrationScope(scopeValue, projectValue);
+  if (scope.scope === "ksi" && provider === "supabase") {
+    throw new Error("Credenciais Supabase são específicas de projeto e não podem ser revogadas no escopo KSI.");
+  }
+  const { url, serviceKey } = integrationStorageConfig();
+  await ensureIntegrationBucket(url, serviceKey);
+  const path = provider === "supabase"
+    ? `${userId}/${scope.key}.json`
+    : `${userId}/${scope.key}.${provider}.json`;
+  const storage = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { error } = await storage.storage.from(INTEGRATION_BUCKET).remove([path]);
+  if (error) {
+    console.error("[command-center] Falha ao revogar credencial do cofre privado.");
+    throw new Error("Não foi possível revogar a credencial do cofre privado.");
+  }
+  return { success: true, provider, project: scope.display, scope: scope.scope, revoked: true };
+}
+
 async function writeIntegrationVaultObject(userId:string, projectKey:string, value:IntegrationVaultObject) {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
@@ -1345,6 +1369,9 @@ Deno.serve(async (req) => {
         .limit(limit);
       if (taskHistoryError) return json({ error: "Não foi possível carregar o histórico persistente do STINGER." }, 503);
       return json({ tasks: tasks ?? [] });
+    }
+    if (action === "credential-revoke") {
+      return json(await revokeIntegration(user.id, body.project, body.provider, body.scope));
     }
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials, body.scope));
