@@ -96,4 +96,33 @@ describe("KS-N", () => {
     expect(validateIntegrationRedirectChain(Array.from({ length: 7 }, (_, i) => `https://host${i}.example.com`).concat()).valid).toBe(false);
   });
 
+  it("pins the socket to a previously validated public DNS answer", () => {
+    expect(validatePinnedIntegrationTarget({
+      url: "https://api.example.com/v1",
+      resolvedAddresses: ["8.8.8.8", "1.1.1.1"],
+      connectedAddress: "1.1.1.1",
+    })).toMatchObject({
+      valid: true,
+      hostname: "api.example.com",
+      pinnedAddress: "1.1.1.1",
+      tlsServerName: "api.example.com",
+      redirectsAllowed: false,
+      requiresPinnedTransport: true,
+    });
+  });
+
+  it("rejects socket address mismatch, private DNS answers and malformed input", () => {
+    expect(validatePinnedIntegrationTarget({
+      url: "https://api.example.com",
+      resolvedAddresses: ["8.8.8.8"],
+      connectedAddress: "1.1.1.1",
+    }).valid).toBe(false);
+    expect(validatePinnedIntegrationTarget({
+      url: "https://api.example.com",
+      resolvedAddresses: ["8.8.8.8", "127.0.0.1"],
+      connectedAddress: "8.8.8.8",
+    }).valid).toBe(false);
+    expect(validatePinnedIntegrationTarget(null as never).valid).toBe(false);
+  });
+
 });
