@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isKsiOwner } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ks-c-spec.ts";
-import { resolveIntegrationScope, validateIntegrationProject } from "./integration-project.ts";
+import { resolveIntegrationObjectPath, resolveIntegrationScope, validateIntegrationProject, type IntegrationVaultProvider } from "./integration-project.ts";
 import { hasDirectStingerTestEvidence, isStingerRepairCandidatePath, isStingerTestPath, normalizePullRequestChecks } from "./pr-checks.ts";
 import { parseStingerModelJson } from "./model-output.ts";
 import { validateStingerGeneratedFiles, validateStingerTestPreservation } from "./generated-files.ts";
@@ -760,7 +760,7 @@ type IntegrationVaultObject = {
 async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
-  const path = provider === "supabase" ? `${userId}/${projectKey}.json` : `${userId}/${projectKey}.${provider}.json`;
+  const path = resolveIntegrationObjectPath(userId, projectKey, provider);
   const response = await fetchWithTimeout(`${url}/storage/v1/object/${INTEGRATION_BUCKET}/${path}`, {
     headers:integrationStorageHeaders(serviceKey),
   }, 15_000, "A leitura da integração excedeu o tempo limite.");
@@ -778,13 +778,26 @@ async function readIntegrationVaultObject(userId:string, projectKey:string, prov
 async function writeIntegrationVaultObject(userId:string, projectKey:string, value:IntegrationVaultObject) {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
-  const path = value.provider === "supabase" ? `${userId}/${projectKey}.json` : `${userId}/${projectKey}.${value.provider}.json`;
+  const path = resolveIntegrationObjectPath(userId, projectKey, value.provider);
   const response = await fetchWithTimeout(`${url}/storage/v1/object/${INTEGRATION_BUCKET}/${path}`, {
     method:"POST",
     headers:integrationStorageHeaders(serviceKey, { "Content-Type":"application/json","x-upsert":"true" }),
     body:JSON.stringify(value),
   }, 15_000, "A gravação da integração excedeu o tempo limite.");
   if (!response.ok) throw new Error(`Não foi possível persistir a integração no cofre privado (${response.status}): ${(await response.text()).slice(0,300)}`);
+}
+
+async function deleteIntegrationVaultObject(userId: string, projectKey: string, provider: IntegrationVaultProvider): Promise<boolean> {
+  const { url, serviceKey } = integrationStorageConfig();
+  const path = resolveIntegrationObjectPath(userId, projectKey, provider);
+  const response = await fetchWithTimeout(`${url}/storage/v1/object/${INTEGRATION_BUCKET}`, {
+    method: "DELETE",
+    headers: integrationStorageHeaders(serviceKey, { "Content-Type": "application/json" }),
+    body: JSON.stringify({ prefixes: [path] }),
+  }, 15_000, "A remoção da credencial do cofre excedeu o tempo limite.");
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error(`Não foi possível remover a credencial do cofre privado (${response.status}).`);
+  return true;
 }
 
 async function saveIntegration(userId: string, projectValue: unknown, provider: unknown, rawCredentials: unknown, scopeValue: unknown = "project") {
@@ -861,6 +874,32 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
     updated_at:new Date().toISOString(),
   });
   return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
+}
+
+async function removeIntegration(userId: string, projectValue: unknown, providerValue: unknown, scopeValue: unknown = "project") {
+  const project = await resolveIntegrationScope(scopeValue, projectValue);
+  const providers: readonly IntegrationVaultProvider[] = [
+    "supabase", "openai", "gemini", "nvidia-nemotron", "github",
+    "tavily", "vercel", "render", "browserless",
+  ];
+  if (typeof providerValue !== "string" || !providers.includes(providerValue as IntegrationVaultProvider)) {
+    throw new Error("Provedor inválido para remoção.");
+  }
+  const provider = providerValue as IntegrationVaultProvider;
+  if (project.scope === "ksi" && provider === "supabase") {
+    throw new Error("A integração Supabase é específica de cada projeto e não existe no cofre global da KSI.");
+  }
+  const removed = await deleteIntegrationVaultObject(userId, project.key, provider);
+  return {
+    success: true,
+    removed,
+    provider,
+    project: project.display,
+    scope: project.scope,
+    note: removed
+      ? "A cópia criptografada foi removida somente deste cofre. O token não foi revogado no provedor e secrets já provisionados em serviços externos não foram alterados."
+      : "Nenhum objeto correspondente foi encontrado neste cofre. Nenhuma alteração externa foi realizada.",
+  };
 }
 
 async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
@@ -1348,6 +1387,9 @@ Deno.serve(async (req) => {
     }
     if (action === "integration-save") {
       return json(await saveIntegration(user.id, body.project, body.provider, body.credentials, body.scope));
+    }
+    if (action === "integration-remove") {
+      return json(await removeIntegration(user.id, body.project, body.provider, body.scope));
     }
     if (action === "integration-configure-platform") {
       return json(await configureExternalPlatformIntegration(user.id, body.project, body.platform, body.targetId));
