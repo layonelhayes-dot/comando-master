@@ -7,8 +7,8 @@ import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 
 const KSI_RECOVERY_REDIRECT = "com.commandcenter.mobile://auth/callback";
-const fieldStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 9, border: "1px solid #aeb2b9", background: "#08090b", color: "#fff", fontSize: 16 };
-const buttonStyle: React.CSSProperties = { marginTop: 14, width: "100%", padding: 13, borderRadius: 10, border: "1px solid #e0444b", background: "#351014", color: "#f1f2f4", fontWeight: 700, letterSpacing: 1, fontSize: 13, cursor: "pointer" };
+const fieldStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 9, border: "1px solid #777d86", background: "#08090b", color: "#fff", fontSize: 16 };
+const buttonStyle: React.CSSProperties = { marginTop: 14, width: "100%", padding: 13, borderRadius: 10, border: "1px solid #e0444b", background: "linear-gradient(180deg,#351014,#17080a)", color: "#f1f2f4", fontWeight: 700, letterSpacing: 1, fontSize: 13, cursor: "pointer" };
 
 export function KsiAuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -183,12 +183,12 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     finally { setBusy(false); }
   };
 
-  const gateStyle: React.CSSProperties = { minHeight: "100vh", width: "100%", boxSizing: "border-box", display: "grid", placeItems: "center", padding: 24, background: "#050608", color: "#f2fff6", fontFamily: "system-ui, sans-serif" };
-  const cardStyle: React.CSSProperties = { width: "100%", maxWidth: 440, margin: "auto", padding: 24, border: "1px solid #e0444b80", borderRadius: 20, background: "#101114", color: "#f2fff6", boxShadow: "0 0 35px #e0444b30", boxSizing: "border-box" };
-  const labelStyle: React.CSSProperties = { display: "grid", gap: 8, margin: "18px 0", color: "#c8cbd1", fontSize: 12, fontWeight: 700 };
+  const gateStyle: React.CSSProperties = { minHeight: "100vh", width: "100%", boxSizing: "border-box", display: "grid", placeItems: "center", padding: 24, background: "radial-gradient(ellipse at 50% 42%,#17191d 0%,#08090b 55%,#030405 100%)", color: "#e8e9ec", fontFamily: "system-ui, sans-serif" };
+  const cardStyle: React.CSSProperties = { width: "100%", maxWidth: 440, margin: "auto", padding: 24, border: "1px solid #9da2aa88", borderRadius: 20, background: "linear-gradient(160deg,#17181b,#090a0c)", color: "#e8e9ec", boxShadow: "0 12px 42px #000b,0 0 24px #e0444b18", boxSizing: "border-box" };
+  const labelStyle: React.CSSProperties = { display: "grid", gap: 8, margin: "18px 0", color: "#d2d4d9", fontSize: 13, fontWeight: 700 };
   if (!ready) return <main style={gateStyle}><p style={{ color: "#e0444b", fontSize: 16 }}>KSI — Verificando acesso seguro...</p></main>;
   if (recoveryMode) return <main style={gateStyle}><form onSubmit={saveNewPassword} style={cardStyle}>
-    <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 104, height: 104, objectFit: "contain" }}/></div>
+    <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 112, height: 112, objectFit: "contain", background: "transparent", display: "block" }}/></div>
     <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#e5e7eb", fontWeight: 700 }}><ShieldCheck size={20}/> NOVA SENHA KSI</div>
     <label style={labelStyle}>NOVA SENHA<input style={fieldStyle} type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} required minLength={8}/></label>
     {error && <p role="alert" style={{ color: "#ffb4b4", fontSize: 12 }}>{error}</p>}
@@ -196,7 +196,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "SALVANDO..." : "SALVAR NOVA SENHA"}</button>
   </form></main>;
   if (!session) return <main style={gateStyle}><form onSubmit={forgotMode ? event => { event.preventDefault(); void requestPasswordReset(); } : signIn} style={cardStyle}>
-    <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 112, height: 112, objectFit: "contain" }}/></div>
+    <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 120, height: 120, objectFit: "contain", background: "transparent", display: "block" }}/></div>
     <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#e5e7eb", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> ACESSO AO KSI</div>
     <p style={{ color: "#aeb2b9", fontSize: 13, lineHeight: 1.6 }}>Entre com a conta de proprietário cadastrada na KSI.</p>
     <label style={labelStyle}>E-MAIL<input style={fieldStyle} type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required/></label>
