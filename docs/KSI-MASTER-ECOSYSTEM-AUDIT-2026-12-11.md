@@ -169,7 +169,7 @@ No head `0756dedc...`:
 - **P1-08 — Testes físicos:** validar APK instalado, persistência após reinício, bridge, rede, permissões e comportamento offline; validar Windows em máquina real.
 
 ### P2 — alta
-- **P2-01 — Credenciais:** adicionar revogação explícita por provedor, confirmação, auditoria e testes; incluir testes de conexão para Tavily/Browserless.
+- **P2-01 — Credenciais:** a revogação por provedor e escopo foi implementada na branch da auditoria, com confirmação explícita no modal e policy server-side de operação crítica. Falta validação automatizada no head atual e teste de integração com o Storage real; permanecem pendentes testes de conexão para Tavily/Browserless.
 - **P2-02 — Cofre Supabase por projeto:** permitir configuração controlada no painel do projeto, mantendo credenciais administrativas fora do chat/modelo.
 - **P2-03 — Infraestrutura do worker:** aproveitar a tabela existente e a função SQL `ksi_claim_stinger_task` já implementada; criar worker isolado, heartbeat, checkpoint e agendamento. Não instalar `pg_cron`/`pg_net`/`pgmq` sem demonstrar necessidade. Agendamento e extensão em produção exigem aprovação/deploy.
 - **P2-04 — KS-BT runner:** executar testes em ambiente isolado com evidências reproduzíveis.
@@ -244,3 +244,11 @@ No head `0756dedc...`:
 
 ### Escopo ainda não concluído
 A linha de base cobre o repositório central e evidências disponíveis no Supabase, mas não prova auditoria de todos os arquivos de repositórios adjacentes inacessíveis, testes físicos, paridade do bundle implantado, worker ativo ou metas atingidas. Os percentuais da matriz permanecem estimativas, não status final.
+
+
+### Execução adicional — revogação de credenciais
+- Implementada a ação server-side `credential-revoke`, com validação de provedor e escopo, isolamento KSI/projeto e remoção via Supabase Storage API.
+- Adicionada função cliente `revokeProjectIntegration`.
+- O modal de credenciais agora apresenta ação **REVOGAR**, exige confirmação explícita e atualiza a lista após a remoção.
+- Adicionado teste explícito de que `credential-revoke` exige confirmação do owner.
+- Esta implementação está somente na branch/PR #46. Nenhuma credencial real foi removida. A validação completa do código atualizado ainda está pendente.
