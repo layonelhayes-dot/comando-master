@@ -184,7 +184,7 @@ export async function requestStingerOperationApproval(input: {
   context?: string;
   branch?: string;
   confirmedCritical: true;
-}): Promise<{ approvalId: string; expiresAt: string }> {
+}): Promise<{ approvalId: string; expiresAt: string; headSha: string; branch: string }> {
   return invokeCommandCenter({ action: "operation-approval-issue", ...input });
 }
 
