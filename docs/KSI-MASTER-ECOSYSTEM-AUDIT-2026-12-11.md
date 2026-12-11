@@ -169,6 +169,11 @@ No head `0756dedc...`:
 - **P1-06 — Reprodutibilidade:** auditar os três lockfiles (root, Android e Windows), instalar com modo frozen e verificar a mesma árvore em CI.
 - **P1-07 — Verificação de owner:** manter owner-only e confirmar que o único owner aprovado é a conta correta; o registro pendente não deve receber privilégios.
 - **P1-08 — Testes físicos:** validar APK instalado, persistência após reinício, bridge, rede, permissões e comportamento offline; validar Windows em máquina real.
+- **P1-09 — Integração operacional dos especialistas:** os dez módulos possuem funções e testes, mas o dispatcher local não tem call sites de produção na UI nem na Edge Function. Criar contrato compartilhado e roteamento explícito pelo STINGER, com permissões, limites e evidências; não contabilizar módulos como operacionais antes de teste ponta a ponta.
+- **P1-10 — Branch de trabalho KSI:** a rota principal fixa o projeto comando-master na branch histórica android/local-native-app para análise, leitura e execução. Definir seleção explícita de branch/SHA por projeto e migração segura; não trocar automaticamente o destino de escrita do STINGER.
+- **P1-11 — Leitura com efeito colateral:** task-history está classificada como read-only, mas altera tarefas com lease expirado para failed. Separar consulta de reconciliação e testar concorrência antes de implementar o worker.
+- **P1-12 — Configuração Supabase da main:** o .env versionado aponta para o projeto Controle, não para o projeto KSI. Remover a configuração rastreada e manter placeholders; a correção está na linha de trabalho #46, mas ainda não chegou à main.
+- **P1-13 — Exposição de propriedade intelectual:** comando-master está público. Avaliar mudança para privado e revisar permissões/histórico; decisão de visibilidade permanece com o proprietário e não será executada automaticamente.
 
 ### P2 — alta
 - **P2-01 — Credenciais:** a revogação por provedor e escopo foi implementada na branch da auditoria, com confirmação explícita no modal e policy server-side de operação crítica. Falta validação automatizada no head atual e teste de integração com o Storage real; permanecem pendentes testes de conexão para Tavily/Browserless.
@@ -183,6 +188,9 @@ No head `0756dedc...`:
 - **P2-10 — KS-Ts:** persistência e relatórios financeiros.
 - **P2-11 — Documentação:** reconciliar docs de 09/12 com o estado de 11/12; há texto de lockfiles e estado de componentes que não reflete a árvore atual.
 - **P2-12 — Auth hardening:** leaked-password protection está desabilitado no plano Free; a documentação Supabase o disponibiliza a partir do Pro. Manter como hardening pendente, sem upgrade/billing automático.
+- **P2-13 — Aprovação de operações críticas:** credencial-save/revoke e outras ações críticas ainda usam o booleano confirmedCritical enviado pelo cliente. A UI exige confirmação, mas o servidor deve evoluir para aprovações server-issued de uso único nas operações sensíveis, sem confundir confirmação visual com autorização robusta.
+- **P2-14 — PR de credenciais duplicada:** PR #47 adiciona integration-remove em paralelo ao credential-revoke já existente na #46 e está baseada em SHA antigo. Consolidar uma única implementação; não mesclar as duas.
+- **P2-15 — Validação do molde-master:** investigar a falha de validate-master.yml sem jobs/logs expostos e executar testes/build em ambiente apropriado; não considerar os 419 testes do relatório de 05/12 como validação atual.
 
 ### P3 — média
 - **P3-00 — KS-C Builder:** migrar o dispatch do workflow nativo da branch histórica para uma referência versionada/selecionável, depois que a sequência de PRs for consolidada; hoje o template Kotlin é idêntico, mas o YAML do workflow diverge.
@@ -191,6 +199,8 @@ No head `0756dedc...`:
 - **P3-03 — KS-3D:** importação, edição visual e pipeline de assets.
 - **P3-04 — KS-F/KS-DB:** adapters isolados, somente após pré-requisitos e autorização.
 - **P3-05 — Plugins:** status visual deve refletir também provedores configurados por env server-side, não apenas objetos listados no vault.
+- **P3-06 — Arquitetura da interface:** a rota principal concentra 1.483 linhas de UI/estado/fluxo; modularizar por domínio sem alterar o layout industrial aprovado.
+- **P3-07 — Visualização de componentes:** os nós principais exibem provedores/infraestrutura (Gemini, ChatGPT, Supabase, GitHub e KS-C), não o inventário dos 13 componentes. Manter essa visualização como mapa de integrações ou criar visão separada dos componentes; não usá-la como evidência de integração funcional.
 
 ### P4 — baixa
 - Otimização de índices após observar workload real.
@@ -406,3 +416,12 @@ Este repositório é um projeto gerenciado pela KSI, não um dos 13 componentes.
 | EXT-04 | Resolver falha de workflow do molde-master | KS-BT | Bloqueado por diagnóstico | API não expõe jobs/logs; investigar configuração de Actions sem presumir causa |
 
 Nenhum merge, deploy, alteração de banco, remoção de credenciais reais, mudança de billing ou operação destrutiva foi executado nesta revalidação.
+ 
+### 14.8 Integração real dos componentes especializados
+
+- Foram examinados os 105 arquivos TypeScript/TSX de produção da árvore da branch, excluindo componentes UI genéricos. Não foi encontrado call site de produção para invokeSpecialistLocalOperation, listStingerSpecialists ou getStingerSpecialist fora do próprio módulo; a Edge Function command-center também não importa o catálogo local.
+- O dispatcher documenta que só executa operações determinísticas locais e não faz rede, shell, filesystem, pagamentos, deploy ou escrita em repositórios. Os módulos KS-* não são agentes autônomos nem serviços independentes neste estado.
+- O catálogo lista oito módulos como implemented e dois como development-only (KS-DB/KS-F). Esse campo descreve a presença de operações locais, não integração de runtime.
+- A rota principal fixa android/local-native-app para análise, leitura de arquivos e execução do repositório comando-master. A seleção de projeto não oferece, neste fluxo, seleção explícita da branch de trabalho.
+- A rota principal contém 1.483 linhas. A rede visual tem nós Gemini, KS-C, ChatGPT, Supabase e GitHub; isso representa provedores/infraestrutura, não os 13 componentes KSI.
+- Essas constatações reforçam as estimativas conservadoras da matriz; nenhum percentual foi elevado por existir código ou interface isolada.
