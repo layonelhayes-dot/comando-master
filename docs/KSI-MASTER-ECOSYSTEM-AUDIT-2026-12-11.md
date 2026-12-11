@@ -137,6 +137,7 @@ Uma interface ou função isolada não conta como funcionalidade concluída. Rec
 - Tabelas públicas da KSI estão com RLS habilitado.
 - `ksi_access_requests`, `ksi_operation_approvals`, `ksi_signup_rate_limits`, `stinger_project_memory` e `stinger_tasks` não têm policies, mas também não concedem SELECT a `anon` ou `authenticated`; permanecem service-only. Não criar policies públicas para silenciar o advisor.
 - O cofre `ksi-integration-vault` está privado, com limite de 20 KB e MIME JSON.
+- Entre as extensões de infraestrutura consultadas, somente `supabase_vault` está instalada. `pg_cron`, `pg_net`, `pgmq` e `pgsodium` estão disponíveis no catálogo, mas `installed_version` é nulo; o schema `cron` não existe e não há agendador STINGER ativo. Nenhuma extensão foi instalada.
 - `ksi_members` contém um owner aprovado e um membro pendente; não houve exclusão ou alteração de contas.
 - `stinger_tasks` está vazio no banco consultado; a persistência foi verificada estruturalmente, não por histórico de tarefas reais.
 - Advisor de segurança: leaked-password protection desabilitado. A documentação oficial informa disponibilidade a partir do plano Pro; a organização está no Free. Não houve upgrade nem alteração de billing.
@@ -159,7 +160,7 @@ No head `0756dedc...`:
 
 ### P1 — muito alta
 - **P1-01 — Paridade de backend:** comparar código implantado do Command Center com o código versionado e migrations. O bundle implantado não pôde ser recuperado e o metadado de deploy é anterior às migrations recentes. Responsável: KSI/KS-N. Critério: fonte/hash implantado e testes de contrato.
-- **P1-02 — Fila STINGER:** implementar worker, claim atômico, heartbeat, checkpoints incrementais, retry, cancelamento e recuperação; hoje a execução ocorre na requisição.
+- **P1-02 — Fila STINGER:** implementar worker, claim atômico, heartbeat, checkpoints incrementais, retry, cancelamento e recuperação; hoje a execução ocorre na requisição. A execução atual usa branch aleatória (`ksi/agent-<uuid>`), então a retomada precisa de branch determinística por task ID e reconciliação de PR/commit para evitar duplicação após timeout.
 - **P1-03 — KS-C Windows:** corrigir geração de ícones e validar MSI + testes nativos. Critério: workflow Windows verde e artefato com SHA/proveniência.
 - **P1-04 — Intake genérico KS-C:** substituir dependência de branch fixa por repositório/commit SHA imutável, checkout isolado e build sem modificar origem. Responsável: KS-C/STINGER.
 - **P1-05 — Grafo de PRs:** documentar e normalizar a sequência #43 → branch-base da #45 → mudanças subsequentes, sem mesclar automaticamente.
@@ -170,7 +171,8 @@ No head `0756dedc...`:
 ### P2 — alta
 - **P2-01 — Credenciais:** adicionar revogação explícita por provedor, confirmação, auditoria e testes; incluir testes de conexão para Tavily/Browserless.
 - **P2-02 — Cofre Supabase por projeto:** permitir configuração controlada no painel do projeto, mantendo credenciais administrativas fora do chat/modelo.
-- **P2-03 — KS-BT runner:** executar testes em ambiente isolado com evidências reproduzíveis.
+- **P2-03 — Infraestrutura do worker:** escolher fila na tabela existente com `FOR UPDATE SKIP LOCKED` ou instalar `pg_cron`/`pg_net` em migration; não depender de `pgmq` sem necessidade. Agendamento e extensão em produção exigem aprovação/deploy.
+- **P2-04 — KS-BT runner:** executar testes em ambiente isolado com evidências reproduzíveis.
 - **P2-04 — KS-S:** SAST/DAST, SBOM, alertas e resposta.
 - **P2-05 — KS-V:** backups versionados, assinados e restauração ensaiada.
 - **P2-06 — KS-I:** telemetria persistente e dashboard.
