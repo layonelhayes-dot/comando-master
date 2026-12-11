@@ -76,6 +76,7 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "can-invoke": ["network:read"],
     "validate-resolved-addresses": ["network:read"],
     "validate-redirect-chain": ["network:read"],
+    "validate-pinned-target": ["network:read"],
   },
   "ks-ts": {
     "create-entry": ["finance:write"],
