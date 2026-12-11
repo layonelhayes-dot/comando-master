@@ -1,0 +1,173 @@
+import type { SpecialistId, SpecialistPermission } from "./contracts";
+import { getSpecialist } from "./registry";
+import { invokeSpecialistLocalOperation } from "./index";
+
+export type SpecialistRuntimeEvent = Readonly<{
+  requestId: string;
+  component: SpecialistId;
+  operation: string;
+  outcome: "succeeded" | "rejected" | "failed";
+  occurredAt: string;
+  durationMs: number;
+  errorCode?: string;
+}>;
+
+export type SpecialistRuntimeRequest = Readonly<{
+  requestId: string;
+  component: SpecialistId;
+  operation: string;
+  input: unknown;
+  grantedPermissions: readonly SpecialistPermission[];
+}>;
+
+export type SpecialistRuntimeResult =
+  | Readonly<{ ok: true; data: unknown; event: SpecialistRuntimeEvent }>
+  | Readonly<{ ok: false; error: string; event: SpecialistRuntimeEvent }>;
+
+type OperationPermissionMap = Readonly<Record<string, readonly SpecialistPermission[]>>;
+
+/**
+ * Permissions are assigned per operation, not copied wholesale from the component
+ * descriptor. This keeps read-only analysis from requiring write permissions.
+ */
+const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap>> = {
+  "ks-bt": {
+    "create-test-plan": ["project:read"],
+    "summarize-results": ["project:read"],
+    "group-failures": ["project:read"],
+    "evaluate-plan": ["project:read"],
+  },
+  "ks-t": {
+    evaluate: ["project:read"],
+    rank: ["project:read"],
+    report: ["project:read"],
+  },
+  "ks-3d": {
+    "create-box": ["assets:write"],
+    "create-sphere": ["assets:write"],
+    "create-cylinder": ["assets:write"],
+    "create-cone": ["assets:write"],
+    "validate-mesh": ["assets:write"],
+    "export-obj": ["assets:write"],
+    "export-stl": ["assets:write"],
+  },
+  "ks-s": {
+    "scan-sources": ["security:inspect", "project:read"],
+    "inspect-evidence": ["security:inspect"],
+    "normalize-findings": ["security:inspect"],
+    report: ["security:inspect"],
+  },
+  "ks-v": {
+    "create-manifest": ["project:read"],
+    "verify-manifest": ["project:read"],
+    "restore-preflight": ["project:read"],
+  },
+  "ks-i": {
+    aggregate: ["project:read"],
+    bottlenecks: ["project:read"],
+    report: ["project:read"],
+    "latency-distribution": ["project:read"],
+  },
+  "ks-n": {
+    "validate-endpoint": ["network:read"],
+    "retry-delay": ["network:read"],
+    "can-invoke": ["network:read"],
+    "validate-resolved-addresses": ["network:read"],
+    "validate-redirect-chain": ["network:read"],
+  },
+  "ks-ts": {
+    "create-entry": ["finance:write"],
+    summarize: ["finance:read"],
+    budget: ["finance:read"],
+  },
+};
+
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
+const monotonicNow = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+function createEvent(
+  request: SpecialistRuntimeRequest,
+  outcome: SpecialistRuntimeEvent["outcome"],
+  occurredAt: string,
+  durationMs: number,
+  errorCode?: string,
+): SpecialistRuntimeEvent {
+  return Object.freeze({
+    requestId: request.requestId,
+    component: request.component,
+    operation: request.operation,
+    outcome,
+    occurredAt,
+    durationMs: Math.max(0, Math.round(durationMs)),
+    ...(errorCode ? { errorCode } : {}),
+  });
+}
+
+/**
+ * Safe in-process runtime for deterministic specialist operations.
+ * It enforces operation-level permissions and emits metadata-only events.
+ * It does not persist events or execute network, shell, filesystem, database,
+ * payment, deployment, or repository operations.
+ */
+export async function invokeSpecialistThroughRuntime(
+  request: SpecialistRuntimeRequest,
+  options: Readonly<{
+    now?: () => number;
+    timestamp?: () => string;
+    onEvent?: (event: SpecialistRuntimeEvent) => void | Promise<void>;
+  }> = {},
+): Promise<SpecialistRuntimeResult> {
+  const started = (options.now ?? monotonicNow)();
+  const timestamp = options.timestamp ?? (() => new Date().toISOString());
+  const finish = async (
+    outcome: SpecialistRuntimeEvent["outcome"],
+    error?: string,
+    errorCode?: string,
+  ): Promise<SpecialistRuntimeResult> => {
+    const event = createEvent(
+      request,
+      outcome,
+      timestamp(),
+      (options.now ?? monotonicNow)() - started,
+      errorCode,
+    );
+    await options.onEvent?.(event);
+    return error
+      ? { ok: false, error, event }
+      : { ok: true, data: undefined, event };
+  };
+
+  if (!request || typeof request !== "object" || !REQUEST_ID_PATTERN.test(request.requestId)) {
+    const event = createEvent(
+      { requestId: "invalid-request", component: "ks-bt", operation: "invalid-request", input: null, grantedPermissions: [] },
+      "rejected",
+      timestamp(),
+      0,
+      "invalid_request_id",
+    );
+    await options.onEvent?.(event);
+    return { ok: false, error: "A valid requestId (8–128 safe characters) is required.", event };
+  }
+
+  const descriptor = getSpecialist(request.component);
+  if (!descriptor) return await finish("rejected", "Unknown specialist.", "unknown_component");
+  if (descriptor.status === "development-only") {
+    return await finish("rejected", `${request.component.toUpperCase()} remains development-only.`, "component_disabled");
+  }
+
+  const permissions = OPERATION_PERMISSIONS[request.component]?.[request.operation];
+  if (!permissions) return await finish("rejected", "Operation is not registered in the central runtime.", "unknown_operation");
+
+  const granted = new Set(request.grantedPermissions);
+  const missing = permissions.filter(permission => !granted.has(permission));
+  if (missing.length) {
+    return await finish("rejected", `Missing permission(s): ${missing.join(", ")}.`, "permission_denied");
+  }
+
+  const result = await invokeSpecialistLocalOperation(request.component, request.operation, request.input);
+  if (!result.ok) return await finish("failed", result.error, "specialist_operation_failed");
+
+  const event = createEvent(request, "succeeded", timestamp(), (options.now ?? monotonicNow)() - started);
+  await options.onEvent?.(event);
+  return { ok: true, data: result.data, event };
+}
