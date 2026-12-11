@@ -69,7 +69,7 @@ Uma interface ou função isolada não conta como funcionalidade concluída. Rec
 
 ### STINGER — executor central
 **Existe:** chat, análise, fallback de provedores, leitura de árvores GitHub, alterações limitadas, branches/PRs, consulta de CI, reparo limitado, arquivos, navegador e aprovação server-issued de uso único vinculada a owner/repositório/branch/pedido/contexto.  
-**Limites:** o caminho `execute` cria registro em `stinger_tasks` e executa dentro da requisição da Edge Function. Estados `queued`, `retry_wait` e `checkpointed` e índice de fila existem, mas não foi localizado worker que reivindique tarefas, renove lease, grave checkpoints incrementais e retome após reinício. O `task-history` reconcilia leases expirados somente quando o usuário abre o histórico, marcando a tarefa como `failed`; isso não é recuperação automática. A inferência real com credenciais do owner ainda não foi validada.  
+**Limites:** o caminho `execute` cria registro em `stinger_tasks` e executa dentro da requisição da Edge Function. Estados `queued`, `retry_wait` e `checkpointed`, índice de fila e a função SQL `ksi_claim_stinger_task(uuid, integer)` com `FOR UPDATE SKIP LOCKED` existem. A função de claim é restrita a `service_role`, mas nenhum worker ativo foi localizado que a invoque, renove lease, grave checkpoints incrementais e retome após reinício. O `task-history` reconcilia leases expirados somente quando o usuário abre o histórico, marcando a tarefa como `failed`; isso não é recuperação automática. A inferência real com credenciais do owner ainda não foi validada.  
 **Próximo:** separar submissão e execução, worker durável, claim atômico, heartbeat, idempotência, retries limitados, cancelamento e recuperação verificável.
 
 ### KS-C — empacotamento
@@ -171,7 +171,7 @@ No head `0756dedc...`:
 ### P2 — alta
 - **P2-01 — Credenciais:** adicionar revogação explícita por provedor, confirmação, auditoria e testes; incluir testes de conexão para Tavily/Browserless.
 - **P2-02 — Cofre Supabase por projeto:** permitir configuração controlada no painel do projeto, mantendo credenciais administrativas fora do chat/modelo.
-- **P2-03 — Infraestrutura do worker:** escolher fila na tabela existente com `FOR UPDATE SKIP LOCKED` ou instalar `pg_cron`/`pg_net` em migration; não depender de `pgmq` sem necessidade. Agendamento e extensão em produção exigem aprovação/deploy.
+- **P2-03 — Infraestrutura do worker:** aproveitar a tabela existente e a função SQL `ksi_claim_stinger_task` já implementada; criar worker isolado, heartbeat, checkpoint e agendamento. Não instalar `pg_cron`/`pg_net`/`pgmq` sem demonstrar necessidade. Agendamento e extensão em produção exigem aprovação/deploy.
 - **P2-04 — KS-BT runner:** executar testes em ambiente isolado com evidências reproduzíveis.
 - **P2-05 — KS-S:** SAST/DAST, SBOM, alertas e resposta.
 - **P2-06 — KS-V:** backups versionados, assinados e restauração ensaiada.
@@ -230,3 +230,17 @@ No head `0756dedc...`:
 - KS-DB e KS-F continuam development-only.
 - Toda tecnologia externa pesquisada pelo KS-T depende de aprovação antes de incorporação.
 - Todo trabalho autônomo deve ocorrer em branch isolada, com testes e evidências.
+
+
+## 11. Addendum de execução e validação — 2026-12-11
+
+### Correções/achados adicionais
+- O registry do KS-BT foi corrigido para exibir o nome oficial **KSI Build & Testing**, substituindo o rótulo incorreto “KSI Bot Tester”; o teste do registry foi atualizado para impedir regressão.
+- A auditoria da migration confirmou que a função SQL `ksi_claim_stinger_task(uuid, integer)` já implementa claim atômico com `FOR UPDATE SKIP LOCKED`, lease limitado e execução exclusiva por `service_role`. Portanto, não é correto afirmar que o claim atômico está ausente: a lacuna é o worker/heartbeat/checkpoint/retomada que consome essa função.
+- O workflow KS-C Cross-platform foi concluído com sucesso para iOS e Windows no run `48791167326`. O MSI Windows e o archive iOS unsigned foram publicados como artifacts de CI. Isso valida a pipeline, não assinatura comercial nem instalação física.
+- No run `48791167258`, passaram build web, testes, type-check da Edge Function e compilação do template Android nativo. No run `48791167246`, Gitleaks no histórico passou.
+- O artefato Windows é um MSI de CI; o archive iOS permanece sem assinatura. Não há evidência de instalação em dispositivo físico.
+- A PR #46 continua Draft e sem merge. As validações acima correspondem ao SHA anterior às duas alterações de nomenclatura do KS-BT; é necessário aguardar nova CI no head atual antes de declarar a alteração validada.
+
+### Escopo ainda não concluído
+A linha de base cobre o repositório central e evidências disponíveis no Supabase, mas não prova auditoria de todos os arquivos de repositórios adjacentes inacessíveis, testes físicos, paridade do bundle implantado, worker ativo ou metas atingidas. Os percentuais da matriz permanecem estimativas, não status final.
