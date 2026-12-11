@@ -1396,6 +1396,8 @@ export function KsiApp() {
           .send-button{width:40px!important;height:40px!important}
         }
 
+        /* The shared-chat entry is accessed from the retractable sidebar, not as a floating screen button. */
+        .ksi-shared-chat-launcher:not(.is-open){display:none!important}
       `}</style>
       <KsiSharedChat openRequest={sharedChatOpenRequest} />
     </main>
