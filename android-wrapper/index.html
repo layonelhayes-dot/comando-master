@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#050a07" />
-    <meta name="description" content="KSI — Kinetic Synthesis Interface // Multi-Agent Orchestrator" />
+    <meta name="theme-color" content="#050608" />
+    <meta name="description" content="KSI — Kinetic Solutions Interface" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; media-src 'self' blob:; worker-src 'self' blob:" />
     <title>KSI — Kinetic Synthesis Interface</title>
   </head>
   <body>
     <div id="root">
-      <main id="ksi-boot" style="min-height:100vh;background:#050a07;color:#fff;display:grid;place-content:center;text-align:center;padding:24px;font-family:system-ui,sans-serif">
-        <strong style="color:#00ff66;font-size:28px;letter-spacing:4px">KSI</strong>
+      <main id="ksi-boot" style="min-height:100vh;background:#050608;color:#fff;display:grid;place-content:center;text-align:center;padding:24px;font-family:system-ui,sans-serif">
+        <strong style="color:#e0444b;font-size:28px;letter-spacing:4px">KSI</strong>
         <p style="margin-top:14px">Iniciando o sistema...</p>
         <small style="color:#9ca3af">Carregando interface local</small>
       </main>
@@ -31,7 +31,7 @@
           label.textContent = title;
           const message = document.createElement("pre");
           message.textContent = String(detail || "Sem detalhes fornecidos pelo Android WebView").slice(0, 3000);
-          message.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;background:#101a13;padding:14px;border-radius:8px";
+          message.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;background:#17181b;padding:14px;border-radius:8px";
           main.replaceChildren(heading, label, message);
           root.replaceChildren(main);
         };
