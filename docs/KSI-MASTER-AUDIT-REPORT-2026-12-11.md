@@ -356,3 +356,11 @@ Não são pendências do proprietário: correções internas, testes automatizad
 - PR #46 continua Draft e sem merge. Nenhum deploy ou alteração em produção foi executado.
 
 **Regra de continuidade:** preservar o trabalho atual; desenvolver em branch isolada; validar cada alteração; não ativar KS-F/KS-DB, não publicar, não assinar, não mesclar e não alterar serviços externos sem as autorizações definidas.
+
+## Execução incremental — histórico STINGER somente leitura
+
+- Corrigido o handler `task-history`: agora apenas consulta e retorna tarefas do usuário, sem alterar estados, checkpoints, evidências ou leases.
+- A reconciliação de leases expirados foi removida dessa consulta. O worker/reconciliador deverá assumir essa responsabilidade em uma ação própria, idempotente e auditável; não se deve marcar execução como falha apenas por abrir o histórico.
+- Adicionado teste de regressão estático que impede chamadas de mutação (`insert/update/upsert/delete/rpc`) dentro do bloco `task-history`.
+- Arquivos: `supabase/functions/command-center/index.ts` e `src/test/stinger-task-orchestration.test.ts`.
+- Status: implementado na branch `ksi/stinger-history-readonly-2026-12-11`; aguardando CI. Nenhum deploy.
