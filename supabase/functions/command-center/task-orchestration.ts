@@ -115,3 +115,13 @@ export function buildStingerTaskTransition(current: StingerTaskState, next: Stin
   if (!canTransitionStingerTask(current, next)) throw new Error(`Transição de tarefa inválida: ${current} -> ${next}.`);
   return next;
 }
+
+
+/** Pure lease inspection for history/read paths; it never changes task state. */
+export function isStingerTaskLeaseExpired(leaseUntil: unknown, now: string | number | Date = Date.now()): boolean {
+  if (typeof leaseUntil !== "string" || !leaseUntil.trim()) return false;
+  const leaseTimestamp = Date.parse(leaseUntil);
+  const nowTimestamp = now instanceof Date ? now.getTime() : typeof now === "number" ? now : Date.parse(now);
+  if (!Number.isFinite(leaseTimestamp) || !Number.isFinite(nowTimestamp)) return false;
+  return leaseTimestamp <= nowTimestamp;
+}
