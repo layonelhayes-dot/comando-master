@@ -179,16 +179,20 @@ export function validateIsolatedRunnerResult(value: unknown, expected: {
   for (const field of ["testCount", "passed", "failed", "skipped", "durationMs"] as const) {
     if (!Number.isSafeInteger(result[field]) || (result[field] as number) < 0) errors.push(`Runner result ${field} must be a non-negative safe integer.`);
   }
-  if (typeof result.testCount === "number" && typeof result.passed === "number"
-    && typeof result.failed === "number" && typeof result.skipped === "number"
-    && result.passed + result.failed + result.skipped > result.testCount) {
+  const testCount = result.testCount;
+  const passed = result.passed;
+  const failed = result.failed;
+  const skipped = result.skipped;
+  if (typeof testCount === "number" && typeof passed === "number"
+    && typeof failed === "number" && typeof skipped === "number"
+    && passed + failed + skipped > testCount) {
     errors.push("Runner result counts exceed the reported total.");
   }
   if (!Array.isArray(result.evidenceRefs) || result.evidenceRefs.length > 100
     || !result.evidenceRefs.every(ref => typeof ref === "string" && ref.length > 0 && ref.length <= 512)) {
     errors.push("Runner evidence references are invalid or exceed the 100-item limit.");
   }
-  if (result.status === "passed" && (result.failed !== 0 || result.testCount !== result.passed + result.skipped)) {
+  if (result.status === "passed" && (failed !== 0 || testCount !== passed + skipped)) {
     errors.push("A passed runner result must account for every test and contain no failures.");
   }
   return errors;
