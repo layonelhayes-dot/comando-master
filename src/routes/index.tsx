@@ -1146,14 +1146,14 @@ export function KsiApp() {
           .command-dock{left:2.2%;right:2.2%;bottom:calc(8px + env(safe-area-inset-bottom))}
           .composer{grid-template-columns:42px minmax(0,1fr) 40px 44px 138px;grid-template-areas:"attach text mic send mode";grid-template-rows:44px;gap:5px;padding:6px 7px;min-height:62px;height:62px}
           .mode-picker{display:block;width:138px;min-width:138px;height:38px;justify-self:end;flex:none!important;overflow:visible}
-          .composer:focus-within{grid-template-columns:42px minmax(0,1fr) 40px 44px;grid-template-rows:44px 38px;grid-template-areas:"attach text mic send" ". . mode mode";min-height:104px;height:104px;align-items:center}
+          .composer:focus-within{grid-template-columns:42px minmax(0,1fr) 40px 138px;grid-template-rows:44px 38px;grid-template-areas:"attach text mic send" ". . . mode";min-height:104px;height:104px;align-items:center}
           .composer:focus-within .mode-picker{grid-area:mode;display:block;width:138px;min-width:138px;height:38px;justify-self:end;flex:none!important;padding:0;margin:0;overflow:visible}
           .composer:focus-within .mode-pill{width:138px!important;min-width:138px!important;height:38px!important;min-height:38px!important;max-height:38px!important}
           .mode-menu{bottom:43px!important}
         }
         @media(max-width:380px){
           .composer{grid-template-columns:38px minmax(0,1fr) 36px 40px 132px}
-          .composer:focus-within{grid-template-columns:38px minmax(0,1fr) 36px 40px}
+          .composer:focus-within{grid-template-columns:38px minmax(0,1fr) 36px 132px}
           .mode-pill,.composer:focus-within .mode-pill{width:132px!important;min-width:132px!important}
           .mode-picker,.composer:focus-within .mode-picker{width:132px;min-width:132px}
         }
