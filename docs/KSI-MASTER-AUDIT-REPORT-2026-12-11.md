@@ -72,11 +72,11 @@ Interface visual, registro em catálogo ou função isolada não contam como int
 
 ### KSI — Kinetic Solutions Interface
 
-**Existe:** interface Command Center; menu lateral com áreas dos componentes; seletor de projetos; sessões separadas por projeto; chat; modos; integração com Supabase/GitHub; catálogo de plugins; cofre global KSI e cofre por projeto; persistência local; fluxo de aprovação antes da execução.
+**Existe:** interface Command Center; menu lateral com áreas dos componentes; seletor de projetos; sessões separadas por projeto; chat; modos; integração com Supabase/GitHub; catálogo de plugins; cofre global KSI e cofre por projeto; persistência local; fluxo de aprovação antes da execução. O Android Capacitor usa appName KSI, carrega o bundle local (sem server.url remoto) e disponibiliza Preferences/Filesystem/Camera/Device/Network/Notifications. O snapshot local sincroniza com Supabase Auth user_metadata por outbox offline, com limite de 150 KB; o login é e-mail/senha, mas a autorização é por role=owner/status=approved em ksi_members, sem allowlist de e-mail.
 
 **Funciona em CI:** build web, testes, autenticação e chamadas Edge conforme os testes atuais. A interface final usa preto/grafite, aço/prata e vermelho; o símbolo DIABLO aprovado não foi alterado.
 
-**Lacunas:** o backend Edge implantado não está em paridade; a main ainda aponta para o Supabase Controle; o repositório é público; o mapa de nós representa provedores/infraestrutura, não os 13 componentes; a rota principal concentra cerca de 1.483 linhas; o fluxo de modos não corresponde integralmente à decisão aprovada.
+**Lacunas:** o backend Edge implantado não está em paridade; a main ainda aponta para o Supabase Controle; o repositório é público; o mapa de nós representa provedores/infraestrutura, não os 13 componentes; a rota principal concentra cerca de 1.483 linhas; o fluxo de modos não corresponde integralmente à decisão aprovada. O histórico arquivado conserva no máximo 5 projetos, 8 mensagens por projeto e 1.000 caracteres por mensagem; o snapshot completo tem limite de 150 KB. A sincronização usa user_metadata, não um repositório de histórico dedicado. A tabela stinger_project_memory está vazia e não há ação de produção que a utilize.
 
 **Próximo:** consolidar branch/versão do produto, paridade do backend, runtime dos componentes, modularização gradual da interface e decisão do proprietário sobre visibilidade privada.
 
@@ -84,7 +84,7 @@ Interface visual, registro em catálogo ou função isolada não contam como int
 
 **Existe:** análise de repositório; leitura de arquivos; consulta a CI; uso de OpenAI, Gemini e Nemotron; geração de alterações; validação de arquivos; criação de branch e PR; aprovação server-issued de uso único para execute; histórico persistente em stinger_tasks.
 
-**Lacunas críticas:** execução síncrona na Edge Function; sem worker/heartbeat/checkpoint/retomada; task-orchestration.ts não é importado pelo handler; task-history altera tarefas expiradas apesar de estar classificado como read-only; a aprovação não inclui commit SHA; o projeto comando-master é fixado pela UI na branch android/local-native-app; a seleção de arquivos limita leitura a src/supabase e alguns arquivos de raiz; a escrita fica limitada a src e supabase/functions, até 8 arquivos, sem workflows, wrappers, scripts, migrations ou package files.
+**Lacunas críticas:** execução síncrona na Edge Function; sem worker/heartbeat/checkpoint/retomada; task-orchestration.ts não é importado pelo handler; task-history altera tarefas expiradas apesar de estar classificado como read-only; a aprovação não inclui commit SHA (o digest contém projeto, branch, pedido e contexto); o projeto comando-master é fixado pela UI na branch android/local-native-app; a seleção de arquivos limita leitura a src/supabase e alguns arquivos de raiz; a escrita fica limitada a src e supabase/functions, até 8 arquivos, sem workflows, wrappers, scripts, migrations ou package files.
 
 **Próximo:** serviço worker durável; máquina de estados realmente aplicada; leitura de toda a árvore relevante; allowlists explícitas por domínio; aprovação ligada ao SHA; retries, lease renewal, checkpoints, cancelamento e trilha de auditoria.
 
@@ -138,7 +138,7 @@ Interface visual, registro em catálogo ou função isolada não contam como int
 
 **Existe:** integração de provedores, validação de endpoints, HTTP guards, roteamento e configuração de secrets.
 
-**Lacunas:** adapters uniformes, webhooks, retries/circuit breaker, monitoramento de saúde ponta a ponta e contratos de integração versionados. O backend implantado ainda não reconhece o novo escopo dos cofres.
+**Lacunas:** adapters uniformes, webhooks, retries/circuit breaker, monitoramento de saúde ponta a ponta e contratos de integração versionados. O backend implantado ainda não reconhece o novo escopo dos cofres. A conexão OpenAI Developers reportada anteriormente redireciona ao navegador e retorna erro ao voltar à KSI; não há evidência de resolução. A pesquisa de novos plugins de desenvolvimento continua pendente de avaliação KS-T.
 
 ### KS-Ts — KSI Treasury
 
@@ -214,7 +214,7 @@ pdv-loja-paqueta não está acessível nesta conexão. O Supabase Controle está
 - KSI deve ser app nativo instalado, não apenas web preview/atalho; combinar armazenamento local e Supabase.
 - Identidade industrial/mecânica inspirada em Transformers: A Era da Extinção e Stinger. Paleta aprovada: preto/grafite, aço/prata fosco e vermelho. Logo original e símbolo DIABLO não devem ser redesenhados sem pedido.
 - Menu lateral aprovado inclui Plugins, KS-3D, KS-Ts, Projetos/Forge, Segurança, Vault, Intelligence, Integrações, Database, Testes e Pesquisa tecnológica.
-- Seletor de projeto separado do chat; credenciais por projeto ao lado do seletor; conversas separadas por projeto; controles no menu; preservar layout mobile aprovado.
+- Seletor de projeto separado do chat; credenciais por projeto ao lado do seletor; conversas separadas por projeto; controles no menu; preservar layout mobile aprovado. Detalhes aprovados: menu de três linhas menor; conversa/notificações/visibilidade/configurações dentro do menu; seletor de projeto acima das mensagens e chave ao lado; composer mais alto; modo dentro do composer; microfone/envio reposicionados com o teclado; tamanho do seletor de modo constante; ícone + prata fosco ao lado do DIABLO; símbolo DIABLO sem redesenho; logo KSI original transparente e usada no ícone do app. A logo representa Stinger.
 - Não fazer merge, deploy, release, operação destrutiva, ação financeira ou alteração externa sensível sem autorização explícita. Priorizar soluções gratuitas/open source.
 
 ### Regras de interação STINGER aprovadas anteriormente
@@ -273,6 +273,8 @@ Nenhuma vulnerabilidade crítica com exposição comprovada foi confirmada nesta
 | P2-12 | KS-N | Adicionar teste de conexão para Tavily e Browserless; hoje não possuem teste no modal. | Testes seguros com mensagens sanitizadas. |
 | P2-13 | molde-master / KS-BT | Diagnosticar validate-master.yml sem jobs/logs e reexecutar testes/build. | CI verde com evidência. |
 | P2-14 | KSI | Consolidar a PR #47 duplicada em uma única implementação; não mesclar endpoints concorrentes. | Uma ação de revogação, um teste e um contrato. |
+| P2-15 | KSI / KS-V | Avaliar histórico completo por projeto e memória persistente dedicada; hoje o snapshot é limitado e stinger_project_memory está vazia/não utilizada. | Histórico recuperável sem truncamento inesperado, com RLS e limites. |
+| P2-16 | KS-N / KS-T | Diagnosticar a conexão OpenAI Developers e avaliar novos plugins de desenvolvimento. | Conexão testada e custo/escopo/segurança documentados antes da integração. |
 
 ### P3 — média
 
