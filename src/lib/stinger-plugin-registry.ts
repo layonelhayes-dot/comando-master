@@ -1,6 +1,6 @@
 export type StingerPluginId =
   | "openai" | "gemini" | "nvidia-nemotron" | "github" | "supabase" | "image-generation" | "vercel" | "render" | "web-search" | "browser-automation" | "file-processing" | "image-vision"
-  | "ks-bt" | "ks-t" | "ks-3d" | "ks-s" | "ks-v" | "ks-i" | "ks-n" | "ks-ts" | "ks-db" | "ks-f";
+;
 export type StingerPluginDefinition = { id: StingerPluginId; name: string; description: string; credentialProvider?: "openai" | "gemini" | "nvidia-nemotron" | "github" | "supabase" | "tavily" | "vercel" | "render" | "browserless"; requiresConfirmation: "never" | "critical-actions-only"; availability: "implemented" | "planned" };
 export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   { id:"openai", name:"OpenAI", description:"Raciocínio principal e geração de imagens", credentialProvider:"openai", requiresConfirmation:"critical-actions-only", availability:"implemented" },
@@ -15,16 +15,16 @@ export const STINGER_PLUGIN_CATALOG: readonly StingerPluginDefinition[] = [
   { id:"browser-automation", name:"Navegador automatizado", description:"Navegação e automação web", credentialProvider:"browserless", requiresConfirmation:"critical-actions-only", availability:"implemented" },
   { id:"file-processing", name:"Arquivos", description:"Inspeção e processamento de documentos", requiresConfirmation:"never", availability:"implemented" },
   { id:"image-vision", name:"Visão de imagens", description:"Análise de screenshots e imagens", credentialProvider:"openai", requiresConfirmation:"never", availability:"implemented" },
-  { id:"ks-bt", name:"KS-BT — KSI Bot Tester", description:"Planeja e analisa testes; execução exige runner autorizado", requiresConfirmation:"critical-actions-only", availability:"implemented" },
-  { id:"ks-t", name:"KS-T — KSI Transformium", description:"Pesquisa e avalia tecnologias antes de integração", requiresConfirmation:"critical-actions-only", availability:"implemented" },
-  { id:"ks-3d", name:"KS-3D — KSI 3D Generative Engine", description:"Cria e processa geometria tridimensional", requiresConfirmation:"critical-actions-only", availability:"implemented" },
-  { id:"ks-s", name:"KS-S — KSI Sentinel", description:"Monitora e audita evidências de segurança", requiresConfirmation:"critical-actions-only", availability:"implemented" },
-  { id:"ks-v", name:"KS-V — KSI Vault", description:"Protege arquivos, integridade e planos de restauração", requiresConfirmation:"critical-actions-only", availability:"implemented" },
-  {id:"ks-i",name:"KS-I — KSI Intelligence",description:"Analisa métricas e desempenho operacional",requiresConfirmation:"critical-actions-only",availability:"implemented"},
-  {id:"ks-n",name:"KS-N — KSI Nexus",description:"Gerencia conexões e integrações tecnológicas",requiresConfirmation:"critical-actions-only",availability:"implemented"},
-  {id:"ks-ts",name:"KS-Ts — KSI Treasury",description:"Gerencia registros e análises financeiras locais",requiresConfirmation:"critical-actions-only",availability:"implemented"},
-  {id:"ks-db",name:"KS-DB — KSI Database",description:"Em desenvolvimento; desativado operacionalmente até autorização e recursos disponíveis",requiresConfirmation:"critical-actions-only",availability:"planned"},
-  {id:"ks-f",name:"KS-F — KSI Forge",description:"Em desenvolvimento; desativado operacionalmente até autorização e recursos disponíveis",requiresConfirmation:"critical-actions-only",availability:"planned"},
+
+
+
+
+
+
+
+
+
+
 ] as const;
 export function isStingerPluginConnected(plugin: StingerPluginDefinition, connectedProviders: readonly string[]): boolean {
   if (plugin.availability !== "implemented") return false;

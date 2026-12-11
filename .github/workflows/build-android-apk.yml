@@ -19,6 +19,7 @@ on:
     branches:
       - android/apk-wrapper
       - android/local-native-app
+      - ksi/interface-redesign-2026-12-11
     paths:
       - "android-wrapper/**"
       - "src/**"
@@ -201,17 +202,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y python3-pil
           python3 - <<'PY'
-          import base64
-          import re
-          from io import BytesIO
           from pathlib import Path
           from PIL import Image
 
-          svg = Path("branding/ksi-logo.svg").read_text()
-          match = re.search(r'data:image/png;base64,([^"]+)', svg)
-          if not match:
-              raise SystemExit("A imagem PNG transparente da logo KSI não foi encontrada no SVG.")
-          original = Image.open(BytesIO(base64.b64decode(match.group(1)))).convert("RGBA")
+          logo_path = Path("branding/ksi-logo.png")
+          if not logo_path.is_file():
+              raise SystemExit("O arquivo PNG original da logo KSI não foi encontrado.")
+          original = Image.open(logo_path).convert("RGBA")
           alpha = original.getchannel("A")
           bounds = alpha.getbbox()
           if not bounds:
