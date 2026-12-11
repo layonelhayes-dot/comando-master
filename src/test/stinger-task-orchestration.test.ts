@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   buildStingerTaskTransition, canTransitionStingerTask, sanitizeStingerProjectMemory,
@@ -51,5 +52,18 @@ describe("STINGER durable task contracts", () => {
     expect(rawToken).not.toContain("ghp_12345678901234567890123456789012");
     expect(sanitizeStingerProjectMemory("Private key -----BEGIN RSA PRIVATE KEY-----secret-----END RSA PRIVATE KEY----- note"))
       .not.toContain("-----BEGIN RSA");
+  });
+});
+
+describe("STINGER task history side-effect boundary", () => {
+  it("keeps task-history strictly read-only", () => {
+    const source = readFileSync(new URL("../../supabase/functions/command-center/index.ts", import.meta.url), "utf8");
+    const start = source.indexOf('if (action === "task-history") {');
+    const end = source.indexOf('if (action === "credential-revoke") {', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const handler = source.slice(start, end);
+    expect(handler).toContain('.select("id,project,title,state,step,attempts,max_attempts,created_at,updated_at,checkpoint,evidence")');
+    expect(handler).not.toMatch(/\\.(?:insert|update|upsert|delete|rpc)\\s*\\(/);
   });
 });
