@@ -1296,10 +1296,16 @@ Deno.serve(async (req) => {
           [...branch].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
         return json({ error: "Escopo de aprovação inválido." }, 400);
       }
+      const approvalGithubToken = await readKsiProviderApiKey(user.id, "github") ||
+        Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
+      if (!approvalGithubToken) return json({ error: "Configure uma credencial GitHub no cofre KSI antes de aprovar a execução." }, 503);
+      const approvedRevision = await getRepositoryRevision(approvalGithubToken, project, branch || undefined);
       const approvalId = crypto.randomUUID();
       const issuedAt = new Date();
       const expiresAt = new Date(issuedAt.getTime() + 5 * 60_000);
-      const requestDigest = await createOperationRequestDigest(project, branch, request, context);
+      const requestDigest = await createOperationRequestDigest(
+        approvedRevision.repository, approvedRevision.branch, request, context, approvedRevision.headSha,
+      );
       const { error: expiredApprovalCleanupError } = await membershipClient
         .from("ksi_operation_approvals")
         .delete()
@@ -1312,8 +1318,8 @@ Deno.serve(async (req) => {
         approval_id: approvalId,
         user_id: user.id,
         action: "execute",
-        project,
-        branch,
+        project: approvedRevision.repository,
+        branch: approvedRevision.branch,
         request_digest: requestDigest,
         issued_at: issuedAt.toISOString(),
         expires_at: expiresAt.toISOString(),
@@ -1322,7 +1328,7 @@ Deno.serve(async (req) => {
         console.error("[command-center] Não foi possível registrar aprovação de execução.");
         return json({ error: "O registro seguro de aprovação não está disponível. Aplique a migration de aprovações da KSI." }, 503);
       }
-      return json({ approvalId, expiresAt: expiresAt.toISOString() });
+      return json({ approvalId, expiresAt: expiresAt.toISOString(), approvedBranch: approvedRevision.branch, approvedHeadSha: approvedRevision.headSha });
     }
 
     if (typeof action === "string" && !hasCriticalConfirmation(action, body.confirmedCritical)) {
@@ -1813,7 +1819,10 @@ Deno.serve(async (req) => {
       if (!approvalId || !/^[0-9a-f-]{36}$/i.test(approvalId) || !request.trim() || request.length > 40_000 || context.length > 24_000) {
         return json({ error: "A execução exige uma aprovação válida e vinculada à solicitação e ao contexto." }, 409);
       }
-      const requestDigest = await createOperationRequestDigest(project, branch, request, context);
+      const executionRevision = await getRepositoryRevision(githubToken, project, branch || undefined);
+      const requestDigest = await createOperationRequestDigest(
+        executionRevision.repository, executionRevision.branch, request, context, executionRevision.headSha,
+      );
       const now = new Date().toISOString();
       const { data: approval, error: approvalLookupError } = await membershipClient
         .from("ksi_operation_approvals")
@@ -1821,8 +1830,8 @@ Deno.serve(async (req) => {
         .eq("approval_id", approvalId)
         .eq("user_id", user.id)
         .eq("action", "execute")
-        .eq("project", project)
-        .eq("branch", branch)
+        .eq("project", executionRevision.repository)
+        .eq("branch", executionRevision.branch)
         .eq("request_digest", requestDigest)
         .gt("expires_at", now)
         .is("consumed_at", null)
@@ -1835,8 +1844,8 @@ Deno.serve(async (req) => {
         .eq("approval_id", approvalId)
         .eq("user_id", user.id)
         .eq("action", "execute")
-        .eq("project", project)
-        .eq("branch", branch)
+        .eq("project", executionRevision.repository)
+        .eq("branch", executionRevision.branch)
         .eq("request_digest", requestDigest)
         .gt("expires_at", now)
         .is("consumed_at", null)
@@ -1851,7 +1860,7 @@ Deno.serve(async (req) => {
         .from("stinger_tasks")
         .insert({
           user_id: user.id,
-          project,
+          project: executionRevision.repository,
           title: taskTitle,
           request,
           context,
@@ -1865,7 +1874,8 @@ Deno.serve(async (req) => {
             stage: "execution-started",
             approvalId,
             requestDigest,
-            branch,
+            branch: executionRevision.branch,
+            approvedHeadSha: executionRevision.headSha,
             startedAt: taskStartedAt,
           },
           evidence: { approvalConsumedAt: taskStartedAt },
@@ -1884,7 +1894,8 @@ Deno.serve(async (req) => {
           body.request,
           {github: githubToken, gemini, openai, nemotron},
           context,
-          branch || undefined,
+          executionRevision.branch,
+          executionRevision.headSha,
         );
         const completedAt = new Date().toISOString();
         const { error: taskCompleteError } = await membershipClient
@@ -1898,7 +1909,8 @@ Deno.serve(async (req) => {
               stage: "completed",
               approvalId,
               requestDigest,
-              branch,
+              branch: executionRevision.branch,
+              approvedHeadSha: executionRevision.headSha,
               completedAt,
             },
             evidence: {
@@ -1928,7 +1940,8 @@ Deno.serve(async (req) => {
               stage: "failed",
               approvalId,
               requestDigest,
-              branch,
+              branch: executionRevision.branch,
+              approvedHeadSha: executionRevision.headSha,
               failedAt,
             },
             evidence: { failureCode: "stinger_execution_failed", failedAt },
