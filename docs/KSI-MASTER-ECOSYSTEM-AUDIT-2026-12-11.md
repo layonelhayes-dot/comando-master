@@ -22,6 +22,7 @@
 - PR #43: aberta, Draft, não mesclada; branch de consolidação deriva de `main`.
 - PR #45: aberta, Draft, não mesclada; head `0756dedcdaac8ba1b5b9cfc40d6a245d1c486e7c`, base `ksi/interface-redesign-2026-12-11`.
 - A base da PR #45 está 19 commits à frente do head da PR #43; a PR #45 é uma camada posterior, não uma substituição da PR #43.
+- A branch histórica `android/local-native-app` continua existente em `66ea1be1...`. O arquivo Kotlin `MainActivity.kt` tem o mesmo blob SHA da branch auditada, mas o workflow nessa branch tem versão diferente/mais antiga; o builder fixa o dispatch nela. É risco de deriva de pipeline, não falha funcional comprovada.
 - Não mesclar PRs nem reescrever histórico durante a consolidação sem autorização.
 
 ### Evidência de código
@@ -131,7 +132,8 @@ Uma interface ou função isolada não conta como funcionalidade concluída. Rec
 - Projeto `yhesbpspjprmeuehxwyp`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, plano Free.
 - 12 migrations registradas no banco, correspondentes às 12 migrations presentes na branch auditada.
 - Edge Functions `command-center` e `ksi-access` estão ativas com `verify_jwt=true` (versões 160 e 64 no momento da consulta).
-- A recuperação do bundle da Edge Function `command-center` falhou com erro interno do serviço; a correspondência exata entre código implantado e branch GitHub permanece não verificada.
+- A recuperação do bundle da Edge Function `command-center` falhou com erro interno do serviço; a correspondência exata entre código implantado e branch GitHub permanece não verificada. O metadado de deploy reporta `updated_at=2026-12-08T12:09:35Z`, anterior às migrations e ao código de aprovação de 10/12; tratar paridade de backend como prioridade até obter hash/fonte implantada.
+- A branch `main` ainda mantém `.env` versionado. A auditoria de segurança documentada na branch de consolidação identificou somente URL/identificador e chave pública Supabase, sem service-role ou chave privada; a remoção e `.env.example` existem na linha de trabalho, mas ainda não chegaram à `main`.
 - Tabelas públicas da KSI estão com RLS habilitado.
 - `ksi_access_requests`, `ksi_operation_approvals`, `ksi_signup_rate_limits`, `stinger_project_memory` e `stinger_tasks` não têm policies, mas também não concedem SELECT a `anon` ou `authenticated`; permanecem service-only. Não criar policies públicas para silenciar o advisor.
 - O cofre `ksi-integration-vault` está privado, com limite de 20 KB e MIME JSON.
@@ -178,6 +180,7 @@ No head `0756dedc...`:
 - **P2-10 — Documentação:** reconciliar docs de 09/12 com o estado de 11/12; há texto de lockfiles e estado de componentes que não reflete a árvore atual.
 
 ### P3 — média
+- **P3-00 — KS-C Builder:** migrar o dispatch do workflow nativo da branch histórica para uma referência versionada/selecionável, depois que a sequência de PRs for consolidada; hoje o template Kotlin é idêntico, mas o YAML do workflow diverge.
 - **P3-01 — KSI UI:** modularizar a rota principal sem alterar o layout aprovado.
 - **P3-02 — KSI:** sincronização offline transacional e resolução de conflitos.
 - **P3-03 — KS-3D:** importação, edição visual e pipeline de assets.
