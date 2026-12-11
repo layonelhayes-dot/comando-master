@@ -7,6 +7,7 @@ export type IntegrityManifest = Readonly<{
 const MAX_FILES = 1_000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
+const MAX_SIGNED_MANIFEST_BYTES = 512 * 1024;
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 
 function safePath(path: string): boolean {
@@ -185,18 +186,52 @@ function canonicalPublicJwk(jwk: JsonWebKey): string {
   return JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y });
 }
 
+function normalizeSignedManifest(value: unknown): { manifest: IntegrityManifest; payload: Uint8Array<ArrayBuffer> } | null {
+  try {
+    if (!isRecord(value) || value.version !== 1 || !isRecord(value.manifest)) return null;
+    const raw = value.manifest;
+    if (raw.version !== 1 || raw.algorithm !== "SHA-256" || !Array.isArray(raw.entries)
+      || raw.entries.length > MAX_FILES) return null;
+    const paths = new Set<string>();
+    const entries: Array<{ path: string; sha256: string; sizeBytes: number }> = [];
+    for (const entry of raw.entries) {
+      if (!isRecord(entry) || typeof entry.path !== "string" || !safePath(entry.path)
+        || typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.sha256)
+        || !Number.isSafeInteger(entry.sizeBytes) || (entry.sizeBytes as number) < 0
+        || (entry.sizeBytes as number) > MAX_FILE_BYTES) return null;
+      const pathKey = entry.path.normalize("NFC").toLowerCase();
+      if (paths.has(pathKey)) return null;
+      paths.add(pathKey);
+      entries.push({ path: entry.path, sha256: entry.sha256, sizeBytes: entry.sizeBytes as number });
+    }
+    const manifest: IntegrityManifest = { version: 1, algorithm: "SHA-256", entries };
+    const encoded = new TextEncoder().encode(JSON.stringify({ version: 1, manifest }));
+    if (encoded.byteLength > MAX_SIGNED_MANIFEST_BYTES) return null;
+    const payload = new Uint8Array(new ArrayBuffer(encoded.byteLength));
+    payload.set(encoded);
+    return { manifest, payload };
+  } catch {
+    return null;
+  }
+}
+
 function signedManifestPayload(manifest: IntegrityManifest): Uint8Array<ArrayBuffer> {
-  const encoded = new TextEncoder().encode(JSON.stringify({ version: 1, manifest }));
-  const payload = new Uint8Array(new ArrayBuffer(encoded.byteLength));
-  payload.set(encoded);
-  return payload;
+  const normalized = normalizeSignedManifest({ version: 1, manifest });
+  if (!normalized) throw new Error("Signed integrity manifest is invalid or exceeds its size limit.");
+  return normalized.payload;
+}
+
+function isP256Key(key: CryptoKey | null | undefined, usage: "sign" | "verify"): boolean {
+  return !!key && key.algorithm.name === "ECDSA"
+    && "namedCurve" in key.algorithm && key.algorithm.namedCurve === "P-256"
+    && key.usages.includes(usage);
 }
 
 export async function generateVaultSigningKeyPair(): Promise<CryptoKeyPair> {
   if (!globalThis.crypto?.subtle) throw new Error("Web Crypto signing is unavailable in this runtime.");
   return globalThis.crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
-    true,
+    false,
     ["sign", "verify"],
   ) as Promise<CryptoKeyPair>;
 }
@@ -209,10 +244,9 @@ export async function createSignedIntegrityManifest(
   files: readonly VaultFile[],
   keyPair: CryptoKeyPair,
 ): Promise<SignedIntegrityManifest> {
-  if (!keyPair?.privateKey || !keyPair.publicKey
-    || keyPair.privateKey.algorithm.name !== "ECDSA"
-    || keyPair.publicKey.algorithm.name !== "ECDSA") {
-    throw new Error("A valid ECDSA P-256 key pair is required.");
+  if (!isP256Key(keyPair?.privateKey, "sign") || keyPair.privateKey.extractable
+    || !isP256Key(keyPair?.publicKey, "verify")) {
+    throw new Error("A non-exportable ECDSA P-256 private key and matching public key are required.");
   }
   const publicJwk = await globalThis.crypto.subtle.exportKey("jwk", keyPair.publicKey);
   const keyId = await sha256Hex(canonicalPublicJwk(publicJwk));
@@ -240,60 +274,41 @@ export async function verifySignedIntegrityManifest(
   signed: SignedIntegrityManifest,
   trustedPublicKey: JsonWebKey,
 ) {
-  const errors: string[] = [];
-  if (!signed || signed.version !== 1 || !signed.manifest || !signed.signature
-    || signed.signature.algorithm !== "ECDSA-P256-SHA256"
-    || typeof signed.signature.keyId !== "string"
-    || typeof signed.signature.value !== "string"
-    || signed.signature.value.length > 256) {
-    return { valid: false, signatureValid: false, checked: 0, errors: ["Signed integrity manifest is malformed."] };
-  }
-
-  let key: CryptoKey;
-  let keyId: string;
-  let signatureBytes: Uint8Array<ArrayBuffer>;
   try {
-    keyId = await sha256Hex(canonicalPublicJwk(trustedPublicKey));
+    if (!isRecord(signed) || signed.version !== 1 || !isRecord(signed.signature)
+      || signed.signature.algorithm !== "ECDSA-P256-SHA256"
+      || typeof signed.signature.keyId !== "string"
+      || typeof signed.signature.value !== "string"
+      || signed.signature.value.length > 256) {
+      return { valid: false, signatureValid: false, checked: 0, errors: ["Signed integrity manifest is malformed."] };
+    }
+    const normalized = normalizeSignedManifest({ version: signed.version, manifest: signed.manifest });
+    if (!normalized) {
+      return { valid: false, signatureValid: false, checked: 0, errors: ["Integrity manifest is invalid or exceeds its validation limits."] };
+    }
+    const keyId = await sha256Hex(canonicalPublicJwk(trustedPublicKey));
     if (keyId !== signed.signature.keyId) {
       return { valid: false, signatureValid: false, checked: 0, errors: ["Trusted signing key does not match the manifest key id."] };
     }
-    key = await globalThis.crypto.subtle.importKey(
-      "jwk",
-      trustedPublicKey,
-      { name: "ECDSA", namedCurve: "P-256" },
-      false,
-      ["verify"],
+    const key = await globalThis.crypto.subtle.importKey(
+      "jwk", trustedPublicKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"],
     );
+    if (!isP256Key(key, "verify")) {
+      return { valid: false, signatureValid: false, checked: 0, errors: ["Trusted key is not a valid ECDSA P-256 verification key."] };
+    }
     const decoded = Uint8Array.from(atob(signed.signature.value), character => character.charCodeAt(0));
     if (decoded.byteLength !== 64) throw new Error("Invalid ECDSA signature size.");
-    signatureBytes = new Uint8Array(new ArrayBuffer(decoded.byteLength));
-    signatureBytes.set(decoded);
-  } catch {
-    return { valid: false, signatureValid: false, checked: 0, errors: ["Trusted signing key or signature encoding is invalid."] };
-  }
-
-  let signatureValid = false;
-  try {
-    signatureValid = await globalThis.crypto.subtle.verify(
-      { name: "ECDSA", hash: "SHA-256" },
-      key,
-      signatureBytes,
-      signedManifestPayload(signed.manifest),
+    const signatureValid = await globalThis.crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" }, key, decoded, normalized.payload,
     );
+    if (!signatureValid) {
+      return { valid: false, signatureValid: false, checked: 0, errors: ["Integrity manifest signature verification failed."] };
+    }
+    const integrity = await verifyIntegrityManifest(files, normalized.manifest);
+    return { valid: integrity.valid, signatureValid: true, checked: integrity.checked, errors: integrity.errors };
   } catch {
-    signatureValid = false;
+    return { valid: false, signatureValid: false, checked: 0, errors: ["Signed integrity manifest or trusted key could not be safely verified."] };
   }
-  if (!signatureValid) {
-    return { valid: false, signatureValid: false, checked: 0, errors: ["Integrity manifest signature verification failed."] };
-  }
-
-  const integrity = await verifyIntegrityManifest(files, signed.manifest);
-  return {
-    valid: integrity.valid,
-    signatureValid: true,
-    checked: integrity.checked,
-    errors: [...errors, ...integrity.errors],
-  };
 }
 
 
