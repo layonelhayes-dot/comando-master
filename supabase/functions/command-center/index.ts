@@ -15,6 +15,7 @@ import { runStingerProviderChain, runWithProviderFallback } from "./provider-rou
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
 import { isAuthorizedStingerWorkerRequest } from "./worker-auth.ts";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
+import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { buildStingerProgressCheckpoint, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
@@ -1992,11 +1993,19 @@ Deno.serve(async (req) => {
         const paths = body.paths as unknown[];
         const seen = new Set<string>();
         for (const path of paths) {
-          if (typeof path !== "string" || path.length > 500 || path.startsWith("/") || path.includes("\\")
-            || path.split("/").some(part => !part || part === "." || part === "..")
-            || path.split("").some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
-            return json({error:"A lista contém um caminho de arquivo inválido."},400);
-          }
+          const parts = typeof path === "string" ? path.split("/") : [];
+          const name = parts.at(-1)?.toLowerCase() ?? "";
+          const blockedSegments = new Set([".git", ".ssh", ".aws", ".azure", ".gnupg", ".npm", ".config"]);
+          const reservedName = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
+          const unsafePath = typeof path !== "string" || path.length > 240 || path.startsWith("/")
+            || path.includes("\\") || path.includes(":")
+            || parts.some(part => !part || part === "." || part === ".." || part.endsWith(".")
+              || part.endsWith(" ") || blockedSegments.has(part.toLowerCase()) || reservedName.test(part))
+            || parts.some(part => part.toLowerCase() === ".env" || part.toLowerCase().startsWith(".env."))
+            || [".npmrc", ".pypirc", ".netrc", "credentials", "service-account.json"].includes(name)
+            || [".pem", ".key", ".p12", ".pfx"].some(suffix => name.endsWith(suffix))
+            || path.split("").some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
+          if (unsafePath) return json({error:"A lista contém um caminho de arquivo inválido ou sensível."},400);
           const key = path.normalize("NFC").toLowerCase();
           if (seen.has(key)) return json({error:"A lista contém caminhos duplicados ou que diferem apenas por maiúsculas/minúsculas."},400);
           seen.add(key);
@@ -2017,6 +2026,7 @@ Deno.serve(async (req) => {
             const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
             const content = new TextDecoder("utf-8", {fatal:true}).decode(bytes);
             if (content.length > 50000 || content.includes(String.fromCharCode(0))) throw new Error("Arquivo não é texto UTF-8 seguro ou excede 50 KB.");
+            if (containsSensitiveSecurityPattern(content)) throw new Error("Arquivo contém um padrão de segredo e foi bloqueado pelo KS-S.");
             return {path:item!.path,content,truncated:false,sha:item!.sha};
           }));
           files.push(...contents);
