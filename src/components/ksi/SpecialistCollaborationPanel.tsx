@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { buildKsiIntelligenceReportWithCollaboration, collaborateWithFixedTeam, listMultiAiHistory, type MultiAiComponent, type MultiAiHistoryEvent, type MultiAiResult } from "@/lib/command-executor";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 
-type Props = { component: MultiAiComponent; onClose: () => void };
+type Props = { component: MultiAiComponent; onClose: () => void; initialPrompt?: string; initialContext?: string };
 
 const LABELS: Record<MultiAiComponent, string> = {
   stinger: "STINGER",
@@ -30,6 +30,11 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
   const [deterministicSummary, setDeterministicSummary] = useState("");
   const [history, setHistory] = useState<MultiAiHistoryEvent[]>([]);
   const [historyStatus, setHistoryStatus] = useState<"loading" | "saved" | "unavailable">("loading");
+
+  useEffect(() => {
+    if (initialPrompt !== undefined) setPrompt(initialPrompt);
+    if (initialContext !== undefined) setContext(initialContext);
+  }, [component, initialPrompt, initialContext]);
 
   useEffect(() => {
     let active = true;
