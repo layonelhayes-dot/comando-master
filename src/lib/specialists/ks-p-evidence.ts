@@ -55,6 +55,14 @@ function validateInput(value: unknown): value is PhantomEvidenceInput {
     && validTimestamp(value.recordedAt);
 }
 
+function validateEvent(value: unknown): value is PhantomEvidenceEvent {
+  return isRecord(value) && validateInput(value)
+    && typeof value.caseId === "string" && SAFE_ID.test(value.caseId)
+    && Number.isSafeInteger(value.sequence) && (value.sequence as number) >= 1
+    && (value.previousEventHash === null || (typeof value.previousEventHash === "string" && SHA256.test(value.previousEventHash)))
+    && typeof value.eventHash === "string" && SHA256.test(value.eventHash);
+}
+
 async function sha256Hex(payload: string): Promise<string> {
   if (!globalThis.crypto?.subtle) throw new Error("Web Crypto SHA-256 is unavailable in this runtime.");
   const bytes = new TextEncoder().encode(payload);
@@ -143,7 +151,7 @@ export async function verifyPhantomEvidenceChain(
   let checked = 0;
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
-    if (!isRecord(entry) || !validateInput(entry)
+    if (!validateEvent(entry)
       || entry.caseId !== value.caseId
       || entry.sequence !== index + 1
       || entry.previousEventHash !== previousHash
