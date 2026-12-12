@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeAll } from "vitest";
 import { webcrypto } from "node:crypto";
 beforeAll(() => { Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true }); });
-import { invokeSpecialistThroughRuntime } from "../lib/specialists/runtime";
+import { invokeSpecialistThroughRuntime, listSpecialistRuntimeOperations } from "../lib/specialists/runtime";
 
 const baseRequest = {
   requestId: "ksi-runtime-0001",
@@ -21,6 +21,16 @@ const baseRequest = {
 };
 
 describe("central specialist runtime", () => {
+  it("exposes only the deterministic operations registered for each specialist", () => {
+    expect(listSpecialistRuntimeOperations("ks-3d").map(item => item.operation)).toContain("create-box");
+    expect(listSpecialistRuntimeOperations("ks-t").map(item => item.operation)).toEqual(expect.arrayContaining(["evaluate", "rank", "report"]));
+    expect(listSpecialistRuntimeOperations("ks-n").map(item => item.operation)).toContain("validate-pinned-target");
+    expect(listSpecialistRuntimeOperations("ks-ts").find(item => item.operation === "create-entry")?.requiredPermissions).toEqual(["finance:write"]);
+    expect(listSpecialistRuntimeOperations("ks-p").map(item => item.operation)).toContain("run-synthetic-scenario");
+    expect(listSpecialistRuntimeOperations("ks-f")).toEqual([]);
+    expect(listSpecialistRuntimeOperations("ks-db")).toEqual([]);
+  });
+
   it("dispatches registered local operations and emits metadata-only events", async () => {
     const onEvent = vi.fn();
     const result = await invokeSpecialistThroughRuntime(baseRequest, {
