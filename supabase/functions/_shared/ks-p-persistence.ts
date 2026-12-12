@@ -59,7 +59,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 function uuid(value: unknown, label: string): string {
   if (typeof value !== "string" || !UUID.test(value)) throw new Error(`${label} inválido.`);
-  return value;
+  return value.toLowerCase();
 }
 function unwrap<T>(data: unknown, error: { message?: string } | null, label: string): T {
   if (error) throw new Error(`${label}: ${error.message ?? "falha desconhecida"}`);
