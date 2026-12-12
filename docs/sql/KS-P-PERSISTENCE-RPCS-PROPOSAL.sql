@@ -7,7 +7,7 @@
 -- exposure after review. No direct table grants are given to authenticated.
 create schema if not exists ksi_api;
 revoke all on schema ksi_api from public, anon, authenticated;
-grant usage on schema ksi_api to authenticated;
+grant usage on schema ksi_api to authenticated, service_role;
 
 create table if not exists ksi_private.ks_p_tenants (
   id uuid primary key default gen_random_uuid(),
@@ -476,10 +476,12 @@ declare
 begin
   -- This RPC is callable only by the trusted server verifier (service_role).
   if p_verification_receipt is null or jsonb_typeof(p_verification_receipt) <> 'object'
-    or p_verification_receipt->>'verifierVersion' <> 'ks-p-edge-v1'
-    or p_verification_receipt->>'algorithm' <> 'ECDSA-P256-SHA256'
+    or p_verification_receipt->>'verifierVersion' is distinct from 'ks-p-edge-v1'
+    or p_verification_receipt->>'algorithm' is distinct from 'ECDSA-P256-SHA256'
     or p_verification_receipt->>'keyFingerprint' is distinct from p_signer_key_fingerprint
+    or p_verification_receipt->>'authorizationSha256' is null
     or p_verification_receipt->>'authorizationSha256' !~ '^[a-f0-9]{64}$'
+    or p_verification_receipt->>'signatureSha256' is null
     or p_verification_receipt->>'signatureSha256' !~ '^[a-f0-9]{64}$'
     or jsonb_typeof(p_verification_receipt->'verified') is distinct from 'boolean'
     or p_verification_receipt->>'verified' <> 'true' then
@@ -491,8 +493,11 @@ begin
   if not found or v_auth.verification_status <> 'pending' then
     raise exception 'authorization_not_pending' using errcode = '42501';
   end if;
-  if v_auth.signer_key_fingerprint <> p_signer_key_fingerprint then
-    raise exception 'authorization_signer_mismatch' using errcode = '42501';
+  if v_auth.signer_key_fingerprint <> p_signer_key_fingerprint
+    or p_verification_receipt->>'authorizationId' is distinct from v_auth.authorization_id
+    or p_verification_receipt->>'tenantId' is distinct from p_tenant_id::text
+    or p_verification_receipt->>'caseId' is distinct from v_auth.case_id::text then
+    raise exception 'authorization_verification_binding_mismatch' using errcode = '42501';
   end if;
   if not exists (
     select 1 from ksi_private.ks_p_tenants t
