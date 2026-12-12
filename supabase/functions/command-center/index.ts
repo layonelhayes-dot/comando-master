@@ -2008,7 +2008,7 @@ Deno.serve(async (req) => {
       const keys: Partial<Record<AiProviderId, string>> = {};
       await Promise.all(requiredTeam.map(async provider => {
         const config = providerConfig[provider];
-        keys[provider] = await loadCollaborationKey(config.vaultProvider, config.environmentName);
+        keys[provider] = await loadCollaborationKey(config.vaultProvider, config.environmentNames);
       }));
       const result = await runFixedTeamCollaboration(collaborationRequest, async ({ provider, system, prompt }) => {
         const key = keys[provider] ?? "";
