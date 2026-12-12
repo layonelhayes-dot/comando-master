@@ -51,7 +51,7 @@ export async function collaborateWithSpecialist(
   return collaborateWithFixedTeam({
     component: input.component,
     prompt: input.prompt,
-    context: input.context,
+    ...(input.context !== undefined ? { context: input.context } : {}),
   });
 }
 
