@@ -93,3 +93,14 @@ Composite tenant foreign keys are included for signer keys, authorizations, case
 Important limitation: the SQL does not verify ECDSA signatures. An authorization remains `pending` until a separate, independently reviewed verifier is implemented. No lab worker may consume pending or rejected authorizations. The database JSONB-text hash format is deliberately distinct from the existing in-memory JavaScript evidence-chain format; do not compare their roots as if they were byte-identical.
 
 The SQL proposals have not been parsed or executed against a development database in this workflow. They are not yet safe to apply. Required next validation includes CLI-generated migration history, development database execution, pgTAP tests for tenant isolation/replay/concurrency/append-only behavior, function-owner and grants review, and independent cryptographic verification.
+
+## Security hardening pass — 2026-12-12
+- Signer JWK enrollment now restricts keys to public ECDSA P-256 material, validates 43-character base64url coordinates and rejects unknown/private fields.
+- SQL key fingerprint now uses the exact compact JSON property order used by `canonicalPublicJwk()` in `ks-p-authorization.ts` (`crv,kty,x,y`), avoiding JSONB whitespace/property-order drift.
+- Signature storage now requires the standard Base64 encoding of a 64-byte P-256 ECDSA signature. This is format validation only, not cryptographic verification.
+- Authorization envelope validation now checks safe owner/approval IDs, evidence reference format, timestamp shape, allowed technique values, unique scope entries, no included/excluded overlap and duration bounds.
+- Authorization registration, evidence append and case-bundle reads reject suspended tenants.
+- Evidence events validate the observed timestamp and evidence reference, and idempotent replay is bound to the original actor and observed timestamp.
+- Adapter tests cover valid public P-256 JWKs, private/non-P-256 JWK rejection and malformed signature rejection.
+
+These SQL changes remain unexecuted source proposals. A database-side cryptographic verifier is still required before any authorization can move from `pending` to `verified`.
