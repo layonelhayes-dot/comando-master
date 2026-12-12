@@ -42,6 +42,19 @@ describe("KS-P synthetic defensive scenarios", () => {
     expect(result.metrics).toMatchObject({ truePositive: 0, falsePositive: 0, falseNegative: 1, precision: 0, recall: 0, f1: 0 });
   });
 
+  it("measures synthetic false positives separately from missed detections", () => {
+    const result = runPhantomSyntheticScenario({
+      authorization, assetId: "lab-app-001", scenarioId: "suspicious-authentication",
+      enabledDetections: ["detect-auth-anomaly"],
+      additionalDetectedSignalIds: ["signal-unexpected-001"], now: NOW,
+    });
+    expect(result.metrics).toMatchObject({
+      truePositive: 1, falsePositive: 1, falseNegative: 0,
+      precision: 0.5, recall: 1, f1: 0.6667,
+    });
+    expect(result.falsePositiveSignalIds).toEqual(["signal-unexpected-001"]);
+  });
+
   it("rejects expired, out-of-scope, client-asset and unauthorized scenarios", () => {
     const base = {
       authorization, assetId: "lab-app-001", scenarioId: "integrity-drift" as const,
