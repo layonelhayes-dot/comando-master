@@ -160,7 +160,7 @@ export class PhantomPersistence {
     uuid(value.id, "Identificador da autorização");
     if (value.tenantId !== tenantId || value.caseId !== caseId
       || value.signerKeyFingerprint !== input.signerKeyFingerprint
-      || value.verificationStatus !== "pending") {
+      || !["pending", "verified"].includes(String(value.verificationStatus))) {
       throw new Error("O banco retornou um registro de autorização inconsistente.");
     }
     return value as unknown as PhantomPersistedAuthorization;
