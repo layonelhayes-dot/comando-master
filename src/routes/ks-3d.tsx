@@ -1,0 +1,157 @@
+import { useEffect, useRef, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp,
+  Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
+  Minus, Move, PanelLeftClose, PanelLeftOpen, Plus, Rotate3D, Send,
+  Settings2, SlidersHorizontal, Sparkles, Sun, X, ZoomIn, ZoomOut,
+} from "lucide-react";
+
+export const Route = createFileRoute("/ks-3d")({ component: KS3DWorkspace });
+
+type ChatMessage = { role: "assistant" | "user"; text: string };
+type ToolName = "orbit" | "pan" | "select";
+
+function KS3DWorkspace() {
+  const [chatOpen, setChatOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"Chat" | "Projetos" | "Assistente 3D">("Chat");
+  const [tool, setTool] = useState<ToolName>("orbit");
+  const [prompt, setPrompt] = useState("");
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [rotation, setRotation] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const [lastPoint, setLastPoint] = useState({ x: 0, y: 0 });
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. A conexão com o motor de geração 3D ainda precisa ser integrada." },
+  ]);
+  const viewportRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => { root.style.overflow = previous; };
+  }, []);
+
+  const sendPrompt = () => {
+    const value = prompt.trim();
+    if (!value) return;
+    setMessages((current) => [
+      ...current,
+      { role: "user", text: value },
+      { role: "assistant", text: "Solicitação registrada nesta interface. A geração e edição de geometria ainda não estão conectadas ao motor 3D da KSI; nenhum modelo foi criado." },
+    ]);
+    setPrompt("");
+    setActiveTab("Chat");
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging(true);
+    setLastPoint({ x: event.clientX, y: event.clientY });
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging) return;
+    const dx = event.clientX - lastPoint.x;
+    const dy = event.clientY - lastPoint.y;
+    setLastPoint({ x: event.clientX, y: event.clientY });
+    if (tool === "pan") setPan((current) => ({ x: current.x + dx, y: current.y + dy }));
+    if (tool === "orbit") setRotation((current) => ({ x: current.x + dy * 0.35, y: current.y + dx * 0.35 }));
+  };
+
+  const stopDragging = () => setDragging(false);
+  const zoomBy = (amount: number) => setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount)));
+
+  return (
+    <main className="ks3d-shell">
+      <header className="ks3d-topbar">
+        <div className="ks3d-brand">
+          <button className="ks3d-icon-button ks3d-menu-button" onClick={() => setMenuOpen(true)} aria-label="Abrir menu KSI" title="Menu KSI"><Menu /></button>
+          <div className="ks3d-brand-mark"><Box size={19} /></div>
+          <div><strong>KS-3D</strong><span>KINETIC SOLUTIONS INTERFACE</span></div>
+        </div>
+        <div className="ks3d-top-actions">
+          <span className="ks3d-engine-status"><i /> WORKSPACE</span>
+          <button className="ks3d-icon-button" title="Ajuda" aria-label="Ajuda"><CircleHelp /></button>
+          <button className="ks3d-icon-button" title="Configurações" aria-label="Configurações"><Settings2 /></button>
+        </div>
+      </header>
+
+      <div className="ks3d-layout">
+        {chatOpen && <aside className="ks3d-sidebar">
+          <div className="ks3d-sidebar-head">
+            <div><span className="ks3d-eyebrow">AMBIENTE DE CRIAÇÃO</span><h1>Workspace</h1></div>
+            <button className="ks3d-icon-button" onClick={() => setChatOpen(false)} title="Recolher painel" aria-label="Recolher painel"><PanelLeftClose /></button>
+          </div>
+          <div className="ks3d-tabs" role="tablist" aria-label="Painel KS-3D">
+            {(["Chat", "Projetos", "Assistente 3D"] as const).map((tab) => <button key={tab} role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab === "Chat" ? <MessageSquare /> : tab === "Projetos" ? <Layers3 /> : <Sparkles />}{tab}</button>)}
+          </div>
+          {activeTab === "Chat" ? <>
+            <div className="ks3d-conversation">
+              {messages.map((message, index) => <article key={index} className={message.role === "user" ? "ks3d-message user" : "ks3d-message assistant"}>
+                {message.role === "assistant" && <span className="ks3d-message-label"><Sparkles size={12} /> STINGER / KS-3D</span>}
+                <p>{message.text}</p>
+              </article>)}
+            </div>
+            <div className="ks3d-prompt-area">
+              <div className="ks3d-prompt-tools"><button title="Adicionar imagem" aria-label="Adicionar imagem"><ImagePlus /></button><span>DESCREVA O QUE VAMOS CRIAR</span></div>
+              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendPrompt(); } }} placeholder="Ex.: Crie um veículo futurista com..." rows={3} />
+              <div className="ks3d-prompt-bottom"><span>ENTER PARA ENVIAR</span><button onClick={sendPrompt} disabled={!prompt.trim()} aria-label="Enviar solicitação"><Send size={17} /></button></div>
+            </div>
+          </> : activeTab === "Projetos" ? <div className="ks3d-empty-panel"><Layers3 /><strong>Nenhum projeto 3D aberto</strong><span>Os projetos serão listados aqui quando a persistência da KS-3D estiver conectada.</span></div> : <div className="ks3d-empty-panel"><Sparkles /><strong>Assistente 3D</strong><span>O assistente será conectado ao STINGER e aos modelos Multi-IA designados na configuração da KSI.</span></div>}
+        </aside>}
+
+        <section className="ks3d-stage">
+          {!chatOpen && <button className="ks3d-reopen-panel" onClick={() => setChatOpen(true)} title="Abrir painel" aria-label="Abrir painel"><PanelLeftOpen /></button>}
+          <div className="ks3d-viewport-head">
+            <div><span className="ks3d-eyebrow">CENA ATUAL</span><strong>Projeto sem título</strong><span className="ks3d-unsaved">· Não salvo</span></div>
+            <div className="ks3d-viewport-actions"><button title="Visualização em perspectiva"><Grid2X2 /> <span>Perspectiva</span><ChevronDown /></button><button title="Configurações de visualização"><SlidersHorizontal /></button></div>
+          </div>
+
+          <div className="ks3d-viewport" ref={viewportRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={stopDragging} onPointerCancel={stopDragging} onWheel={(event) => zoomBy(event.deltaY < 0 ? 0.08 : -0.08)} style={{ touchAction: "none", cursor: dragging ? "grabbing" : tool === "pan" ? "grab" : "crosshair" }}>
+            <div className="ks3d-horizon" />
+            <div className="ks3d-grid-plane" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotateX(68deg) rotateZ(${rotation.y * 0.12}deg)` }} />
+            <div className="ks3d-axis axis-x" /><div className="ks3d-axis axis-z" />
+            <div className="ks3d-empty-state"><div className="ks3d-empty-cube"><Box size={34} strokeWidth={1.1} /></div><strong>Viewport vazio</strong><span>Seu próximo modelo aparecerá aqui.</span><small>ARRASTE PARA ORBITAR · PINÇA PARA ZOOM · DOIS DEDOS PARA MOVER</small></div>
+            <div className="ks3d-coordinate">X 0.00&nbsp;&nbsp; Y 0.00&nbsp;&nbsp; Z 0.00</div>
+          </div>
+
+          <div className="ks3d-camera-tools">
+            <button className={tool === "orbit" ? "selected" : ""} onClick={() => setTool("orbit")} title="Orbitar câmera"><Rotate3D /></button>
+            <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="Mover visualização"><Move /></button>
+            <button className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="Selecionar objeto"><Focus /></button>
+            <span />
+            <button onClick={() => zoomBy(0.15)} title="Aumentar zoom"><ZoomIn /></button>
+            <button onClick={() => zoomBy(-0.15)} title="Diminuir zoom"><ZoomOut /></button>
+            <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); setRotation({ x: 0, y: 0 }); }} title="Redefinir câmera"><Focus /></button>
+          </div>
+
+          <div className="ks3d-bottom-tools">
+            <button className="active" title="Cena"><Box /><span>Cena</span></button>
+            <button title="Materiais"><Layers3 /><span>Materiais</span></button>
+            <button title="Iluminação"><Lightbulb /><span>Luz</span></button>
+            <button title="Ambiente"><Sun /><span>Ambiente</span></button>
+            <button title="Capturar imagem"><Camera /><span>Captura</span></button>
+            <button title="Importar"><ArrowUpFromLine /><span>Importar</span></button>
+            <button title="Exportar"><ArrowDownToLine /><span>Exportar</span></button>
+          </div>
+          <div className="ks3d-statusbar"><span><i /> MOTOR 3D NÃO CONECTADO</span><span>UNIDADES: METROS</span><span>OBJETOS: 0</span></div>
+        </section>
+      </div>
+
+      {menuOpen && <div className="ks3d-menu-backdrop" onClick={() => setMenuOpen(false)}>
+        <nav className="ks3d-global-menu" onClick={(event) => event.stopPropagation()} aria-label="Menu da KSI">
+          <div className="ks3d-menu-title"><div><Box /><strong>KSI</strong><span>KINETIC SOLUTIONS INTERFACE</span></div><button className="ks3d-icon-button" onClick={() => setMenuOpen(false)} aria-label="Fechar menu"><X /></button></div>
+          <p className="ks3d-eyebrow">NAVEGAÇÃO</p>
+          <Link to="/" className="ks3d-menu-link" onClick={() => setMenuOpen(false)}>Início <span>Command Center</span></Link>
+          <div className="ks3d-menu-link current">KS-3D <span>Workspace atual</span></div>
+          <p className="ks3d-menu-note">O menu global compartilhado da KSI ainda não existe no código desta branch. Este acesso mantém apenas os destinos atualmente disponíveis, sem simular módulos não implementados.</p>
+        </nav>
+      </div>}
+    </main>
+  );
+}
