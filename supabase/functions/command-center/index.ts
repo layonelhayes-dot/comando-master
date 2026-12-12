@@ -19,7 +19,7 @@ import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { buildStingerProgressCheckpoint, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
-import { runFixedTeamCollaboration, type AiProviderId, type CollaborationComponent, type CollaborationMode } from "./multi-ai-collaboration.ts";
+import { COMPONENT_TEAMS, runFixedTeamCollaboration, type AiProviderId, type CollaborationComponent, type CollaborationMode } from "./multi-ai-collaboration.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
 import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
@@ -1992,6 +1992,38 @@ Deno.serve(async (req) => {
         }
       }
       return json({ ...result, persistenceStatus });
+    }
+    if (action === "multi-ai-history") {
+      const component = typeof body.component === "string" ? body.component : "";
+      if (!Object.prototype.hasOwnProperty.call(COMPONENT_TEAMS, component)) {
+        return json({ error: "Componente inválido para consultar o histórico Multi-IA." }, 400);
+      }
+      const requestedLimit = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.floor(body.limit) : 30;
+      const limit = Math.max(1, Math.min(100, requestedLimit));
+      const { data: events, error: historyError } = await membershipClient
+        .from("ksi_multi_ai_collaboration_events")
+        .select("task_id,target_id,provider,phase,status,duration_ms,error_code,occurred_at")
+        .eq("user_id", user.id)
+        .eq("target_type", "component")
+        .eq("target_id", component)
+        .order("occurred_at", { ascending: false })
+        .limit(limit);
+      if (historyError) {
+        return json({ events: [], persistenceStatus: "unavailable" });
+      }
+      return json({
+        events: (events ?? []).map(event => ({
+          taskId: event.task_id,
+          component: event.target_id,
+          provider: event.provider,
+          phase: event.phase,
+          status: event.status,
+          durationMs: Number(event.duration_ms),
+          errorCode: event.error_code,
+          occurredAt: event.occurred_at,
+        })),
+        persistenceStatus: "saved",
+      });
     }
     if (action === "chat-openai") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
