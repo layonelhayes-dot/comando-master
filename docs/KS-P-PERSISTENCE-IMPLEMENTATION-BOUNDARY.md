@@ -1,27 +1,32 @@
 # KS-P persistence architecture — implementation boundary
 
-This directory contains a design-only schema proposal. It is deliberately not a migration and has not been applied to Supabase.
+## Separation and API surface
+- `ksi_private` contains Phantom tables and is never exposed through PostgREST.
+- `ksi_api` is the only intended exposed schema and will contain narrow RPCs only; it is not implemented yet.
+- The adapter uses a user-scoped Supabase client carrying a verified access JWT. It must never use a service-role key or accept a caller-supplied actor identity.
+- Every RPC must derive the actor from `auth.uid()`, check active tenant membership and role, and bind all resources to the same tenant.
 
-## Why this model
-The current Supabase project already contains KSI operational tables, but none is a Phantom case/evidence/authorization ledger. The KS-P tables are isolated in a non-exposed `ksi_private` schema and are not mixed with STINGER's execution approval ledger.
+## Data model
+- tenants and tenant_members establish explicit workspace isolation.
+- cases bind investigations to one tenant.
+- trusted_signer_keys support independent key registration, rotation and revocation.
+- authorizations bind a signed envelope to a case and a tenant-local trusted key.
+- evidence_events are append-only, tenant-bound, ordered and idempotent.
+- lab_runs bind immutable image digests and lifecycle leases to a tenant-local authorization.
+- response_approvals separate requester and approver.
+- detection_events retain normalized signals and rule versions.
 
-## Tables
-- cases: tenant-bound investigation lifecycle.
-- trusted_signer_keys: independently provisioned public keys with rotation/revocation state.
-- authorizations: signed scope envelopes, validity and revocation.
-- evidence_events: append-only sequence, content hash, previous hash and idempotency.
-- lab_runs: immutable image digest, network/resource policy, worker lease and cleanup state.
-- response_approvals: action digest, scope snapshot, expiry and separation of requester/approver.
-- detection_events: normalized signals and rule versions without raw sensitive payloads.
-
-## Required next implementation
-1. Generate a migration using the Supabase CLI in the repository's development workflow; do not paste this proposal directly into production.
-2. Add transaction-safe RPCs for create case, register authorization, append evidence, fetch case bundle, request/decide response approval and claim/complete lab job.
-3. In every RPC, bind case and actor to a verified tenant membership. The tenant ID must never be accepted as an authorization claim from an untrusted client.
-4. Compute canonical hashes inside PostgreSQL or a trusted worker, lock the case row while assigning evidence sequence, and make idempotency unique.
-5. Use private Storage for evidence blobs. Store only object keys, bounded metadata and hashes in Postgres.
-6. Add tests for cross-tenant access, replay, revoked keys, concurrent append, deletion/reordering, stale timestamps, worker lease expiry, cancellation and cleanup failure.
-7. Deploy only after explicit review and approval.
+## Security requirements before RPC implementation
+1. Generate a real migration from the reviewed proposal; this SQL file is design-only.
+2. Add SECURITY DEFINER RPCs in `ksi_api` with an empty/explicit safe search_path, fixed ownership and EXECUTE granted only to authenticated.
+3. Add active tenant membership and role checks to every RPC. A tenant ID supplied by the client is only a selector; membership must independently authorize it.
+4. Derive actor IDs with `auth.uid()`. Never accept actor, owner, role, approval or membership claims from client input.
+5. Verify authorization signatures against an active trusted public key before registration; store key ID and signature metadata.
+6. Compute canonical event hashes in the database, lock the case row while allocating sequence numbers, enforce idempotency and reject duplicate/replayed event IDs.
+7. Keep evidence rows append-only: no update/delete grants or RPCs. Store evidence blobs in private Storage with bounded metadata, object access checks, size/type limits and retention.
+8. Use composite tenant foreign keys for every relationship; test cross-tenant references and concurrent evidence appends.
+9. Add tests for membership revocation, role boundaries, replay, signer rotation/revocation, evidence tampering, lease expiry, cancellation and cleanup failure.
+10. Add `ksi_api` to Supabase's exposed schemas only after RPC review. Keep `ksi_private` unexposed.
 
 ## Current status
-The server-only TypeScript adapter is a contract for narrow RPC calls. Until the schema and RPCs are migrated and deployed, calls fail closed. No persistent write is reported as successful. No Supabase production schema or storage bucket was changed.
+The TypeScript adapter is a contract only. RPCs and tables are not deployed, so persistence is not operational. No Supabase production schema, Storage bucket, secrets, worker, or paid service was changed.
