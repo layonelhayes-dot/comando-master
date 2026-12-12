@@ -99,14 +99,18 @@ begin
     raise exception 'step_up_authentication_required' using errcode = '42501';
   end if;
   if p_public_jwk is null or jsonb_typeof(p_public_jwk) <> 'object'
+    or jsonb_typeof(p_public_jwk->'kty') is distinct from 'string'
     or p_public_jwk->>'kty' <> 'EC'
+    or jsonb_typeof(p_public_jwk->'crv') is distinct from 'string'
     or p_public_jwk->>'crv' <> 'P-256'
+    or jsonb_typeof(p_public_jwk->'x') is distinct from 'string'
     or coalesce(p_public_jwk->>'x','') !~ '^[A-Za-z0-9_-]{43}$'
+    or jsonb_typeof(p_public_jwk->'y') is distinct from 'string'
     or coalesce(p_public_jwk->>'y','') !~ '^[A-Za-z0-9_-]{43}$'
-    or (p_public_jwk ? 'alg' and p_public_jwk->>'alg' <> 'ES256')
-    or (p_public_jwk ? 'use' and p_public_jwk->>'use' <> 'sig')
-    or (p_public_jwk ? 'ext' and p_public_jwk->>'ext' <> 'true')
-    or (p_public_jwk ? 'key_ops' and p_public_jwk->'key_ops' <> '["verify"]'::jsonb)
+    or (p_public_jwk ? 'alg' and (jsonb_typeof(p_public_jwk->'alg') is distinct from 'string' or p_public_jwk->>'alg' <> 'ES256'))
+    or (p_public_jwk ? 'use' and (jsonb_typeof(p_public_jwk->'use') is distinct from 'string' or p_public_jwk->>'use' <> 'sig'))
+    or (p_public_jwk ? 'ext' and (jsonb_typeof(p_public_jwk->'ext') is distinct from 'boolean' or p_public_jwk->>'ext' <> 'true'))
+    or (p_public_jwk ? 'key_ops' and (jsonb_typeof(p_public_jwk->'key_ops') is distinct from 'array' or p_public_jwk->'key_ops' <> '["verify"]'::jsonb))
     or (p_public_jwk - array['kty','crv','x','y','alg','use','ext','key_ops']) <> '{}'::jsonb then
     raise exception 'public_ecdsa_p256_jwk_required' using errcode = '22023';
   end if;
