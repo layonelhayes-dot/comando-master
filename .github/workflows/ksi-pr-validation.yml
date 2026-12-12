@@ -8,6 +8,7 @@ on:
       - "ksi/**"
     paths:
       - "src/**"
+      - "docs/**"
       - "supabase/**"
       - "scripts/**"
       - "android-wrapper/**"
@@ -152,3 +153,72 @@ jobs:
       - name: Verify native APK
         run: test -s ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
 
+
+  ks-p-sql-validation:
+    name: Validate KS-P persistence SQL in isolated PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ksi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ksi_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bootstrap minimal Supabase-compatible roles and auth schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin bypassrls;
+          create schema auth;
+          create table auth.users (id uuid primary key);
+          create or replace function auth.uid()
+          returns uuid language sql stable as $$ select null::uuid $$;
+          create or replace function auth.jwt()
+          returns jsonb language sql stable as $$ select '{}'::jsonb $$;
+          create schema extensions;
+          create extension if not exists pgcrypto with schema extensions;
+          SQL
+      - name: Parse and create KS-P persistence schema and RPC functions
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 \
+            -f docs/sql/KS-P-PERSISTENCE-SCHEMA-PROPOSAL.sql \
+            -f docs/sql/KS-P-PERSISTENCE-RPCS-PROPOSAL.sql
+      - name: Assert critical tables and RPCs exist
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if (select count(*) from information_schema.tables
+                where table_schema='ksi_private' and table_type='BASE TABLE') <> 9 then
+              raise exception 'KS-P persistence table count mismatch';
+            end if;
+            if to_regprocedure('ksi_api.ks_p_create_tenant(text,text)') is null
+              or to_regprocedure('ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb)') is null then
+              raise exception 'KS-P critical RPC missing';
+            end if;
+            if has_table_privilege('authenticated','ksi_private.ks_p_cases','select')
+              or has_table_privilege('anon','ksi_private.ks_p_cases','select') then
+              raise exception 'client role has direct access to private KS-P tables';
+            end if;
+            if has_table_privilege('service_role','ksi_private.ks_p_evidence_events','update')
+              or has_table_privilege('service_role','ksi_private.ks_p_evidence_events','delete') then
+              raise exception 'evidence ledger is mutable by ordinary service role';
+            end if;
+          end $$;
+          SQL
