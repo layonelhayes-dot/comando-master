@@ -3,7 +3,7 @@ import {
   generatePhantomAuthorizationKeyPair,
   signPhantomAuthorization,
   verifySignedPhantomAuthorization,
-} from "../lib/specialists/ks-p";
+} from "../lib/specialists/ks-p-authorization";
 import type { PhantomAuthorization } from "../lib/specialists/ks-p";
 
 const NOW = Date.parse("2026-12-12T12:00:00.000Z");
