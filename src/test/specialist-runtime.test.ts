@@ -44,6 +44,31 @@ describe("central specialist runtime", () => {
     if (result.ok) expect(result.data).toMatchObject({ valid: true, errors: [] });
   });
 
+  it("validates KS-C app manifests and immutable source intake plans", async () => {
+    const manifest = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-ksc-manifest",
+      component: "ks-c",
+      operation: "validate-app-manifest",
+      input: { manifest: { id: "com.ksi.sample", version: "1.0.0", displayName: "KSI Sample", target: "ios", minimumKsiApi: "1.0.0", requestedCapabilities: ["network.read"] } },
+      grantedPermissions: ["project:read"],
+    });
+    expect(manifest.ok).toBe(true);
+    if (manifest.ok) expect(manifest.data).toEqual({ valid: true });
+
+    const intake = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-ksc-intake",
+      component: "ks-c",
+      operation: "create-source-project-plan",
+      input: {
+        request: { repository: "owner/sample", appName: "KSI Sample", applicationId: "com.ksi.sample", target: "ios", variant: "release", sourceRevision: "b".repeat(40) },
+        sourcePaths: ["package.json", "capacitor.config.ts"],
+      },
+      grantedPermissions: ["project:read"],
+    });
+    expect(intake.ok).toBe(true);
+    if (intake.ok) expect(intake.data).toMatchObject({ valid: true, stack: "capacitor", plan: { target: "ios", sourceRevision: "b".repeat(40) } });
+  });
+
   it("dispatches registered local operations and emits metadata-only events", async () => {
     const onEvent = vi.fn();
     const result = await invokeSpecialistThroughRuntime(baseRequest, {
