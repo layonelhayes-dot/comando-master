@@ -167,3 +167,21 @@ A leitura do projeto Supabase vinculado confirmou:
 - o advisor de Auth reporta Leaked Password Protection desativado. Não foi alterado por esta implementação.
 
 Nenhuma migration, SQL remoto, configuração Auth, segredo ou policy foi modificada. A criação de persistência KS-P exige desenho e aprovação próprios, migration versionada, revisão RLS e validação antes de qualquer aplicação.
+
+## 12. Simulação defensiva sintética (execução local determinística)
+
+Foi adicionado um primeiro ciclo executável de validação defensiva que não depende de Docker nem de infraestrutura externa:
+- catálogo de cenários sintéticos: autenticação suspeita, anomalia de frequência de API, alteração de integridade e acesso anômalo a dados sintéticos;
+- cada cenário produz um evento fictício tipado e compara o sinal esperado com a detecção declarada como habilitada;
+- resultados classificam detecção ou falha de detecção e calculam true positives, false positives, false negatives, precision, recall e F1;
+- execução exige autorização ativa para laboratório gerado, ativo exato e técnica `detection-validation`;
+- operação passa pelo runtime central e exige grants `security:inspect` e `security:authorize`.
+
+Limites explícitos:
+- nenhum pacote de rede é enviado; nenhuma API, arquivo, dado ou sistema real é acessado ou alterado;
+- nenhuma resposta, contenção ou remediação é executada;
+- eventos não são persistidos e não representam telemetria real do Sentinel;
+- a presença de um ID de regra habilitada é uma simulação de detecção, não prova que a regra está implantada ou funciona em produção;
+- esta etapa valida o fluxo lógico do Purple Team com dados sintéticos. Não substitui Cyber Range isolado, provisionamento de laboratório, instrumentação real ou teste de ponta a ponta.
+
+A próxima etapa de infraestrutura deve integrar um executor isolado verificável, persistência de eventos/evidências e uma fonte real de telemetria, sem habilitar execução até que o isolamento e as aprovações sejam verificados.
