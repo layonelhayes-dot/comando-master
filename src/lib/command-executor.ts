@@ -208,7 +208,8 @@ export type MultiAiResult = {
   taskId: string;
   team: string[];
   complete: boolean;
-  attempts: Array<{ provider: string; phase: "independent" | "peer-review"; status: "succeeded" | "failed"; errorCode?: string }>;
+  persistenceStatus: "saved" | "unavailable";
+  attempts: Array<{ provider: string; phase: "independent" | "peer-review"; status: "succeeded" | "failed"; errorCode?: string; durationMs: number }>;
   contributions: Record<string, string>;
   reviews: Record<string, string>;
   synthesisInput: string;
