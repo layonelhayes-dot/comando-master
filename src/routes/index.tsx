@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { KS_C_ROLE_LABEL, STINGER_ROLE_LABEL } from "@/lib/ksi-architecture";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, listStingerTaskHistory, type StingerTaskHistoryItem, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile, collaborateWithFixedTeam } from "@/lib/command-executor";
+import { analyzeProjectIdea, getRepositoryContext, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, listStingerTaskHistory, type StingerTaskHistoryItem, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile, collaborateWithFixedTeam } from "@/lib/command-executor";
 import type { StingerOperation } from "@/lib/stinger-operation-state";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.png";
@@ -712,29 +712,41 @@ export function KsiApp() {
       try {
         const conversationalQuestion = !isPlanningMode && isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
         const collaborationMode = isAnalysisMode ? "analisar" as const : isPlanningMode ? "planejar" as const : "criar" as const;
+        const repoSnapshot = conversationalQuestion ? null : await getRepositoryContext({
+          project,
+          request,
+          ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}),
+        });
+        const collaborationContext = [
+          repoSnapshot?.context ?? "",
+          conversationContext.slice(-6_000),
+        ].filter(Boolean).join("\n\n").slice(0, 30_000);
         const collaboration = await collaborateWithFixedTeam({
           mode: collaborationMode,
           prompt: isPlanningMode
             ? "Elabore um plano técnico executável, com etapas, dependências, riscos e critérios objetivos. Não implemente nem altere arquivos. Solicitação: " + request
             : request,
-          context: conversationContext,
+          context: collaborationContext,
         });
         const peerReviews = Object.entries(collaboration.reviews)
           .map(([provider, review]) => "### " + provider.toUpperCase() + "\n" + review)
           .join("\n\n");
+        const initialContributions = Object.entries(collaboration.contributions)
+          .map(([provider, contribution]) => "### CONTRIBUIÇÃO INICIAL — " + provider.toUpperCase() + "\n" + contribution)
+          .join("\n\n");
         const participationNote = collaboration.complete
           ? "Participação completa: todos os integrantes da equipe fixa responderam e revisaram."
           : "ATENÇÃO: colaboração incompleta. Confira os provedores ausentes no registro de participação antes de confiar no resultado.";
-        const result = conversationalQuestion
-          ? { report: peerReviews + "\n\n" + participationNote }
-          : await analyzeProjectIdea({ data: {
-              project,
-              request: isPlanningMode
-                ? "Consolide o plano técnico considerando a colaboração Multi-IA fornecida no contexto. Não implemente nem altere arquivos. Solicitação original: " + request
-                : "Analise o pedido considerando também as revisões da equipe Multi-IA fornecidas no contexto. Solicitação: " + request,
-              context: (conversationContext + "\n\nPACOTE DE COLABORAÇÃO MULTI-IA:\n" + collaboration.synthesisInput).slice(-24000),
-              ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}),
-            }});
+        const repositoryCoverage = repoSnapshot
+          ? "\\n\\nSnapshot analisado: " + repoSnapshot.repository + " / " + repoSnapshot.branch
+            + " @ " + repoSnapshot.headSha.slice(0, 7) + "; " + repoSnapshot.readCount + " de "
+            + repoSnapshot.candidateCount + " arquivos candidatos lidos."
+            + (repoSnapshot.truncated ? " Contexto truncado pelo limite seguro; a análise não cobre o repositório inteiro." : "")
+          : "";
+        const result = {
+          report: (peerReviews || initialContributions || "Nenhum provedor retornou conteúdo.")
+            + repositoryCoverage,
+        };
         setMessages((m) => [...m, {
           role: "assistant",
           agent: isAnalysisMode ? "STINGER — ANÁLISE MULTI-IA" : isPlanningMode ? "STINGER — PLANEJAMENTO MULTI-IA" : "STINGER — CRIAÇÃO MULTI-IA",
