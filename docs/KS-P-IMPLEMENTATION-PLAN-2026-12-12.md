@@ -92,9 +92,19 @@ Implementado nesta branch:
 - planejamento de Cyber Range vinculado à autorização ativa, proprietário, ativos explicitamente incluídos e duração autorizada, com deny-egress, limites de recursos e execução desativada;
 - pré-validação de atestação de isolamento que permanece não confiável sem verificador integrado;
 - roteamento das operações locais pelo runtime central com grants por operação;
-- avaliação de impacto com negação por padrão para valores desconhecidos;\n- testes unitários e de runtime para esses comportamentos, incluindo limites de autorização e referências de evidência malformadas.
+- avaliação de impacto com negação por padrão para valores desconhecidos;
+- testes unitários e de runtime para esses comportamentos, incluindo limites de autorização e referências de evidência malformadas.
 
-## 8. Hardening adicional deste ciclo\n\n- A criação de plano não aceita apenas IDs arbitrários: exige autorização estruturalmente válida e ativa, do mesmo proprietário, para laboratório gerado.\n- Cada ativo do plano precisa estar explicitamente no escopo e não pode estar na lista de exclusão.\n- A duração do plano não pode exceder o limite da autorização.\n- Impactos desconhecidos são negados por padrão.\n- Referências de evidência rejeitam segmentos de caminho `.` e `..`; timestamps exigem data/hora ISO com fuso explícito.\n- O runtime central continua exigindo grants específicos por operação; não existe executor paralelo no KS-P.\n\nAinda não implementado:
+## 8. Hardening adicional deste ciclo
+
+- A criação de plano não aceita apenas IDs arbitrários: exige autorização estruturalmente válida e ativa, do mesmo proprietário, para laboratório gerado.
+- Cada ativo do plano precisa estar explicitamente no escopo e não pode estar na lista de exclusão.
+- A duração do plano não pode exceder o limite da autorização.
+- Impactos desconhecidos são negados por padrão.
+- Referências de evidência rejeitam segmentos de caminho `.` e `..`; timestamps exigem data/hora ISO com fuso explícito.
+- O runtime central continua exigindo grants específicos por operação; não existe executor paralelo no KS-P.
+
+Ainda não implementado:
 - verificação criptográfica/autoritativa de autorização de clientes;
 - persistência e ledger de aprovações;
 - provisionamento e isolamento real de laboratório;
