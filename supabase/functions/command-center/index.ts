@@ -377,7 +377,6 @@ async function getCiContext(token: string, repository: string, branch: string) {
 async function analyze(project: string, request: string, keys: {github: string; openai: string; gemini: string; nemotron: string}, context = "", requestedBranch?: string) {
   const repo = await getRepository(keys.github, project, requestedBranch);
   const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
-  await checkpointProgress("ci-context-loaded", 20);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
   const geminiAnalysis = await runGeminiSupplement(keys.gemini, project, contextualRequest, repo.tree.map(x => x.path));
   const nemotronAnalysis = await runNemotronSupplement(keys.nemotron, project, contextualRequest, repo.tree.map(x => x.path));
@@ -426,6 +425,7 @@ async function execute(project: string, request: string, keys: {github: string; 
   await checkpointProgress("repository-loaded", 10);
   const paths = repo.tree.map(x => x.path);
   const ciContext = await getCiContext(keys.github, repo.repository, repo.branch);
+  await checkpointProgress("ci-context-loaded", 20);
   const contextualRequest = `CONTEXTO COMPARTILHADO DO KSI:\n${context.slice(-24000) || "Sem histórico anterior."}\n\nSOLICITAÇÃO ATUAL: ${request}\n\nSTATUS REAL RECENTE DO GITHUB ACTIONS (dados consultados agora):\n${ciContext}`;
   const geminiAnalysis = await runGeminiSupplement(keys.gemini, project, contextualRequest, paths);
   const nemotronAnalysis = await runNemotronSupplement(keys.nemotron, project, contextualRequest, paths);
