@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
+import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
+import type { KS3DEngine } from "@/lib/ks3d/engine";
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
@@ -29,6 +31,7 @@ function KS3DWorkspace() {
     { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. A conexão com o motor de geração 3D ainda precisa ser integrada." },
   ]);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<KS3DEngine | null>(null);
   const activePointers = useRef(new Map<number, { x: number; y: number }>());
   const previousPinchDistance = useRef<number | null>(null);
 
@@ -45,7 +48,7 @@ function KS3DWorkspace() {
     setMessages((current) => [
       ...current,
       { role: "user", text: value },
-      { role: "assistant", text: "Solicitação registrada nesta interface. A geração e edição de geometria ainda não estão conectadas ao motor 3D da KSI; nenhum modelo foi criado." },
+      { role: "assistant", text: engineRef.current ? `Objeto criado no motor KS-3D: ${createPrimitiveFromPrompt(engineRef.current, value).name}. A geometria já está na cena.` : "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." },
     ]);
     setPrompt("");
     setActiveTab("Chat");
@@ -98,7 +101,7 @@ function KS3DWorkspace() {
     const remaining = [...activePointers.current.values()][0];
     if (remaining) setLastPoint(remaining);
   };
-  const zoomBy = (amount: number) => setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount)));
+  const zoomBy = (amount: number) => { setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount))); engineRef.current?.zoom(amount > 0 ? 0.88 : 1.14); };
 
   return (
     <main className="ks3d-shell">
@@ -161,7 +164,7 @@ function KS3DWorkspace() {
             <span />
             <button onClick={() => zoomBy(0.15)} title="Aumentar zoom"><ZoomIn /></button>
             <button onClick={() => zoomBy(-0.15)} title="Diminuir zoom"><ZoomOut /></button>
-            <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); setRotation({ x: 0, y: 0 }); }} title="Redefinir câmera"><Focus /></button>
+            <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); setRotation({ x: 0, y: 0 }); engineRef.current?.resetCamera(); }} title="Redefinir câmera"><Focus /></button>
           </div>
 
           <div className="ks3d-bottom-tools">
@@ -173,7 +176,7 @@ function KS3DWorkspace() {
             <button title="Importar"><ArrowUpFromLine /><span>Importar</span></button>
             <button title="Exportar"><ArrowDownToLine /><span>Exportar</span></button>
           </div>
-          <div className="ks3d-statusbar"><span><i /> MOTOR 3D NÃO CONECTADO</span><span>UNIDADES: METROS</span><span>OBJETOS: 0</span></div>
+          <div className="ks3d-statusbar"><span><i /> MOTOR KS-3D WEBGL</span><span>UNIDADES: METROS</span><span>OBJETOS: 0</span></div>
         </section>
       </div>
 
