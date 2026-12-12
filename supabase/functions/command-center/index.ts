@@ -1992,12 +1992,14 @@ Deno.serve(async (req) => {
         if (body.headSha !== repo.headSha) return json({error:"A branch mudou desde a listagem inicial. Atualize a lista antes de gerar o backup."},409);
         const paths = body.paths as unknown[];
         const seen = new Set<string>();
-        for (const path of paths) {
-          const parts = typeof path === "string" ? path.split("/") : [];
+        for (const rawPath of paths) {
+          if (typeof rawPath !== "string") return json({error:"A lista contém um caminho de arquivo inválido."},400);
+          const path = rawPath;
+          const parts = path.split("/");
           const name = parts.at(-1)?.toLowerCase() ?? "";
           const blockedSegments = new Set([".git", ".ssh", ".aws", ".azure", ".gnupg", ".npm", ".config"]);
           const reservedName = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
-          const unsafePath = typeof path !== "string" || path.length > 240 || path.startsWith("/")
+          const unsafePath = path.length > 240 || path.startsWith("/")
             || path.includes("\\") || path.includes(":")
             || parts.some(part => !part || part === "." || part === ".." || part.endsWith(".")
               || part.endsWith(" ") || blockedSegments.has(part.toLowerCase()) || reservedName.test(part))
