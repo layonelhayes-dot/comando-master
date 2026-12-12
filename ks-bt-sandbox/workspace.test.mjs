@@ -87,3 +87,24 @@ test("staging refuses secret-shaped content in otherwise ordinary tracked source
     }), /secret-shaped material/);
   } finally { await f.cleanup(); }
 });
+
+test("staging refuses tracked symlinks and a non-GitHub origin", async () => {
+  const f = await gitFixture();
+  try {
+    execFileSync("git", ["-C", f.source, "remote", "set-url", "origin", "https://example.invalid/owner/project.git"]);
+    await assert.rejects(prepareSandboxWorkspace({
+      sourcePath: f.source, workspaceRoot: f.workspaceRoot, repository: "owner/project",
+      headSha: f.headSha,
+    }), /origin does not match/);
+    execFileSync("git", ["-C", f.source, "remote", "set-url", "origin", "https://github.com/owner/project.git"]);
+    await writeFile(join(f.source, "outside-target"), "not copied");
+    execFileSync("ln", ["-s", "outside-target", join(f.source, "linked-file")]);
+    execFileSync("git", ["-C", f.source, "add", "linked-file"]);
+    execFileSync("git", ["-C", f.source, "commit", "-m", "add symlink"], { stdio: "ignore" });
+    const symlinkSha = execFileSync("git", ["-C", f.source, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    await assert.rejects(prepareSandboxWorkspace({
+      sourcePath: f.source, workspaceRoot: f.workspaceRoot, repository: "owner/project",
+      headSha: symlinkSha,
+    }), /Submodules, symlinks/);
+  } finally { await f.cleanup(); }
+});
