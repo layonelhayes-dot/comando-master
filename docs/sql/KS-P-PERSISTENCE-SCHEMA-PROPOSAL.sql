@@ -280,7 +280,8 @@ to service_role;
 revoke all on ksi_private.ks_p_evidence_events from public, anon, authenticated, service_role;
 grant select, insert on ksi_private.ks_p_evidence_events to service_role;
 revoke all on ksi_private.ks_p_lab_run_events from public, anon, authenticated, service_role;
-grant select, insert on ksi_private.ks_p_lab_run_events to service_role;
+-- Queue rows are reachable only through the state-machine RPCs, never direct service-role DML.
+revoke all on ksi_private.ks_p_lab_runs from public, anon, authenticated, service_role;
 revoke all on ksi_private.ks_p_detection_events from public, anon, authenticated, service_role;
 grant select, insert on ksi_private.ks_p_detection_events to service_role;
 
