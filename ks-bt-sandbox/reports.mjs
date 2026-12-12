@@ -9,7 +9,7 @@ function count(value) {
 function summary(source, passed, failed, skipped, total) {
   if ([passed, failed, skipped, total].some(value => value === null)) return null;
   if (total < 1 || passed + failed + skipped !== total) return null;
-  return Object.freeze({ source, total, passed, failed, skipped, status: failed === 0 ? "passed" : "failed" });
+  return Object.freeze({ source, total, passed, failed, skipped, status: failed === 0 ? "passed" : "failed", attested: false });
 }
 
 function parseAttributes(source) {
