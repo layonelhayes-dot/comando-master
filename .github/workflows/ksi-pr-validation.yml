@@ -243,9 +243,15 @@ jobs:
               or has_table_privilege('service_role','ksi_private.ks_p_evidence_events','delete')
               or has_table_privilege('service_role','ksi_private.ks_p_detection_events','update')
               or has_table_privilege('service_role','ksi_private.ks_p_detection_events','delete')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','select')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','insert')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','update')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','delete')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','select')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','insert')
               or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','update')
               or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','delete') then
-              raise exception 'append-only ledger is mutable by ordinary service role';
+              raise exception 'queue tables or append-only ledgers have direct service-role privileges';
             end if;
           end $$;
           SQL
