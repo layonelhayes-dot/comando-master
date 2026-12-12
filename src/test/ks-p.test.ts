@@ -131,6 +131,24 @@ describe("KS-P Phantom foundation", () => {
     }, NOW).valid).toBe(false);
   });
 
+  it("rejects impossible calendar dates in authorization and isolation evidence", () => {
+    expect(validatePhantomAuthorization({
+      ...authorization, issuedAt: "2026-02-30T11:00:00.000Z",
+    }, NOW).valid).toBe(false);
+    const result = validateCyberRangeIsolationAttestation({
+      labId: "lab-001", verifierId: "adapter-001",
+      evidenceRef: "evidence://cyber-range/lab-001",
+      verifiedAt: "2026-02-30T12:00:00.000Z",
+      controls: {
+        denyEgress: true, blockHostMetadata: true, isolateFromProduction: true,
+        isolateOtherLabs: true, enforceResourceLimits: true, expireCredentials: true,
+        cleanupOnTermination: true,
+      },
+    });
+    expect(result.structurallyValid).toBe(false);
+    expect(result.canStartExercise).toBe(false);
+  });
+
   it("never trusts caller-supplied isolation booleans without a trusted verifier", () => {
     const attestation = validateCyberRangeIsolationAttestation({
       labId: "lab-001", verifierId: "adapter-001",
