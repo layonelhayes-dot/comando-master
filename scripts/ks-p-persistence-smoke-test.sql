@@ -8,6 +8,13 @@ declare
   v_first jsonb;
   v_replay jsonb;
   v_bundle jsonb;
+  v_signer jsonb;
+  v_fingerprint text;
+  v_envelope jsonb;
+  v_signature text;
+  v_auth jsonb;
+  v_receipt jsonb;
+  v_verified jsonb;
   v_second_user uuid := '00000000-0000-4000-8000-000000000002';
 begin
   insert into auth.users(id) values
@@ -58,6 +65,71 @@ begin
   v_bundle := ksi_api.ks_p_get_case_bundle(v_tenant,v_case);
   if jsonb_array_length(v_bundle->'evidenceEvents') <> 1 then
     raise exception 'case bundle returned an unexpected evidence count';
+  end if;
+
+  -- Database state-machine test only: the synthetic signature is not cryptographically
+  -- verified here. The production Edge Function performs ECDSA verification first.
+  v_signer := ksi_api.ks_p_register_trusted_signer_key(
+    v_tenant,
+    jsonb_build_object(
+      'kty','EC','crv','P-256',
+      'x','axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY',
+      'y','T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU',
+      'key_ops',jsonb_build_array('verify'),'ext',true
+    )
+  );
+  v_fingerprint := v_signer->>'key_fingerprint';
+  if v_fingerprint is null or v_fingerprint !~ '^[a-f0-9]{64}$' then
+    raise exception 'trusted signer registration returned an invalid fingerprint';
+  end if;
+
+  v_envelope := jsonb_build_object(
+    'id','authz-smoke-001',
+    'ownerId','owner-001',
+    'purpose','Isolated synthetic detection validation',
+    'targetKind','generated-lab',
+    'targetAssetIds',jsonb_build_array('lab-app-001'),
+    'excludedAssetIds','[]'::jsonb,
+    'allowedTechniques',jsonb_build_array('detection-validation'),
+    'authorizationEvidenceRef','evidence://smoke/authorization',
+    'ownerApprovalId','approval-smoke-001',
+    'issuedAt',to_char((clock_timestamp()-interval '1 minute') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'expiresAt',to_char((clock_timestamp()+interval '1 hour') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'maxDurationSeconds',1800
+  );
+  v_signature := encode(decode(repeat('aa',64),'hex'),'base64');
+  v_auth := ksi_api.ks_p_register_authorization(
+    v_tenant,v_case,v_envelope,v_fingerprint,v_signature,'smoke-authz-key-0001'
+  );
+  if v_auth->>'verificationStatus' <> 'pending' then
+    raise exception 'new authorization must remain pending before trusted verification';
+  end if;
+
+  v_receipt := jsonb_build_object(
+    'verifierVersion','ks-p-edge-v1',
+    'algorithm','ECDSA-P256-SHA256',
+    'keyFingerprint',v_fingerprint,
+    'authorizationId',v_envelope->>'id',
+    'tenantId',v_tenant,
+    'caseId',v_case,
+    'authorizationSha256',v_auth->>'envelopeSha256',
+    'signatureSha256',v_auth->>'signatureSha256',
+    'verified',true
+  );
+  execute 'set local role service_role';
+  v_verified := ksi_api.ks_p_mark_authorization_verified(
+    v_tenant,(v_auth->>'id')::uuid,v_fingerprint,v_receipt
+  );
+  execute 'reset role';
+  if v_verified->>'verificationStatus' <> 'verified' then
+    raise exception 'trusted verifier receipt did not finalize authorization';
+  end if;
+  if has_function_privilege(
+    'authenticated',
+    'ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb)',
+    'execute'
+  ) then
+    raise exception 'authenticated client can call privileged authorization finalizer';
   end if;
 
   perform set_config('request.jwt.claim.sub',v_second_user::text,true);
