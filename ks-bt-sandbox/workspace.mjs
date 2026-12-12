@@ -55,6 +55,10 @@ export async function prepareSandboxWorkspace({
   if (!JOB_ID.test(jobId)) throw new Error("Workspace job ID must be a UUID v4.");
   const source = await realpath(sourcePath);
   const root = await realpath(workspaceRoot);
+  const rootStat = await lstat(root);
+  if (!rootStat.isDirectory() || (rootStat.mode & 0o077) !== 0) {
+    throw new Error("Workspace root must be a private directory with no group or other permissions.");
+  }
   const sourceStat = await lstat(source);
   if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw new Error("Source checkout must be a real directory.");
   const actualSha = (await runGit(source, ["rev-parse", "HEAD"])).trim().toLowerCase();
@@ -79,8 +83,10 @@ export async function prepareSandboxWorkspace({
       if (tab < 0) throw new Error("Git index entry is malformed.");
       const metadata = entry.slice(0, tab).split(" ");
       const mode = metadata[0];
+      const stage = metadata[2];
       const relativePath = entry.slice(tab + 1);
       assertSafeTrackedPath(relativePath);
+      if (stage !== "0") throw new Error("Unmerged Git index entries are not allowed in sandbox workspaces.");
       if (mode !== "100644" && mode !== "100755") throw new Error("Submodules, symlinks and non-regular Git entries are not allowed in sandbox workspaces.");
       await assertNoSymlinkAncestors(source, relativePath);
       const from = resolve(source, relativePath);
