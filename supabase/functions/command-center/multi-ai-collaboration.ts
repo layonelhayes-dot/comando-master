@@ -128,7 +128,13 @@ export function validateCollaborationRequest(request: CollaborationRequest): voi
 
 function safeErrorCode(error: unknown): string {
   const message = error instanceof Error ? error.message : "provider_error";
-  return message.toLowerCase().includes("timeout") ? "provider_timeout" : "provider_unavailable";
+  const normalized = message.toLowerCase();
+  if (normalized.includes("timeout") || normalized.includes("tempo limite")) return "provider_timeout";
+  if (normalized.includes("model_id") && normalized.includes("não configurado")) return "provider_model_not_configured";
+  if (normalized.includes("credencial") && normalized.includes("não configurada")) return "provider_not_configured";
+  if (normalized.includes("429") || normalized.includes("rate limit") || normalized.includes("quota")) return "provider_rate_limited";
+  if (normalized.includes("401") || normalized.includes("403") || normalized.includes("unauthorized") || normalized.includes("invalid api key")) return "provider_auth_failed";
+  return "provider_unavailable";
 }
 
 /**
