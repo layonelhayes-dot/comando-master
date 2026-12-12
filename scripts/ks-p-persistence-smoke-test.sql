@@ -473,6 +473,20 @@ begin
   if v_claim->>'claimed'<>'false' then
     raise exception 'quarantined job was automatically requeued';
   end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+  perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',true);
+  v_bundle := ksi_api.ks_p_get_case_bundle(v_tenant,v_case);
+  if jsonb_array_length(v_bundle->'labRuns')<>2
+    or jsonb_array_length(v_bundle->'labRunEvents')<>9
+    or (select count(*) from ksi_private.ks_p_lab_run_events
+        where lab_run_id=v_run_id and event_type in ('enqueued','claimed','cancel_requested'))<>3 then
+    raise exception 'lab run audit ledger or case bundle is incomplete';
+  end if;
+  if has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','update')
+    or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','delete') then
+    raise exception 'service role can mutate the append-only lab run audit ledger';
+  end if;
 end;
 $queue$;
 
