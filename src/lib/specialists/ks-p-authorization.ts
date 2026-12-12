@@ -29,7 +29,7 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function canonicalAuthorization(value: unknown, now: number): { authorization: PhantomAuthorization; payload: Uint8Array } {
+function canonicalAuthorization(value: unknown, now: number): { authorization: PhantomAuthorization; payload: Uint8Array<ArrayBuffer> } {
   const validation = validatePhantomAuthorization(value, now);
   if (!validation.valid) throw new Error("Authorization is structurally invalid: " + validation.errors.join(" "));
   if (!validation.active) throw new Error("Only an active authorization can be signed or accepted.");
@@ -59,7 +59,7 @@ function isSigningKey(key: CryptoKey | null | undefined, usage: "sign" | "verify
     && key.usages.includes(usage);
 }
 
-function decodeSignature(value: unknown): Uint8Array {
+function decodeSignature(value: unknown): Uint8Array<ArrayBuffer> {
   if (typeof value !== "string" || value.length > 128 || !BASE64.test(value)) {
     throw new Error("Authorization signature encoding is malformed.");
   }
