@@ -19,7 +19,7 @@ import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { buildStingerProgressCheckpoint, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
-import { COMPONENT_TEAMS, runFixedTeamCollaboration, type AiProviderId, type CollaborationComponent, type CollaborationMode, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
+import { COMPONENT_TEAMS, resolveCollaborationTeam, runFixedTeamCollaboration, validateCollaborationRequest, type AiProviderId, type CollaborationComponent, type CollaborationMode, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
 import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
@@ -1972,6 +1972,19 @@ Deno.serve(async (req) => {
         return json({ error: "Contexto inválido para colaboração Multi-IA." }, 400);
       }
       const taskId = typeof body.taskId === "string" ? body.taskId : "";
+      const collaborationRequest = {
+        taskId,
+        prompt: redactSensitiveValues(body.prompt.trim()),
+        context: typeof body.context === "string" ? redactSensitiveValues(body.context) : "",
+        ...(mode ? { mode } : {}),
+        ...(component ? { component } : {}),
+      };
+      try {
+        validateCollaborationRequest(collaborationRequest);
+      } catch (error) {
+        return json({ error: error instanceof Error ? error.message : "Solicitação Multi-IA inválida." }, 400);
+      }
+      const requiredTeam = resolveCollaborationTeam(collaborationRequest);
       const loadCollaborationKey = async (
         provider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron",
         environmentName: string,
@@ -1983,18 +1996,20 @@ Deno.serve(async (req) => {
           return "";
         }
       };
-      const keys: Record<AiProviderId, string> = {
-        chatgpt: await loadCollaborationKey("openai", "OPENAI_API_KEY"),
-        gemini: await loadCollaborationKey("gemini", "GEMINI_API_KEY"),
-        claude: await loadCollaborationKey("claude", "ANTHROPIC_API_KEY"),
-        deepseek: await loadCollaborationKey("deepseek", "DEEPSEEK_API_KEY"),
-        nemotron: await loadCollaborationKey("nvidia-nemotron", "NVIDIA_NEMOTRON_API_KEY"),
+      const providerConfig: Record<AiProviderId, { vaultProvider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron"; environmentName: string }> = {
+        chatgpt: { vaultProvider: "openai", environmentName: "OPENAI_API_KEY" },
+        gemini: { vaultProvider: "gemini", environmentName: "GEMINI_API_KEY" },
+        claude: { vaultProvider: "claude", environmentName: "ANTHROPIC_API_KEY" },
+        deepseek: { vaultProvider: "deepseek", environmentName: "DEEPSEEK_API_KEY" },
+        nemotron: { vaultProvider: "nvidia-nemotron", environmentName: "NVIDIA_NEMOTRON_API_KEY" },
       };
-      const result = await runFixedTeamCollaboration({
-        taskId, prompt: redactSensitiveValues(body.prompt.trim()), context: typeof body.context === "string" ? redactSensitiveValues(body.context) : "",
-        ...(mode ? { mode } : {}), ...(component ? { component } : {}),
-      }, async ({ provider, system, prompt }) => {
-        const key = keys[provider];
+      const keys: Partial<Record<AiProviderId, string>> = {};
+      await Promise.all(requiredTeam.map(async provider => {
+        const config = providerConfig[provider];
+        keys[provider] = await loadCollaborationKey(config.vaultProvider, config.environmentName);
+      }));
+      const result = await runFixedTeamCollaboration(collaborationRequest, async ({ provider, system, prompt }) => {
+        const key = keys[provider] ?? "";
         if (!key) throw new Error("provider_unavailable: credencial " + provider + " não configurada");
         let reportedUsage: ProviderTokenUsage | undefined;
         const onUsage: ProviderUsageCallback = usage => { reportedUsage = addConfiguredProviderCost(provider, usage); };
