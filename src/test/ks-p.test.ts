@@ -116,6 +116,15 @@ describe("KS-P Phantom foundation", () => {
     expect(() => createCyberRangePlan({ ...base, maxDurationSeconds: 1801 })).toThrow(/authorization maximum/i);
   });
 
+  it("rejects traversal-like evidence references", () => {
+    expect(validatePhantomAuthorization({
+      ...authorization, authorizationEvidenceRef: "evidence://../outside",
+    }, NOW).valid).toBe(false);
+    expect(validatePhantomAuthorization({
+      ...authorization, authorizationEvidenceRef: "vault://cases/../outside",
+    }, NOW).valid).toBe(false);
+  });
+
   it("requires timezone-qualified ISO timestamps for authorizations", () => {
     expect(validatePhantomAuthorization({
       ...authorization, issuedAt: "2026-12-12 11:00:00", expiresAt: "2026-12-12 13:00:00",
