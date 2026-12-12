@@ -198,14 +198,23 @@ create table if not exists ksi_private.ks_p_detection_events (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   case_id uuid not null,
+  authorization_id uuid not null,
+  asset_id text not null check (asset_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'),
   rule_id text not null check (char_length(rule_id) between 1 and 128),
   rule_version text not null check (char_length(rule_version) between 1 and 64),
   signal_digest text not null check (signal_digest ~ '^[a-f0-9]{64}$'),
   severity text not null check (severity in ('critical','high','medium','low','informational')),
   confidence numeric(5,4) not null check (confidence between 0 and 1),
   detected_at timestamptz not null,
+  created_by uuid not null references auth.users(id),
+  idempotency_key text not null check (idempotency_key ~ '^[A-Za-z0-9:_-]{16,128}$'),
   created_at timestamptz not null default now(),
-  foreign key (case_id, tenant_id) references ksi_private.ks_p_cases(id, tenant_id)
+  foreign key (case_id, tenant_id) references ksi_private.ks_p_cases(id, tenant_id),
+  foreign key (authorization_id, tenant_id, case_id)
+    references ksi_private.ks_p_authorizations(id, tenant_id, case_id),
+  foreign key (tenant_id, created_by)
+    references ksi_private.ks_p_tenant_members(tenant_id, user_id),
+  unique (tenant_id, idempotency_key)
 );
 
 create index if not exists ks_p_members_user_status_idx
