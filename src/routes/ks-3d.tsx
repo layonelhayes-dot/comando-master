@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import "./ks-3d.css";
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
