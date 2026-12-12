@@ -66,7 +66,7 @@ export function validatePhantomAuthorization(
   if (typeof value.maxDurationSeconds !== "number" || !Number.isInteger(value.maxDurationSeconds)
     || value.maxDurationSeconds < 1 || value.maxDurationSeconds > 86_400) errors.push("Maximum duration must be between 1 and 86,400 seconds.");
   if (Array.isArray(value.targetAssetIds) && Array.isArray(value.excludedAssetIds)
-    && value.targetAssetIds.some((asset) => value.excludedAssetIds!.includes(asset))) errors.push("An asset cannot be both included and excluded.");
+    && value.targetAssetIds.some((asset) => (value.excludedAssetIds as unknown[]).includes(asset))) errors.push("An asset cannot be both included and excluded.");
   const valid = errors.length === 0;
   return { valid, active: valid && issuedAt <= now && expiresAt > now, errors };
 }
