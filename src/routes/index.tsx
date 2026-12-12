@@ -899,6 +899,7 @@ export function KsiApp() {
         <div className="ksi-sidebar-status"><span className="online-dot"/> ECOSSISTEMA ONLINE</div>
         <nav className="ksi-sidebar-nav">
           <button onClick={() => setSidebarOpen(false)}><Activity/><span><strong>Command Center</strong><small>Painel principal</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("stinger"); }}><Bot/><span><strong>STINGER · Equipe Multi-IA</strong><small>Colaboração do executor central</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Zap/><span><strong>Plugins</strong><small>Catálogo de ferramentas externas</small></span></button>
           <button onClick={() => { setSidebarOpen(false); openCredentials("ksi"); }}><KeyRound/><span><strong>Credenciais da KSI</strong><small>Chaves exclusivas do núcleo KSI</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-3d"); }}><Code2/><span><strong>KS-3D</strong><small>Colaboração 3D e geometria</small></span></button>
