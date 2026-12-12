@@ -10,23 +10,37 @@ const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_FILES = 20_000;
 const MAX_BYTES = 250 * 1024 * 1024;
-const BLOCKED_SEGMENTS = new Set([".ssh", ".aws", ".azure", ".gnupg", ".netrc", ".npmrc", ".pypirc"]);
+const BLOCKED_SEGMENTS = new Set([
+  ".ssh", ".aws", ".azure", ".gcloud", ".gnupg", ".config", ".docker", ".kube",
+  ".terraform", ".npm", ".netrc", ".npmrc", ".pypirc",
+]);
+const BLOCKED_NAMES = new Set([
+  "credentials", "service-account.json", "application_default_credentials.json",
+  "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".npmrc", ".pypirc", ".netrc",
+]);
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 const SECRET_PATTERNS = [
-  /-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/,
+  /-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----[\s\S]*?-----END \1-----/,
   /\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\b/,
   /\b(?:npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,})\b/,
   /\b(?:sk_live_|sk_test_|rk_live_|rk_test_)[A-Za-z0-9]{12,}\b/,
+  /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/,
   /\bAKIA[0-9A-Z]{16}\b/,
+  /"(?:private_key|client_secret|refresh_token|access_token|password|api[_-]?key|token)"\s*:\s*"[^"]{8,}"/i,
 ];
 
 function assertSafeTrackedPath(path) {
-  if (!path || path.startsWith("/") || path.includes("\\")
-    || path.split("/").some(part => !part || part === "." || part === ".." || BLOCKED_SEGMENTS.has(part.toLowerCase()))) {
+  if (!path || path.length > 240 || /[\x00-\x1f\x7f]/.test(path)
+    || path.startsWith("/") || path.includes("\\")
+    || path.split("/").some(part => !part || part === "." || part === ".."
+      || part.endsWith(".") || part.endsWith(" ")
+      || BLOCKED_SEGMENTS.has(part.toLowerCase()) || WINDOWS_RESERVED.test(part))) {
     throw new Error("Tracked repository contains an unsafe or credential-related path.");
   }
   const name = path.split("/").at(-1).toLowerCase();
-  if (name === ".env" || name.startsWith(".env.") || name.endsWith(".pem")
-    || name.endsWith(".key") || name === "credentials" || name === "service-account.json") {
+  if (name === ".env" || name.startsWith(".env.") || BLOCKED_NAMES.has(name)
+    || [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".tfstate"].some(suffix => name.endsWith(suffix))
+    || name.endsWith(".tfstate.backup")) {
     throw new Error("Tracked repository contains a credential or private-key file; sandbox checkout was refused.");
   }
 }
