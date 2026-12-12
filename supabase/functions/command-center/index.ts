@@ -2056,6 +2056,14 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (approvalLookupError) return json({ error: "Não foi possível validar a aprovação da execução." }, 503);
       if (!approval) return json({ error: "A aprovação expirou, já foi utilizada ou não corresponde a esta solicitação." }, 409);
+      const credentialAssignment = /(?:api[_-]?key|secret|password|token|authorization|credential)\s*[:=]\s*[^\s,;]+/i;
+      const privateKeyMaterial = /-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
+      if (redactLogSecrets(request) !== request || redactLogSecrets(context) !== context ||
+          credentialAssignment.test(request) || credentialAssignment.test(context) ||
+          privateKeyMaterial.test(request) || privateKeyMaterial.test(context)) {
+        return json({ error: "Remova credenciais e chaves privadas da solicitação/contexto. Cadastre-as no cofre de integrações da KSI e solicite uma nova aprovação." }, 400);
+      }
+
       const { data: consumed, error: consumeError } = await membershipClient
         .from("ksi_operation_approvals")
         .update({ consumed_at: now })
@@ -2072,14 +2080,6 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (consumeError) return json({ error: "Não foi possível consumir a aprovação de execução." }, 503);
       if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
-
-      const credentialAssignment = /(?:api[_-]?key|secret|password|token|authorization|credential)\s*[:=]\s*[^\s,;]+/i;
-      const privateKeyMaterial = /-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
-      if (redactLogSecrets(request) !== request || redactLogSecrets(context) !== context ||
-          credentialAssignment.test(request) || credentialAssignment.test(context) ||
-          privateKeyMaterial.test(request) || privateKeyMaterial.test(context)) {
-        return json({ error: "Remova credenciais e chaves privadas da solicitação/contexto. Cadastre-as no cofre de integrações da KSI e solicite uma nova aprovação." }, 400);
-      }
 
       const asyncWorkerRequested = Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") === "true";
       if (asyncWorkerRequested && !(Deno.env.get("STINGER_WORKER_SECRET") ?? "")) {
