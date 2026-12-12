@@ -19,10 +19,14 @@ const BINARY_EXTENSIONS = new Set([
 ]);
 const BLOCKED_SEGMENTS = new Set([".git", ".ssh", ".aws", ".azure", ".gnupg", ".npm", ".config"]);
 const BLOCKED_NAMES = new Set(["credentials", "service-account.json", ".npmrc", ".pypirc", ".netrc"]);
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i;
 
 function isBackupCandidate(path: string): boolean {
-  if (!path || path.length > 240 || path.startsWith("/") || path.includes("\\")
-    || path.split("/").some(part => !part || part === "." || part === ".." || BLOCKED_SEGMENTS.has(part.toLowerCase()))) return false;
+  if (!path || path.length > 240 || /[\\x00-\\x1f\\x7f]/.test(path)
+    || path.startsWith("/") || path.includes("\\\\") || path.includes(":")
+    || path.split("/").some(part => !part || part === "." || part === ".."
+      || part.endsWith(".") || part.endsWith(" ") || BLOCKED_SEGMENTS.has(part.toLowerCase())
+      || WINDOWS_RESERVED.test(part))) return false;
   const name = path.split("/").at(-1)!.toLowerCase();
   if (name === ".env" || name.startsWith(".env.") || BLOCKED_NAMES.has(name)
     || name.endsWith(".pem") || name.endsWith(".key") || name.endsWith(".p12") || name.endsWith(".pfx")) return false;
@@ -66,8 +70,14 @@ export function KsVaultPanel({ project, onClose }: Props) {
     setVerifiedFiles([]);
     void listGitHubTree(project).then(result => {
       if (!active) return;
-      const candidates = result.files.filter(file => file.type === "blob" && isBackupCandidate(file.path))
-        .sort((a, b) => a.path.localeCompare(b.path));
+      const seen = new Set<string>();
+      const candidates = result.files.filter(file => {
+        if (file.type !== "blob" || !isBackupCandidate(file.path)) return false;
+        const key = file.path.normalize("NFC").toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).sort((a, b) => a.path.localeCompare(b.path));
       setTreeFiles(candidates.slice(0, MAX_VISIBLE_FILES));
       setBranch(result.branch);
       setHeadSha(result.headSha);
