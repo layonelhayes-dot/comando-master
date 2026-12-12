@@ -108,6 +108,8 @@ jobs:
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
       - name: Check KS-P persistence Edge Function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/ks-p-api/index.ts
+      - name: Check KS-P private evidence Storage Edge Function
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/ks-p-evidence-storage/index.ts
 
   native-android:
     name: Compile standalone KS-C Android template
