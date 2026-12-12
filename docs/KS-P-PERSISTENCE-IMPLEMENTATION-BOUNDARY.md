@@ -30,3 +30,6 @@
 
 ## Current status
 The SQL proposal now includes narrow RPC bodies and the TypeScript adapter exposes matching tenant, key, case, authorization, evidence and bundle calls. These are still source-level contracts: no migration file was generated with the CLI, no RPC or table exists in production, and no API schema was exposed. The current Supabase project was only inspected read-only. No Storage bucket, secret, worker, deployment or paid service was changed.
+
+## Evidence object storage proposal
+A separate private-bucket proposal now defines an immutable object path, server-issued short-lived upload/download URLs, server-side SHA-256 verification, bounded size/type metadata, cross-tenant case binding and audited retention. No Storage bucket or Storage policy has been created. The client receives no service-role credential and has no direct bucket access.
