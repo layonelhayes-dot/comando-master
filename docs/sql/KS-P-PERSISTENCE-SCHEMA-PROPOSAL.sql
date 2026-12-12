@@ -239,13 +239,14 @@ grant select, insert, update on
   ksi_private.ks_p_trusted_signer_keys,
   ksi_private.ks_p_authorizations,
   ksi_private.ks_p_lab_runs,
-  ksi_private.ks_p_response_approvals,
-  ksi_private.ks_p_detection_events
+  ksi_private.ks_p_response_approvals
 to service_role;
 
--- Evidence ledger is append-only for ordinary service-role operations.
+-- Evidence and detection ledgers are append-only for ordinary service-role operations.
 revoke all on ksi_private.ks_p_evidence_events from public, anon, authenticated, service_role;
 grant select, insert on ksi_private.ks_p_evidence_events to service_role;
+revoke all on ksi_private.ks_p_detection_events from public, anon, authenticated, service_role;
+grant select, insert on ksi_private.ks_p_detection_events to service_role;
 
 alter default privileges in schema ksi_private
   revoke all on tables from public, anon, authenticated;
