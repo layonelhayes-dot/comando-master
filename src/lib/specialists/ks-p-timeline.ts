@@ -15,7 +15,6 @@ export type PhantomCaseTimelineEvent = Readonly<{
 }>;
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/;
-const SOURCES = new Set<TimelineSource>(["authorization", "evidence", "detection", "response-approval", "lab-run"]);
 
 function validTimestamp(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return false;
@@ -80,6 +79,7 @@ export function buildPhantomCaseTimeline(input: {
   for (const row of input.authorizations ?? []) {
     const id = safeId(row.id)!;
     const verification = safeText(row.verificationStatus, 32);
+    if (!["pending", "verified", "rejected", "revoked"].includes(verification)) throw new Error("Authorization timeline has an unsupported verification status.");
     const issuedAt = row.issuedAt;
     if (!validTimestamp(issuedAt)) throw new Error("Authorization timeline has an invalid issuedAt timestamp.");
     push({
@@ -103,6 +103,8 @@ export function buildPhantomCaseTimeline(input: {
     if (!validTimestamp(row.recordedAt)) throw new Error("Evidence timeline has an invalid recordedAt timestamp.");
     const action = safeText(row.action, 32);
     const evidenceRef = safeText(row.evidenceRef, 240);
+    if (!/^(?:evidence|vault):\\/\\/[A-Za-z0-9._:/-]{3,240}$/.test(evidenceRef)
+      || typeof row.evidenceSha256 !== "string" || !/^[a-f0-9]{64}$/.test(row.evidenceSha256)) throw new Error("Evidence timeline has invalid reference or digest.");
     push({
       id, source: "evidence", eventType: `evidence-${action}`,
       timestamp: row.recordedAt, timestampKind: "recorded",
@@ -128,10 +130,12 @@ export function buildPhantomCaseTimeline(input: {
     const id = safeId(row.id)!;
     if (!validTimestamp(row.createdAt)) throw new Error("Approval timeline has an invalid createdAt timestamp.");
     const decision = safeText(row.decision, 24);
+    if (!["pending", "approved", "rejected", "expired", "consumed"].includes(decision)) throw new Error("Approval timeline has an unsupported decision.");
+    if (row.decidedAt !== null && row.decidedAt !== undefined && !validTimestamp(row.decidedAt)) throw new Error("Approval timeline has an invalid decidedAt timestamp.");
     push({
       id, source: "response-approval", eventType: `response-approval-${decision}`,
-      timestamp: row.decidedAt && validTimestamp(row.decidedAt) ? row.decidedAt : row.createdAt,
-      timestampKind: row.decidedAt && validTimestamp(row.decidedAt) ? "decided" : "created",
+      timestamp: row.decidedAt ? row.decidedAt as string : row.createdAt,
+      timestampKind: row.decidedAt ? "decided" : "created",
       summary: `Aprovação de resposta: ${decision}.`,
       actorId: safeId(row.decidedBy, true), assetId: null, severity: null, evidenceRef: null,
     });
