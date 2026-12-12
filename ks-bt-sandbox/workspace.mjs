@@ -1,6 +1,6 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdir, lstat, realpath, readdir, copyFile, chmod, writeFile, rm } from "node:fs/promises";
+import { mkdir, lstat, realpath, copyFile, chmod, writeFile, readFile, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -11,6 +11,13 @@ const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const MAX_FILES = 20_000;
 const MAX_BYTES = 250 * 1024 * 1024;
 const BLOCKED_SEGMENTS = new Set([".ssh", ".aws", ".azure", ".gnupg", ".netrc", ".npmrc", ".pypirc"]);
+const SECRET_PATTERNS = [
+  /-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\\s\\S]*?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/,
+  /\\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\\b/,
+  /\\b(?:npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,})\\b/,
+  /\\b(?:sk_live_|sk_test_|rk_live_|rk_test_)[A-Za-z0-9]{12,}\\b/,
+  /\\bAKIA[0-9A-Z]{16}\\b/,
+];
 
 function assertSafeTrackedPath(path) {
   if (!path || path.startsWith("/") || path.includes("\\")
@@ -63,6 +70,7 @@ export async function prepareSandboxWorkspace({
   const destination = resolve(root, jobId);
   if (dirname(destination) !== root) throw new Error("Invalid sandbox destination.");
   await mkdir(destination, { recursive: false, mode: 0o700 });
+  await chmod(destination, 0o777);
   let copied = 0;
   let bytes = 0;
   try {
@@ -84,13 +92,18 @@ export async function prepareSandboxWorkspace({
       bytes += stat.size;
       if (copied > MAX_FILES || bytes > MAX_BYTES) throw new Error("Source checkout exceeds sandbox file or size limits.");
       const to = resolve(destination, relativePath);
-      await mkdir(dirname(to), { recursive: true, mode: 0o700 });
+      await mkdir(dirname(to), { recursive: true, mode: 0o777 });
+      await chmod(dirname(to), 0o777);
+      const fileContent = await readFile(from);
+      if (SECRET_PATTERNS.some(pattern => pattern.test(fileContent.toString("utf8")))) {
+        throw new Error("Tracked source contains secret-shaped material; sandbox staging refused.");
+      }
       await copyFile(from, to);
-      if (mode === "100755") await chmod(to, 0o755);
+      await chmod(to, mode === "100755" ? 0o777 : 0o666);
     }
     await writeFile(resolve(destination, ".ksi-runner.json"), JSON.stringify({
       repository, headSha, ready: true, stagedAt: new Date().toISOString(), fileCount: copied, bytes,
-    }), { flag: "wx", mode: 0o600 });
+    }), { flag: "wx", mode: 0o444 });
     return { jobId, workspacePath: destination, repository, headSha, fileCount: copied, workspaceBytes: bytes };
   } catch (error) {
     await rm(destination, { recursive: true, force: true });
