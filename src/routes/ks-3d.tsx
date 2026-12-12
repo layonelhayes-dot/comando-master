@@ -28,7 +28,7 @@ function KS3DWorkspace() {
   const [dragging, setDragging] = useState(false);
   const [lastPoint, setLastPoint] = useState({ x: 0, y: 0 });
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. A conexão com o motor de geração 3D ainda precisa ser integrada." },
+    { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. O motor interno KS-3D está inicializado. Descreva uma primitiva para adicioná-la à cena." },
   ]);
   const viewportRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<KS3DEngine | null>(null);
@@ -150,10 +150,8 @@ function KS3DWorkspace() {
           </div>
 
           <div className="ks3d-viewport" ref={viewportRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={stopDragging} onPointerCancel={stopDragging} onWheel={(event) => zoomBy(event.deltaY < 0 ? 0.08 : -0.08)} style={{ touchAction: "none", cursor: dragging ? "grabbing" : tool === "pan" ? "grab" : "crosshair" }}>
-            <div className="ks3d-horizon" />
-            <div className="ks3d-grid-plane" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotateX(68deg) rotateZ(${rotation.y * 0.12}deg)` }} />
-            <div className="ks3d-axis axis-x" /><div className="ks3d-axis axis-z" />
-            <div className="ks3d-empty-state"><div className="ks3d-empty-cube"><Box size={34} strokeWidth={1.1} /></div><strong>Viewport vazio</strong><span>Seu próximo modelo aparecerá aqui.</span><small>ARRASTE PARA ORBITAR · PINÇA PARA ZOOM · DOIS DEDOS PARA MOVER</small></div>
+            <KS3DViewport className="ks3d-render-surface" engineRef={engineRef} />
+            {engineRef.current?.listObjects().length === 0 && <div className="ks3d-empty-state"><div className="ks3d-empty-cube"><Box size={34} strokeWidth={1.1} /></div><strong>Viewport vazio</strong><span>Seu próximo modelo aparecerá aqui.</span><small>ARRASTE PARA ORBITAR · PINÇA PARA ZOOM · DOIS DEDOS PARA MOVER</small></div>}
             <div className="ks3d-coordinate">X 0.00&nbsp;&nbsp; Y 0.00&nbsp;&nbsp; Z 0.00</div>
           </div>
 
