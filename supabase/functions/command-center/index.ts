@@ -1973,9 +1973,9 @@ Deno.serve(async (req) => {
         defaultBranch:r.default_branch, updatedAt:r.updated_at, url:r.html_url
       }))});
     }
-    if (action === "github-tree" || action === "github-file" || action === "github-workflows" || action === "github-runs" || action === "github-dispatch") {
+    if (action === "github-tree" || action === "github-file" || action === "github-files" || action === "github-workflows" || action === "github-runs" || action === "github-dispatch") {
       if (typeof body.project !== "string") return json({error:"Repositório inválido."},400);
-      const requestedBranch = (action === "github-tree" || action === "github-file") && typeof body.branch === "string"
+      const requestedBranch = (action === "github-tree" || action === "github-file" || action === "github-files") && typeof body.branch === "string"
         ? body.branch
         : undefined;
       const repo = await getRepository(githubToken, body.project, requestedBranch);
