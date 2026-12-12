@@ -1,7 +1,12 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["vite/client", "vitest/globals", "node"]
+    "types": [
+      "vite/client",
+      "vitest/globals",
+      "node"
+    ],
+    "noPropertyAccessFromIndexSignature": false
   },
   "include": [
     "src/lib/specialists/**/*.ts",
