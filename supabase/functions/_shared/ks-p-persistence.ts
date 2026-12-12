@@ -377,3 +377,87 @@ export class PhantomPersistence {
   }
 
 }
+
+
+/**
+ * Server-only adapter for the trusted queue worker. Construct this with a
+ * service-role Supabase client inside a protected backend runtime; never expose
+ * that client or these methods to browser/mobile code.
+ */
+export class PhantomQueueWorkerPersistence {
+  constructor(private readonly client: PhantomRpcClient) {}
+
+  async claimNext(workerId: string, leaseSeconds = 120): Promise<Readonly<Record<string, unknown>> | null> {
+    if (!SAFE_ID.test(workerId) || !Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 300) {
+      throw new Error("Identidade do worker ou duração do lease inválida.");
+    }
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_claim_lab_run", {
+      p_worker_id: workerId, p_lease_seconds: leaseSeconds,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível reivindicar trabalho Phantom"));
+    if (value.claimed === false) return null;
+    if (value.claimed !== true) throw new Error("O banco retornou um recibo de claim inválido.");
+    const job = record(value.job);
+    uuid(job.id, "Identificador do trabalho");
+    if (job.status !== "leased" || job.lease_owner !== workerId
+      || typeof job.lease_until !== "string" || !Number.isFinite(Date.parse(job.lease_until))
+      || !Number.isInteger(job.attempts)) {
+      throw new Error("O banco retornou um lease de worker inconsistente.");
+    }
+    return job;
+  }
+
+  async heartbeat(input: { runId: string; workerId: string; leaseSeconds?: number }): Promise<unknown> {
+    const runId = uuid(input.runId, "Trabalho");
+    if (!SAFE_ID.test(input.workerId)) throw new Error("Identidade do worker inválida.");
+    const leaseSeconds = input.leaseSeconds ?? 120;
+    if (!Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 300) {
+      throw new Error("Duração do lease inválida.");
+    }
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_heartbeat_lab_run", {
+      p_run_id: runId, p_worker_id: input.workerId, p_lease_seconds: leaseSeconds,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível renovar o lease Phantom"));
+    if (value.id !== runId || typeof value.leaseUntil !== "string"
+      || !Number.isFinite(Date.parse(value.leaseUntil))) {
+      throw new Error("O banco retornou um heartbeat inconsistente.");
+    }
+    return value;
+  }
+
+  async transition(input: {
+    runId: string; workerId: string;
+    nextStatus: "running" | "cleanup_pending" | "completed" | "retry_wait" | "failed" | "cancelled" | "quarantined";
+    cleanupVerified?: boolean; isolationVerified?: boolean;
+  }): Promise<unknown> {
+    const runId = uuid(input.runId, "Trabalho");
+    if (!SAFE_ID.test(input.workerId)
+      || !["running", "cleanup_pending", "completed", "retry_wait", "failed", "cancelled", "quarantined"].includes(input.nextStatus)) {
+      throw new Error("Transição ou identidade de worker inválida.");
+    }
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_transition_lab_run", {
+      p_run_id: runId, p_worker_id: input.workerId, p_next_status: input.nextStatus,
+      p_cleanup_verified: input.cleanupVerified === true,
+      p_isolation_verified: input.isolationVerified === true,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível alterar o estado do trabalho Phantom"));
+    if (value.id !== runId || value.status !== input.nextStatus) {
+      throw new Error("O banco retornou uma transição Phantom inconsistente.");
+    }
+    return value;
+  }
+
+  async recoverExpiredLeases(limit = 100): Promise<number> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+      throw new Error("O lote de recuperação deve estar entre 1 e 500.");
+    }
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_recover_expired_lab_leases", {
+      p_limit: limit,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível recuperar leases expirados"));
+    if (!Number.isInteger(value.quarantinedCount) || (value.quarantinedCount as number) < 0) {
+      throw new Error("O banco retornou uma contagem de recuperação inválida.");
+    }
+    return value.quarantinedCount as number;
+  }
+}
