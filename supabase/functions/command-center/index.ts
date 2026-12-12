@@ -10,7 +10,7 @@ import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
 import { redactSensitiveValues } from "../../../src/lib/secret-redaction.ts";
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
-import { buildNemotronPayload, extractNemotronContent, NEMOTRON_CHAT_COMPLETIONS_URL } from "./nemotron-provider.ts";
+import { buildNemotronPayload, consumeNemotronStream, NEMOTRON_CHAT_COMPLETIONS_URL } from "./nemotron-provider.ts";
 import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runStingerProviderChain, runWithProviderFallback } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
@@ -278,15 +278,15 @@ async function runNemotron(apiKey: string, system: string, user: string, maxToke
   ], { maxTokens, jsonMode });
   const response = await fetchModelWithTimeout(NEMOTRON_CHAT_COMPLETIONS_URL, {
     method: "POST",
-    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "application/json" },
+    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify(payload),
   }, 90_000);
   if (!response.ok) throw new Error("NVIDIA Nemotron (" + response.status + "): " + (await response.text()).slice(0, 400));
-  const data = await response.json();
-  emitProviderUsage(onUsage, data.usage, "prompt_tokens", "completion_tokens", "total_tokens");
-  const answer = extractNemotronContent(data);
-  if (!answer) throw new Error("NVIDIA Nemotron retornou uma resposta vazia.");
-  return answer;
+  if (!response.body) throw new Error("NVIDIA Nemotron não iniciou o fluxo de resposta.");
+  const result = await consumeNemotronStream(response.body);
+  if (result.usage) onUsage?.(result.usage);
+  if (!result.content) throw new Error("NVIDIA Nemotron retornou uma resposta vazia.");
+  return result.content;
 }
 
 async function askClaudeModel(apiKey: string, system: string, user: string, maxTokens = 3500, onUsage?: ProviderUsageCallback): Promise<string> {
