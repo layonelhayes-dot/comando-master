@@ -1246,10 +1246,184 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
   };
 }
 
+
+function stingerWorkerSecretMatches(provided: string, expected: string): boolean {
+  const left = new TextEncoder().encode(provided);
+  const right = new TextEncoder().encode(expected);
+  if (left.length !== right.length || left.length < 32) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left[index] ^ right[index];
+  return difference === 0;
+}
+
+async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown): Promise<Response> {
+  const taskId = typeof taskIdValue === "string" ? taskIdValue : "";
+  const leaseToken = typeof leaseTokenValue === "string" ? leaseTokenValue : "";
+  if (!/^[0-9a-f-]{36}$/i.test(taskId) || !/^[0-9a-f-]{36}$/i.test(leaseToken)) {
+    return json({ error: "Identificadores de tarefa ou lease inválidos." }, 400);
+  }
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
+  if (!supabaseUrl || !serviceKey) return json({ error: "O worker STINGER não está configurado no servidor." }, 503);
+  const service = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const now = new Date().toISOString();
+  const { data: task, error: taskError } = await service.from("stinger_tasks")
+    .select("id,user_id,project,request,context,state,lease_until,lease_token,checkpoint")
+    .eq("id", taskId)
+    .eq("state", "running")
+    .eq("lease_token", leaseToken)
+    .gt("lease_until", now)
+    .maybeSingle();
+  if (taskError) return json({ error: "Não foi possível validar a lease da tarefa STINGER." }, 503);
+  if (!task) return json({ error: "A tarefa não possui uma lease ativa para este worker." }, 409);
+
+  const checkpoint = task.checkpoint && typeof task.checkpoint === "object" && !Array.isArray(task.checkpoint)
+    ? task.checkpoint as Record<string, unknown>
+    : {};
+  const approvalId = typeof checkpoint.approvalId === "string" ? checkpoint.approvalId : "";
+  const requestDigest = typeof checkpoint.requestDigest === "string" ? checkpoint.requestDigest : "";
+  const branch = typeof checkpoint.branch === "string" ? checkpoint.branch : "";
+  const headSha = typeof checkpoint.headSha === "string" ? checkpoint.headSha : "";
+  if (!/^[0-9a-f-]{36}$/i.test(approvalId) || !/^[0-9a-f]{64}$/i.test(requestDigest) ||
+      !branch || branch.length > 255 || !/^[0-9a-f]{40}$/i.test(headSha) ||
+      typeof task.project !== "string" || typeof task.request !== "string" || task.request.length < 3 ||
+      task.request.length > 40_000 || typeof task.context !== "string" || task.context.length > 24_000) {
+    return json({ error: "O envelope persistido da tarefa STINGER está inválido." }, 409);
+  }
+
+  const { data: approval, error: approvalError } = await service.from("ksi_operation_approvals")
+    .select("approval_id")
+    .eq("approval_id", approvalId)
+    .eq("user_id", task.user_id)
+    .eq("action", "execute")
+    .eq("project", task.project)
+    .eq("branch", branch)
+    .eq("head_sha", headSha)
+    .eq("request_digest", requestDigest)
+    .not("consumed_at", "is", null)
+    .maybeSingle();
+  if (approvalError) return json({ error: "Não foi possível conferir a aprovação consumida da tarefa." }, 503);
+  if (!approval) return json({ error: "A tarefa não possui uma aprovação consumida correspondente ao SHA e ao pedido." }, 409);
+
+  const githubToken = await readKsiProviderApiKey(task.user_id, "github") ||
+    Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
+  const openai = await readKsiProviderApiKey(task.user_id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
+  const gemini = await readKsiProviderApiKey(task.user_id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
+  const nemotron = await readKsiProviderApiKey(task.user_id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+  if (!githubToken || (!openai && !gemini && !nemotron)) {
+    return json({ error: "Credenciais de execução do STINGER não estão disponíveis no cofre ou no servidor." }, 503);
+  }
+
+  let leaseLost = false;
+  const heartbeat = setInterval(() => {
+    void service.rpc("ksi_heartbeat_stinger_task", {
+      p_task_id: task.id,
+      p_user_id: task.user_id,
+      p_lease_token: leaseToken,
+      p_lease_seconds: 300,
+    }).then(({ error }) => {
+      if (error) leaseLost = true;
+    }).catch(() => { leaseLost = true; });
+  }, 60_000);
+
+  const startedAt = Date.now();
+  try {
+    const result = await execute(
+      task.project,
+      task.request,
+      { github: githubToken, openai, gemini, nemotron },
+      task.context,
+      branch,
+      headSha,
+    );
+    if (leaseLost) return json({ error: "A lease foi perdida durante a execução. O resultado exige reconciliação antes de qualquer nova tentativa." }, 409);
+    const completedAt = new Date().toISOString();
+    const evidence = {
+      commitSha: result.commitSha,
+      pullRequestUrl: result.pullRequestUrl,
+      pullRequestNumber: result.pullRequestNumber,
+      changedFiles: result.changedFiles.slice(0, MAX_CHANGED_FILES),
+      summary: redactLogSecrets(result.summary).slice(0, 12_000),
+      analysis: redactLogSecrets(result.analysis).slice(0, 6_000),
+      note: redactLogSecrets(result.note).slice(0, 1_000),
+      completedAt,
+    };
+    const { data: finalized, error: finalizeError } = await service.rpc("ksi_finalize_stinger_task", {
+      p_task_id: task.id,
+      p_user_id: task.user_id,
+      p_lease_token: leaseToken,
+      p_state: "completed",
+      p_step: "completed",
+      p_evidence: evidence,
+      p_retry_delay_seconds: 0,
+    });
+    if (finalizeError || finalized !== true) {
+      console.error("[command-center] STINGER result was produced but lease-aware finalization failed.");
+      return json({ error: "A execução terminou, mas a finalização segura falhou. Verifique o histórico antes de repetir." }, 503);
+    }
+    const { error: telemetryError } = await service.rpc("ksi_record_operational_event", {
+      p_user_id: task.user_id,
+      p_request_id: approvalId,
+      p_component: "stinger",
+      p_operation: "execute",
+      p_outcome: "succeeded",
+      p_duration_ms: Math.min(86_400_000, Math.max(0, Date.now() - startedAt)),
+      p_error_code: null,
+      p_occurred_at: completedAt,
+    });
+    if (telemetryError) console.warn("[command-center] STINGER worker telemetry could not be persisted.");
+    return json({ success: true, taskId: task.id, state: "completed" });
+  } catch (error) {
+    if (leaseLost) return json({ error: "A lease foi perdida durante a execução; a tarefa será reconciliada como resultado incerto." }, 409);
+    const failedAt = new Date().toISOString();
+    const { error: finalizeError } = await service.rpc("ksi_finalize_stinger_task", {
+      p_task_id: task.id,
+      p_user_id: task.user_id,
+      p_lease_token: leaseToken,
+      p_state: "failed",
+      p_step: "execution-failed-review-required",
+      p_evidence: {
+        failureCode: "stinger_execution_failed",
+        outcome: "uncertain",
+        reviewRequired: true,
+        failedAt,
+      },
+      p_retry_delay_seconds: 0,
+    });
+    if (finalizeError) console.error("[command-center] STINGER worker failed and its lease finalization also failed.");
+    const { error: telemetryError } = await service.rpc("ksi_record_operational_event", {
+      p_user_id: task.user_id,
+      p_request_id: approvalId,
+      p_component: "stinger",
+      p_operation: "execute",
+      p_outcome: "failed",
+      p_duration_ms: Math.min(86_400_000, Math.max(0, Date.now() - startedAt)),
+      p_error_code: "stinger_execution_failed",
+      p_occurred_at: failedAt,
+    });
+    if (telemetryError) console.warn("[command-center] STINGER worker failure telemetry could not be persisted.");
+    console.error("[command-center] STINGER worker execution failed; task requires review.", error instanceof Error ? redactLogSecrets(error.message).slice(0, 240) : "unknown");
+    return json({ error: "A execução STINGER falhou e foi marcada para revisão antes de qualquer repetição." }, 500);
+  } finally {
+    clearInterval(heartbeat);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", {headers: corsHeaders});
   if (req.method !== "POST") return json({error: "Método não permitido."}, 405);
   try {
+    const workerHeader = req.headers.get("x-stinger-worker-secret");
+    if (workerHeader !== null) {
+      const expectedWorkerSecret = Deno.env.get("STINGER_WORKER_SECRET") ?? "";
+      if (!expectedWorkerSecret || !stingerWorkerSecretMatches(workerHeader, expectedWorkerSecret)) {
+        return json({ error: "Acesso interno do worker não autorizado." }, 401);
+      }
+      const workerBody = await parseJsonRequest(req, 16 * 1024);
+      if (workerBody.action !== "worker-process") return json({ error: "Ação interna do worker inválida." }, 400);
+      return await processStingerTask(workerBody.taskId, workerBody.leaseToken);
+    }
+
     const authorization = req.headers.get("Authorization") ?? "";
     const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
     if (!token) return json({error: "Acesso não autorizado."}, 401);
@@ -1349,6 +1523,23 @@ Deno.serve(async (req) => {
           leaseExpired: task.state === "running" && isStingerTaskLeaseExpired(task.lease_until, historyCheckedAt),
         })),
       });
+    }
+
+    if (action === "task-status") {
+      const taskId = typeof body.taskId === "string" ? body.taskId : "";
+      if (!/^[0-9a-f-]{36}$/i.test(taskId)) return json({ error: "Identificador da tarefa inválido." }, 400);
+      const { data: task, error: taskStatusError } = await membershipClient
+        .from("stinger_tasks")
+        .select("id,state,step,attempts,max_attempts,updated_at,lease_until,evidence")
+        .eq("id", taskId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (taskStatusError) return json({ error: "Não foi possível consultar o estado da tarefa STINGER." }, 503);
+      if (!task) return json({ error: "Tarefa STINGER não encontrada." }, 404);
+      return json({ task: {
+        ...task,
+        leaseExpired: task.state === "running" && isStingerTaskLeaseExpired(task.lease_until, new Date().toISOString()),
+      }});
     }
 
     if (action === "intelligence-events") {
@@ -1882,9 +2073,19 @@ Deno.serve(async (req) => {
       if (consumeError) return json({ error: "Não foi possível consumir a aprovação de execução." }, 503);
       if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
 
+      const asyncWorkerRequested = Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") === "true";
+      if (asyncWorkerRequested && !(Deno.env.get("STINGER_WORKER_SECRET") ?? "")) {
+        return json({ error: "Execução assíncrona solicitada, mas STINGER_WORKER_SECRET não está configurado. Nenhuma tarefa foi enfileirada." }, 503);
+      }
       const taskStartedAt = new Date().toISOString();
       const taskStartedClock = Date.now();
       const taskTitle = normalizeStingerTaskTitle(request);
+      const persistedContext = asyncWorkerRequested
+        ? redactLogSecrets(context)
+            .replace(/((?:api[_-]?key|secret|password|token|authorization|credential)\\s*[:=]\\s*)[^\\s,;]+/gi, "$1[REDACTED]")
+            .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]")
+            .slice(0, 24_000)
+        : context;
       const { data: task, error: taskInsertError } = await membershipClient
         .from("stinger_tasks")
         .insert({
@@ -1892,15 +2093,15 @@ Deno.serve(async (req) => {
           project,
           title: taskTitle,
           request,
-          context,
-          state: "running",
-          step: "stinger-execution",
-          attempts: 1,
+          context: persistedContext,
+          state: asyncWorkerRequested ? "queued" : "running",
+          step: asyncWorkerRequested ? "queued-for-worker" : "stinger-execution",
+          attempts: asyncWorkerRequested ? 0 : 1,
           max_attempts: 3,
           idempotency_key: approvalId,
-          lease_until: new Date(Date.now() + 10 * 60_000).toISOString(),
+          lease_until: asyncWorkerRequested ? null : new Date(Date.now() + 10 * 60_000).toISOString(),
           checkpoint: {
-            stage: "execution-started",
+            stage: asyncWorkerRequested ? "queued" : "execution-started",
             approvalId,
             requestDigest,
             branch: effectiveBranch,
@@ -1914,6 +2115,14 @@ Deno.serve(async (req) => {
       if (taskInsertError || !task) {
         console.error("[command-center] Não foi possível registrar a tarefa persistente do STINGER.");
         return json({ error: "Não foi possível registrar a execução no histórico persistente do STINGER. A solicitação não foi executada; solicite uma nova aprovação." }, 503);
+      }
+      if (asyncWorkerRequested) {
+        return json({
+          queued: true,
+          taskId: task.id,
+          state: "queued",
+          note: "A tarefa foi registrada e será executada pelo worker persistente do STINGER.",
+        }, 202);
       }
 
       const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
