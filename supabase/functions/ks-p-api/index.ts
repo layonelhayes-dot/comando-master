@@ -280,6 +280,25 @@ Deno.serve(async (req: Request) => {
           caseId: String(body.caseId ?? ""),
         }));
 
+      case "enqueue-lab-run": {
+        if (!isRecord(body.job) || !isRecord(body.job.resourceLimits) || !isRecord(body.job.networkPolicy)) {
+          return json({ error: "Definição do laboratório inválida." }, 400);
+        }
+        return json(await persistence.enqueueLabRun({
+          tenantId: String(body.tenantId ?? ""),
+          caseId: String(body.caseId ?? ""),
+          authorizationRowId: String(body.authorizationRowId ?? ""),
+          job: body.job as unknown as Parameters<typeof persistence.enqueueLabRun>[0]["job"],
+          idempotencyKey: String(body.idempotencyKey ?? ""),
+        }));
+      }
+
+      case "cancel-lab-run":
+        return json(await persistence.cancelLabRun({
+          tenantId: String(body.tenantId ?? ""),
+          runId: String(body.runId ?? ""),
+        }));
+
       case "append-detection-event": {
         if (!isRecord(body.event)) return json({ error: "Evento de detecção inválido." }, 400);
         return json(await persistence.appendDetectionEvent({
