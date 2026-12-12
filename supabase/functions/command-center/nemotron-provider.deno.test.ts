@@ -8,7 +8,7 @@ Deno.test("Nemotron uses the official NVIDIA NIM endpoint and Ultra model ID", (
 
 Deno.test("Nemotron payload enables high reasoning and disables streaming", () => {
   const payload = buildNemotronPayload([{ role: "user", content: "Analise o risco." }], { maxTokens: 1200 });
-  assertEquals(payload.reasoning_effort, "high");
+  assertEquals(payload.chat_template_kwargs, { enable_thinking: true });
   assertEquals(payload.stream, false);
   assertEquals(payload.max_tokens, 1200);
 });
