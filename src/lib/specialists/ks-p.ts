@@ -34,6 +34,17 @@ const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
+function parseStrictTimestamp(value: unknown): number {
+  if (typeof value !== "string") return Number.NaN;
+  const match = ISO_TIMESTAMP.exec(value);
+  if (!match) return Number.NaN;
+  const datePart = value.slice(0, 10);
+  const [year, month, day] = datePart.split("-").map(Number);
+  const calendarDate = new Date(Date.UTC(year, month - 1, day));
+  if (calendarDate.getUTCFullYear() !== year || calendarDate.getUTCMonth() !== month - 1 || calendarDate.getUTCDate() !== day) return Number.NaN;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : Number.NaN;
+}
 function uniqueSafeIds(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.length > 0 && value.length <= MAX_ASSETS
     && value.every((item) => typeof item === "string" && SAFE_ID.test(item))
@@ -61,8 +72,8 @@ export function validatePhantomAuthorization(
     || new Set(value.allowedTechniques).size !== value.allowedTechniques.length) errors.push("Allowed techniques must be a non-empty list of supported techniques.");
   if (typeof value.authorizationEvidenceRef !== "string" || !EVIDENCE_REF.test(value.authorizationEvidenceRef)) errors.push("A verifiable evidence reference is required.");
   if (typeof value.ownerApprovalId !== "string" || !SAFE_ID.test(value.ownerApprovalId)) errors.push("An owner approval id is required.");
-  const issuedAt = typeof value.issuedAt === "string" && ISO_TIMESTAMP.test(value.issuedAt) ? Date.parse(value.issuedAt) : Number.NaN;
-  const expiresAt = typeof value.expiresAt === "string" && ISO_TIMESTAMP.test(value.expiresAt) ? Date.parse(value.expiresAt) : Number.NaN;
+  const issuedAt = parseStrictTimestamp(value.issuedAt);
+  const expiresAt = parseStrictTimestamp(value.expiresAt);
   if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) || expiresAt <= issuedAt) errors.push("Authorization timestamps are invalid.");
   if (typeof value.maxDurationSeconds !== "number" || !Number.isInteger(value.maxDurationSeconds)
     || value.maxDurationSeconds < 1 || value.maxDurationSeconds > 86_400) errors.push("Maximum duration must be between 1 and 86,400 seconds.");
@@ -212,7 +223,7 @@ export function validateCyberRangeIsolationAttestation(value: unknown): {
   if (typeof value.labId !== "string" || !SAFE_ID.test(value.labId)) errors.push("Invalid lab id.");
   if (typeof value.verifierId !== "string" || !SAFE_ID.test(value.verifierId)) errors.push("Invalid verifier id.");
   if (typeof value.evidenceRef !== "string" || !EVIDENCE_REF.test(value.evidenceRef)) errors.push("A bounded evidence reference is required.");
-  if (typeof value.verifiedAt !== "string" || !Number.isFinite(Date.parse(value.verifiedAt))) errors.push("A valid verification timestamp is required.");
+  if (!Number.isFinite(parseStrictTimestamp(value.verifiedAt))) errors.push("A valid timezone-qualified verification timestamp is required.");
   const controls = isRecord(value.controls) ? value.controls : {};
   const required = ["denyEgress", "blockHostMetadata", "isolateFromProduction", "isolateOtherLabs", "enforceResourceLimits", "expireCredentials", "cleanupOnTermination"] as const;
   const missingControls = required.filter((key) => controls[key] !== true);
