@@ -228,6 +228,27 @@ export async function collaborateWithFixedTeam(input: {
   });
 }
 
+/** Reads a bounded, immutable repository snapshot for a fixed-team analysis. */
+export async function getRepositoryContext(input: {
+  project: string;
+  request: string;
+  branch?: string;
+}): Promise<{
+  repository: string;
+  branch: string;
+  headSha: string;
+  candidateCount: number;
+  readCount: number;
+  truncated: boolean;
+  unreadable: string[];
+  context: string;
+}> {
+  return invokeCommandCenter({
+    action: "repository-context",
+    ...input,
+  });
+}
+
 /** Conversa com o agente ChatGPT por meio da Edge Function autenticada. */
 export async function converseWithChatGPT({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat-openai", ...data });
