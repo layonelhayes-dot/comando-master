@@ -109,7 +109,7 @@ export function correlatePhantomDetections(input: {
       const maxSeverity = Math.max(...cluster.map((event) => SEVERITY_SCORE[event.severity]));
       const score = Math.min(100, maxSeverity + Math.min(15, (cluster.length - 1) * 5));
       const priority = score >= 95 ? "critical" : score >= 80 ? "high" : score >= 50 ? "medium" : "low";
-      const confidence = Number((1 - cluster.reduce((remaining, event) => remaining * (1 - event.confidence), 1)).toFixed(4));
+      const confidence = Number(Math.max(...cluster.map((event) => event.confidence)).toFixed(4));
       const ruleIds = [...new Set(cluster.map((event) => event.ruleId))].sort();
       const incidentIndex = incidents.length + 1;
       incidents.push(Object.freeze({
