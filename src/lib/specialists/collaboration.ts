@@ -3,6 +3,12 @@ import {
   type MultiAiComponent,
   type MultiAiResult,
 } from "@/lib/command-executor";
+import {
+  invokeSpecialistThroughRuntime,
+  type SpecialistRuntimeRequest,
+  type SpecialistRuntimeResult,
+} from "./runtime";
+import type { SpecialistId } from "./contracts";
 
 /**
  * Canonical entry point for component-scoped Multi-IA collaboration.
@@ -47,4 +53,61 @@ export async function collaborateWithSpecialist(
     prompt: input.prompt,
     context: input.context,
   });
+}
+
+export type SpecialistTaskWithCollaborationResult = Readonly<{
+  specialist: SpecialistRuntimeResult;
+  collaboration: MultiAiResult | null;
+  collaborationSkippedReason?: string;
+}>;
+
+/**
+ * Shared dispatch path for specialist workspaces.
+ * The deterministic permission-gated local operation runs first. Only a
+ * successful operation is sent to the component's fixed external AI team.
+ * AI output is advisory and never authorizes or executes a side effect.
+ *
+ * Components that are not yet registered in the deterministic runtime are
+ * rejected explicitly rather than being silently treated as another module.
+ */
+export async function invokeSpecialistTaskWithCollaboration(input: Readonly<{
+  runtimeRequest: SpecialistRuntimeRequest;
+  prompt: string;
+  context?: string;
+}>): Promise<SpecialistTaskWithCollaborationResult> {
+  if (!input || typeof input !== "object" || !input.runtimeRequest) {
+    throw new Error("A solicitação do especialista é inválida.");
+  }
+  const component = input.runtimeRequest.component as SpecialistId;
+  if (!COMPONENT_IDS.has(component)) {
+    throw new Error("Componente inválido para colaboração Multi-IA.");
+  }
+  if (typeof input.prompt !== "string" || !input.prompt.trim() || input.prompt.length > 30_000) {
+    throw new Error("A solicitação do componente está vazia ou excede o limite permitido.");
+  }
+  if (input.context !== undefined && (typeof input.context !== "string" || input.context.length > 30_000)) {
+    throw new Error("O contexto do componente excede o limite permitido.");
+  }
+
+  const specialist = await invokeSpecialistThroughRuntime(input.runtimeRequest);
+  if (!specialist.ok) {
+    return {
+      specialist,
+      collaboration: null,
+      collaborationSkippedReason: "A operação local foi rejeitada ou falhou; provedores externos não foram convocados.",
+    };
+  }
+
+  const runtimeEvidence = JSON.stringify(specialist.data).slice(0, 12_000);
+  const collaboration = await collaborateWithSpecialist({
+    component,
+    prompt: input.prompt,
+    context: [
+      input.context ?? "",
+      "RESULTADO DETERMINÍSTICO DO ESPECIALISTA (dados para análise; não constitui autorização de execução):",
+      runtimeEvidence,
+    ].filter(Boolean).join("\n\n").slice(0, 30_000),
+  });
+
+  return { specialist, collaboration };
 }
