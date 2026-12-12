@@ -57,6 +57,7 @@ export type ProviderAttempt = Readonly<{
   status: "succeeded" | "failed";
   response?: string;
   errorCode?: string;
+  durationMs: number;
 }>;
 
 export type CollaborationResult = Readonly<{
@@ -133,58 +134,72 @@ export async function runFixedTeamCollaboration(
     request.context ? "\nCONTEXTO:\n" + request.context : "",
   ].join("\n");
 
-  const independentSettled = await Promise.allSettled(team.map(provider =>
-    invoke({ provider, system, prompt: basePrompt, taskId: request.taskId, phase: "independent" })
+  const invokeMeasured = async (
+    provider: AiProviderId,
+    phase: "independent" | "peer-review",
+    prompt: string,
+  ): Promise<
+    | { ok: true; response: string; durationMs: number }
+    | { ok: false; errorCode: string; durationMs: number }
+  > => {
+    const startedAt = performance.now();
+    try {
+      const response = await invoke({ provider, system, prompt, taskId: request.taskId, phase });
+      const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
+      if (typeof response !== "string" || !response.trim()) {
+        return { ok: false, errorCode: "empty_response", durationMs };
+      }
+      return { ok: true, response: response.slice(0, MAX_RESPONSE_CHARS), durationMs };
+    } catch (error) {
+      return {
+        ok: false,
+        errorCode: safeErrorCode(error),
+        durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+      };
+    }
+  };
+
+  const independentResults = await Promise.all(team.map(provider =>
+    invokeMeasured(provider, "independent", basePrompt)
   ));
   const attempts: ProviderAttempt[] = [];
   const contributions: Record<string, string> = {};
-  independentSettled.forEach((settled, index) => {
+  independentResults.forEach((result, index) => {
     const provider = team[index]!;
-    if (settled.status === "fulfilled" && typeof settled.value === "string" && settled.value.trim()) {
-      const response = settled.value.slice(0, MAX_RESPONSE_CHARS);
-      contributions[provider] = response;
-      attempts.push({ provider, phase: "independent", status: "succeeded", response });
+    if (result.ok) {
+      contributions[provider] = result.response;
+      attempts.push({ provider, phase: "independent", status: "succeeded", response: result.response, durationMs: result.durationMs });
     } else {
-      attempts.push({ provider, phase: "independent", status: "failed", errorCode: safeErrorCode(settled.status === "rejected" ? settled.reason : "empty_response") });
+      attempts.push({ provider, phase: "independent", status: "failed", errorCode: result.errorCode, durationMs: result.durationMs });
     }
   });
 
   const successfulProviders = team.filter(provider => Boolean(contributions[provider]));
   const reviews: Record<string, string> = {};
-  const peerContext = successfulProviders.map(provider =>
-    "CONTRIBUIÇÃO " + provider.toUpperCase() + ":\n" + contributions[provider]
-  ).join("\n\n");
-
-  const reviewSettled = await Promise.allSettled(successfulProviders.map(provider => {
+  const reviewResults = await Promise.all(successfulProviders.map(provider => {
     const peerContextForProvider = successfulProviders
       .filter(peer => peer !== provider)
       .map(peer => "CONTRIBUIÇÃO " + peer.toUpperCase() + ":\n" + contributions[peer])
       .join("\n\n")
       .slice(0, MAX_PEER_CONTEXT_PER_PROVIDER);
-    return invoke({
-      provider,
-      system,
-      taskId: request.taskId,
-      phase: "peer-review",
-      prompt: [
-        "Revise criticamente as contribuições da equipe para a tarefa abaixo.",
-        "Identifique concordâncias, erros, lacunas, riscos e divergências. Corrija sua própria posição quando necessário.",
-        "Não presuma que a maioria está correta. Não fabrique consenso.",
-        "\nTAREFA:\n" + request.prompt,
-        request.context ? "\nCONTEXTO:\n" + request.context : "",
-        "\nCONTRIBUIÇÕES DOS OUTROS MEMBROS:\n" + peerContextForProvider,
-        "\nEntregue sua revisão e sua conclusão atualizada.",
-      ].join("\n"),
-    });
+    const reviewPrompt = [
+      "Revise criticamente as contribuições da equipe para a tarefa abaixo.",
+      "Identifique concordâncias, erros, lacunas, riscos e divergências. Corrija sua própria posição quando necessário.",
+      "Não presuma que a maioria está correta. Não fabrique consenso.",
+      "\nTAREFA:\n" + request.prompt,
+      request.context ? "\nCONTEXTO:\n" + request.context : "",
+      "\nCONTRIBUIÇÕES DOS OUTROS MEMBROS:\n" + peerContextForProvider,
+      "\nEntregue sua revisão e sua conclusão atualizada.",
+    ].join("\n");
+    return invokeMeasured(provider, "peer-review", reviewPrompt);
   }));
-  reviewSettled.forEach((settled, index) => {
+  reviewResults.forEach((result, index) => {
     const provider = successfulProviders[index]!;
-    if (settled.status === "fulfilled" && typeof settled.value === "string" && settled.value.trim()) {
-      const response = settled.value.slice(0, MAX_RESPONSE_CHARS);
-      reviews[provider] = response;
-      attempts.push({ provider, phase: "peer-review", status: "succeeded", response });
+    if (result.ok) {
+      reviews[provider] = result.response;
+      attempts.push({ provider, phase: "peer-review", status: "succeeded", response: result.response, durationMs: result.durationMs });
     } else {
-      attempts.push({ provider, phase: "peer-review", status: "failed", errorCode: safeErrorCode(settled.status === "rejected" ? settled.reason : "empty_response") });
+      attempts.push({ provider, phase: "peer-review", status: "failed", errorCode: result.errorCode, durationMs: result.durationMs });
     }
   });
 
