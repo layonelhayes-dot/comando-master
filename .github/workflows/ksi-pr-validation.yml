@@ -197,6 +197,13 @@ jobs:
           $$;
           create schema extensions;
           create extension if not exists pgcrypto with schema extensions;
+          create schema storage;
+          create table storage.buckets (
+            id text primary key,
+            name text not null,
+            public boolean not null default false,
+            file_size_limit bigint
+          );
           SQL
       - name: Parse and create KS-P persistence schema and RPC functions
         env:
@@ -204,7 +211,8 @@ jobs:
         run: |
           psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 \
             -f docs/sql/KS-P-PERSISTENCE-SCHEMA-PROPOSAL.sql \
-            -f docs/sql/KS-P-PERSISTENCE-RPCS-PROPOSAL.sql
+            -f docs/sql/KS-P-PERSISTENCE-RPCS-PROPOSAL.sql \
+            -f docs/sql/KS-P-PERSISTENCE-STORAGE-PROPOSAL.sql
       - name: Exercise tenant isolation, owner bootstrap and evidence idempotency
         env:
           PGPASSWORD: postgres
@@ -236,6 +244,9 @@ jobs:
               or to_regprocedure('ksi_api.ks_p_recover_expired_lab_leases(integer)') is null
               or to_regclass('ksi_private.ks_p_lab_run_events') is null then
               raise exception 'KS-P critical RPC missing';
+            end if;
+            if not exists (select 1 from storage.buckets where id='ks-p-evidence' and public=false and file_size_limit=52428800) then
+              raise exception 'KS-P evidence bucket is not private or has an incorrect size limit';
             end if;
             if has_table_privilege('authenticated','ksi_private.ks_p_cases','select')
               or has_table_privilege('anon','ksi_private.ks_p_cases','select') then
