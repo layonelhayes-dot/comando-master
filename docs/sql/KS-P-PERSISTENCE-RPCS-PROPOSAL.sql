@@ -138,6 +138,40 @@ begin
 end;
 $function$;
 
+create or replace function ksi_api.ks_p_get_trusted_signer_key(
+  p_tenant_id uuid, p_key_fingerprint text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_key ksi_private.ks_p_trusted_signer_keys%rowtype;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode = '42501'; end if;
+  if p_key_fingerprint is null or p_key_fingerprint !~ '^[a-f0-9]{64}$' then
+    raise exception 'invalid_signer_fingerprint' using errcode = '22023';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id = m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode = '42501'; end if;
+
+  select * into v_key from ksi_private.ks_p_trusted_signer_keys k
+  where k.tenant_id=p_tenant_id and k.key_fingerprint=p_key_fingerprint
+    and k.status='active' and k.valid_from <= now()
+    and (k.valid_until is null or k.valid_until > now());
+  if not found then raise exception 'trusted_signer_key_not_found' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'tenantId',v_key.tenant_id,'keyFingerprint',v_key.key_fingerprint,
+    'publicJwk',v_key.public_jwk,'status',v_key.status
+  );
+end;
+$function$;
+
 create or replace function ksi_api.ks_p_create_case(
   p_tenant_id uuid, p_title text, p_idempotency_key text
 ) returns jsonb
@@ -426,6 +460,66 @@ begin
   );
 end;
 $function$;
+
+create or replace function ksi_api.ks_p_mark_authorization_verified(
+  p_tenant_id uuid, p_authorization_row_id uuid, p_signer_key_fingerprint text,
+  p_verification_receipt jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_auth ksi_private.ks_p_authorizations%rowtype;
+  v_now timestamptz := clock_timestamp();
+  v_signature_sha text;
+begin
+  -- This RPC is callable only by the trusted server verifier (service_role).
+  if p_verification_receipt is null or jsonb_typeof(p_verification_receipt) <> 'object'
+    or p_verification_receipt->>'verifierVersion' <> 'ks-p-edge-v1'
+    or p_verification_receipt->>'algorithm' <> 'ECDSA-P256-SHA256'
+    or p_verification_receipt->>'keyFingerprint' is distinct from p_signer_key_fingerprint
+    or p_verification_receipt->>'authorizationSha256' !~ '^[a-f0-9]{64}$'
+    or p_verification_receipt->>'signatureSha256' !~ '^[a-f0-9]{64}$'
+    or jsonb_typeof(p_verification_receipt->'verified') is distinct from 'boolean'
+    or p_verification_receipt->>'verified' <> 'true' then
+    raise exception 'invalid_verification_receipt' using errcode = '22023';
+  end if;
+  select * into v_auth from ksi_private.ks_p_authorizations a
+  where a.id=p_authorization_row_id and a.tenant_id=p_tenant_id
+  for update;
+  if not found or v_auth.verification_status <> 'pending' then
+    raise exception 'authorization_not_pending' using errcode = '42501';
+  end if;
+  if v_auth.signer_key_fingerprint <> p_signer_key_fingerprint then
+    raise exception 'authorization_signer_mismatch' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenants t
+    join ksi_private.ks_p_trusted_signer_keys k on k.tenant_id=t.id
+    where t.id=p_tenant_id and t.status='active'
+      and k.key_fingerprint=p_signer_key_fingerprint and k.status='active'
+      and k.valid_from <= v_now and (k.valid_until is null or k.valid_until > v_now)
+  ) then raise exception 'trusted_signer_key_not_active' using errcode = '42501'; end if;
+
+  v_signature_sha := encode(extensions.digest(convert_to(v_auth.signature,'UTF8'),'sha256'),'hex');
+  if v_signature_sha <> p_verification_receipt->>'signatureSha256' then
+    raise exception 'verification_receipt_signature_mismatch' using errcode = '42501';
+  end if;
+
+  update ksi_private.ks_p_authorizations
+  set verification_status='verified', verified_at=v_now,
+      verification_receipt=p_verification_receipt::text
+  where id=v_auth.id and tenant_id=p_tenant_id and verification_status='pending';
+  return jsonb_build_object('id',v_auth.id,'tenantId',p_tenant_id,
+    'verificationStatus','verified','verifiedAt',v_now);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) from public, anon;
+revoke all on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) to authenticated;
+grant execute on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) to service_role;
 
 revoke all on function ksi_api.ks_p_create_tenant(text,text) from public, anon;
 revoke all on function ksi_api.ks_p_register_trusted_signer_key(uuid,jsonb) from public, anon;
