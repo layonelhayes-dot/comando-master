@@ -576,7 +576,23 @@ begin
       'createdBy',d.created_by,'createdAt',d.created_at)
       order by d.detected_at)
       from ksi_private.ks_p_detection_events d
-      where d.case_id=p_case_id and d.tenant_id=p_tenant_id),'[]'::jsonb)
+      where d.case_id=p_case_id and d.tenant_id=p_tenant_id),'[]'::jsonb),
+    'labRuns',coalesce((select jsonb_agg(jsonb_build_object(
+      'id',r.id,'authorizationRowId',r.authorization_id,'requestedBy',r.requested_by,
+      'profile',r.profile,'assetId',r.asset_id,'imageDigest',r.image_digest,
+      'status',r.status,'attempts',r.attempts,'maxAttempts',r.max_attempts,
+      'leaseUntil',r.lease_until,'createdAt',r.created_at,'updatedAt',r.updated_at,
+      'cleanupVerifiedAt',r.cleanup_verified_at,'isolationVerifiedAt',r.isolation_verified_at)
+      order by r.created_at)
+      from ksi_private.ks_p_lab_runs r
+      where r.case_id=p_case_id and r.tenant_id=p_tenant_id),'[]'::jsonb),
+    'labRunEvents',coalesce((select jsonb_agg(jsonb_build_object(
+      'id',e.id,'labRunId',e.lab_run_id,'actorId',e.actor_id,'actorKind',e.actor_kind,
+      'eventType',e.event_type,'fromStatus',e.from_status,'toStatus',e.to_status,
+      'details',e.details,'createdAt',e.created_at)
+      order by e.created_at,e.id)
+      from ksi_private.ks_p_lab_run_events e
+      where e.case_id=p_case_id and e.tenant_id=p_tenant_id),'[]'::jsonb)
   );
 end;
 $function$;
