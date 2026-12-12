@@ -52,15 +52,20 @@ A provider failure does not trigger substitution. The session is marked incomple
 
 ## Current implementation checkpoint
 
-The provider-agnostic fixed-roster contract and two-phase collaboration runner are implemented in `supabase/functions/command-center/multi-ai-collaboration.ts`. Automated tests cover roster integrity, invocation, peer review and incomplete participation.
+The provider-agnostic fixed-roster contract and two-phase collaboration runner are implemented in `supabase/functions/command-center/multi-ai-collaboration.ts`. The authenticated Command Center action `multi-ai-collaborate` now invokes the selected fixed team, performs independent contributions and peer review, and returns participation state. The client exposes `collaborateWithFixedTeam`; Conversar, Planejar, Analisar, Criar and the web-research response path are routed through their respective mode teams.
 
-This is a foundation checkpoint, not a claim that the full product integration is complete.
+Claude and DeepSeek now have encrypted-vault credential intake, read-only health probes, server-side API adapters and server secret mappings. Their credentials are explicitly excluded from deployment secrets forwarded to generated application runtimes. Claude model selection is configured through `CLAUDE_MODEL_ID`; DeepSeek model selection is configured through `DEEPSEEK_MODEL_ID`. The backend intentionally fails that provider's attempt when its model ID is missing instead of silently selecting another model.
+
+The UI integration selector exposes both providers. Multi-IA calls require explicit provider-cost confirmation in the client and are also rejected by the backend unless `confirmedCritical` is true. Provider keys remain server-side.
+
+This is a materially expanded integration checkpoint, not a claim that the full product integration is complete. The current UI displays the peer reviews and STINGER's repository analysis; a dedicated collaboration transcript/participation panel and durable event persistence remain outstanding.
 
 ## Remaining implementation work
 
-- Add server-side adapters and encrypted-vault support for Claude and DeepSeek.
-- Connect the runner to authenticated Command Center actions.
-- Pass the selected mode from the UI and route planning, analysis, creation and KS-3D tasks to the appropriate fixed team.
+- Add explicit KS-3D component routing from the 3D workspace and fixed-team dispatch from each specialist runtime.
+- Add a dedicated collaboration transcript and participation/divergence panel in the UI.
+- Persist redacted collaboration events, provider latency, token usage and cost metadata with retention controls.
+- Add configurable provider model IDs and validate configured model availability before enabling a provider.
 - Connect specialist task dispatch to each component's fixed roster.
 - Persist redacted collaboration events and usage metadata.
 - Display provider participation and disagreements in the interface.
