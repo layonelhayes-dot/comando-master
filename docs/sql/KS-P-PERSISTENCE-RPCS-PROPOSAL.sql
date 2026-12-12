@@ -99,8 +99,16 @@ begin
     raise exception 'step_up_authentication_required' using errcode = '42501';
   end if;
   if p_public_jwk is null or jsonb_typeof(p_public_jwk) <> 'object'
-    or p_public_jwk ?| array['d','p','q','dp','dq','qi','oth','k'] then
-    raise exception 'public_jwk_only' using errcode = '22023';
+    or p_public_jwk->>'kty' <> 'EC'
+    or p_public_jwk->>'crv' <> 'P-256'
+    or coalesce(p_public_jwk->>'x','') !~ '^[A-Za-z0-9_-]{43}$'
+    or coalesce(p_public_jwk->>'y','') !~ '^[A-Za-z0-9_-]{43}$'
+    or (p_public_jwk ? 'alg' and p_public_jwk->>'alg' <> 'ES256')
+    or (p_public_jwk ? 'use' and p_public_jwk->>'use' <> 'sig')
+    or (p_public_jwk ? 'ext' and p_public_jwk->>'ext' <> 'true')
+    or (p_public_jwk ? 'key_ops' and p_public_jwk->'key_ops' <> '["verify"]'::jsonb)
+    or (p_public_jwk - array['kty','crv','x','y','alg','use','ext','key_ops']) <> '{}'::jsonb then
+    raise exception 'public_ecdsa_p256_jwk_required' using errcode = '22023';
   end if;
   if not exists (
     select 1 from ksi_private.ks_p_tenant_members m
@@ -109,7 +117,12 @@ begin
       and m.role = 'owner' and m.status = 'active' and t.status = 'active'
   ) then raise exception 'tenant_owner_required' using errcode = '42501'; end if;
 
-  v_fingerprint := encode(extensions.digest(convert_to(p_public_jwk::text,'UTF8'),'sha256'),'hex');
+  -- Match canonicalPublicJwk() in ks-p-authorization.ts byte-for-byte:
+  -- JSON.stringify({ crv: "P-256", kty: "EC", x, y }) with no whitespace.
+  -- Coordinates are base64url-only, so this exact concatenation needs no escaping.
+  v_fingerprint := encode(extensions.digest(convert_to(
+    concat('{"crv":"P-256","kty":"EC","x":"',p_public_jwk->>'x',
+      '","y":"',p_public_jwk->>'y','"}'),'UTF8'),'sha256'),'hex');
   insert into ksi_private.ks_p_trusted_signer_keys(tenant_id,key_fingerprint,public_jwk,status,created_by)
   values (p_tenant_id,v_fingerprint,p_public_jwk,'active',v_actor)
   on conflict (tenant_id,key_fingerprint) do nothing;
@@ -175,8 +188,10 @@ begin
   if v_actor is null then raise exception 'authentication_required' using errcode = '42501'; end if;
   if not exists (
     select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id = m.tenant_id
     where m.tenant_id = p_tenant_id and m.user_id = v_actor
       and m.status = 'active' and m.role in ('owner','admin','analyst')
+      and t.status = 'active'
   ) then raise exception 'tenant_membership_required' using errcode = '42501'; end if;
   if not exists (select 1 from ksi_private.ks_p_cases c where c.id=p_case_id and c.tenant_id=p_tenant_id) then
     raise exception 'case_not_found' using errcode = '42501';
@@ -192,7 +207,7 @@ begin
   v_issued := (p_envelope->>'issuedAt')::timestamptz;
   v_expires := (p_envelope->>'expiresAt')::timestamptz;
   if v_auth_id is null or v_auth_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
-    or p_envelope->>'ownerId' is null
+    or p_envelope->>'ownerId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
     or p_envelope->>'purpose' is null or char_length(btrim(p_envelope->>'purpose')) not between 1 and 500
     or p_envelope->>'targetKind' is null or p_envelope->>'targetKind' not in ('generated-lab','client-asset')
     or jsonb_typeof(p_envelope->'targetAssetIds') is distinct from 'array'
@@ -204,13 +219,46 @@ begin
     or jsonb_typeof(p_envelope->'allowedTechniques') is distinct from 'array'
     or case when jsonb_typeof(p_envelope->'allowedTechniques')='array'
       then jsonb_array_length(p_envelope->'allowedTechniques') not between 1 and 30 else true end
-    or p_envelope->>'authorizationEvidenceRef' is null
-    or p_envelope->>'ownerApprovalId' is null
+    or p_envelope->>'authorizationEvidenceRef' !~ '^(evidence|vault)://(?!\.\.?(/|$))(?!.*(/)\.\.?(/|$))[A-Za-z0-9._:/-]{3,240}$'
+    or p_envelope->>'ownerApprovalId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_envelope->>'issuedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    or p_envelope->>'expiresAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or v_issued is null or v_expires is null or v_expires <= v_issued
-    or p_envelope->>'maxDurationSeconds' !~ '^[0-9]+$'
-    or (p_envelope->>'maxDurationSeconds')::integer not between 1 and 86400 then
+    or p_envelope->>'maxDurationSeconds' !~ '^[0-9]{1,5}$'
+    or (p_envelope->>'maxDurationSeconds')::integer not between 1 and 86400
+    or p_signature !~ '^[A-Za-z0-9+/]{86}==$'
+    or octet_length(decode(p_signature,'base64')) <> 64 then
     raise exception 'invalid_authorization_envelope' using errcode = '22023';
   end if;
+  if exists (
+    select 1 from jsonb_array_elements_text(p_envelope->'targetAssetIds') as target(value)
+    where target.value !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+  ) or exists (
+    select 1 from jsonb_array_elements_text(p_envelope->'excludedAssetIds') as excluded(value)
+    where excluded.value !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+  ) or exists (
+    select 1 from jsonb_array_elements_text(p_envelope->'allowedTechniques') as technique(value)
+    where technique.value not in ('asset-inventory','configuration-review','vulnerability-assessment',
+      'web-security-review','api-security-review','mobile-security-review','network-security-review',
+      'detection-validation','incident-tabletop')
+  ) or (
+    select count(*) from jsonb_array_elements_text(p_envelope->'targetAssetIds')
+  ) <> (
+    select count(distinct value) from jsonb_array_elements_text(p_envelope->'targetAssetIds')
+  ) or (
+    select count(*) from jsonb_array_elements_text(p_envelope->'excludedAssetIds')
+  ) <> (
+    select count(distinct value) from jsonb_array_elements_text(p_envelope->'excludedAssetIds')
+  ) or (
+    select count(*) from jsonb_array_elements_text(p_envelope->'allowedTechniques')
+  ) <> (
+    select count(distinct value) from jsonb_array_elements_text(p_envelope->'allowedTechniques')
+  ) or exists (
+    select 1 from jsonb_array_elements_text(p_envelope->'targetAssetIds') as target(value)
+    join jsonb_array_elements_text(p_envelope->'excludedAssetIds') as excluded(value)
+      on target.value = excluded.value
+  ) then raise exception 'invalid_authorization_scope_values' using errcode = '22023'; end if;
+
   if not exists (
     select 1 from ksi_private.ks_p_trusted_signer_keys k
     where k.tenant_id=p_tenant_id and k.key_fingerprint=p_signer_key_fingerprint
@@ -266,8 +314,9 @@ begin
   if v_actor is null then raise exception 'authentication_required' using errcode = '42501'; end if;
   if not exists (
     select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id = m.tenant_id
     where m.tenant_id=p_tenant_id and m.user_id=v_actor and m.status='active'
-      and m.role in ('owner','admin','analyst')
+      and m.role in ('owner','admin','analyst') and t.status='active'
   ) then raise exception 'tenant_membership_required' using errcode = '42501'; end if;
   if p_event is null or jsonb_typeof(p_event) <> 'object'
     or p_idempotency_key is null or p_idempotency_key !~ '^[A-Za-z0-9:_-]{16,128}$' then
@@ -341,7 +390,9 @@ begin
   if v_actor is null then raise exception 'authentication_required' using errcode = '42501'; end if;
   if not exists (
     select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id = m.tenant_id
     where m.tenant_id=p_tenant_id and m.user_id=v_actor and m.status='active'
+      and t.status='active'
   ) then raise exception 'tenant_membership_required' using errcode = '42501'; end if;
   select * into v_case from ksi_private.ks_p_cases where id=p_case_id and tenant_id=p_tenant_id;
   if not found then raise exception 'case_not_found' using errcode = '42501'; end if;
