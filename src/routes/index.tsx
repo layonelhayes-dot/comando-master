@@ -718,7 +718,7 @@ export function KsiApp() {
           ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}),
         });
         const collaborationContext = [
-          repoSnapshot?.context ?? "",
+          repoSnapshot?.context.slice(0, 24_000) ?? "",
           conversationContext.slice(-6_000),
         ].filter(Boolean).join("\n\n").slice(0, 30_000);
         const collaboration = await collaborateWithFixedTeam({
