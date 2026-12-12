@@ -1,4 +1,4 @@
-export type TestableApiProvider = "openai" | "gemini" | "nvidia-nemotron" | "github" | "vercel" | "render";
+export type TestableApiProvider = "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "vercel" | "render";
 
 export type ProviderHealthRequest = {
   url: string;
@@ -28,6 +28,16 @@ export function buildProviderHealthRequest(
       url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
       method: "GET",
       headers: { "x-goog-api-key": apiKey, Accept: "application/json" },
+    },
+    claude: {
+      url: "https://api.anthropic.com/v1/models?limit=1",
+      method: "GET",
+      headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", Accept: "application/json" },
+    },
+    deepseek: {
+      url: "https://api.deepseek.com/models",
+      method: "GET",
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
     },
     "nvidia-nemotron": {
       url: "https://integrate.api.nvidia.com/v1/models",
