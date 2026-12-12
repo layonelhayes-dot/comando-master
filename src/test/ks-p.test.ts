@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import {
+  createCyberRangePlan,
+  evaluatePhantomOperation,
+  isPhantomAssetInScope,
+  validateCyberRangeIsolationAttestation,
+  validatePhantomAuthorization,
+  type PhantomAuthorization,
+} from "../lib/specialists/ks-p";
+import { invokeSpecialistThroughRuntime } from "../lib/specialists/runtime";
+import { getSpecialist } from "../lib/specialists/registry";
+
+const NOW = Date.parse("2026-12-12T12:00:00.000Z");
+const authorization: PhantomAuthorization = {
+  id: "auth-lab-001",
+  ownerId: "owner-001",
+  purpose: "Exercício de validação em laboratório descartável.",
+  targetKind: "generated-lab",
+  targetAssetIds: ["lab-app-001", "lab-api-001"],
+  excludedAssetIds: ["lab-db-excluded"],
+  allowedTechniques: ["configuration-review", "vulnerability-assessment", "detection-validation"],
+  authorizationEvidenceRef: "evidence://authorizations/lab-001",
+  ownerApprovalId: "approval-001",
+  issuedAt: "2026-12-12T11:00:00.000Z",
+  expiresAt: "2026-12-12T13:00:00.000Z",
+  maxDurationSeconds: 1800,
+};
+
+describe("KS-P Phantom foundation", () => {
+  it("registers KS-P as a real specialist with explicitly limited capabilities", () => {
+    const descriptor = getSpecialist("ks-p");
+    expect(descriptor?.name).toContain("Phantom");
+    expect(descriptor?.capabilities).toContain("exact-asset-scope");
+    expect(descriptor?.description).toMatch(/não provisiona laboratórios/i);
+  });
+
+  it("validates an active authorization without claiming to verify its issuer", () => {
+    expect(validatePhantomAuthorization(authorization, NOW)).toEqual({
+      valid: true, active: true, errors: [],
+    });
+  });
+
+  it("rejects expired, malformed, overlapping and wildcard scopes", () => {
+    expect(validatePhantomAuthorization(authorization, Date.parse("2026-12-13T00:00:00Z")).active).toBe(false);
+    expect(validatePhantomAuthorization({ ...authorization, targetAssetIds: ["*"] }, NOW).valid).toBe(false);
+    expect(validatePhantomAuthorization({
+      ...authorization, excludedAssetIds: ["lab-app-001"],
+    }, NOW).valid).toBe(false);
+  });
+
+  it("uses exact asset matching and applies explicit exclusions", () => {
+    expect(isPhantomAssetInScope(authorization, "lab-app-001")).toBe(true);
+    expect(isPhantomAssetInScope(authorization, "lab-db-excluded")).toBe(false);
+    expect(isPhantomAssetInScope(authorization, "lab-app-001.attacker.invalid")).toBe(false);
+    expect(isPhantomAssetInScope(authorization, "*")).toBe(false);
+  });
+
+  it("never authorizes execution and blocks client assets without an external verifier", () => {
+    const clientAuth = { ...authorization, targetKind: "client-asset" as const };
+    const result = evaluatePhantomOperation({
+      authorization: clientAuth, assetId: "lab-app-001", impact: "analyze",
+      technique: "configuration-review", now: NOW,
+    });
+    expect(result.decision).toBe("denied");
+    expect(result.executionPermitted).toBe(false);
+  });
+
+  it("requires separate approval for response and high-impact operations", () => {
+    const result = evaluatePhantomOperation({
+      authorization, assetId: "lab-app-001", impact: "high-impact",
+      technique: "vulnerability-assessment", now: NOW,
+    });
+    expect(result.decision).toBe("approval-required");
+    expect(result.executionPermitted).toBe(false);
+  });
+
+  it("creates a bounded deny-egress plan without provisioning or enabling execution", () => {
+    const plan = createCyberRangePlan({
+      id: "plan-001", ownerId: "owner-001", objective: "Validate defensive detections.",
+      labAssetIds: ["lab-app-001"], scenarioIds: ["scenario-001"],
+      maxDurationSeconds: 900,
+      resourceLimits: { cpuCores: 2, memoryMiB: 1024, storageMiB: 2048 },
+    });
+    expect(plan.networkPolicy).toBe("deny-egress");
+    expect(plan.provisioningStatus).toBe("not-provisioned");
+    expect(plan.executionEnabled).toBe(false);
+    expect(() => createCyberRangePlan({
+      id: "plan-002", ownerId: "owner-001", objective: "bad",
+      labAssetIds: ["lab-app-001"], scenarioIds: ["scenario-001"],
+      maxDurationSeconds: 900,
+      resourceLimits: { cpuCores: 100, memoryMiB: 1024, storageMiB: 2048 },
+    })).toThrow(/resource limits/i);
+  });
+
+  it("never trusts caller-supplied isolation booleans without a trusted verifier", () => {
+    const attestation = validateCyberRangeIsolationAttestation({
+      labId: "lab-001", verifierId: "adapter-001",
+      evidenceRef: "evidence://cyber-range/lab-001",
+      verifiedAt: "2026-12-12T12:00:00.000Z",
+      controls: {
+        denyEgress: true, blockHostMetadata: true, isolateFromProduction: true,
+        isolateOtherLabs: true, enforceResourceLimits: true, expireCredentials: true,
+        cleanupOnTermination: true,
+      },
+    });
+    expect(attestation.structurallyValid).toBe(true);
+    expect(attestation.trusted).toBe(false);
+    expect(attestation.canStartExercise).toBe(false);
+  });
+
+  it("routes planning through the central runtime and enforces dedicated grants", async () => {
+    const denied = await invokeSpecialistThroughRuntime({
+      requestId: "phantom-plan-denied",
+      component: "ks-p", operation: "create-lab-plan",
+      input: {
+        id: "plan-001", ownerId: "owner-001", objective: "Validate detections.",
+        labAssetIds: ["lab-app-001"], scenarioIds: ["scenario-001"],
+        maxDurationSeconds: 300,
+        resourceLimits: { cpuCores: 1, memoryMiB: 512, storageMiB: 512 },
+      },
+      grantedPermissions: ["security:inspect"],
+    });
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) expect(denied.event.errorCode).toBe("permission_denied");
+
+    const allowed = await invokeSpecialistThroughRuntime({
+      requestId: "phantom-plan-allowed",
+      component: "ks-p", operation: "create-lab-plan",
+      input: {
+        id: "plan-001", ownerId: "owner-001", objective: "Validate detections.",
+        labAssetIds: ["lab-app-001"], scenarioIds: ["scenario-001"],
+        maxDurationSeconds: 300,
+        resourceLimits: { cpuCores: 1, memoryMiB: 512, storageMiB: 512 },
+      },
+      grantedPermissions: ["security:lab-plan"],
+    });
+    expect(allowed.ok).toBe(true);
+    if (allowed.ok) expect(allowed.data).toMatchObject({
+      provisioningStatus: "not-provisioned", executionEnabled: false,
+    });
+  });
+});
