@@ -226,6 +226,17 @@ begin
         where id=(v_expiring_approval->>'id')::uuid) <> 'expired' then
     raise exception 'service-role expiry worker did not expire pending approval';
   end if;
+  v_bundle := ksi_api.ks_p_get_case_bundle(v_tenant,v_case);
+  if not exists (
+    select 1 from jsonb_array_elements(v_bundle->'responseApprovals') as approval
+    where approval->>'id'=v_approval->>'id' and approval->>'decision'='approved'
+  ) or not exists (
+    select 1 from jsonb_array_elements(v_bundle->'responseApprovals') as approval
+    where approval->>'id'=v_expiring_approval->>'id' and approval->>'decision'='expired'
+  ) then
+    raise exception 'case bundle did not expose current response approval states';
+  end if;
+
   if has_function_privilege(
     'authenticated','ksi_api.ks_p_expire_response_approvals(uuid,integer)','execute'
   ) then
