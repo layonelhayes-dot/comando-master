@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { lstat, readFile, realpath, readdir } from "node:fs/promises";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { parseTestSummary } from "./reports.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
@@ -217,6 +218,9 @@ export async function runSandboxedCommand(input, {
       durationMs: Math.max(0, now() - started),
       stdout: result.stdout,
       stderr: result.stderr,
+      ...(command.phase === "test"
+        ? { testSummary: parseTestSummary({ platform: request.platform, stdout: result.stdout, stderr: result.stderr }) }
+        : {}),
     };
     steps.push(step);
     if (result.timedOut || result.code !== 0) {
