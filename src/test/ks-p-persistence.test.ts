@@ -3,13 +3,14 @@ import { PhantomPersistence } from "../../supabase/functions/_shared/ks-p-persis
 
 function mockClient(result: unknown = { sequence: 1, event_hash: "a".repeat(64), duplicate: false }) {
   const rpc = vi.fn().mockResolvedValue({ data: result, error: null });
-  const client = { schema: vi.fn().mockReturnValue({ rpc }) } as never;
-  return { client, rpc };
+  const schema = vi.fn().mockReturnValue({ rpc });
+  const client = { schema };
+  return { client, rpc, schema };
 }
 
 describe("KS-P server persistence adapter", () => {
   it("uses the private schema and validates evidence receipts", async () => {
-    const { client, rpc } = mockClient();
+    const { client, rpc, schema } = mockClient();
     const store = new PhantomPersistence(client);
     const result = await store.appendEvidence({
       caseId: "case-0001",
@@ -21,7 +22,7 @@ describe("KS-P server persistence adapter", () => {
       idempotencyKey: "ks-p-evidence-key-0001",
     });
     expect(result).toEqual({ sequence: 1, eventHash: "a".repeat(64), duplicate: false });
-    expect(client.schema).toHaveBeenCalledWith("ksi_private");
+    expect(schema).toHaveBeenCalledWith("ksi_private");
     expect(rpc).toHaveBeenCalledWith("ks_p_append_evidence_event", expect.any(Object));
   });
 
