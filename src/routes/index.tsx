@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { KS_C_ROLE_LABEL, STINGER_ROLE_LABEL } from "@/lib/ksi-architecture";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, listStingerTaskHistory, type StingerTaskHistoryItem, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { analyzeProjectIdea, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, listStingerTaskHistory, type StingerTaskHistoryItem, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile, collaborateWithFixedTeam } from "@/lib/command-executor";
 import type { StingerOperation } from "@/lib/stinger-operation-state";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.png";
@@ -217,8 +217,8 @@ export function KsiApp() {
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [activeOperation, setActiveOperation] = useState<StingerOperation | null>(null);
-  // STINGER owns the flow: ChatGPT is the primary conversational provider; Gemini is the fallback and secondary reviewer for repository work.
-  const modeAgents = mode === "Conversar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
+  // Visual roster mirrors the fixed teams configured for each interface mode.
+  const modeAgents = mode === "Conversar" ? ["GEMINI"] : mode === "Planejar" ? ["CHATGPT", "GEMINI", "CLAUDE"] : mode === "Analisar" ? ["GEMINI", "CHATGPT"] : ["CHATGPT", "GEMINI", "CLAUDE", "NEMOTRON"];
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
 
@@ -1157,7 +1157,7 @@ export function KsiApp() {
           <div className="settings-section-heading"><strong>ADICIONAR CREDENCIAL</strong><span>Criptografia AES-GCM</span></div>
           <label className="credential-label">SERVIÇO EXTERNO
             <select className="credential-input" value={credentialProvider} onChange={(e) => setCredentialProvider(e.target.value as Exclude<IntegrationProvider, "supabase">)}>
-              <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="nvidia-nemotron">NVIDIA Nemotron</option><option value="github">GitHub</option><option value="tavily">Tavily</option><option value="vercel">Vercel</option><option value="render">Render</option><option value="browserless">Browserless</option>
+              <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="deepseek">DeepSeek</option><option value="nvidia-nemotron">NVIDIA Nemotron</option><option value="github">GitHub</option><option value="tavily">Tavily</option><option value="vercel">Vercel</option><option value="render">Render</option><option value="browserless">Browserless</option>
             </select>
           </label>
           <label className="credential-label">CHAVE / TOKEN
@@ -1168,7 +1168,7 @@ export function KsiApp() {
           <div className="settings-section-heading"><strong>CREDENCIAIS CADASTRADAS</strong><span>{credentialIntegrations.length}</span></div>
           {credentialIntegrations.map(item => <div className="connection-row" key={item.provider}>
             <span>{item.provider.toUpperCase()}<small style={{display:"block",opacity:.7,fontSize:10}}>•••••••• · {item.fields.join(" · ")} · {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
-            {(["openai","gemini","nvidia-nemotron","github","vercel","render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
+            {(["openai","gemini","claude","deepseek","nvidia-nemotron","github","vercel","render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
               setCredentialBusy(true); setCredentialMessage("");
               try {
                 const result = await testProjectProviderIntegration(project, item.provider as Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">, credentialScope);
