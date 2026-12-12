@@ -23,6 +23,14 @@ jobs:
       - name: Checkout authorized branch
         uses: actions/checkout@v4
 
+      - name: Inspect Deno dependency graph
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Report dependency sizes
+        run: deno info supabase/functions/command-center/index.ts
+
       - name: Validate deployment credential
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -38,6 +46,7 @@ jobs:
           version: 2.67.1
 
       - name: Deploy only Command Center Edge Function
+        if: false
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
