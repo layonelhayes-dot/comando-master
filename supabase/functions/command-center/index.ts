@@ -18,6 +18,7 @@ import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { buildStingerProgressCheckpoint, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
+import { runFixedTeamCollaboration, type AiProviderId, type CollaborationComponent, type CollaborationMode } from "./multi-ai-collaboration.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
 import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
@@ -249,6 +250,36 @@ async function runNemotron(apiKey: string, system: string, user: string, maxToke
   if (!response.ok) throw new Error("NVIDIA Nemotron (" + response.status + "): " + (await response.text()).slice(0, 400));
   const answer = extractNemotronContent(await response.json());
   if (!answer) throw new Error("NVIDIA Nemotron retornou uma resposta vazia.");
+  return answer;
+}
+
+async function askClaudeModel(apiKey: string, system: string, user: string, maxTokens = 3500): Promise<string> {
+  const model = Deno.env.get("CLAUDE_MODEL_ID") ?? "";
+  if (!model) throw new Error("CLAUDE_MODEL_ID não configurado; nenhum modelo Claude foi presumido.");
+  const response = await fetchModelWithTimeout("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+    body: JSON.stringify({ model, max_tokens: Math.min(maxTokens, 8192), system, messages: [{ role: "user", content: user }] }),
+  });
+  if (!response.ok) throw new Error("Anthropic Claude (" + response.status + "): " + (await response.text()).slice(0, 400));
+  const data = await response.json();
+  const answer = data.content?.filter((part: { type?: string }) => part.type === "text").map((part: { text?: string }) => part.text ?? "").join("\\n").trim();
+  if (!answer) throw new Error("Claude retornou uma resposta vazia.");
+  return answer;
+}
+
+async function askDeepSeekModel(apiKey: string, system: string, user: string, maxTokens = 3500): Promise<string> {
+  const model = Deno.env.get("DEEPSEEK_MODEL_ID") ?? "";
+  if (!model) throw new Error("DEEPSEEK_MODEL_ID não configurado; nenhum modelo DeepSeek foi presumido.");
+  const response = await fetchModelWithTimeout("https://api.deepseek.com/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ model, max_tokens: Math.min(maxTokens, 8192), temperature: 0.15, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+  });
+  if (!response.ok) throw new Error("DeepSeek (" + response.status + "): " + (await response.text()).slice(0, 400));
+  const data = await response.json();
+  const answer = data.choices?.[0]?.message?.content?.trim();
+  if (!answer) throw new Error("DeepSeek retornou uma resposta vazia.");
   return answer;
 }
 
@@ -796,7 +827,7 @@ async function readIntegrationVaultObject(userId:string, projectKey:string, prov
 }
 
 async function revokeIntegration(userId:string, projectValue:unknown, providerValue:unknown, scopeValue:unknown = "project") {
-  const supported = ["supabase", "openai", "gemini", "nvidia-nemotron", "github", "tavily", "vercel", "render", "browserless"];
+  const supported = ["supabase", "openai", "gemini", "claude", "deepseek", "nvidia-nemotron", "github", "tavily", "vercel", "render", "browserless"];
   if (typeof providerValue !== "string" || !supported.includes(providerValue)) {
     throw new Error("Provedor inválido para revogação.");
   }
@@ -911,7 +942,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
-async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
+async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
   const item = await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
@@ -923,7 +954,7 @@ async function readProviderApiKey(userId:string, projectValue:unknown, provider:
   if (typeof payload.apiKey !== "string" || !payload.apiKey) throw new Error("A chave de IA armazenada está inválida.");
   return payload.apiKey;
 }
-async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
+async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const item = await readIntegrationVaultObject(userId, "global", provider);
   if (!item) return "";
   const key = await integrationVaultKey();
