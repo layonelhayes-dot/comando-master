@@ -99,7 +99,7 @@ export function createArchive(input: unknown): { base64: string; size: number; f
 export async function extractOfficeText(base64: string, kind: "docx" | "xlsx" | "pdf"): Promise<{ text: string; sheets?: string[] }> {
   if (kind === "pdf") {
     const bytes = decodeBase64(base64);
-    const pdfjs = await import("npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs");
+    const pdfjs = await import("npm:pdfjs-dist@4.10.38/build/pdf.mjs");
     const document = await pdfjs.getDocument({ data: bytes, useWorkerFetch: false, isEvalSupported: false }).promise;
     if (document.numPages > 100) throw new Error("O PDF excede o limite de 100 páginas.");
     const pages: string[] = [];
