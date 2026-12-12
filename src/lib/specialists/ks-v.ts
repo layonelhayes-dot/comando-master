@@ -170,6 +170,13 @@ export function validateRestorePlan(items: readonly {
 }
 
 
+export type VaultBackupMetadata = Readonly<{
+  project: string;
+  branch: string;
+  headSha: string;
+  createdAt: string;
+}>;
+
 export type EncryptedVaultBackup = Readonly<{
   version: 1;
   kdf: "PBKDF2-SHA256";
@@ -183,6 +190,27 @@ export type EncryptedVaultBackup = Readonly<{
 const BACKUP_ITERATIONS = 310_000;
 const MAX_BACKUP_CIPHERTEXT_BYTES = 15 * 1024 * 1024;
 const BACKUP_AAD = new TextEncoder().encode("KSI-KS-V-BACKUP-v1");
+const BACKUP_REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const BACKUP_BRANCH = /^[A-Za-z0-9._/-]{1,255}$/;
+const BACKUP_SHA = /^[a-f0-9]{40}$/;
+
+function validateBackupMetadata(value: unknown): VaultBackupMetadata | null {
+  if (!isRecord(value) || typeof value.project !== "string" || !BACKUP_REPOSITORY.test(value.project)
+    || value.project.split("/").some(part => part === "." || part === "..")
+    || typeof value.branch !== "string" || !BACKUP_BRANCH.test(value.branch)
+    || value.branch.startsWith("/") || value.branch.endsWith("/") || value.branch.includes("..")
+    || value.branch.includes("//") || value.branch.endsWith(".lock") || value.branch.includes("@{")
+    || typeof value.headSha !== "string" || !BACKUP_SHA.test(value.headSha)
+    || typeof value.createdAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.createdAt)
+    || !Number.isFinite(Date.parse(value.createdAt))
+    || new Date(value.createdAt).toISOString() !== value.createdAt) return null;
+  return Object.freeze({
+    project: value.project,
+    branch: value.branch,
+    headSha: value.headSha,
+    createdAt: value.createdAt,
+  });
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -228,9 +256,14 @@ async function deriveBackupKey(passphrase: string, salt: Uint8Array<ArrayBuffer>
 export async function encryptVaultBackup(
   files: readonly VaultFile[],
   passphrase: string,
+  metadata?: VaultBackupMetadata,
 ): Promise<EncryptedVaultBackup> {
   const manifest = await createIntegrityManifest(files);
-  const plaintext = new TextEncoder().encode(JSON.stringify({ version: 1, manifest, files }));
+  const normalizedMetadata = metadata === undefined ? undefined : validateBackupMetadata(metadata);
+  if (metadata !== undefined && !normalizedMetadata) throw new Error("Vault backup provenance metadata is invalid.");
+  const plaintext = new TextEncoder().encode(JSON.stringify({
+    version: 1, manifest, files, ...(normalizedMetadata ? { metadata: normalizedMetadata } : {}),
+  }));
   if (plaintext.byteLength > MAX_TOTAL_BYTES + MAX_SIGNED_MANIFEST_BYTES) {
     throw new Error("Vault backup payload exceeds its supported size.");
   }
@@ -261,7 +294,7 @@ export async function encryptVaultBackup(
 export async function decryptVaultBackup(
   backup: unknown,
   passphrase: string,
-): Promise<{ files: VaultFile[]; manifest: IntegrityManifest }> {
+): Promise<{ files: VaultFile[]; manifest: IntegrityManifest; metadata?: VaultBackupMetadata }> {
   if (!isRecord(backup) || backup.version !== 1 || backup.kdf !== "PBKDF2-SHA256"
     || backup.iterations !== BACKUP_ITERATIONS || backup.cipher !== "AES-256-GCM"
     || typeof backup.salt !== "string" || typeof backup.iv !== "string"
@@ -300,9 +333,11 @@ export async function decryptVaultBackup(
   }
   const files = payload.files as VaultFile[];
   const manifest = payload.manifest as IntegrityManifest;
+  const metadata = payload.metadata === undefined ? undefined : validateBackupMetadata(payload.metadata);
+  if (payload.metadata !== undefined && !metadata) throw new Error("Decrypted backup provenance metadata is invalid.");
   const integrity = await verifyIntegrityManifest(files, manifest);
   if (!integrity.valid) throw new Error("Decrypted backup failed integrity verification: " + integrity.errors.join(" "));
-  return { files, manifest };
+  return { files, manifest, ...(metadata ? { metadata } : {}) };
 }
 
 export type SignedIntegrityManifest = Readonly<{
