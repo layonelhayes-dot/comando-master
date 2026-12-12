@@ -195,6 +195,9 @@ Deno.serve(async (req: Request) => {
           signature: signature.value,
           idempotencyKey: String(body.idempotencyKey ?? ""),
         });
+        if (stored.verificationStatus === "verified") {
+          return json({ ...stored, verificationStatus: "verified", idempotentReplay: true });
+        }
 
         const verificationReceipt = {
           verifierVersion: "ks-p-edge-v1",
