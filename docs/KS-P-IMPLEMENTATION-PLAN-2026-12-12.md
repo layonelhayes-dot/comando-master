@@ -92,6 +92,7 @@ Implementado nesta branch:
 - normalização de achados com escopo exato, evidências referenciadas, severidade, confiança e prioridade explicável;
 - métricas Purple Team determinísticas (true positives, false positives, false negatives, precision, recall e F1) a partir de sinais esperados e observados;
 - roteamento central dessas análises com grants de permissão separados (`security:authorize` e `security:inspect`);
+- integração com o scanner heurístico local do KS-S para avaliar bundles de código somente em ativos de laboratórios gerados e explicitamente autorizados; evidências são redigidas, recebem hash e permanecem session-only;
 - planejamento de Cyber Range vinculado à autorização ativa, proprietário, ativos explicitamente incluídos e duração autorizada, com deny-egress, limites de recursos e execução desativada;
 - pré-validação de atestação de isolamento que permanece não confiável sem verificador integrado;
 - roteamento das operações locais pelo runtime central com grants por operação;
@@ -146,8 +147,8 @@ Ainda não implementado:
 - verificação criptográfica/autoritativa de autorização de clientes;
 - persistência e ledger de aprovações;
 - provisionamento e isolamento real de laboratório;
-- executor de avaliação ofensiva ou simulação adversária;
-- telemetria defensiva e integração operacional com Sentinel;
+- executor dinâmico de avaliação ofensiva, DAST/API/mobile/network assessment ou simulação adversária;
+- telemetria defensiva em tempo real e integração operacional contínua com Sentinel; a integração atual cobre somente a varredura estática heurística local;
 - evidências com cadeia de custódia e verificação de autenticidade;
 - isolamento multi-tenant;
 - portal de cliente, contratos, GRC e relatórios operacionais;
