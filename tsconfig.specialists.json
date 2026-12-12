@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "vitest/globals", "node"]
+  },
+  "include": [
+    "src/lib/specialists/**/*.ts",
+    "src/lib/stinger-plugin-registry.ts",
+    "src/lib/stinger-capability-contracts.ts",
+    "src/test/ks-*.test.ts",
+    "src/test/specialist-*.test.ts",
+    "src/test/stinger-specialist-discovery.test.ts"
+  ]
+}
