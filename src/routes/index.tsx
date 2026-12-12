@@ -666,8 +666,10 @@ export function KsiApp() {
             prompt: request,
             context: (conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000),
           });
+          const reviewed = Object.entries(collaboration.reviews);
+          const displayed = reviewed.length ? reviewed : Object.entries(collaboration.contributions);
           const reply = {
-            reply: Object.entries(collaboration.reviews).map(([provider, review]) => "### " + provider.toUpperCase() + "\n" + review).join("\n\n")
+            reply: displayed.map(([provider, answer]) => "### " + provider.toUpperCase() + "\n" + answer).join("\n\n")
               + (collaboration.complete ? "" : "\n\nATENÇÃO: participação incompleta; consulte os provedores ausentes no registro."),
           };
           const sources = search.results.map(item => "[" + item.title.replaceAll("[", "").replaceAll("]", "") + "](" + item.url + ")").join("\n");
@@ -767,12 +769,17 @@ export function KsiApp() {
     }
 
     try {
-      const result = diabloActive
-        ? await converseWithChatGPT({ data: { message: request, context: conversationContext + "\n\nMODO DIABLO: atue como agente especializado de análise crítica, procure falhas, contradições, riscos e pontos cegos. Seja rigoroso e objetivo.", project } })
-        : await collaborateWithFixedTeam({ mode: "conversar", prompt: request, context: conversationContext }).then((collaboration) => ({
-            reply: (collaboration.reviews.gemini || collaboration.contributions.gemini || "Gemini não retornou conteúdo.")
-              + (collaboration.complete ? "" : "\n\nATENÇÃO: a participação de Gemini ficou incompleta. Confira o registro da colaboração."),
-          }));
+      const collaboration = await collaborateWithFixedTeam({
+        mode: "conversar",
+        prompt: diabloActive
+          ? request + "\n\nMODO DIABLO: faça uma análise crítica rigorosa, procurando falhas, contradições, riscos e pontos cegos."
+          : request,
+        context: conversationContext,
+      });
+      const result = {
+        reply: (collaboration.reviews.gemini || collaboration.contributions.gemini || "Gemini não retornou conteúdo.")
+          + (collaboration.complete ? "" : "\n\nATENÇÃO: a participação de Gemini ficou incompleta. Confira o registro da colaboração."),
+      };
       setMessages((m) => [...m, { role: "assistant", agent: diabloActive ? "DIABLO — ANÁLISE CRÍTICA" : "GEMINI — CONVERSAR", text: result.reply }]);
       setDiabloActive(false);
     } catch (error) {
