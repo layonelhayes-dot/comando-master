@@ -44,7 +44,7 @@ async function requestJson(fetchImpl, url, init, label) {
   return response.status === 204 ? null : response.json();
 }
 
-export async function runWorkerCycle(config, fetchImpl = fetch) {
+export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () => false) {
   const restHeaders = {
     apikey: config.serviceRoleKey,
     Authorization: "Bearer " + config.serviceRoleKey,
@@ -59,6 +59,7 @@ export async function runWorkerCycle(config, fetchImpl = fetch) {
   const rows = await requestJson(fetchImpl, queueUrl, { headers: restHeaders, signal: AbortSignal.timeout(15000) }, "Queue read");
   let processed = 0;
   for (const userId of uniqueUserIds(rows)) {
+    if (shouldStop()) break;
     const claimPayload = await requestJson(fetchImpl, config.supabaseUrl + "/rest/v1/rpc/ksi_claim_stinger_task", {
       method: "POST",
       headers: restHeaders,
@@ -91,7 +92,7 @@ export async function runWorkerCycle(config, fetchImpl = fetch) {
 export async function runWorker(config, { fetchImpl = fetch, log = () => {}, shouldStop = () => false } = {}) {
   while (!shouldStop()) {
     try {
-      const processed = await runWorkerCycle(config, fetchImpl);
+      const processed = await runWorkerCycle(config, fetchImpl, shouldStop);
       if (processed > 0) log("Processed " + processed + " STINGER task(s).");
     } catch (error) {
       const message = error instanceof Error ? error.message.replace(/(?:Bearer|token|secret|key)\s+\S+/gi, "[REDACTED]").slice(0, 240) : "Unknown worker error.";
