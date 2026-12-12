@@ -608,7 +608,7 @@ begin
   if v_actor is null then
     raise exception 'authentication_required' using errcode = '42501';
   end if;
-  if p_decision not in ('approved','rejected') then
+  if p_decision is null or p_decision not in ('approved','rejected') then
     raise exception 'invalid_approval_decision' using errcode = '22023';
   end if;
   if not exists (
