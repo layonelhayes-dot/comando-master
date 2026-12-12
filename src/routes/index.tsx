@@ -168,6 +168,7 @@ function Index() {
       <header className="topbar">
         <div className="online"><span className="online-dot"/><span>SISTEMA ONLINE</span></div>
         <div className="flex items-center gap-2">
+          <Link to="/ks-3d" className="icon-button" title="Abrir KS-3D" aria-label="Abrir KS-3D"><Box size={18}/></Link>
           <button className="icon-button alert-bell" onClick={() => setAlertsOpen(!alertsOpen)} title="Alertas da auditoria automática" aria-label="Alertas da auditoria automática">
             <Bell />
             {auditAlerts.filter(alert => alert.state === "open").length > 0 && <span className="alert-count">{auditAlerts.filter(alert => alert.state === "open").length}</span>}
