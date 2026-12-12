@@ -78,7 +78,11 @@ test("sandbox runs only the allowlisted profile inside a no-network, resource-li
     assert.ok(args.includes("--memory=4g"));
     assert.ok(args.includes("--cpus=2"));
     assert.ok(args.includes("--user=65532:65532"));
+    assert.ok(args.includes("--pull=never"));
+    assert.ok(args.includes("--init"));
+    assert.ok(args.includes("--label"));
     assert.ok(!args.some(arg => arg.includes("SERVICE_ROLE") || arg.includes("WORKER_SECRET")));
+    assert.deepEqual(Object.keys(calls[0].options.env).sort(), ["HOME", "PATH"]);
     assert.equal(calls[0].options.shell, false);
   } finally { await f.cleanup(); }
 });
