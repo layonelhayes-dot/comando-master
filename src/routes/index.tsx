@@ -666,11 +666,22 @@ export function KsiApp() {
             prompt: request,
             context: (conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000),
           });
-          const reviewed = Object.entries(collaboration.reviews);
-          const displayed = reviewed.length ? reviewed : Object.entries(collaboration.contributions);
+          const stingerSynthesis = selectedMode !== "conversar" && collaboration.complete
+            ? await collaborateWithFixedTeam({
+                component: "stinger",
+                prompt: "Atue como STINGER, coordenador e consolidador da KSI. Sintetize a colaboração do modo selecionado em uma resposta final: fatos sustentados, decisão ou resposta, concordâncias, divergências não resolvidas, riscos e limitações das fontes. Não invente consenso nem evidências; não execute ações.",
+                context: collaboration.synthesisInput,
+              })
+            : null;
+          const reviewed = Object.entries(stingerSynthesis?.reviews ?? {});
+          const stingerContributions = Object.entries(stingerSynthesis?.contributions ?? {});
+          const modeReviews = Object.entries(collaboration.reviews);
+          const displayed = reviewed.length ? reviewed : stingerContributions.length ? stingerContributions
+            : modeReviews.length ? modeReviews : Object.entries(collaboration.contributions);
+          const complete = collaboration.complete && (selectedMode === "conversar" || stingerSynthesis?.complete === true);
           const reply = {
             reply: displayed.map(([provider, answer]) => "### " + provider.toUpperCase() + "\n" + answer).join("\n\n")
-              + (collaboration.complete ? "" : "\n\nATENÇÃO: participação incompleta; consulte os provedores ausentes no registro."),
+              + (complete ? "" : "\n\nATENÇÃO: participação ou consolidação incompleta; confira os provedores ausentes no registro."),
           };
           const sources = search.results.map(item => "[" + item.title.replaceAll("[", "").replaceAll("]", "") + "](" + item.url + ")").join("\n");
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\n\n**Fontes consultadas:**\n" + sources }]);
@@ -736,15 +747,31 @@ export function KsiApp() {
               : ""),
           context: collaborationContext,
         });
+        const stingerSynthesis = collaboration.complete
+          ? await collaborateWithFixedTeam({
+              component: "stinger",
+              prompt: "Atue como STINGER, coordenador e consolidador da KSI. Produza uma síntese final objetiva: resposta ou decisão recomendada, fatos sustentados, concordâncias, divergências não resolvidas, riscos, lacunas de evidência e próximos passos. Preserve divergências, não invente consenso nem evidências e não execute ações.",
+              context: collaboration.synthesisInput,
+            })
+          : null;
         const peerReviews = Object.entries(collaboration.reviews)
           .map(([provider, review]) => "### " + provider.toUpperCase() + "\n" + review)
           .join("\n\n");
         const initialContributions = Object.entries(collaboration.contributions)
           .map(([provider, contribution]) => "### CONTRIBUIÇÃO INICIAL — " + provider.toUpperCase() + "\n" + contribution)
           .join("\n\n");
-        const participationNote = collaboration.complete
-          ? "Participação completa: todos os integrantes da equipe fixa responderam e revisaram."
-          : "ATENÇÃO: colaboração incompleta. Confira os provedores ausentes no registro de participação antes de confiar no resultado.";
+        const stingerReviews = Object.entries(stingerSynthesis?.reviews ?? {})
+          .map(([provider, review]) => "### STINGER · " + provider.toUpperCase() + "\n" + review)
+          .join("\n\n");
+        const stingerContributions = Object.entries(stingerSynthesis?.contributions ?? {})
+          .map(([provider, contribution]) => "### STINGER · CONTRIBUIÇÃO INICIAL — " + provider.toUpperCase() + "\n" + contribution)
+          .join("\n\n");
+        const synthesisComplete = stingerSynthesis?.complete === true;
+        const participationNote = !collaboration.complete
+          ? "ATENÇÃO: a equipe do modo não concluiu todas as participações/revisões. STINGER não realizou consolidação final."
+          : synthesisComplete
+            ? "Colaboração do modo e consolidação Multi-IA do STINGER concluídas com participação integral."
+            : "ATENÇÃO: a equipe fixa do STINGER não concluiu a consolidação integral. Não trate o resultado como final validado.";
         const repositoryCoverage = repoSnapshot
           ? "\n\nSnapshot analisado: " + repoSnapshot.repository + " / " + repoSnapshot.branch
             + " @ " + repoSnapshot.headSha.slice(0, 7) + "; " + repoSnapshot.readCount + " de "
@@ -752,7 +779,9 @@ export function KsiApp() {
             + (repoSnapshot.truncated ? " Contexto truncado pelo limite seguro; a análise não cobre o repositório inteiro." : "")
           : "";
         const result = {
-          report: (peerReviews || initialContributions || "Nenhum provedor retornou conteúdo.")
+          report: (synthesisComplete
+            ? stingerReviews || stingerContributions
+            : peerReviews || initialContributions || "Nenhum provedor retornou conteúdo.")
             + repositoryCoverage,
         };
         setMessages((m) => [...m, {
@@ -760,7 +789,7 @@ export function KsiApp() {
           agent: isAnalysisMode ? "STINGER — ANÁLISE MULTI-IA" : isPlanningMode ? "STINGER — PLANEJAMENTO MULTI-IA" : "STINGER — CRIAÇÃO MULTI-IA",
           text: result.report + "\n\n" + participationNote
         }]);
-        setPlanReady(!isAnalysisMode && !isPlanningMode);
+        setPlanReady(!isAnalysisMode && !isPlanningMode && collaboration.complete && synthesisComplete);
         setDiabloActive(false);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha inesperada na análise.";
