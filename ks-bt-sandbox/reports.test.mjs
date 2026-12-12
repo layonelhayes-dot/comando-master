@@ -11,7 +11,7 @@ test("parses JUnit XML testcase outcomes without trusting suite summary attribut
       <testcase name="later"><skipped/></testcase>
     </testsuite></testsuites>`;
   assert.deepEqual(parseJunitReport(xml), {
-    source: "junit", total: 3, passed: 1, failed: 1, skipped: 1, status: "failed",
+    source: "junit", total: 3, passed: 1, failed: 1, skipped: 1, status: "failed", attested: false,
   });
 });
 
@@ -24,7 +24,7 @@ test("rejects XML external entity declarations, inconsistent counts and empty re
 
 test("parses TAP success, failure and skipped directives", () => {
   assert.deepEqual(parseTapReport("TAP version 13\n1..3\nok 1 - one\nnot ok 2 - two\nok 3 - three # SKIP optional"), {
-    source: "tap", total: 3, passed: 1, failed: 1, skipped: 1, status: "failed",
+    source: "tap", total: 3, passed: 1, failed: 1, skipped: 1, status: "failed", attested: false,
   });
   assert.equal(parseTapReport("TAP version 13\n1..0"), null);
 });
@@ -35,7 +35,7 @@ test("parses Go JSON terminal test events once per test identity", () => {
     { Action: "pass", Test: "TestA" }, { Action: "fail", Test: "TestB" }, { Action: "skip", Test: "TestC" },
   ].map(JSON.stringify).join("\n");
   assert.deepEqual(parseGoTestJsonReport(output), {
-    source: "go-test-json", total: 3, passed: 1, failed: 1, skipped: 1, status: "failed",
+    source: "go-test-json", total: 3, passed: 1, failed: 1, skipped: 1, status: "failed", attested: false,
   });
   const repeatedNames = [
     { Action: "pass", Package: "example/a", Test: "TestSame" },
