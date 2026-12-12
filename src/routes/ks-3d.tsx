@@ -25,6 +25,7 @@ function KS3DWorkspace() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState({ x: 0, y: 0 });
+  const [objectCount, setObjectCount] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [lastPoint, setLastPoint] = useState({ x: 0, y: 0 });
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -151,7 +152,7 @@ function KS3DWorkspace() {
 
           <div className="ks3d-viewport" ref={viewportRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={stopDragging} onPointerCancel={stopDragging} onWheel={(event) => zoomBy(event.deltaY < 0 ? 0.08 : -0.08)} style={{ touchAction: "none", cursor: dragging ? "grabbing" : tool === "pan" ? "grab" : "crosshair" }}>
             <KS3DViewport className="ks3d-render-surface" engineRef={engineRef} />
-            {engineRef.current?.listObjects().length === 0 && <div className="ks3d-empty-state"><div className="ks3d-empty-cube"><Box size={34} strokeWidth={1.1} /></div><strong>Viewport vazio</strong><span>Seu próximo modelo aparecerá aqui.</span><small>ARRASTE PARA ORBITAR · PINÇA PARA ZOOM · DOIS DEDOS PARA MOVER</small></div>}
+            {objectCount === 0 && <div className="ks3d-empty-state"><div className="ks3d-empty-cube"><Box size={34} strokeWidth={1.1} /></div><strong>Viewport vazio</strong><span>Seu próximo modelo aparecerá aqui.</span><small>ARRASTE PARA ORBITAR · PINÇA PARA ZOOM · DOIS DEDOS PARA MOVER</small></div>}
             <div className="ks3d-coordinate">X 0.00&nbsp;&nbsp; Y 0.00&nbsp;&nbsp; Z 0.00</div>
           </div>
 
@@ -174,7 +175,7 @@ function KS3DWorkspace() {
             <button title="Importar"><ArrowUpFromLine /><span>Importar</span></button>
             <button title="Exportar"><ArrowDownToLine /><span>Exportar</span></button>
           </div>
-          <div className="ks3d-statusbar"><span><i /> MOTOR KS-3D WEBGL</span><span>UNIDADES: METROS</span><span>OBJETOS: 0</span></div>
+          <div className="ks3d-statusbar"><span><i /> MOTOR KS-3D WEBGL</span><span>UNIDADES: METROS</span><span>OBJETOS: {objectCount}</span></div>
         </section>
       </div>
 
