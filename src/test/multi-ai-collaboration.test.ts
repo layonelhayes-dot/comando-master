@@ -18,6 +18,15 @@ describe("Multi-IA fixed collaboration teams", () => {
 
   it("preserves the exact component rosters and keeps KSI out of the component roster", () => {
     expect(COMPONENT_TEAMS.stinger).toEqual(["chatgpt", "gemini", "claude", "nemotron", "deepseek"]);
+    expect(COMPONENT_TEAMS["ks-c"]).toEqual(["chatgpt", "gemini", "claude"]);
+    expect(COMPONENT_TEAMS["ks-3d"]).toEqual(["nemotron", "chatgpt", "gemini"]);
+    expect(COMPONENT_TEAMS["ks-t"]).toEqual(["gemini", "chatgpt", "claude"]);
+    expect(COMPONENT_TEAMS["ks-s"]).toEqual(["claude", "chatgpt", "gemini", "nemotron"]);
+    expect(COMPONENT_TEAMS["ks-v"]).toEqual(["claude", "chatgpt", "gemini"]);
+    expect(COMPONENT_TEAMS["ks-i"]).toEqual(["chatgpt", "gemini", "claude"]);
+    expect(COMPONENT_TEAMS["ks-n"]).toEqual(["chatgpt", "gemini", "claude"]);
+    expect(COMPONENT_TEAMS["ks-ts"]).toEqual(["chatgpt", "gemini", "claude"]);
+
     expect(COMPONENT_TEAMS["ks-bt"]).toEqual(["chatgpt", "gemini", "claude", "nemotron"]);
     expect(COMPONENT_TEAMS["ks-p"]).toEqual(["claude", "chatgpt", "gemini", "nemotron"]);
     expect(Object.keys(COMPONENT_TEAMS)).not.toContain("ksi");
