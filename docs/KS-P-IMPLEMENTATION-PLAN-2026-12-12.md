@@ -110,7 +110,17 @@ Foi adicionada uma primitiva local de autorização assinada com ECDSA P-256/SHA
 
 Limite importante: a função recebe a chave pública confiável como parâmetro. Ainda não existe trust store persistente, identidade verificada do signatário, rotação/revogação de chaves ou ledger de aprovações. Portanto, esta primitiva não autentica sozinha a autoridade de um cliente e não libera execução. Ela é uma base criptográfica local, não um fluxo completo de autorização operacional.
 
-## 9. Hardening adicional deste ciclo
+## 9. Cadeia local de proveniência de evidências
+
+Foi adicionada uma cadeia de eventos de evidência encadeada por SHA-256:
+- eventos com identificador, caso, ator declarado, ação, referência e hash do conteúdo, horário, sequência e hash do evento anterior;
+- validação de referências, hashes, IDs únicos, sequência contínua e ordem cronológica;
+- verificação de cada hash e vínculo entre eventos;
+- suporte a um hash-raiz ancorado separadamente para detectar substituição integral do pacote.
+
+Limites: o módulo trabalha com metadados e hashes fornecidos pelo chamador; não lê nem autentica o conteúdo original, não comprova a identidade do ator, não fornece carimbo de tempo confiável e não persiste a cadeia. Sem um hash-raiz guardado em fonte independente, uma cadeia inteira pode ser substituída. Não equivale ainda a uma cadeia de custódia forense operacional.
+
+## 10. Hardening adicional deste ciclo
 
 - A criação de plano não aceita apenas IDs arbitrários: exige autorização estruturalmente válida e ativa, do mesmo proprietário, para laboratório gerado.
 - Cada ativo do plano precisa estar explicitamente no escopo e não pode estar na lista de exclusão.
