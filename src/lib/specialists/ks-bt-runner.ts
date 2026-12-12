@@ -204,3 +204,95 @@ export function validateIsolatedRunnerResult(value: unknown, expected: {
   }
   return errors;
 }
+
+
+export type DeliveryGateInput = Readonly<{
+  repository: string;
+  headSha: string;
+  build: Readonly<{ repository: string; headSha: string; status: "passed" | "failed"; artifactRefs: readonly string[] }>;
+  tests: IsolatedRunnerResult;
+  security: Readonly<{
+    repository: string;
+    headSha: string;
+    status: "passed" | "failed";
+    criticalFindings: number;
+    highFindings: number;
+    evidenceRefs: readonly string[];
+  }>;
+}>;
+
+export type DeliveryGateResult = Readonly<{
+  status: "ready" | "blocked";
+  repository: string;
+  headSha: string;
+  reasons: readonly string[];
+  evidenceRefs: readonly string[];
+}>;
+
+/**
+ * Evaluates whether immutable build, test and security evidence is sufficient
+ * to permit a later release review. This is a policy gate, not a runner,
+ * deployment, approval, or release operation.
+ */
+export function evaluateDeliveryGate(input: unknown): DeliveryGateResult {
+  const blocked = (repository: string, headSha: string, reasons: string[], evidenceRefs: string[] = []): DeliveryGateResult => ({
+    status: "blocked",
+    repository,
+    headSha,
+    reasons,
+    evidenceRefs: [...new Set(evidenceRefs)].slice(0, 300),
+  });
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return blocked("", "", ["Delivery gate input must be an object."]);
+  }
+  const value = input as Record<string, unknown>;
+  const repository = typeof value.repository === "string" ? value.repository : "";
+  const headSha = typeof value.headSha === "string" ? value.headSha.toLowerCase() : "";
+  const reasons: string[] = [];
+  if (!REPOSITORY.test(repository)) reasons.push("Delivery gate requires a valid owner/repository identifier.");
+  if (!SHA.test(headSha)) reasons.push("Delivery gate requires the exact 40-character commit SHA.");
+  const build = value.build && typeof value.build === "object" && !Array.isArray(value.build)
+    ? value.build as Record<string, unknown> : {};
+  const tests = value.tests && typeof value.tests === "object" && !Array.isArray(value.tests)
+    ? value.tests as Record<string, unknown> : {};
+  const security = value.security && typeof value.security === "object" && !Array.isArray(value.security)
+    ? value.security as Record<string, unknown> : {};
+  for (const [label, evidence] of [["Build", build], ["Test", tests], ["Security", security]] as const) {
+    if (evidence.repository !== repository) reasons.push(`${label} evidence repository does not match the requested project.`);
+    if (typeof evidence.headSha !== "string" || evidence.headSha.toLowerCase() !== headSha || !SHA.test(evidence.headSha)) {
+      reasons.push(`${label} evidence commit SHA does not match the requested immutable revision.`);
+    }
+  }
+  if (build.status !== "passed") reasons.push("Build evidence is not successful.");
+  if (!Array.isArray(build.artifactRefs) || build.artifactRefs.length === 0 || build.artifactRefs.length > 100
+    || !build.artifactRefs.every(ref => typeof ref === "string" && ref.trim().length > 0 && ref.length <= 512)) {
+    reasons.push("Build evidence must include 1–100 valid artifact references.");
+  }
+  reasons.push(...validateIsolatedRunnerResult(tests, { repository, headSha }));
+  if (tests.status !== "passed") reasons.push("KS-BT test execution did not pass.");
+  if (security.status !== "passed") reasons.push("KS-S security evidence is not successful.");
+  for (const field of ["criticalFindings", "highFindings"] as const) {
+    if (!Number.isSafeInteger(security[field]) || (security[field] as number) < 0) {
+      reasons.push(`Security ${field} must be a non-negative safe integer.`);
+    } else if (security[field] !== 0) {
+      reasons.push(`Security evidence contains unresolved ${field === "criticalFindings" ? "critical" : "high"} findings.`);
+    }
+  }
+  if (!Array.isArray(security.evidenceRefs) || security.evidenceRefs.length === 0 || security.evidenceRefs.length > 100
+    || !security.evidenceRefs.every(ref => typeof ref === "string" && ref.trim().length > 0 && ref.length <= 512)) {
+    reasons.push("Security evidence must include 1–100 valid evidence references.");
+  }
+  const refs = [
+    ...(Array.isArray(build.artifactRefs) ? build.artifactRefs.filter((ref): ref is string => typeof ref === "string") : []),
+    ...(Array.isArray(tests.evidenceRefs) ? tests.evidenceRefs.filter((ref): ref is string => typeof ref === "string") : []),
+    ...(Array.isArray(security.evidenceRefs) ? security.evidenceRefs.filter((ref): ref is string => typeof ref === "string") : []),
+  ];
+  if (reasons.length) return blocked(repository, headSha, [...new Set(reasons)], refs);
+  return {
+    status: "ready",
+    repository,
+    headSha,
+    reasons: [],
+    evidenceRefs: [...new Set(refs)].slice(0, 300),
+  };
+}
