@@ -18,7 +18,8 @@
 -- production query. The storage bucket is not created by this design document.
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('ks-p-evidence', 'ks-p-evidence', false, 52428800)
-on conflict (id) do nothing;
+on conflict (id) do update
+set public = false, file_size_limit = excluded.file_size_limit;
 
 create table if not exists ksi_private.ks_p_evidence_objects (
   id uuid primary key default gen_random_uuid(),
