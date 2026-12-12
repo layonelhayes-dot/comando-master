@@ -67,7 +67,7 @@ jobs:
         run: |
           node --check scripts/daily-audit.mjs
           node --check scripts/daily-audit-status.mjs
-      - name: Type-check free-first specialist modules
+      - name: Type-check isolated Multi-IA orchestration core
         run: npx tsc --noEmit -p tsconfig.specialists.json
       - name: Run automated tests
         run: npm test
