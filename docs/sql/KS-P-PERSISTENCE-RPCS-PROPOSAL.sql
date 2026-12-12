@@ -1031,20 +1031,20 @@ begin
     or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
     raise exception 'invalid_worker_lease_request' using errcode='22023';
   end if;
-  update ksi_private.ks_p_lab_runs
+  update ksi_private.ks_p_lab_runs r
   set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
       updated_at=clock_timestamp()
-  where id=p_run_id and lease_owner=p_worker_id
+  where r.id=p_run_id and r.lease_owner=p_worker_id
     and status in ('leased','running','cancel_requested','cleanup_pending')
     and lease_until>clock_timestamp()
     and (status='cleanup_pending' or exists (
       select 1 from ksi_private.ks_p_authorizations a
-      where a.id=authorization_id and a.tenant_id=tenant_id and a.case_id=case_id
+      where a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
         and a.verification_status='verified' and a.revoked_at is null
         and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
     ))
   returning * into v_run;
-  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+  if not found then raise exception 'active_worker_lease_not_owned_or_authorization_inactive' using errcode='42501'; end if;
   return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
 end;
 $function$;
