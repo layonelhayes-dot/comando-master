@@ -97,7 +97,7 @@ begin
     'expiresAt',to_char((clock_timestamp()+interval '1 hour') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     'maxDurationSeconds',1800
   );
-  v_signature := encode(decode(repeat('aa',64),'hex'),'base64');
+  v_signature := replace(encode(decode(repeat('aa',64),'hex'),'base64'), E'\n', '');
   v_auth := ksi_api.ks_p_register_authorization(
     v_tenant,v_case,v_envelope,v_fingerprint,v_signature,'smoke-authz-key-0001'
   );
