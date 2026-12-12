@@ -74,6 +74,8 @@ jobs:
           src/test/specialist-*.test.ts src/test/stinger-specialist-discovery.test.ts
       - name: Run automated tests
         run: npm test
+      - name: Run STINGER worker contract tests
+        run: node --test stinger-worker/worker.test.mjs
       - name: Run KS-C native specification tests
         run: python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
       - name: Build web application
