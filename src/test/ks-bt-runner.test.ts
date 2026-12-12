@@ -120,4 +120,15 @@ describe("KS-BT delivery gate", () => {
     input.security.criticalFindings = -1;
     expect(evaluateDeliveryGate(input).status).toBe("blocked");
   });
+
+  it("redacts secret-shaped values from returned delivery evidence references", async () => {
+    const { evaluateDeliveryGate } = await import("../lib/specialists/ks-bt-runner");
+    const input = validInput();
+    input.build.artifactRefs = ["artifact://build/1?token=private-value"];
+    const result = evaluateDeliveryGate(input);
+    expect(result.status).toBe("ready");
+    expect(JSON.stringify(result.evidenceRefs)).not.toContain("private-value");
+    expect(JSON.stringify(result.evidenceRefs)).toContain("[REDACTED]");
+  });
+
 });
