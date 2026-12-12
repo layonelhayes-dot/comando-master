@@ -10,6 +10,7 @@ const MAX_ITEMS = 500;
 const MAX_TEXT = 4_000;
 const SEVERITIES = new Set<SecuritySeverity>(["critical", "high", "medium", "low", "info"]);
 const SECRET_PATTERNS: readonly RegExp[] = [
+  /-----BEGIN ((?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY)-----[\\s\\S]*?-----END \\1-----/g,
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g,
   /github_pat_[A-Za-z0-9_]{20,}/g,
   /npm_[A-Za-z0-9]{30,}/g,
@@ -39,7 +40,8 @@ export function redactSecurityText(value: string): string {
   for (const pattern of SECRET_PATTERNS) {
     pattern.lastIndex = 0;
     safe = safe.replace(pattern, (match, prefix: unknown) =>
-      typeof prefix === "string" ? prefix + "[REDACTED]" : "[REDACTED]");
+      match.startsWith("-----BEGIN ") ? "[REDACTED PRIVATE KEY BLOCK]"
+        : typeof prefix === "string" ? prefix + "[REDACTED]" : "[REDACTED]");
   }
   return safe;
 }
