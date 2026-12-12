@@ -2020,6 +2020,11 @@ Deno.serve(async (req) => {
           phase: attempt.phase,
           status: attempt.status,
           duration_ms: attempt.durationMs,
+          input_tokens: attempt.usage?.inputTokens ?? null,
+          output_tokens: attempt.usage?.outputTokens ?? null,
+          total_tokens: attempt.usage?.totalTokens ?? null,
+          estimated_cost_usd_micros: attempt.usage?.estimatedCostUsdMicros ?? null,
+          cost_status: attempt.usage?.costStatus ?? "unavailable",
           error_code: attempt.errorCode ?? null,
           occurred_at: occurredAt,
         }));
@@ -2043,7 +2048,7 @@ Deno.serve(async (req) => {
       const limit = Math.max(1, Math.min(100, requestedLimit));
       const { data: events, error: historyError } = await membershipClient
         .from("ksi_multi_ai_collaboration_events")
-        .select("task_id,target_id,provider,phase,status,duration_ms,error_code,occurred_at")
+        .select("task_id,target_id,provider,phase,status,duration_ms,input_tokens,output_tokens,total_tokens,estimated_cost_usd_micros,cost_status,error_code,occurred_at")
         .eq("user_id", user.id)
         .eq("target_type", "component")
         .eq("target_id", component)
@@ -2060,6 +2065,11 @@ Deno.serve(async (req) => {
           phase: event.phase,
           status: event.status,
           durationMs: Number(event.duration_ms),
+          inputTokens: event.input_tokens == null ? null : Number(event.input_tokens),
+          outputTokens: event.output_tokens == null ? null : Number(event.output_tokens),
+          totalTokens: event.total_tokens == null ? null : Number(event.total_tokens),
+          estimatedCostUsdMicros: event.estimated_cost_usd_micros == null ? null : Number(event.estimated_cost_usd_micros),
+          costStatus: event.cost_status,
           errorCode: event.error_code,
           occurredAt: event.occurred_at,
         })),
