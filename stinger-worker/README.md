@@ -1,0 +1,56 @@
+# STINGER background worker
+
+This package is a queue poller for the durable task protocol in the Supabase `command-center` Edge Function. It does not contain provider keys or GitHub credentials and never writes to GitHub directly. The Edge Function validates the task lease, consumed approval, project/branch/SHA digest, then performs the approved STINGER operation.
+
+## Required server environment
+
+Configure these values only in the server-side environments:
+
+- `SUPABASE_URL`: HTTPS URL of the KSI Supabase project.
+- `SUPABASE_SERVICE_ROLE_KEY`: service-role key. Never expose it to the browser, APK, repository, or logs.
+- `STINGER_WORKER_SECRET`: random shared secret with at least 32 characters. Set the exact same value in the worker and the Supabase Edge Function secrets.
+- `STINGER_ASYNC_WORKER_ENABLED=true` in the Edge Function environment. Keep this disabled until the migration, worker service and secret are all configured.
+
+Optional:
+- `STINGER_WORKER_POLL_MS`: 1000–60000 ms (default 5000).
+- `STINGER_WORKER_LEASE_SECONDS`: 60–900 seconds (default 300).
+
+Generate a secret outside the repository (for example, a password manager or a cryptographically secure local generator). Do not commit it.
+
+## Run locally
+
+Node.js 22 or later:
+
+```sh
+node --check stinger-worker/worker.mjs
+node stinger-worker/worker.mjs
+```
+
+Tests:
+
+```sh
+node --test stinger-worker/worker.test.mjs
+```
+
+## Render background worker settings
+
+Create a **Background Worker** from this repository, using the selected branch:
+
+- Runtime: Node
+- Build command: `node --check stinger-worker/worker.mjs`
+- Start command: `node stinger-worker/worker.mjs`
+- Root directory: repository root
+- Environment variables: the three required values above, plus optional poll/lease values if needed.
+
+Do not sync or deploy this service until the Supabase migrations have been approved and applied and both secrets have been configured. The worker service may incur recurring compute charges.
+
+## Failure and recovery policy
+
+- Queue claims are atomic through `ksi_claim_stinger_task` and fenced by a UUID lease token.
+- The worker processes one claimed task at a time.
+- The Edge Function renews the lease while processing and finalizes through the lease-aware RPC.
+- A lost response is not replayed automatically. Expired running tasks become `failed` with `outcome=uncertain` and `reviewRequired=true`.
+- A task with uncertain external effects must be reviewed before a new approval is issued.
+- SIGTERM/SIGINT stop new polling and allow the current request to finish.
+
+This worker is not operational until the migration is applied and the external service is provisioned with the server secrets.
