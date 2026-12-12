@@ -90,13 +90,19 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     summarize: ["finance:read"],
     budget: ["finance:read"],
   },
+  "ks-p": {
+    "validate-authorization": ["security:authorize"],
+    "evaluate-operation": ["security:authorize"],
+    "create-lab-plan": ["security:lab-plan"],
+    "validate-isolation-attestation": ["security:lab-plan"],
+  },
 };
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const OPERATION_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ALLOWED_PERMISSIONS = new Set<SpecialistPermission>([
   "project:read", "project:write", "tests:run", "network:read", "network:write",
-  "assets:write", "security:inspect", "finance:read", "finance:write",
+  "assets:write", "security:inspect", "security:authorize", "security:lab-plan", "finance:read", "finance:write",
   "database:read", "database:write", "repository:read", "repository:write",
 ]);
 const monotonicNow = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
