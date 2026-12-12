@@ -143,8 +143,8 @@ Deno.serve(async (req: Request) => {
           return json({ error: "Verificador Phantom não configurado no servidor; autorização não registrada." }, 503);
         }
 
-        const tenantId = String(body.tenantId ?? "");
-        const caseId = String(body.caseId ?? "");
+        const tenantId = String(body.tenantId ?? "").toLowerCase();
+        const caseId = String(body.caseId ?? "").toLowerCase();
         const trustedKey = await persistence.getTrustedSignerKey({ tenantId, keyFingerprint: signerKeyFingerprint });
         const signedPackage = {
           version: 1,
