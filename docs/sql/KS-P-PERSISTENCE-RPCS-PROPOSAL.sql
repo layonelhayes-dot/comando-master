@@ -1263,38 +1263,3 @@ grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to s
 grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
 grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
 grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
-
-        or lease_until<=clock_timestamp())
-    order by lease_until nulls first
-    limit p_limit
-    for update skip locked
-  ),
-  quarantined as (
-    update ksi_private.ks_p_lab_runs r
-    set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
-    from expired e where r.id=e.id
-    returning r.id,r.tenant_id,r.case_id,e.status as previous_status
-  )
-  insert into ksi_private.ks_p_lab_run_events(
-    tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
-  )
-  select tenant_id,case_id,id,'system','quarantined',previous_status,'quarantined',
-    jsonb_build_object('reason','lease_expired')
-  from quarantined;
-  get diagnostics v_count=row_count;
-  return jsonb_build_object('quarantinedCount',v_count);
-end;
-$function$;
-
-revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
-revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
-revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
-revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
-revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
-revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
-grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
-grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
-grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
-grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
-grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
-grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
