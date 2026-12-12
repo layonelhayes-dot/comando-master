@@ -314,4 +314,65 @@ export class PhantomPersistence {
     return value;
   }
 
+
+  async enqueueLabRun(input: {
+    tenantId: string; caseId: string; authorizationRowId: string;
+    job: {
+      profile: "static-analysis" | "web-app-lab" | "api-lab" | "mobile-app-lab" | "network-lab";
+      assetId: string; imageDigest: string;
+      resourceLimits: { cpuMillicores: number; memoryMiB: number; diskMiB: number; timeoutSeconds: number; maxAttempts: number };
+      networkPolicy: { egress: "deny-all"; internetAccess: false; publicDns: false; hostNetwork: false; allowedDestinations: [] };
+    };
+    idempotencyKey: string;
+  }): Promise<unknown> {
+    const tenantId = uuid(input.tenantId, "Tenant");
+    const caseId = uuid(input.caseId, "Caso");
+    const authorizationRowId = uuid(input.authorizationRowId, "Autorização");
+    const job = input.job;
+    if (!job || !["static-analysis", "web-app-lab", "api-lab", "mobile-app-lab", "network-lab"].includes(job.profile)
+      || !SAFE_ID.test(job.assetId) || !/^sha256:[a-f0-9]{64}$/.test(job.imageDigest)) {
+      throw new Error("Perfil, ativo ou digest da imagem do laboratório inválido.");
+    }
+    const limits = job.resourceLimits;
+    if (!limits || !Number.isInteger(limits.cpuMillicores) || limits.cpuMillicores < 100 || limits.cpuMillicores > 4000
+      || !Number.isInteger(limits.memoryMiB) || limits.memoryMiB < 128 || limits.memoryMiB > 8192
+      || !Number.isInteger(limits.diskMiB) || limits.diskMiB < 128 || limits.diskMiB > 16384
+      || !Number.isInteger(limits.timeoutSeconds) || limits.timeoutSeconds < 1 || limits.timeoutSeconds > 3600
+      || !Number.isInteger(limits.maxAttempts) || limits.maxAttempts < 1 || limits.maxAttempts > 3) {
+      throw new Error("Limites de recursos do laboratório inválidos.");
+    }
+    const network = job.networkPolicy;
+    if (!network || network.egress !== "deny-all" || network.internetAccess !== false
+      || network.publicDns !== false || network.hostNetwork !== false
+      || !Array.isArray(network.allowedDestinations) || network.allowedDestinations.length !== 0) {
+      throw new Error("A política de rede deve bloquear toda saída e não permitir destinos.");
+    }
+    const key = idempotency(input.idempotencyKey);
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_enqueue_lab_run", {
+      p_tenant_id: tenantId, p_case_id: caseId, p_authorization_row_id: authorizationRowId,
+      p_job: job, p_idempotency_key: key,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível enfileirar o laboratório"));
+    if (!isRecord(value.job) || value.job.tenant_id !== tenantId || value.job.case_id !== caseId
+      || value.job.authorization_id !== authorizationRowId || value.job.status !== "queued"
+      || typeof value.duplicate !== "boolean") {
+      throw new Error("O banco retornou um trabalho de laboratório inconsistente.");
+    }
+    uuid(value.job.id, "Identificador do trabalho");
+    return value;
+  }
+
+  async cancelLabRun(input: { tenantId: string; runId: string }): Promise<unknown> {
+    const tenantId = uuid(input.tenantId, "Tenant");
+    const runId = uuid(input.runId, "Trabalho");
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_cancel_lab_run", {
+      p_tenant_id: tenantId, p_run_id: runId,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível cancelar o laboratório"));
+    if (value.id !== runId || !["cancelled", "cancel_requested", "cleanup_pending"].includes(String(value.status))) {
+      throw new Error("O banco retornou um estado de cancelamento inconsistente.");
+    }
+    return value;
+  }
+
 }
