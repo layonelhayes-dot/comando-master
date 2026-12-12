@@ -524,10 +524,161 @@ begin
 end;
 $function$;
 
+create or replace function ksi_api.ks_p_request_response_approval(
+  p_tenant_id uuid, p_case_id uuid, p_scope_snapshot jsonb,
+  p_expires_at timestamptz, p_idempotency_key text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_digest text;
+  v_approval ksi_private.ks_p_response_approvals%rowtype;
+begin
+  if v_actor is null then
+    raise exception 'authentication_required' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then
+    raise exception 'tenant_membership_required' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_cases c
+    where c.id=p_case_id and c.tenant_id=p_tenant_id
+  ) then
+    raise exception 'case_not_found' using errcode = '42501';
+  end if;
+  if p_scope_snapshot is null or jsonb_typeof(p_scope_snapshot) <> 'object'
+    or octet_length(convert_to(p_scope_snapshot::text,'UTF8')) > 8192
+    or coalesce(p_scope_snapshot->>'operation','') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or coalesce(p_scope_snapshot->>'assetId','') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or coalesce(p_scope_snapshot->>'authorizationId','') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_expires_at is null or p_expires_at <= clock_timestamp()
+    or p_expires_at > clock_timestamp() + interval '1 hour'
+    or p_idempotency_key is null or p_idempotency_key !~ '^[A-Za-z0-9:_-]{16,128}$' then
+    raise exception 'invalid_response_approval_request' using errcode = '22023';
+  end if;
+
+  v_digest := encode(extensions.digest(convert_to(p_scope_snapshot::text,'UTF8'),'sha256'),'hex');
+  insert into ksi_private.ks_p_response_approvals(
+    tenant_id,case_id,action_digest,requested_by,decision,scope_snapshot,
+    expires_at,idempotency_key
+  ) values (
+    p_tenant_id,p_case_id,v_digest,v_actor,'pending',p_scope_snapshot,
+    p_expires_at,p_idempotency_key
+  ) on conflict (tenant_id,idempotency_key) do nothing;
+
+  select * into v_approval from ksi_private.ks_p_response_approvals
+  where tenant_id=p_tenant_id and idempotency_key=p_idempotency_key for update;
+  if v_approval.case_id <> p_case_id or v_approval.action_digest <> v_digest
+    or v_approval.scope_snapshot <> p_scope_snapshot
+    or v_approval.requested_by <> v_actor
+    or v_approval.expires_at <> p_expires_at then
+    raise exception 'idempotency_key_reused_with_different_payload' using errcode = '23505';
+  end if;
+
+  return jsonb_build_object(
+    'id',v_approval.id,'tenantId',v_approval.tenant_id,'caseId',v_approval.case_id,
+    'actionDigest',v_approval.action_digest,'decision',v_approval.decision,
+    'scopeSnapshot',v_approval.scope_snapshot,'requestedBy',v_approval.requested_by,
+    'expiresAt',v_approval.expires_at
+  );
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_decide_response_approval(
+  p_tenant_id uuid, p_approval_id uuid, p_decision text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_approval ksi_private.ks_p_response_approvals%rowtype;
+  v_now timestamptz := clock_timestamp();
+begin
+  if v_actor is null then
+    raise exception 'authentication_required' using errcode = '42501';
+  end if;
+  if p_decision not in ('approved','rejected') then
+    raise exception 'invalid_approval_decision' using errcode = '22023';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','approver')
+      and t.status='active'
+  ) then
+    raise exception 'approval_role_required' using errcode = '42501';
+  end if;
+  select * into v_approval from ksi_private.ks_p_response_approvals a
+  where a.id=p_approval_id and a.tenant_id=p_tenant_id for update;
+  if not found or v_approval.decision <> 'pending' then
+    raise exception 'approval_not_pending' using errcode = '42501';
+  end if;
+  if v_approval.expires_at <= v_now then
+    raise exception 'approval_expired' using errcode = '42501';
+  end if;
+  if v_approval.requested_by = v_actor then
+    raise exception 'separation_of_duties_violation' using errcode = '42501';
+  end if;
+
+  update ksi_private.ks_p_response_approvals
+  set decision=p_decision, decided_by=v_actor, decided_at=v_now
+  where id=v_approval.id and tenant_id=p_tenant_id and decision='pending';
+  return jsonb_build_object(
+    'id',v_approval.id,'tenantId',p_tenant_id,'decision',p_decision,
+    'decidedBy',v_actor,'decidedAt',v_now,'actionDigest',v_approval.action_digest
+  );
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_expire_response_approvals(
+  p_tenant_id uuid, p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_expiry_batch_limit' using errcode = '22023';
+  end if;
+  with expired_rows as (
+    select id
+    from ksi_private.ks_p_response_approvals
+    where tenant_id=p_tenant_id and decision='pending'
+      and expires_at <= clock_timestamp()
+    order by expires_at
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_response_approvals a
+  set decision='expired', decided_at=clock_timestamp()
+  from expired_rows e
+  where a.id=e.id and a.decision='pending';
+  get diagnostics v_count = row_count;
+  return jsonb_build_object('expiredCount',v_count);
+end;
+$function$;
+
 revoke all on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) from public, anon;
 revoke all on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_expire_response_approvals(uuid,integer) from public, anon, authenticated;
 grant execute on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) to authenticated;
 grant execute on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) to service_role;
+grant execute on function ksi_api.ks_p_expire_response_approvals(uuid,integer) to service_role;
 
 revoke all on function ksi_api.ks_p_create_tenant(text,text) from public, anon;
 revoke all on function ksi_api.ks_p_register_trusted_signer_key(uuid,jsonb) from public, anon;
@@ -535,12 +686,16 @@ revoke all on function ksi_api.ks_p_create_case(uuid,text,text) from public, ano
 revoke all on function ksi_api.ks_p_register_authorization(uuid,uuid,jsonb,text,text,text) from public, anon;
 revoke all on function ksi_api.ks_p_append_evidence_event(uuid,uuid,jsonb,text) from public, anon;
 revoke all on function ksi_api.ks_p_get_case_bundle(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_request_response_approval(uuid,uuid,jsonb,timestamptz,text) from public, anon;
+revoke all on function ksi_api.ks_p_decide_response_approval(uuid,uuid,text) from public, anon;
 grant execute on function ksi_api.ks_p_create_tenant(text,text) to authenticated;
 grant execute on function ksi_api.ks_p_register_trusted_signer_key(uuid,jsonb) to authenticated;
 grant execute on function ksi_api.ks_p_create_case(uuid,text,text) to authenticated;
 grant execute on function ksi_api.ks_p_register_authorization(uuid,uuid,jsonb,text,text,text) to authenticated;
 grant execute on function ksi_api.ks_p_append_evidence_event(uuid,uuid,jsonb,text) to authenticated;
 grant execute on function ksi_api.ks_p_get_case_bundle(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_request_response_approval(uuid,uuid,jsonb,timestamptz,text) to authenticated;
+grant execute on function ksi_api.ks_p_decide_response_approval(uuid,uuid,text) to authenticated;
 
 -- Security-definer review checklist:
 -- * Migration owner must be postgres; verify every function owner after creation.
