@@ -77,6 +77,10 @@ export function validatePhantomAuthorization(
   if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) || expiresAt <= issuedAt) errors.push("Authorization timestamps are invalid.");
   if (typeof value.maxDurationSeconds !== "number" || !Number.isInteger(value.maxDurationSeconds)
     || value.maxDurationSeconds < 1 || value.maxDurationSeconds > 86_400) errors.push("Maximum duration must be between 1 and 86,400 seconds.");
+  else if (Number.isFinite(issuedAt) && Number.isFinite(expiresAt)
+    && value.maxDurationSeconds > Math.floor((expiresAt - issuedAt) / 1000)) {
+    errors.push("Maximum duration cannot exceed the total authorization validity window.");
+  }
   if (Array.isArray(value.targetAssetIds) && Array.isArray(value.excludedAssetIds)
     && value.targetAssetIds.some((asset) => (value.excludedAssetIds as unknown[]).includes(asset))) errors.push("An asset cannot be both included and excluded.");
   const valid = errors.length === 0;
@@ -260,6 +264,9 @@ export function createCyberRangePlan(input: {
     || new Set(input.scenarioIds).size !== input.scenarioIds.length) throw new Error("Scenario ids must be a bounded, unique list.");
   if (!Number.isInteger(input.maxDurationSeconds) || input.maxDurationSeconds < 1 || input.maxDurationSeconds > 3_600) throw new Error("Lab duration must be between 1 and 3,600 seconds.");
   if (input.maxDurationSeconds > input.authorization.maxDurationSeconds) throw new Error("Lab duration exceeds the authorization maximum.");
+  const planningTime = input.now ?? Date.now();
+  const remainingAuthorizationSeconds = Math.floor((parseStrictTimestamp(input.authorization.expiresAt) - planningTime) / 1000);
+  if (input.maxDurationSeconds > remainingAuthorizationSeconds) throw new Error("Lab duration would extend beyond the authorization expiry.");
   const limits = input.resourceLimits;
   if (!limits || !Number.isInteger(limits.cpuCores) || limits.cpuCores < 1 || limits.cpuCores > 8
     || !Number.isInteger(limits.memoryMiB) || limits.memoryMiB < 256 || limits.memoryMiB > 16_384
