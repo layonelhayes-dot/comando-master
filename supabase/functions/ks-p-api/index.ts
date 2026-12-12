@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { PhantomPersistence, type PhantomEvidenceAppend } from "../_shared/ks-p-persistence.ts";
 import { validatePhantomAuthorization, type PhantomAuthorization } from "../../../src/lib/specialists/ks-p.ts";
+import { verifySignedPhantomAuthorization } from "../../../src/lib/specialists/ks-p-authorization.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +24,11 @@ function json(data: unknown, status = 200): Response {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function readBody(req: Request): Promise<Record<string, unknown>> {
@@ -120,15 +126,88 @@ Deno.serve(async (req: Request) => {
       case "register-authorization": {
         const validation = validatePhantomAuthorization(body.envelope);
         if (!validation.valid) return json({ error: "Autorização estruturalmente inválida.", details: validation.errors }, 400);
-        if (!isRecord(body.envelope)) return json({ error: "Envelope de autorização inválido." }, 400);
-        return json(await persistence.registerAuthorization({
-          tenantId: String(body.tenantId ?? ""),
-          caseId: String(body.caseId ?? ""),
-          envelope: body.envelope as unknown as PhantomAuthorization,
-          signerKeyFingerprint: String(body.signerKeyFingerprint ?? ""),
-          signature: String(body.signature ?? ""),
+        if (!isRecord(body.envelope) || !isRecord(body.signature)) {
+          return json({ error: "Envelope e assinatura digital são obrigatórios." }, 400);
+        }
+
+        const signature = body.signature;
+        const signerKeyFingerprint = String(body.signerKeyFingerprint ?? signature.keyId ?? "");
+        if (signature.algorithm !== "ECDSA-P256-SHA256"
+          || typeof signature.keyId !== "string" || signature.keyId !== signerKeyFingerprint
+          || typeof signature.value !== "string") {
+          return json({ error: "Metadados da assinatura não correspondem à chave informada." }, 400);
+        }
+
+        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        if (!serviceRoleKey) {
+          return json({ error: "Verificador Phantom não configurado no servidor; autorização não registrada." }, 503);
+        }
+
+        const tenantId = String(body.tenantId ?? "");
+        const caseId = String(body.caseId ?? "");
+        const trustedKey = await persistence.getTrustedSignerKey({ tenantId, keyFingerprint: signerKeyFingerprint });
+        const signedPackage = {
+          version: 1,
+          authorization: body.envelope as unknown as PhantomAuthorization,
+          signature: {
+            algorithm: "ECDSA-P256-SHA256" as const,
+            keyId: signerKeyFingerprint,
+            value: signature.value,
+          },
+        };
+        const verification = await verifySignedPhantomAuthorization(signedPackage, trustedKey.publicJwk);
+        if (!verification.valid || !verification.authorization) {
+          return json({ error: "Assinatura da autorização não foi validada.", details: verification.errors }, 400);
+        }
+
+        const stored = await persistence.registerAuthorization({
+          tenantId,
+          caseId,
+          envelope: verification.authorization,
+          signerKeyFingerprint,
+          signature: signature.value,
           idempotencyKey: String(body.idempotencyKey ?? ""),
-        }));
+        });
+
+        const verificationReceipt = {
+          verifierVersion: "ks-p-edge-v1",
+          algorithm: "ECDSA-P256-SHA256",
+          keyFingerprint: signerKeyFingerprint,
+          authorizationId: verification.authorization.id,
+          tenantId,
+          caseId,
+          authorizationSha256: await sha256Hex(JSON.stringify({
+            domain: "KSI-KS-P-PHANTOM-AUTHORIZATION-v1",
+            version: 1,
+            authorization: verification.authorization,
+          })),
+          signatureSha256: await sha256Hex(signature.value),
+          verified: true,
+        };
+
+        // This privileged client is server-only and is used only to finalize a
+        // signature that this Edge Function has just verified against the
+        // separately stored trusted public key. Never expose this key to clients.
+        const verifierClient = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const { data: verificationResult, error: verificationError } = await verifierClient
+          .schema("ksi_api")
+          .rpc("ks_p_mark_authorization_verified", {
+            p_tenant_id: tenantId,
+            p_authorization_row_id: stored.id,
+            p_signer_key_fingerprint: signerKeyFingerprint,
+            p_verification_receipt: verificationReceipt,
+          });
+        if (verificationError || !verificationResult) {
+          console.error("[ks-p-api] verified authorization could not be finalized", action);
+          return json({
+            error: "Assinatura válida, mas o registro permanece pendente de confirmação no banco.",
+            verificationStatus: "pending",
+          }, 503);
+        }
+
+        return json({ ...stored, verificationStatus: "verified", verificationReceipt: verificationResult });
       }
 
       case "append-evidence": {
