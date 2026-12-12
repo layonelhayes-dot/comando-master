@@ -964,7 +964,8 @@ begin
     or not coalesce(v_auth.envelope->'targetAssetIds' ? v_asset,false)
     or coalesce(v_auth.envelope->'excludedAssetIds' ? v_asset,false)
     or not coalesce(v_auth.envelope->'allowedTechniques' ? v_technique,false)
-    or (v_resources->>'timeoutSeconds')::integer > (v_auth.envelope->>'maxDurationSeconds')::integer then
+    or (v_resources->>'timeoutSeconds')::integer > (v_auth.envelope->>'maxDurationSeconds')::integer
+    or (v_resources->>'timeoutSeconds')::numeric > extract(epoch from (v_auth.expires_at-clock_timestamp())) then
     raise exception 'active_verified_lab_authorization_required' using errcode='42501';
   end if;
 
