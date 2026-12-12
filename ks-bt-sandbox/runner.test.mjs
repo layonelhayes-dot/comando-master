@@ -5,7 +5,7 @@ import { PassThrough } from "node:stream";
 import { mkdtemp, mkdir, writeFile, symlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runSandboxedCommand, validateSandboxRequest, SANDBOX_SECURITY_PROFILE } from "./runner.mjs";
+import { runSandboxedCommand, validateSandboxRequest, redactRunnerOutput, SANDBOX_SECURITY_PROFILE } from "./runner.mjs";
 
 const sha = "a".repeat(40);
 const repository = "owner/project";
@@ -86,6 +86,23 @@ test("sandbox runs only the allowlisted profile inside a no-network, resource-li
     assert.deepEqual(Object.keys(calls[0].options.env).sort(), ["HOME", "PATH"]);
     assert.equal(calls[0].options.shell, false);
   } finally { await f.cleanup(); }
+});
+
+test("runner output redaction removes complete PEM blocks and common provider credentials", () => {
+  const privateKey = "-----BEGIN PRIVATE KEY-----\nMIIEvSyntheticPrivateMaterial\n-----END PRIVATE KEY-----";
+  const values = [
+    "github_pat_" + "A".repeat(30),
+    "npm_" + "B".repeat(36),
+    "pypi-" + "C".repeat(40),
+    "sk_live_" + "D".repeat(24),
+    "SG." + "E".repeat(20) + "." + "F".repeat(24),
+    "AKIA" + "G".repeat(16),
+    "eyJ" + "H".repeat(20) + "." + "I".repeat(20) + "." + "J".repeat(20),
+  ];
+  const output = redactRunnerOutput([privateKey, ...values].join("\n"));
+  assert.ok(!output.includes("MIIEvSyntheticPrivateMaterial"));
+  for (const value of values) assert.ok(!output.includes(value));
+  assert.ok(output.includes("[REDACTED]"));
 });
 
 test("sandbox stops at first failing command and redacts captured output", async () => {
