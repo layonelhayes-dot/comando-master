@@ -153,7 +153,7 @@ export async function runFixedTeamCollaboration(
     phase: "independent" | "peer-review",
     prompt: string,
   ): Promise<
-    | { ok: true; response: string; durationMs: number }
+    | { ok: true; response: string; durationMs: number; usage?: ProviderTokenUsage }
     | { ok: false; errorCode: string; durationMs: number }
   > => {
     const startedAt = performance.now();
