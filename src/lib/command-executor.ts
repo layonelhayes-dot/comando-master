@@ -202,6 +202,32 @@ export async function converseWithStinger({ data }: { data: { message: string; c
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
 }
 
+export type MultiAiMode = "conversar" | "planejar" | "analisar" | "criar" | "ks-3d";
+export type MultiAiComponent = "stinger" | "ks-c" | "ks-bt" | "ks-3d" | "ks-t" | "ks-s" | "ks-v" | "ks-i" | "ks-n" | "ks-ts" | "ks-f" | "ks-db" | "ks-m" | "ks-p";
+export type MultiAiResult = {
+  taskId: string;
+  team: string[];
+  complete: boolean;
+  attempts: Array<{ provider: string; phase: "independent" | "peer-review"; status: "succeeded" | "failed"; errorCode?: string }>;
+  contributions: Record<string, string>;
+  reviews: Record<string, string>;
+  synthesisInput: string;
+};
+
+/** Invokes every provider in the fixed roster selected by a mode or component. */
+export async function collaborateWithFixedTeam(input: {
+  prompt: string;
+  context?: string;
+  mode?: MultiAiMode;
+  component?: MultiAiComponent;
+}): Promise<MultiAiResult> {
+  return invokeCommandCenter<MultiAiResult>({
+    action: "multi-ai-collaborate",
+    taskId: crypto.randomUUID(),
+    ...input,
+  });
+}
+
 /** Conversa com o agente ChatGPT por meio da Edge Function autenticada. */
 export async function converseWithChatGPT({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat-openai", ...data });
