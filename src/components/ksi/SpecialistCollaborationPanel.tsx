@@ -280,6 +280,7 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
                 <div key={event.taskId + event.provider + event.phase + index} className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs">
                   <span>{event.provider.toUpperCase()} · {event.phase === "independent" ? "contribuição" : "revisão"}</span>
                   <span>{event.status === "succeeded" ? "Concluído" : "Falhou"} · {event.durationMs} ms</span>
+                  {event.status === "failed" && event.errorCode && <span className="w-full text-destructive">{event.errorCode}</span>}
                   <span className="w-full text-muted-foreground">{event.totalTokens == null ? "tokens indisponíveis" : event.totalTokens.toLocaleString("pt-BR") + " tokens"} · {formatUsdMicros(event.estimatedCostUsdMicros)} ({event.costStatus})</span>
                   <span className="w-full text-muted-foreground">{new Date(event.occurredAt).toLocaleString("pt-BR")}</span>
                 </div>
@@ -307,6 +308,7 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
                       <span className="text-xs text-muted-foreground">{attempt.durationMs} ms</span>
                       {attempt.usage && <span className="text-[11px] text-muted-foreground">{attempt.usage.totalTokens.toLocaleString("pt-BR")} tokens · {formatUsdMicros(attempt.usage.estimatedCostUsdMicros)} ({attempt.usage.costStatus ?? "unconfigured"})</span>}
                       <span className={attempt.status === "succeeded" ? "text-emerald-500" : "text-destructive"}>{attempt.status === "succeeded" ? "Concluído" : "Falhou"}</span>
+                      {attempt.status === "failed" && attempt.errorCode && <span className="text-[11px] text-destructive">{attempt.errorCode}</span>}
                     </div>
                   ))}
                 </div>
