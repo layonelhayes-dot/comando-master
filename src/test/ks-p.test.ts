@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createCyberRangePlan,
   comparePhantomDetections,
+  assessPhantomRisk,
   evaluatePhantomOperation,
   normalizePhantomFinding,
   isPhantomAssetInScope,
@@ -237,6 +238,87 @@ describe("KS-P Phantom foundation", () => {
     });
     expect(metricsAllowed.ok).toBe(true);
     if (metricsAllowed.ok) expect(metricsAllowed.data).toMatchObject({ truePositive: 1, falsePositive: 0, falseNegative: 0, f1: 1 });
+  });
+
+
+  it("scores risk transparently without presenting the heuristic as CVSS", () => {
+    const assessment = assessPhantomRisk({
+      finding: {
+        id: "finding-risk-001", severity: "critical", confidence: 92,
+        evidenceRefs: ["evidence://findings/risk-001"],
+      },
+      context: {
+        exploitability: 90, exposure: "internet", assetCriticality: "critical",
+        dataSensitivity: "restricted", activeExploitation: true, compensatingControls: "none",
+      },
+    });
+    expect(assessment).toMatchObject({
+      model: "KS-P-EXPLAINABLE-RISK-v1", isCvss: false,
+      score: 100, band: "critical", confidence: 92, requiresHumanReview: true,
+    });
+    expect(assessment.factors.reduce((sum, factor) => sum + factor.weight, 0)).toBeCloseTo(1);
+    expect(assessment.recommendedAction).toMatch(/revisão humana imediata/i);
+  });
+
+  it("accounts for isolation and strong compensating controls without changing confidence", () => {
+    const assessment = assessPhantomRisk({
+      finding: {
+        id: "finding-risk-002", severity: "low", confidence: 55,
+        evidenceRefs: ["vault://findings/risk-002"],
+      },
+      context: {
+        exploitability: 10, exposure: "isolated-lab", assetCriticality: "low",
+        dataSensitivity: "public", activeExploitation: false, compensatingControls: "strong",
+      },
+    });
+    expect(assessment.band).toBe("low");
+    expect(assessment.confidence).toBe(55);
+    expect(assessment.modifiers).toContainEqual(expect.objectContaining({ key: "compensating-controls", points: -12 }));
+  });
+
+  it("rejects malformed risk evidence and out-of-range context", () => {
+    expect(() => assessPhantomRisk({
+      finding: { id: "finding-risk-003", severity: "high", confidence: 80, evidenceRefs: [] },
+      context: {
+        exploitability: 50, exposure: "internet", assetCriticality: "high",
+        dataSensitivity: "confidential", activeExploitation: false, compensatingControls: "none",
+      },
+    })).toThrow(/valid finding/i);
+    expect(() => assessPhantomRisk({
+      finding: { id: "finding-risk-004", severity: "high", confidence: 80, evidenceRefs: ["evidence://findings/004"] },
+      context: {
+        exploitability: 101, exposure: "internet", assetCriticality: "high",
+        dataSensitivity: "confidential", activeExploitation: false, compensatingControls: "none",
+      },
+    })).toThrow(/risk context/i);
+  });
+
+  it("routes risk assessment through the central runtime with inspection permission", async () => {
+    const denied = await invokeSpecialistThroughRuntime({
+      requestId: "phantom-risk-denied", component: "ks-p", operation: "assess-risk",
+      input: {
+        finding: { id: "finding-risk-005", severity: "high", confidence: 85, evidenceRefs: ["evidence://findings/005"] },
+        context: {
+          exploitability: 80, exposure: "internet", assetCriticality: "critical",
+          dataSensitivity: "restricted", activeExploitation: false, compensatingControls: "none",
+        },
+      },
+      grantedPermissions: ["security:authorize"],
+    });
+    expect(denied.ok).toBe(false);
+    const allowed = await invokeSpecialistThroughRuntime({
+      requestId: "phantom-risk-allowed", component: "ks-p", operation: "assess-risk",
+      input: {
+        finding: { id: "finding-risk-005", severity: "high", confidence: 85, evidenceRefs: ["evidence://findings/005"] },
+        context: {
+          exploitability: 80, exposure: "internet", assetCriticality: "critical",
+          dataSensitivity: "restricted", activeExploitation: false, compensatingControls: "none",
+        },
+      },
+      grantedPermissions: ["security:inspect"],
+    });
+    expect(allowed.ok).toBe(true);
+    if (allowed.ok) expect(allowed.data).toMatchObject({ model: "KS-P-EXPLAINABLE-RISK-v1", isCvss: false });
   });
 
   it("routes planning through the central runtime and enforces dedicated grants", async () => {
