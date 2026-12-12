@@ -197,3 +197,24 @@ Este checkpoint acrescenta evidência de CI e scan de histórico, mas não alter
 - A PR #51 permanece Draft, aberta e não mesclada.
 - Nenhuma migration Supabase foi aplicada; nenhuma configuração Auth foi alterada; nenhum deploy, release assinado ou operação destrutiva foi executada.
 - O artefato MSI Windows foi compilado, verificado e enviado. A validação física continua pendente.
+
+
+## Checkpoint adicional — integração do worker persistente STINGER
+
+**Branch:** `ksi/phase3-execution-2026-12-11`  
+**SHA de código validado:** `7929f9cead4604f54557528cc8c980368c778885`
+
+- Worker Node implementado em `stinger-worker/worker.mjs`, sem dependências externas de runtime.
+- Polling da fila persistente via PostgREST com service-role; claim atômico via `ksi_claim_stinger_task`.
+- Endpoint interno `worker-process` com dupla autenticação (JWT Supabase + segredo interno), validação de lease/token e verificação da aprovação consumida vinculada a projeto/branch/SHA/digest.
+- Heartbeat de lease e finalização protegida por token.
+- Cliente KSI acompanha o resultado via `task-status`; fila assíncrona é opt-in e permanece desligada por padrão.
+- Bloqueio de payload de solicitação/contexto que contenha credenciais detectáveis antes do consumo da aprovação.
+- Testes CI: 56 arquivos / 386 testes Vitest; 3 testes de contrato do worker; type-check Edge, lint, type-check dos especialistas, testes KS-C nativos e build web aprovados.
+- Security Scan no SHA imediatamente anterior `99affc62e2f5e5bef72f0f86fcccab0bc01ca9e0` aprovado. A validação PR no SHA `7929f9c...` aprovou os testes de código e template Android; o workflow separado de APK estava ainda compilando na última consulta.
+
+**Limite importante:** o worker de polling está implementado no repositório, mas não provisionado no Render. A Edge Function atual continua sendo o executor do trabalho e não oferece execução ilimitada. Não há checkpoints intermediários do executor nem replay automático após efeito externo incerto.
+
+**Ações reservadas ao proprietário:** aplicar migrations 001–003, implantar a Edge Function atualizada, cadastrar o mesmo segredo forte na Edge Function e no Render, provisionar o Background Worker e habilitar `STINGER_ASYNC_WORKER_ENABLED=true` somente depois do teste de saúde. O serviço Render pode gerar custo recorrente.
+
+Nenhuma migration remota, deploy, criação de serviço, alteração Auth, merge ou release assinado foi realizada nesta fase.

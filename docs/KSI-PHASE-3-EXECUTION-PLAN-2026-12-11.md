@@ -141,3 +141,12 @@ Projeto consultado: `yhesbpspjprmeuehxwyp` (ACTIVE_HEALTHY, PostgreSQL 17.12).
 
 **Bloqueio externo:** aplicar migrations ou mudar Auth é uma alteração remota de produção e requer aprovação do proprietário. Não executar sem autorização.
 
+
+
+## EXEC-11 — STINGER durable worker integration
+
+| ID | Componente | Prioridade | Status | Implementado | Validação | Bloqueio |
+|---|---|---|---|---|---|---|
+| EXEC-11 | STINGER / KSI | P1 | Código integrado; ativação externa pendente | Worker Node sem dependências, polling PostgREST, claim RPC, endpoint interno com segredo, lease heartbeat, finalização fenced, enqueue opt-in, task-status e polling do cliente | SHA `7929f9cead4604f54557528cc8c980368c778885`: Deno check success; 56 arquivos / 386 testes Vitest; 3 testes Node do worker; lint, specialist type-check, KS-C native tests e web build success | Aplicar migrations 001–003, deploy da Edge Function, configurar segredo nos dois serviços e provisionar Render worker; async flag fica off até então |
+
+**Nota de segurança:** o caminho síncrono atual permanece ativo por padrão. A mudança para fila só acontece quando `STINGER_ASYNC_WORKER_ENABLED=true`; portanto, não há mudança de comportamento de produção até a ativação explícita pelo proprietário. A execução incerta não é repetida automaticamente.
