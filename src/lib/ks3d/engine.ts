@@ -1,0 +1,117 @@
+export type PrimitiveKind = "cube" | "sphere" | "cylinder" | "cone" | "plane";
+export type Vec3 = { x: number; y: number; z: number };
+export type KS3DObject = { id: string; name: string; kind: PrimitiveKind; position: Vec3; rotation: Vec3; scale: Vec3; color: [number, number, number] };
+
+const vertexShader = `#version 300 es
+in vec3 aPosition;
+uniform mat4 uMvp;
+void main(){ gl_Position = uMvp * vec4(aPosition, 1.0); }`;
+const fragmentShader = `#version 300 es
+precision highp float;
+uniform vec4 uColor;
+out vec4 outColor;
+void main(){ outColor = uColor; }`;
+
+const identity = (): number[] => [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+function multiply(a: number[], b: number[]) {
+  const out = new Array<number>(16).fill(0);
+  for (let c=0;c<4;c++) for (let r=0;r<4;r++) for (let k=0;k<4;k++) out[c*4+r] += a[k*4+r]! * b[c*4+k]!;
+  return out;
+}
+function perspective(fov: number, aspect: number, near: number, far: number) {
+  const f=1/Math.tan(fov/2), nf=1/(near-far);
+  return [f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0];
+}
+function lookAt(eye: Vec3, target: Vec3) {
+  const norm=(v: Vec3): Vec3 => { const l=Math.hypot(v.x,v.y,v.z)||1; return {x:v.x/l,y:v.y/l,z:v.z/l}; };
+  const cross=(a: Vec3,b: Vec3): Vec3=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
+  const sub=(a: Vec3,b: Vec3): Vec3=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
+  const z=norm(sub(eye,target)), x=norm(cross({x:0,y:1,z:0},z)), y=cross(z,x);
+  return [x.x,y.x,z.x,0, x.y,y.y,z.y,0, x.z,y.z,z.z,0, -(x.x*eye.x+x.y*eye.y+x.z*eye.z),-(y.x*eye.x+y.y*eye.y+y.z*eye.z),-(z.x*eye.x+z.y*eye.y+z.z*eye.z),1];
+}
+function modelMatrix(o: KS3DObject) {
+  const t=identity(), rx=identity(), ry=identity(), rz=identity(), s=identity();
+  t[12]=o.position.x;t[13]=o.position.y;t[14]=o.position.z;
+  const cx=Math.cos(o.rotation.x),sx=Math.sin(o.rotation.x),cy=Math.cos(o.rotation.y),sy=Math.sin(o.rotation.y),cz=Math.cos(o.rotation.z),sz=Math.sin(o.rotation.z);
+  rx[5]=cx;rx[6]=sx;rx[9]=-sx;rx[10]=cx;
+  ry[0]=cy;ry[2]=-sy;ry[8]=sy;ry[10]=cy;
+  rz[0]=cz;rz[1]=sz;rz[4]=-sz;rz[5]=cz;
+  s[0]=o.scale.x;s[5]=o.scale.y;s[10]=o.scale.z;
+  return multiply(t,multiply(ry,multiply(rx,multiply(rz,s))));
+}
+function geometry(kind: PrimitiveKind): Float32Array {
+  if (kind==="cube") return new Float32Array([
+    -1,-1,1, 1,-1,1, 1,1,1, -1,-1,1, 1,1,1, -1,1,1,
+    1,-1,-1, -1,-1,-1, -1,1,-1, 1,-1,-1, -1,1,-1, 1,1,-1,
+    -1,-1,-1, -1,-1,1, -1,1,1, -1,-1,-1, -1,1,1, -1,1,-1,
+    1,-1,1, 1,-1,-1, 1,1,-1, 1,-1,1, 1,1,-1, 1,1,1,
+    -1,1,1, 1,1,1, 1,1,-1, -1,1,1, 1,1,-1, -1,1,-1,
+    -1,-1,-1, 1,-1,-1, 1,-1,1, -1,-1,-1, 1,-1,1, -1,-1,1
+  ]);
+  if (kind==="plane") return new Float32Array([-1,0,-1,1,0,1,1,0,-1,-1,0,-1,-1,0,1,1,0,1]);
+  const out:number[]=[];
+  const segments=32;
+  if (kind==="sphere") {
+    for(let lat=0;lat<segments;lat++){const a=Math.PI*(-.5+lat/segments),b=Math.PI*(-.5+(lat+1)/segments);
+      for(let lon=0;lon<segments;lon++){const c=lon*2*Math.PI/segments,d=(lon+1)*2*Math.PI/segments;
+        const p=(v:number,w:number):number[]=>[Math.cos(v)*Math.cos(w),Math.sin(v),Math.cos(v)*Math.sin(w)];
+        const p1=p(a,c),p2=p(b,c),p3=p(b,d),p4=p(a,d);out.push(...p1,...p2,...p3,...p1,...p3,...p4);
+      }}
+  } else {
+    for(let i=0;i<segments;i++){const a=i*2*Math.PI/segments,b=(i+1)*2*Math.PI/segments;
+      const p1=[Math.cos(a),-1,Math.sin(a)],p2=[Math.cos(b),-1,Math.sin(b)];
+      const top=kind==="cone"?[0,1,0]:[0,1,0], q1=[Math.cos(a),1,Math.sin(a)],q2=[Math.cos(b),1,Math.sin(b)];
+      out.push(...p1,...p2,...q2,...p1,...q2,...q1,...p1,0,-1,0,...p2,0,-1,0);
+      if(kind==="cylinder") out.push(...q1,...q2,...top);
+    }
+  }
+  return new Float32Array(out);
+}
+
+export class KS3DEngine {
+  private gl: WebGL2RenderingContext;
+  private program: WebGLProgram;
+  private objects: KS3DObject[]=[];
+  private buffers = new Map<PrimitiveKind, {buffer:WebGLBuffer;count:number}>();
+  private frame=0;
+  private yaw=0.7; private pitch=0.45; private distance=8;
+  private target:Vec3={x:0,y:0,z:0};
+  private resizeObserver:ResizeObserver;
+  constructor(private canvas:HTMLCanvasElement) {
+    const gl=canvas.getContext("webgl2",{antialias:true,alpha:false});
+    if(!gl) throw new Error("WebGL 2 não está disponível neste dispositivo.");
+    this.gl=gl;
+    const compile=(type:number,source:string)=>{const s=gl.createShader(type);if(!s)throw new Error("Falha ao criar shader.");gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s)||"Falha no shader.");return s;};
+    const p=gl.createProgram();if(!p)throw new Error("Falha ao criar programa gráfico.");
+    gl.attachShader(p,compile(gl.VERTEX_SHADER,vertexShader));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fragmentShader));gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p)||"Falha ao iniciar o renderizador.");
+    this.program=p;gl.useProgram(p);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+    this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(canvas);
+    this.resize();this.frame=requestAnimationFrame(this.render);
+  }
+  addPrimitive(kind:PrimitiveKind,name?:string):KS3DObject {
+    const object:KS3DObject={id:crypto.randomUUID(),name:name||kind[0]!.toUpperCase()+kind.slice(1),kind,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34]};
+    this.objects.push(object);return object;
+  }
+  listObjects(){return this.objects.map(o=>({...o}));}
+  removeObject(id:string){this.objects=this.objects.filter(o=>o.id!==id);}
+  setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
+  zoom(factor:number){this.distance=Math.max(2,Math.min(40,this.distance*factor));}
+  pan(x:number,y:number){this.target={...this.target,x:this.target.x+x,y:this.target.y+y};}
+  resetCamera(){this.yaw=.7;this.pitch=.45;this.distance=8;this.target={x:0,y:0,z:0};}
+  exportScene(){return JSON.stringify({format:"ksi-3d-scene",version:1,objects:this.objects},null,2);}
+  dispose(){cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();this.gl.getExtension("WEBGL_lose_context")?.loseContext();}
+  private resize=()=>{const r=this.canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);this.canvas.width=Math.max(1,Math.floor(r.width*d));this.canvas.height=Math.max(1,Math.floor(r.height*d));this.gl.viewport(0,0,this.canvas.width,this.canvas.height);};
+  private render=()=>{const gl=this.gl;this.frame=requestAnimationFrame(this.render);gl.clearColor(.043,.055,.065,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(this.program);const aspect=this.canvas.width/Math.max(1,this.canvas.height);
+    const eye={x:this.target.x+Math.cos(this.pitch)*Math.sin(this.yaw)*this.distance,y:this.target.y+Math.sin(this.pitch)*this.distance,z:this.target.z+Math.cos(this.pitch)*Math.cos(this.yaw)*this.distance};
+    const vp=multiply(perspective(Math.PI/4,aspect,.1,1000),lookAt(eye,this.target));
+    const pos=gl.getAttribLocation(this.program,"aPosition"),mvp=gl.getUniformLocation(this.program,"uMvp"),color=gl.getUniformLocation(this.program,"uColor");
+    const draw=(vertices:Float32Array,matrix:number[],rgba:[number,number,number,number],mode:number)=>{let b=gl.createBuffer();if(!b)return;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(mvp,false,new Float32Array(matrix));gl.uniform4fv(color,rgba);gl.drawArrays(mode,0,vertices.length/3);gl.deleteBuffer(b);};
+    const grid:number[]=[];for(let i=-20;i<=20;i++){grid.push(-20,0,i,20,0,i,i,0,-20,i,0,20);}
+    gl.disable(gl.CULL_FACE);draw(new Float32Array(grid),vp,[.22,.25,.27,.8],gl.LINES);gl.enable(gl.CULL_FACE);
+    for(const o of this.objects){let g=this.buffers.get(o.kind);if(!g){const data=geometry(o.kind),b=gl.createBuffer();if(!b)continue;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);g={buffer:b,count:data.length/3};this.buffers.set(o.kind,g);}
+      gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(mvp,false,new Float32Array(multiply(vp,modelMatrix(o))));gl.uniform4fv(color,[...o.color,1]);gl.drawArrays(gl.TRIANGLES,0,g.count);
+    }
+  };
+}
