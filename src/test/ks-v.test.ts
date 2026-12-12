@@ -3,6 +3,8 @@ import { webcrypto } from "node:crypto";
 beforeAll(() => { Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true }); });
 import {
   createIntegrityManifest,
+  encryptVaultBackup,
+  decryptVaultBackup,
   createSignedIntegrityManifest,
   generateVaultSigningKeyPair,
   sha256Hex,
@@ -20,6 +22,30 @@ describe("KS-V", () => {
     expect(await sha256Hex("hello")).toHaveLength(64);
   });
 
+
+  it("exports and restores a password-encrypted portable backup with integrity verification", async () => {
+    const files = [
+      { path: "src/main.ts", content: "export const ksi = true;" },
+      { path: "docs/readme.md", content: "private project data" },
+    ];
+    const backup = await encryptVaultBackup(files, "a-strong-backup-passphrase");
+    expect(backup).toMatchObject({
+      version: 1, kdf: "PBKDF2-SHA256", iterations: 310_000, cipher: "AES-256-GCM",
+    });
+    expect(JSON.stringify(backup)).not.toContain("private project data");
+    const restored = await decryptVaultBackup(backup, "a-strong-backup-passphrase");
+    expect(restored.files).toEqual(files);
+    expect(await verifyIntegrityManifest(restored.files, restored.manifest)).toMatchObject({ valid: true, checked: 2 });
+  });
+
+  it("rejects wrong passphrases, tampered ciphertext and unsupported backup parameters", async () => {
+    const backup = await encryptVaultBackup([{ path: "safe.txt", content: "confidential" }], "another-strong-passphrase");
+    await expect(decryptVaultBackup(backup, "incorrect-passphrase")).rejects.toThrow(/authentication failed/i);
+    const changed = { ...backup, ciphertext: backup.ciphertext.slice(0, -4) + "AAAA" };
+    await expect(decryptVaultBackup(changed, "another-strong-passphrase")).rejects.toThrow();
+    await expect(decryptVaultBackup({ ...backup, iterations: 1 }, "another-strong-passphrase")).rejects.toThrow(/unsupported/i);
+    await expect(decryptVaultBackup(backup, "short")).rejects.toThrow(/16 and 256/i);
+  });
 
   it("generates a non-exportable private signing key and keeps the public key exportable", async () => {
     const pair = await generateVaultSigningKeyPair();
