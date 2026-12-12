@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SPECIALIST_CATALOG, getSpecialist, validateSpecialistDescriptor } from "../lib/specialists/registry";
 
 describe("free-first specialist registry", () => {
-  it("contains the ten existing modules, two development-only modules and KS-P foundation", () => {
+  it("contains eight operational modules, two development-only modules and the KS-P foundation", () => {
     expect(SPECIALIST_CATALOG.map(item => item.id)).toEqual(["ks-bt","ks-t","ks-3d","ks-s","ks-v","ks-i","ks-n","ks-ts","ks-db","ks-f","ks-p"]);
     expect(getSpecialist("ks-db")?.status).toBe("development-only");
     expect(getSpecialist("ks-f")?.status).toBe("development-only");
