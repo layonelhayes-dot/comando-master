@@ -116,6 +116,15 @@ describe("KS-P Cyber Range queue policy", () => {
     expect(preparePhantomLabJob({
       request: { ...request, network: { ...request.network, egress: "allow" as never } }, authorization, now: NOW,
     }).valid).toBe(false);
+    expect(preparePhantomLabJob({
+      request: { ...request, network: { ...request.network, allowEgress: true } as never }, authorization, now: NOW,
+    }).valid).toBe(false);
+    expect(preparePhantomLabJob({
+      request: { ...request, resources: { ...request.resources, gpu: true } as never }, authorization, now: NOW,
+    }).valid).toBe(false);
+    expect(preparePhantomLabJob({
+      request: { ...request, privileged: true } as never, authorization, now: NOW,
+    }).valid).toBe(false);
   });
 
   it("requires a bounded lease and the claiming worker identity", () => {
