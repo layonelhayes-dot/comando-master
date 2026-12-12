@@ -1864,12 +1864,23 @@ Deno.serve(async (req) => {
         return json({ error: "Contexto inválido para colaboração Multi-IA." }, 400);
       }
       const taskId = typeof body.taskId === "string" ? body.taskId : "";
+      const loadCollaborationKey = async (
+        provider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron",
+        environmentName: string,
+      ): Promise<string> => {
+        try {
+          return await readKsiProviderApiKey(user.id, provider) || Deno.env.get(environmentName) || "";
+        } catch {
+          // A vault failure is isolated to this provider; the collaboration runner records its missing participation.
+          return "";
+        }
+      };
       const keys: Record<AiProviderId, string> = {
-        chatgpt: await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "",
-        gemini: await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "",
-        claude: await readKsiProviderApiKey(user.id, "claude") || Deno.env.get("ANTHROPIC_API_KEY") || "",
-        deepseek: await readKsiProviderApiKey(user.id, "deepseek") || Deno.env.get("DEEPSEEK_API_KEY") || "",
-        nemotron: await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "",
+        chatgpt: await loadCollaborationKey("openai", "OPENAI_API_KEY"),
+        gemini: await loadCollaborationKey("gemini", "GEMINI_API_KEY"),
+        claude: await loadCollaborationKey("claude", "ANTHROPIC_API_KEY"),
+        deepseek: await loadCollaborationKey("deepseek", "DEEPSEEK_API_KEY"),
+        nemotron: await loadCollaborationKey("nvidia-nemotron", "NVIDIA_NEMOTRON_API_KEY"),
       };
       const result = await runFixedTeamCollaboration({
         taskId, prompt: body.prompt.trim(), context: typeof body.context === "string" ? body.context : "",
