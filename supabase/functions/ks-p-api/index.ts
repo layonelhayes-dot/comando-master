@@ -280,6 +280,27 @@ Deno.serve(async (req: Request) => {
           caseId: String(body.caseId ?? ""),
         }));
 
+      case "request-response-approval": {
+        if (!isRecord(body.scopeSnapshot)) return json({ error: "Escopo da aprovação inválido." }, 400);
+        return json(await persistence.requestResponseApproval({
+          tenantId: String(body.tenantId ?? ""),
+          caseId: String(body.caseId ?? ""),
+          scopeSnapshot: body.scopeSnapshot,
+          expiresAt: String(body.expiresAt ?? ""),
+          idempotencyKey: String(body.idempotencyKey ?? ""),
+        }));
+      }
+
+      case "decide-response-approval":
+        if (body.decision !== "approved" && body.decision !== "rejected") {
+          return json({ error: "Decisão de aprovação inválida." }, 400);
+        }
+        return json(await persistence.decideResponseApproval({
+          tenantId: String(body.tenantId ?? ""),
+          approvalId: String(body.approvalId ?? ""),
+          decision: body.decision,
+        }));
+
       default:
         return json({ error: "Ação Phantom desconhecida." }, 400);
     }
