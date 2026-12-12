@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { invokeSpecialistThroughRuntime } from "../lib/specialists/runtime";
 import { buildPhantomCaseTimeline } from "../lib/specialists/ks-p-timeline";
 
 describe("KS-P case timeline reconstruction", () => {
@@ -24,4 +25,23 @@ describe("KS-P case timeline reconstruction", () => {
     expect(() => buildPhantomCaseTimeline({ evidenceEvents: [{ ...row, recordedAt: "2026-02-30T09:02:00.000Z" }] })).toThrow();
     expect(() => buildPhantomCaseTimeline({ evidenceEvents: Array.from({ length: 2_001 }, (_, i) => ({ ...row, eventId: `event-${i}-001` })) })).toThrow();
   });
+});
+
+it("runs through the central runtime and enforces security:inspect", async () => {
+  const allowed = await invokeSpecialistThroughRuntime({
+    requestId: "case-timeline-001",
+    component: "ks-p",
+    operation: "build-case-timeline",
+    input: { evidenceEvents: [{ eventId: "evidence-001", action: "hashed", evidenceRef: "vault://evidence/file.pdf", evidenceSha256: "a".repeat(64), recordedAt: "2026-12-12T09:02:00.000Z", actorId: null }] },
+    grantedPermissions: ["security:inspect"],
+  });
+  expect(allowed.ok).toBe(true);
+  const denied = await invokeSpecialistThroughRuntime({
+    requestId: "case-timeline-002",
+    component: "ks-p",
+    operation: "build-case-timeline",
+    input: { evidenceEvents: [] },
+    grantedPermissions: [],
+  });
+  expect(denied.ok).toBe(false);
 });
