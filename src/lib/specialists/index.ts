@@ -1,5 +1,8 @@
 import { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 import type { SpecialistId } from "./contracts";
+import * as KSC from "../ks-c";
+import { validateKsiAppManifest } from "../ks-c/app-manifest";
+import { createKsiSourceProjectPlan } from "../ks-c/intake";
 import * as KSBt from "./ks-bt";
 import { createIsolatedRunnerPlan, evaluateDeliveryGate, validateIsolatedRunnerResult } from "./ks-bt-runner";
 import * as KST from "./ks-t";
@@ -55,6 +58,11 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
     if(descriptor.status === "development-only") throw new Error(`${id.toUpperCase()} está em desenvolvimento e permanece desativado até a liberação explícita de recursos e infraestrutura.`);
     const data=inputRecord(input); let result:unknown;
     switch(id){
+      case "ks-c":
+        if(operation==="validate-build-request")result=KSC.validateKsiBuildRequest(data.request as KSC.KsiBuildRequest);
+        else if(operation==="validate-app-manifest")result={valid:validateKsiAppManifest(data.manifest)};
+        else if(operation==="create-source-project-plan")result=createKsiSourceProjectPlan(data.request as Parameters<typeof createKsiSourceProjectPlan>[0],requiredArray<string>(data.sourcePaths,"sourcePaths"));
+        else throw new Error("Unsupported KS-C operation."); break;
       case "ks-bt":
         if(operation==="create-runner-plan")result=createIsolatedRunnerPlan({repository:data.repository,headSha:data.headSha,paths:requiredArray<string>(data.paths,"paths")});
         else if(operation==="validate-runner-result")result=validateIsolatedRunnerResult(data.result,{repository:String(data.repository??""),headSha:String(data.headSha??"")});
