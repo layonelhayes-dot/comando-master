@@ -18,6 +18,14 @@ export const MODE_TEAMS: Readonly<Record<CollaborationMode, readonly AiProviderI
   "ks-3d": ["nemotron", "chatgpt", "gemini"],
 });
 
+const PROVIDER_LENSES: Readonly<Record<AiProviderId, string>> = Object.freeze({
+  chatgpt: "Ênfase de contribuição: engenharia, raciocínio estruturado, planejamento e resolução de problemas.",
+  gemini: "Ênfase de contribuição: análise ampla, pesquisa, contextualização e síntese multimodal quando aplicável.",
+  claude: "Ênfase de contribuição: revisão crítica, arquitetura, consistência, qualidade de código e casos-limite.",
+  nemotron: "Ênfase de contribuição: raciocínio técnico, sistemas e comportamento de agentes.",
+  deepseek: "Ênfase de contribuição: programação, algoritmos, desempenho e engenharia de software.",
+});
+
 export const COMPONENT_TEAMS: Readonly<Record<CollaborationComponent, readonly AiProviderId[]>> = Object.freeze({
   stinger: ["chatgpt", "gemini", "claude", "nemotron", "deepseek"],
   "ks-c": ["chatgpt", "gemini", "claude"],
@@ -157,7 +165,9 @@ export async function runFixedTeamCollaboration(
   > => {
     const startedAt = performance.now();
     try {
-      const raw = await invoke({ provider, system, prompt, taskId: request.taskId, phase });
+      const providerSystem = system + "\\n\\nPERSPECTIVA ESPECIALIZADA:\\n" + PROVIDER_LENSES[provider]
+        + "\\nEsta perspectiva orienta o foco, mas não limita sua análise nem presume superioridade sobre os demais membros.";
+      const raw = await invoke({ provider, system: providerSystem, prompt, taskId: request.taskId, phase });
       const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
       const response = typeof raw === "string" ? raw : raw?.text;
       if (typeof response !== "string" || !response.trim()) {
