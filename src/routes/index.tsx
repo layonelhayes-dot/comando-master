@@ -660,11 +660,11 @@ export function KsiApp() {
           const collaboration = await collaborateWithFixedTeam({
             mode: selectedMode,
             prompt: request,
-            context: (conversationContext + "\\n\\nFONTES RECENTES DA PESQUISA:\\n" + searchContext).slice(-24000),
+            context: (conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000),
           });
           const reply = {
-            reply: Object.entries(collaboration.reviews).map(([provider, review]) => "### " + provider.toUpperCase() + "\\n" + review).join("\\n\\n")
-              + (collaboration.complete ? "" : "\\n\\nATENÇÃO: participação incompleta; consulte os provedores ausentes no registro."),
+            reply: Object.entries(collaboration.reviews).map(([provider, review]) => "### " + provider.toUpperCase() + "\n" + review).join("\n\n")
+              + (collaboration.complete ? "" : "\n\nATENÇÃO: participação incompleta; consulte os provedores ausentes no registro."),
           };
           const sources = search.results.map(item => "[" + item.title.replaceAll("[", "").replaceAll("]", "") + "](" + item.url + ")").join("\n");
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\n\n**Fontes consultadas:**\n" + sources }]);
@@ -720,25 +720,25 @@ export function KsiApp() {
           context: conversationContext,
         });
         const peerReviews = Object.entries(collaboration.reviews)
-          .map(([provider, review]) => "### " + provider.toUpperCase() + "\\n" + review)
-          .join("\\n\\n");
+          .map(([provider, review]) => "### " + provider.toUpperCase() + "\n" + review)
+          .join("\n\n");
         const participationNote = collaboration.complete
           ? "Participação completa: todos os integrantes da equipe fixa responderam e revisaram."
           : "ATENÇÃO: colaboração incompleta. Confira os provedores ausentes no registro de participação antes de confiar no resultado.";
         const result = conversationalQuestion
-          ? { report: peerReviews + "\\n\\n" + participationNote }
+          ? { report: peerReviews + "\n\n" + participationNote }
           : await analyzeProjectIdea({ data: {
               project,
               request: isPlanningMode
                 ? "Consolide o plano técnico considerando a colaboração Multi-IA fornecida no contexto. Não implemente nem altere arquivos. Solicitação original: " + request
                 : "Analise o pedido considerando também as revisões da equipe Multi-IA fornecidas no contexto. Solicitação: " + request,
-              context: (conversationContext + "\\n\\nPACOTE DE COLABORAÇÃO MULTI-IA:\\n" + collaboration.synthesisInput).slice(-24000),
+              context: (conversationContext + "\n\nPACOTE DE COLABORAÇÃO MULTI-IA:\n" + collaboration.synthesisInput).slice(-24000),
               ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}),
             }});
         setMessages((m) => [...m, {
           role: "assistant",
           agent: isAnalysisMode ? "STINGER — ANÁLISE MULTI-IA" : isPlanningMode ? "STINGER — PLANEJAMENTO MULTI-IA" : "STINGER — CRIAÇÃO MULTI-IA",
-          text: result.report + "\\n\\n" + participationNote
+          text: result.report + "\n\n" + participationNote
         }]);
         setPlanReady(!isAnalysisMode && !isPlanningMode);
       } catch (error) {
