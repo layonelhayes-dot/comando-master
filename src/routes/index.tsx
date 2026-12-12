@@ -905,7 +905,9 @@ export function KsiApp() {
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-ts"); }}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Análise financeira consultiva</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento · em desenvolvimento</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><ShieldCheck/><span><strong>KS-S · Sentinel</strong><small>Segurança e monitoramento</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-s"); }}><ShieldCheck/><span><strong>Equipe Multi-IA · KS-S</strong><small>Revisão consultiva de segurança</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setVaultOpen(true); }}><LockKeyhole/><span><strong>KS-V · Vault</strong><small>Backups criptografados e integridade</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-v"); }}><LockKeyhole/><span><strong>Equipe Multi-IA · KS-V</strong><small>Revisão consultiva de integridade</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-i"); }}><BarChart3/><span><strong>KS-I · Intelligence</strong><small>Métricas e análises</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-n"); }}><Zap/><span><strong>KS-N · Nexus</strong><small>Conexões, integrações e APIs</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-bt"); }}><CheckCircle2/><span><strong>KS-BT</strong><small>Testes e validação</small></span></button>
