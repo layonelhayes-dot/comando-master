@@ -25,7 +25,7 @@ export function validatePhantomEvidenceUploadDescriptor(value: unknown): Phantom
   }
   if (typeof item.contentType !== "string" || !Object.prototype.hasOwnProperty.call(TYPES, item.contentType)) throw new Error("Tipo de arquivo não permitido.");
   const extension = TYPES[item.contentType as PhantomEvidenceMediaType];
-  if (!item.fileName.toLowerCase().endsWith(`.\${extension}`)
+  if (!item.fileName.toLowerCase().endsWith(`.${extension}`)
     && !(extension === "jpg" && item.fileName.toLowerCase().endsWith(".jpeg"))) {
     throw new Error("A extensão do arquivo não corresponde ao tipo declarado.");
   }
