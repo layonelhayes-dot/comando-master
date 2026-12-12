@@ -10,6 +10,8 @@ import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { KsVaultPanel } from "@/components/ksi/KsVaultPanel";
+import { SpecialistCollaborationPanel } from "@/components/ksi/SpecialistCollaborationPanel";
+import type { MultiAiComponent } from "@/lib/command-executor";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
@@ -112,6 +114,7 @@ export function KsiApp() {
   const [integrationStatusBusy, setIntegrationStatusBusy] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [specialistWorkspace, setSpecialistWorkspace] = useState<MultiAiComponent | null>(null);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
   const [taskHistoryOpen, setTaskHistoryOpen] = useState(false);
@@ -898,24 +901,18 @@ export function KsiApp() {
           <button onClick={() => setSidebarOpen(false)}><Activity/><span><strong>Command Center</strong><small>Painel principal</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Zap/><span><strong>Plugins</strong><small>Catálogo de ferramentas externas</small></span></button>
           <button onClick={() => { setSidebarOpen(false); openCredentials("ksi"); }}><KeyRound/><span><strong>Credenciais da KSI</strong><small>Chaves exclusivas do núcleo KSI</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><Code2/><span><strong>KS-3D</strong><small>Criação e edição 2D/3D</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Finanças e movimentações</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-3d"); }}><Code2/><span><strong>KS-3D</strong><small>Colaboração 3D e geometria</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-ts"); }}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Análise financeira consultiva</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento · em desenvolvimento</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><ShieldCheck/><span><strong>KS-S · Sentinel</strong><small>Segurança e monitoramento</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setVaultOpen(true); }}><LockKeyhole/><span><strong>KS-V · Vault</strong><small>Backups criptografados e integridade</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><BarChart3/><span><strong>KS-I · Intelligence</strong><small>Métricas e análises</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><Zap/><span><strong>KS-N · Nexus</strong><small>Conexões, integrações e APIs</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><Database/><span><strong>KS-DB</strong><small>Bancos e gestão de dados</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); window.location.href="/ks-c-diagnostics"; }}><CheckCircle2/><span><strong>KS-BT</strong><small>Testes e validação</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><Sparkles/><span><strong>KS-T · Transformium</strong><small>Pesquisa tecnológica</small></span></button>
-        </nav>
-        <div className="ksi-sidebar-divider"/>
-        <div className="ksi-sidebar-tools">
-          <button onClick={() => { setSidebarOpen(false); setSharedChatOpenRequest(value => value + 1); }}><MessageCircle/><span>Chat compartilhado</span></button>
-          <button onClick={() => { setSidebarOpen(false); setTaskHistoryOpen(true); }}><History/><span>Histórico do STINGER</span></button>
-          <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><Bell/><span>Notificações e alertas</span></button>
-          <button onClick={() => { setSidebarOpen(false); setChatVisible(!chatVisible); }}><EyeOff/><span>Visibilidade do chat</span></button>
-          <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Settings/><span>Configurações</span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-i"); }}><BarChart3/><span><strong>KS-I · Intelligence</strong><small>Métricas e análises</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-n"); }}><Zap/><span><strong>KS-N · Nexus</strong><small>Conexões, integrações e APIs</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-bt"); }}><CheckCircle2/><span><strong>KS-BT</strong><small>Testes e validação</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-t"); }}><Sparkles/><span><strong>KS-T · Transformium</strong><small>Pesquisa tecnológica</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-p"); }}><ShieldCheck/><span><strong>KS-P · Phantom</strong><small>Segurança cibernética interna</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-c"); }}><Code2/><span><strong>KS-C</strong><small>Empacotamento e construção de apps</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-m"); }}><Bot/><span><strong>KS-M · Morse</strong><small>Prospecção e análise comercial</small></span></button>
         </div>
       </aside>
 
@@ -937,6 +934,7 @@ export function KsiApp() {
 
 
       {vaultOpen && <KsVaultPanel project={project} onClose={() => setVaultOpen(false)} />}
+      {specialistWorkspace && <SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => setSpecialistWorkspace(null)} />}
 
       {taskHistoryOpen && <section className="task-history-panel">
         <div className="audit-alert-heading">
