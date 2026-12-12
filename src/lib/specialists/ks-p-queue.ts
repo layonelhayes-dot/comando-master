@@ -80,6 +80,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 function validIsoTime(value: unknown): number {
   if (typeof value !== "string" || !ISO_TIME.test(value)) return Number.NaN;
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  const calendar = new Date(Date.UTC(year, month - 1, day));
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1
+    || calendar.getUTCDate() !== day) return Number.NaN;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.getTime() : Number.NaN;
 }
