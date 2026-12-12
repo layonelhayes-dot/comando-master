@@ -378,7 +378,7 @@ async function buildRepositoryContext(token: string, project: string, request: s
     try {
       const content = await readBlob(token, repo.repository, item.sha);
       const remaining = maxChars - used;
-      const excerpt = content.slice(0, Math.min(remaining, 8_000));
+      const excerpt = redactSensitiveValues(content.slice(0, Math.min(remaining, 8_000)));
       if (!excerpt) continue;
       const block = "===== " + item.path + " =====\\n" + excerpt;
       parts.push(block);
@@ -398,7 +398,7 @@ async function buildRepositoryContext(token: string, project: string, request: s
     readCount,
     truncated: used >= maxChars || ranked.length > 50,
     unreadable,
-    context: [
+    context: redactSensitiveValues([
       "REPOSITÓRIO: " + repo.repository,
       "BRANCH: " + repo.branch,
       "COMMIT: " + repo.headSha,
@@ -406,7 +406,7 @@ async function buildRepositoryContext(token: string, project: string, request: s
       "ARQUIVOS INACESSÍVEIS: " + (unreadable.join(", ") || "nenhum"),
       "CI RECENTE:\\n" + ci,
       "CONTEÚDO DOS ARQUIVOS:\\n" + parts.join("\\n\\n"),
-    ].join("\\n\\n").slice(0, 30_000),
+     ].join("\\n\\n").slice(0, 30_000)),
   };
 }
 
