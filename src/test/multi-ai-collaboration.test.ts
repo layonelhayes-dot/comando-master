@@ -95,7 +95,7 @@ describe("Multi-IA fixed collaboration teams", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(result.complete).toBe(true);
     expect(result.attempts).toHaveLength(1);
-    expect(result.attempts[0].phase).toBe("independent");
+    expect(result.attempts[0]?.phase).toBe("independent");
   });
 
   it("sends each reviewer only peer contributions and bounds the review context", async () => {
