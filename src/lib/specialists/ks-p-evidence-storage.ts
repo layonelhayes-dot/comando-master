@@ -23,7 +23,7 @@ export function validatePhantomEvidenceUploadDescriptor(value: unknown): Phantom
     || /[\\/\\\\\u0000-\u001f]/.test(item.fileName) || item.fileName === "." || item.fileName === "..") {
     throw new Error("Nome de arquivo inválido.");
   }
-  if (typeof item.contentType !== "string" || !(item.contentType in TYPES)) throw new Error("Tipo de arquivo não permitido.");
+  if (typeof item.contentType !== "string" || !Object.prototype.hasOwnProperty.call(TYPES, item.contentType)) throw new Error("Tipo de arquivo não permitido.");
   const extension = TYPES[item.contentType as PhantomEvidenceMediaType];
   if (!item.fileName.toLowerCase().endsWith(`.\${extension}`)
     && !(extension === "jpg" && item.fileName.toLowerCase().endsWith(".jpeg"))) {
