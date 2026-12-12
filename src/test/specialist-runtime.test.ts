@@ -32,6 +32,18 @@ describe("central specialist runtime", () => {
     expect(listSpecialistRuntimeOperations("ks-db")).toEqual([]);
   });
 
+  it("runs KS-C build-contract validation before any package dispatch", async () => {
+    const result = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-ksc",
+      component: "ks-c",
+      operation: "validate-build-request",
+      input: { request: { appName: "KSI Test", applicationId: "com.ksi.test", target: "native-android", variant: "debug", sourceRevision: "a".repeat(40) } },
+      grantedPermissions: ["project:read"],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data).toMatchObject({ valid: true, errors: [] });
+  });
+
   it("dispatches registered local operations and emits metadata-only events", async () => {
     const onEvent = vi.fn();
     const result = await invokeSpecialistThroughRuntime(baseRequest, {
