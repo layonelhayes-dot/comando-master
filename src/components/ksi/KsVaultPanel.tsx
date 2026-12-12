@@ -124,18 +124,12 @@ export function KsVaultPanel({ project, onClose }: Props) {
         if (redactSecurityText(item.content) !== item.content) throw new Error("Foi detectado conteúdo com formato de segredo em " + path + ". Remova esse arquivo da seleção antes de continuar.");
         files.push({ path: item.path, content: item.content });
       }
-      const backup = await encryptVaultBackup(files, passphrase);
+      const createdAt = new Date().toISOString();
+      const backup = await encryptVaultBackup(files, passphrase, { project, branch, headSha, createdAt });
       const projectName = project.split("/").pop() || "ksi-project";
-      const date = new Date().toISOString().slice(0, 10);
-      const envelope = {
-        format: "KSI-KS-V-PROJECT-BACKUP",
-        version: 1,
-        source: { project, branch, headSha },
-        createdAt: new Date().toISOString(),
-        encrypted: backup,
-      };
-      downloadEncryptedBackup(envelope, projectName + "-ksi-vault-" + date + ".json");
-      setMessage("Backup criptografado gerado: " + files.length + " arquivos · origem " + project + "@" + headSha.slice(0, 12) + ". A senha não foi armazenada.");
+      const date = createdAt.slice(0, 10);
+      downloadEncryptedBackup(backup, projectName + "-ksi-vault-" + date + ".json");
+      setMessage("Backup criptografado gerado: " + files.length + " arquivos · origem autenticada " + project + "@" + headSha.slice(0, 12) + ". A senha não foi armazenada.");
       setPassphrase("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Falha ao gerar backup criptografado.");
