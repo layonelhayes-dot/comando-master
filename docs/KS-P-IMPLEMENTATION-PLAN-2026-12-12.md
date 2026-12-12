@@ -1,0 +1,108 @@
+# KS-P — KSI Phantom: plano de implementação
+
+**Meta oficial:** 95%  
+**Branch de implementação:** `ksi/ks-p-phantom-foundation-2026-12-12`  
+**Base:** `3bf3591aff956635a04f1f9a0fd9aa7897939216` (branch da PR #51; não mesclada)  
+**Estado deste checkpoint:** fundação local de política e planejamento implementada; sem executor ofensivo/defensivo, provisionador ou persistência operacional.
+
+## 1. Limites arquiteturais
+
+- KSI mantém identidade, autenticação, permissões, aprovações, persistência e auditoria central.
+- STINGER permanece o único executor central. KS-P não cria shell runner, worker ou executor paralelo.
+- KS-P é o domínio especializado de segurança: planeja exercícios, valida escopo, consolida resultados e recomenda ações.
+- KS-S Sentinel continua responsável pelos mecanismos de segurança gerais da KSI; KS-P não o substitui.
+- KS-BT valida artefatos e resultados de teste; não é tratado como sandbox executora.
+- KS-T pesquisa e recomenda ferramentas; integração de tecnologia externa depende de aprovação.
+- Nenhuma integração é considerada operacional apenas porque existe um contrato.
+
+## 2. Fases de implementação
+
+| Fase | Escopo | Dependências e gate |
+|---|---|---|
+| P0 — Governança | autorização, escopo exato, exclusões, expiração, trilha de aprovação, níveis de impacto | KSI permission grants e fonte autoritativa de aprovações |
+| P1 — Núcleo | catálogo de capacidades, Mission Control como planejador, contratos, estado e eventos | runtime KSI e persistência |
+| P2 — Cyber Range seguro | planos, provisionamento descartável, isolamento de rede, limites, expiração, limpeza | executor STINGER e provedor isolado com atestação confiável |
+| P3 — Avaliação essencial | inventário, configuração, vulnerabilidades, web/API, mobile e network assessment | ferramentas aprovadas, escopo validado e evidências |
+| P4 — Defesa e detecção | normalização de eventos, regras, hunting, resposta e recuperação | integração com Sentinel e adaptadores de ambiente |
+| P5 — Purple Team | cenários determinísticos, telemetria esperada/observada, métricas de detecção e resposta | Cyber Range e instrumentação defensiva |
+| P6 — Inteligência e investigação | procedência, confiança, grafo, timeline, forense e threat intelligence | armazenamento isolado, cadeia de custódia e fontes permitidas |
+| P7 — Clientes e GRC | multi-tenant, contratos, autorizações, portal, relatórios e propostas | persistência segura e fluxo de aprovação |
+| P8 — Extensões e evolução | manifesto, assinatura, permissões, sandbox, compatibilidade e rollback | KS-T, STINGER e verificação de procedência |
+| P9 — Especialidades avançadas | OT/ICS, automotive, telecom, satellite, quantum, blockchain, AI, hardware | ambientes, equipamentos e especialistas específicos; não presumir disponibilidade |
+
+## 3. Catálogo: organização sem módulos vazios
+
+As 88 especialidades da especificação são capacidades-alvo, não 88 agentes independentes. Devem ser agrupadas por contratos e domínios. Fronteiras obrigatórias:
+
+- Vulnerability Research descobre e reproduz falhas; Exploit Research estuda mecanismos de exploração em laboratório. Offensive executa avaliações autorizadas.
+- Defense define postura e controles; Detection Engineering cria e valida detecções; Threat Hunting investiga hipóteses; Active Response aplica respostas autorizadas.
+- Intelligence coleta e avalia fontes; Threat Intelligence especializa-se em ameaças; Counterintelligence protege fontes, ativos e operações da organização.
+- Incident Response coordena o tratamento do incidente; Incident Command coordena papéis e decisões; Forensics preserva e analisa evidências.
+- Recovery restaura ativos e serviços; Disaster Recovery trata recuperação de desastre; Backup Validation comprova recuperabilidade.
+- Hardware & Firmware cobre avaliação de firmware; Hardware Security cobre propriedades e controles do dispositivo. Embedded Systems trata o software embarcado e suas interfaces.
+- Mission Control planeja e acompanha; Autonomous Operations representa o ciclo de execução persistente do STINGER, não um executor paralelo do KS-P.
+
+Especialidades avançadas permanecem planejadas até existir implementação demonstrável, dependências disponíveis e testes adequados.
+
+## 4. Níveis de autonomia
+
+- **N0 — Observar:** leitura e coleta dentro de permissões.
+- **N1 — Analisar:** correlacionar, classificar e recomendar.
+- **N2 — Preparar:** construir planos, regras e propostas sem aplicar mudanças.
+- **N3 — Executar ação reversível:** somente com autorização explícita por operação, ativo, prazo e limite.
+- **N4 — Alto impacto:** aprovação específica do proprietário e, quando aplicável, do responsável autorizado pelo cliente; nunca automática.
+
+A aprovação para um exercício não se estende a outros ativos, técnicas, períodos ou ambientes.
+
+## 5. Isolamento obrigatório do Cyber Range
+
+Antes de qualquer exercício executável, um adaptador confiável deverá comprovar:
+- egress negado por padrão;
+- bloqueio de acesso a metadata e interfaces administrativas do host;
+- isolamento entre laboratórios e de produção/clientes;
+- limites de CPU, memória, disco, processos e tráfego;
+- credenciais temporárias e revogáveis;
+- expiração e limpeza verificável;
+- snapshots e restauração;
+- evidência assinada de configuração e estado do ambiente;
+- interrupção de emergência testada.
+
+Até essa integração, o KS-P pode validar a estrutura de uma atestação e criar planos, mas não pode liberar a execução.
+
+## 6. Critério de conclusão
+
+A medição deverá manter dimensões separadas:
+1. cobertura das capacidades planejadas;
+2. implementação funcional por requisito;
+3. integração real com KSI/STINGER e adaptadores;
+4. segurança e governança;
+5. testes e evidências;
+6. prontidão operacional.
+
+Interface, documentação, mocks, contratos e planos não contam como execução operacional. Qualquer gate crítico ausente limita a prontidão global, mesmo que outras áreas estejam completas.
+
+## 7. Estado deste checkpoint
+
+Implementado nesta branch:
+- identidade KS-P no tipo central de especialistas;
+- permissões específicas `security:authorize` e `security:lab-plan`;
+- registro no catálogo com descrição explicitamente limitada;
+- validação de autorização, datas, técnicas, ativos incluídos/excluídos e escopo exato;
+- avaliação de política que nunca autoriza execução;
+- planejamento de Cyber Range com deny-egress, limites de recursos e execução desativada;
+- pré-validação de atestação de isolamento que permanece não confiável sem verificador integrado;
+- roteamento das operações locais pelo runtime central com grants por operação;
+- testes unitários e de runtime para esses comportamentos.
+
+Ainda não implementado:
+- verificação criptográfica/autoritativa de autorização de clientes;
+- persistência e ledger de aprovações;
+- provisionamento e isolamento real de laboratório;
+- executor de avaliação ofensiva ou simulação adversária;
+- telemetria defensiva e integração operacional com Sentinel;
+- evidências com cadeia de custódia;
+- isolamento multi-tenant;
+- portal de cliente, contratos, GRC e relatórios operacionais;
+- framework de extensões executável.
+
+Nenhum teste ofensivo externo, alteração de produção, deploy, migration remota, serviço pago ou operação destrutiva foi executado.
