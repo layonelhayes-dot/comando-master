@@ -24,6 +24,8 @@ on:
       - "ksi/**"
     paths:
       - "src/**"
+      - "docs/**"
+      - "scripts/ks-p-persistence-smoke-test.sql"
       - "supabase/**"
       - "android-wrapper/**"
       - "ks-c/**"
@@ -184,9 +186,13 @@ jobs:
           create schema auth;
           create table auth.users (id uuid primary key);
           create or replace function auth.uid()
-          returns uuid language sql stable as $$ select null::uuid $$;
+          returns uuid language sql stable as $
+            select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+          $;
           create or replace function auth.jwt()
-          returns jsonb language sql stable as $$ select '{}'::jsonb $$;
+          returns jsonb language sql stable as $
+            select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
+          $;
           create schema extensions;
           create extension if not exists pgcrypto with schema extensions;
           SQL
@@ -197,6 +203,12 @@ jobs:
           psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 \
             -f docs/sql/KS-P-PERSISTENCE-SCHEMA-PROPOSAL.sql \
             -f docs/sql/KS-P-PERSISTENCE-RPCS-PROPOSAL.sql
+      - name: Exercise tenant isolation, owner bootstrap and evidence idempotency
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 \\
+            -f scripts/ks-p-persistence-smoke-test.sql
       - name: Assert critical tables and RPCs exist
         env:
           PGPASSWORD: postgres
