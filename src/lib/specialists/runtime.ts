@@ -102,6 +102,9 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "run-synthetic-scenario": ["security:inspect", "security:authorize"],
     "list-synthetic-scenarios": ["security:inspect"],
     "create-response-plan": ["security:inspect"],
+    "prepare-lab-job": ["security:lab-plan", "security:authorize"],
+    "evaluate-lab-run-transition": ["security:lab-plan"],
+    "recover-expired-lab-lease": ["security:lab-plan"],
   },
 };
 
