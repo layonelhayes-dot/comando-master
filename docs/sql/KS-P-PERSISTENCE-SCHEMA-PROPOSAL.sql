@@ -164,7 +164,28 @@ create table if not exists ksi_private.ks_p_lab_runs (
     references ksi_private.ks_p_authorizations(id, tenant_id, case_id),
   foreign key (tenant_id, requested_by)
     references ksi_private.ks_p_tenant_members(tenant_id, user_id),
-  unique (tenant_id, idempotency_key)
+  unique (tenant_id, idempotency_key),
+  unique (id, tenant_id, case_id)
+);
+
+create table if not exists ksi_private.ks_p_lab_run_events (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  case_id uuid not null,
+  lab_run_id uuid not null,
+  actor_id uuid,
+  actor_kind text not null check (actor_kind in ('user','worker','system')),
+  event_type text not null check (event_type in ('enqueued','claimed','transitioned','cancel_requested','cancelled','quarantined')),
+  from_status text check (from_status is null or from_status in ('queued','leased','running','cancel_requested','cleanup_pending','retry_wait','completed','failed','cancelled','quarantined')),
+  to_status text not null check (to_status in ('queued','leased','running','cancel_requested','cleanup_pending','retry_wait','completed','failed','cancelled','quarantined')),
+  details jsonb not null default '{}'::jsonb check (jsonb_typeof(details)='object'),
+  created_at timestamptz not null default now(),
+  foreign key (lab_run_id,tenant_id,case_id)
+    references ksi_private.ks_p_lab_runs(id,tenant_id,case_id),
+  foreign key (case_id,tenant_id) references ksi_private.ks_p_cases(id,tenant_id),
+  foreign key (tenant_id,actor_id)
+    references ksi_private.ks_p_tenant_members(tenant_id,user_id),
+  check ((actor_kind='user' and actor_id is not null) or (actor_kind in ('worker','system') and actor_id is null))
 );
 
 create table if not exists ksi_private.ks_p_response_approvals (
@@ -230,6 +251,8 @@ create index if not exists ks_p_lab_queue_idx
   where status in ('queued','cleanup_pending','retry_wait');
 create index if not exists ks_p_detection_case_time_idx
   on ksi_private.ks_p_detection_events(case_id, detected_at desc);
+create index if not exists ks_p_lab_run_events_run_time_idx
+  on ksi_private.ks_p_lab_run_events(lab_run_id,created_at);
 
 alter table ksi_private.ks_p_tenants enable row level security;
 alter table ksi_private.ks_p_tenant_members enable row level security;
@@ -238,6 +261,7 @@ alter table ksi_private.ks_p_trusted_signer_keys enable row level security;
 alter table ksi_private.ks_p_authorizations enable row level security;
 alter table ksi_private.ks_p_evidence_events enable row level security;
 alter table ksi_private.ks_p_lab_runs enable row level security;
+alter table ksi_private.ks_p_lab_run_events enable row level security;
 alter table ksi_private.ks_p_response_approvals enable row level security;
 alter table ksi_private.ks_p_detection_events enable row level security;
 
@@ -255,6 +279,8 @@ to service_role;
 -- Evidence and detection ledgers are append-only for ordinary service-role operations.
 revoke all on ksi_private.ks_p_evidence_events from public, anon, authenticated, service_role;
 grant select, insert on ksi_private.ks_p_evidence_events to service_role;
+revoke all on ksi_private.ks_p_lab_run_events from public, anon, authenticated, service_role;
+grant select, insert on ksi_private.ks_p_lab_run_events to service_role;
 revoke all on ksi_private.ks_p_detection_events from public, anon, authenticated, service_role;
 grant select, insert on ksi_private.ks_p_detection_events to service_role;
 
