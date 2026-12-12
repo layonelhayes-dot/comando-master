@@ -217,7 +217,7 @@ jobs:
           do $$
           begin
             if (select count(*) from information_schema.tables
-                where table_schema='ksi_private' and table_type='BASE TABLE') <> 9 then
+                where table_schema='ksi_private' and table_type='BASE TABLE') <> 10 then
               raise exception 'KS-P persistence table count mismatch';
             end if;
             if to_regprocedure('ksi_api.ks_p_create_tenant(text,text)') is null
@@ -231,7 +231,8 @@ jobs:
               or to_regprocedure('ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer)') is null
               or to_regprocedure('ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean)') is null
               or to_regprocedure('ksi_api.ks_p_cancel_lab_run(uuid,uuid)') is null
-              or to_regprocedure('ksi_api.ks_p_recover_expired_lab_leases(integer)') is null then
+              or to_regprocedure('ksi_api.ks_p_recover_expired_lab_leases(integer)') is null
+              or to_regclass('ksi_private.ks_p_lab_run_events') is null then
               raise exception 'KS-P critical RPC missing';
             end if;
             if has_table_privilege('authenticated','ksi_private.ks_p_cases','select')
@@ -241,7 +242,9 @@ jobs:
             if has_table_privilege('service_role','ksi_private.ks_p_evidence_events','update')
               or has_table_privilege('service_role','ksi_private.ks_p_evidence_events','delete')
               or has_table_privilege('service_role','ksi_private.ks_p_detection_events','update')
-              or has_table_privilege('service_role','ksi_private.ks_p_detection_events','delete') then
+              or has_table_privilege('service_role','ksi_private.ks_p_detection_events','delete')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','update')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','delete') then
               raise exception 'append-only ledger is mutable by ordinary service role';
             end if;
           end $$;
