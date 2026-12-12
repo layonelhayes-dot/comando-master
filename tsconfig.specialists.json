@@ -1,16 +1,10 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": [
-      "vite/client",
-      "vitest/globals",
-      "node"
-    ],
+    "types": ["vite/client", "vitest/globals", "node"],
     "noPropertyAccessFromIndexSignature": false
   },
   "include": [
-    "src/lib/specialists/collaboration.ts",
-    "src/test/multi-ai-collaboration.test.ts",
-    "src/test/specialist-multi-ai-entry.test.ts"
+    "supabase/functions/command-center/multi-ai-collaboration.ts"
   ]
 }
