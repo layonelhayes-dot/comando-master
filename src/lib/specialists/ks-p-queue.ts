@@ -16,6 +16,9 @@ export type PhantomLabNetworkPolicy = Readonly<{
   allowedDestinations: readonly [];
 }>;
 export type PhantomLabAuthorizationRecord = PhantomAuthorization & Readonly<{
+  rowId: string;
+  tenantId: string;
+  caseId: string;
   verificationStatus: "pending" | "verified" | "rejected";
   revokedAt: string | null;
 }>;
@@ -124,6 +127,12 @@ export function preparePhantomLabJob(input: {
   if (!authorization || authorization.verificationStatus !== "verified" || authorization.revokedAt !== null) {
     errors.push("A verified, non-revoked authorization is required.");
   } else {
+    if (!UUID.test(authorization.rowId) || !UUID.test(authorization.tenantId) || !UUID.test(authorization.caseId)
+      || request.tenantId !== authorization.tenantId
+      || request.caseId !== authorization.caseId
+      || request.authorizationRowId !== authorization.rowId) {
+      errors.push("The lab request must bind to the exact persisted tenant, case and authorization row.");
+    }
     const validation = validatePhantomAuthorization(authorization, now);
     if (!validation.valid || !validation.active) errors.push("The authorization must be structurally valid and active.");
     if (authorization.targetKind !== "generated-lab") errors.push("Cyber Range jobs may target generated-lab assets only.");
