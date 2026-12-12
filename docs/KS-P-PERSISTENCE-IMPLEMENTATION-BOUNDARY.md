@@ -33,3 +33,6 @@ The SQL proposal now includes narrow RPC bodies and the TypeScript adapter expos
 
 ## Evidence object storage proposal
 A separate private-bucket proposal now defines an immutable object path, server-issued short-lived upload/download URLs, server-side SHA-256 verification, bounded size/type metadata, cross-tenant case binding and audited retention. No Storage bucket or Storage policy has been created. The client receives no service-role credential and has no direct bucket access.
+
+## Authenticated Edge Function adapter
+A `ks-p-api` Edge Function now exposes an allow-listed request surface for tenant, signer-key, case, authorization, evidence and case-bundle operations. It verifies the bearer token with Supabase Auth, then calls the narrow RPC adapter using the same user JWT and publishable/anon key. It does not use a service-role key. The function requires JWT verification at the gateway and caps JSON request bodies at 64 KiB. It remains undeployed and cannot operate until the reviewed SQL migration and `ksi_api` exposure are available.
