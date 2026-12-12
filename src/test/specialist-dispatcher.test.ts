@@ -28,6 +28,26 @@ describe("local specialist dispatcher",()=>{
     await expect(invokeSpecialistLocalOperation("ks-n","validate-resolved-addresses",{addresses:["8.8.8.8"]})).resolves.toMatchObject({ok:true,data:{valid:true,addresses:["8.8.8.8"]}});
     await expect(invokeSpecialistLocalOperation("ks-n","validate-redirect-chain",{urls:["https://api.example.com"]})).resolves.toMatchObject({ok:true,data:{valid:true,urls:["https://api.example.com/"]}});
   });
+
+  it("routes isolated build planning, pinned connector targets and 3D transforms", async () => {
+    await expect(invokeSpecialistLocalOperation("ks-bt", "create-runner-plan", {
+      repository: "owner/project",
+      headSha: "a".repeat(40),
+      paths: ["package.json", "package-lock.json"],
+    })).resolves.toMatchObject({ ok: true, data: { plan: { platform: "node", sandbox: { credentials: "none" } } } });
+
+    await expect(invokeSpecialistLocalOperation("ks-n", "validate-pinned-target", {
+      url: "https://api.example.com",
+      resolvedAddresses: ["8.8.8.8"],
+      connectedAddress: "8.8.8.8",
+    })).resolves.toMatchObject({ ok: true, data: { valid: true, pinnedAddress: "8.8.8.8", redirectsAllowed: false } });
+
+    await expect(invokeSpecialistLocalOperation("ks-3d", "transform-mesh", {
+      mesh: { vertices: [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]], faces: [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[3,7,6],[3,6,2],[0,4,7],[0,7,3],[1,2,6],[1,6,5]] },
+      transform: { translation: [2,0,0] },
+    })).resolves.toMatchObject({ ok: true, data: { vertices: expect.any(Array), faces: expect.any(Array) } });
+  });
+
   it("keeps KS-V operations integrity-only and restore preflight-only",async()=>{
     await expect(invokeSpecialistLocalOperation("ks-v","restore-preflight",{items:[]})).resolves.toMatchObject({ok:true,data:{valid:true,requiresOwnerApproval:true}});
   });

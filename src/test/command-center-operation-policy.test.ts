@@ -38,12 +38,16 @@ describe("STINGER critical operation policy", () => {
     expect(hasCriticalConfirmation("integration-save", true)).toBe(true);
   });
 
-  it("binds an approval digest to the exact project, branch, request and execution context", async () => {
-    const digest = await createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files");
+  it("binds an approval digest to the exact project, branch, request, context and commit SHA", async () => {
+    const headSha = "a".repeat(40);
+    const digest = await createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files", headSha);
     expect(digest).toMatch(/^[0-9a-f]{64}$/);
-    await expect(createOperationRequestDigest("owner/repo", "main", "add a settings page", "selected source files")).resolves.not.toBe(digest);
-    await expect(createOperationRequestDigest("owner/repo", "feature/work", "delete settings", "selected source files")).resolves.not.toBe(digest);
-    await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "different source files")).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "main", "add a settings page", "selected source files", headSha)).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "delete settings", "selected source files", headSha)).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "different source files", headSha)).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files", "b".repeat(40))).resolves.not.toBe(digest);
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files")).rejects.toThrow("SHA completo");
+    await expect(createOperationRequestDigest("owner/repo", "feature/work", "add a settings page", "selected source files", "short")).rejects.toThrow("SHA completo");
   });
 
   it("requires confirmation for every currently registered mutating integration and deployment action", () => {
@@ -84,7 +88,7 @@ describe("STINGER critical operation policy", () => {
     const readOnlyActions = [
       "alerts", "file-process", "github-file", "github-pr-checks",
       "github-repositories", "github-runs", "github-tree", "github-workflows",
-      "integration-list", "integration-test",
+      "integration-list", "integration-test", "intelligence-events",
       "ks-c-generate-spec", "render-services", "task-history", "vercel-projects",
     ];
     for (const action of readOnlyActions) {

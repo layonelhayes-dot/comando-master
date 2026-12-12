@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildSecurityReport, inspectSecurityEvidence, normalizeSecurityFindings, redactSecurityText, scanSecuritySources } from "../lib/specialists/ks-s";
+import { buildSecurityReport, containsSensitiveSecurityPattern, inspectSecurityEvidence, normalizeSecurityFindings, redactSecurityText, scanSecuritySources } from "../lib/specialists/ks-s";
 
 describe("KS-S", () => {
+  it("checks complete bounded file contents for secret patterns without returning secret values", () => {
+    const secret = "github_pat_" + "A".repeat(30);
+    expect(containsSensitiveSecurityPattern("prefix " + secret + " suffix")).toBe(true);
+    expect(containsSensitiveSecurityPattern("ordinary source code without credentials")).toBe(false);
+    expect(containsSensitiveSecurityPattern("x".repeat(50_001))).toBe(true);
+  });
+
   it("redacts multiple common credential formats without storing literal credential samples", () => {
     const secrets = [
       ["ghp_", "12345678901234567890"].join(""),
@@ -13,6 +20,59 @@ describe("KS-S", () => {
     ];
     const output = redactSecurityText(secrets.join(" "));
     for (const secret of secrets) expect(output).not.toContain(secret);
+  });
+
+  it("redacts additional provider tokens, JWTs and private-key markers", () => {
+    const secrets = [
+      "github_pat_" + "A".repeat(30),
+      "npm_" + "B".repeat(36),
+      "pypi-" + "C".repeat(50),
+      "sk_live_" + "D".repeat(24),
+      "rk_test_" + "E".repeat(24),
+      "SG." + "F".repeat(20) + "." + "G".repeat(30),
+      "eyJ" + "H".repeat(20) + "." + "I".repeat(20) + "." + "J".repeat(20),
+      "-----BEGIN PRIVATE KEY-----",
+    ];
+    const output = redactSecurityText(secrets.join("\\n"));
+    for (const secret of secrets) expect(output).not.toContain(secret);
+  });
+
+  it("detects additional token families without returning their literal values", () => {
+    const values = [
+      "github_pat_" + "A".repeat(30),
+      "npm_" + "B".repeat(36),
+      "pypi-" + "C".repeat(50),
+      "sk_live_" + "D".repeat(24),
+      "SG." + "F".repeat(20) + "." + "G".repeat(30),
+      "eyJ" + "H".repeat(20) + "." + "I".repeat(20) + "." + "J".repeat(20),
+    ];
+    const report = scanSecuritySources([{
+      path: "src/secrets.ts",
+      content: values.map((value, index) => `const credential_${index} = "${value}";`).join("\\n")
+        + "\\n-----BEGIN PRIVATE KEY-----",
+    }]);
+    const ids = report.findings.map(item => item.id);
+    expect(ids).toEqual(expect.arrayContaining([
+      expect.stringContaining("github-fine-grained-token"),
+      expect.stringContaining("npm-token"),
+      expect.stringContaining("pypi-token"),
+      expect.stringContaining("stripe-secret-key"),
+      expect.stringContaining("sendgrid-api-key"),
+      expect.stringContaining("jwt-literal"),
+      expect.stringContaining("private-key-header"),
+    ]));
+    for (const value of values) expect(JSON.stringify(report)).not.toContain(value);
+  });
+
+  it("redacts complete PEM private-key blocks, not only their headers", () => {
+    const pem = [
+      "-----BEGIN PRIVATE KEY-----",
+      "synthetic-private-key-material-that-must-not-leak",
+      "-----END PRIVATE KEY-----",
+    ].join("\\n");
+    const redacted = redactSecurityText(pem);
+    expect(redacted).toContain("[REDACTED PRIVATE KEY BLOCK]");
+    expect(redacted).not.toContain("synthetic-private-key-material-that-must-not-leak");
   });
 
   it("normalizes findings without exposing matched secret values", () => {

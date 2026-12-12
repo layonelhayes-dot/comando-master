@@ -10,7 +10,7 @@ const candidate = (overrides: Record<string, unknown> = {}) => ({
 describe("KS-T", () => {
   it("scores documented evidence deterministically and transparently", () => {
     expect(evaluateTechnology(candidate() as never))
-      .toMatchObject({ id: "lib-a", score: 92, monthlyCostCents: 0, confidence: "high", valid: true });
+      .toMatchObject({ id: "lib-a", score: 92, monthlyCostCents: 0, confidence: "medium", screeningDecision: "needs-review", valid: true });
   });
 
   it("reduces confidence when evidence is missing and rejects invalid cost", () => {
@@ -24,7 +24,7 @@ describe("KS-T", () => {
   it("ranks candidates and builds a report without authorizing integration", () => {
     const items = ["a", "b"].map((id) => candidate({ id, name: id, compatibility: 4, licenseClarity: 4, maintenance: 4, security: 4, platformFit: 4, evidence: ["source"] }));
     expect(rankTechnologyCandidates(items as never)[0]!.id).toBe("a");
-    expect(buildTechnologyReport(items as never)).toMatchObject({ requiresOwnerApproval: true, candidateCount: 2, validCandidateCount: 2 });
+    expect(buildTechnologyReport(items as never)).toMatchObject({ requiresOwnerApproval: true, evidenceTrust: "unverified-references-only", candidateCount: 2, validCandidateCount: 2 });
   });
 
   it("fails closed on malformed runtime candidates and scores invalid entries as zero", () => {
@@ -40,8 +40,8 @@ describe("KS-T", () => {
 
   it("returns explainable screening decisions without authorizing integration", () => {
     expect(evaluateTechnology(candidate() as never)).toMatchObject({
-      screeningDecision: "shortlist",
-      decisionReasons: [expect.stringContaining("shortlist")],
+      screeningDecision: "needs-review",
+      decisionReasons: [expect.stringContaining("independently verified")],
     });
     expect(evaluateTechnology(candidate({ security: 1 }) as never)).toMatchObject({
       screeningDecision: "reject",

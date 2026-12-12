@@ -213,3 +213,93 @@ export function exportMeshToAsciiStl(mesh: Mesh): string {
   lines.push("endsolid ksi");
   return lines.join("\n") + "\n";
 }
+
+
+export type MeshVector3 = readonly [number, number, number];
+export type MeshTransform = Readonly<{
+  translation?: MeshVector3;
+  scale?: MeshVector3;
+  rotationRadians?: MeshVector3;
+}>;
+
+function validateVector(value: unknown, label: string, allowZero: boolean): MeshVector3 {
+  if (!Array.isArray(value) || value.length !== 3
+    || !value.every(item => typeof item === "number" && Number.isFinite(item)
+      && Math.abs(item) <= MAX_COORDINATE && (allowZero || item !== 0))) {
+    throw new Error(`${label} must contain three finite, supported coordinates.`);
+  }
+  return value as unknown as MeshVector3;
+}
+
+/** Applies scale, X/Y/Z rotation and translation without mutating the source mesh. */
+export function transformMesh(mesh: Mesh, transform: MeshTransform): Mesh {
+  const errors = validateMesh(mesh);
+  if (errors.length) throw new Error(errors.join(" "));
+  const translation = transform.translation === undefined ? [0, 0, 0] as const : validateVector(transform.translation, "Translation", true);
+  const scale = transform.scale === undefined ? [1, 1, 1] as const : validateVector(transform.scale, "Scale", false);
+  const rotation = transform.rotationRadians === undefined ? [0, 0, 0] as const : validateVector(transform.rotationRadians, "Rotation", true);
+  if (scale.some(value => Math.abs(value) > 1_000)) throw new Error("Scale magnitude must not exceed 1000.");
+
+  const [sx, sy, sz] = scale;
+  const [rx, ry, rz] = rotation;
+  const cosX = Math.cos(rx), sinX = Math.sin(rx);
+  const cosY = Math.cos(ry), sinY = Math.sin(ry);
+  const cosZ = Math.cos(rz), sinZ = Math.sin(rz);
+  const vertices = mesh.vertices.map(([x0, y0, z0]) => {
+    const x1 = x0 * sx, y1 = y0 * sy, z1 = z0 * sz;
+    const x2 = x1, y2 = y1 * cosX - z1 * sinX, z2 = y1 * sinX + z1 * cosX;
+    const x3 = x2 * cosY + z2 * sinY, y3 = y2, z3 = -x2 * sinY + z2 * cosY;
+    const x4 = x3 * cosZ - y3 * sinZ, y4 = x3 * sinZ + y3 * cosZ;
+    return [x4 + translation[0], y4 + translation[1], z3 + translation[2]] as const;
+  });
+  if (vertices.some(vertex => vertex.some(value => !Number.isFinite(value) || Math.abs(value) > MAX_COORDINATE))) {
+    throw new Error("Transformed mesh exceeds supported coordinate bounds.");
+  }
+  const mirrored = sx * sy * sz < 0;
+  const faces = mesh.faces.map(face => mirrored ? [face[0], face[2], face[1]] as const : [...face] as const);
+  const result = { vertices, faces };
+  assertMesh(result);
+  return result;
+}
+
+/** Merges validated meshes while preserving triangle indices and output bounds. */
+export function mergeMeshes(meshes: readonly Mesh[]): Mesh {
+  if (!Array.isArray(meshes) || meshes.length < 1 || meshes.length > 100) {
+    throw new Error("Mesh merge requires between 1 and 100 meshes.");
+  }
+  const vertices: [number, number, number][] = [];
+  const faces: [number, number, number][] = [];
+  for (const mesh of meshes) {
+    const errors = validateMesh(mesh);
+    if (errors.length) throw new Error(errors.join(" "));
+    if (vertices.length + mesh.vertices.length > MAX_VERTICES || faces.length + mesh.faces.length > MAX_FACES) {
+      throw new Error("Merged mesh exceeds supported vertex or face limits.");
+    }
+    const offset = vertices.length;
+    for (const vertex of mesh.vertices) vertices.push([...vertex] as [number, number, number]);
+    for (const face of mesh.faces) faces.push([face[0] + offset, face[1] + offset, face[2] + offset]);
+  }
+  const result = { vertices, faces };
+  assertMesh(result);
+  return result;
+}
+
+export function calculateMeshBounds(mesh: Mesh) {
+  const errors = validateMesh(mesh);
+  if (errors.length) throw new Error(errors.join(" "));
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const vertex of mesh.vertices) {
+    for (let axis = 0; axis < 3; axis++) {
+      min[axis] = Math.min(min[axis]!, vertex[axis]!);
+      max[axis] = Math.max(max[axis]!, vertex[axis]!);
+    }
+  }
+  return {
+    min: min as [number, number, number],
+    max: max as [number, number, number],
+    size: max.map((value, axis) => value - min[axis]!),
+    vertexCount: mesh.vertices.length,
+    faceCount: mesh.faces.length,
+  };
+}

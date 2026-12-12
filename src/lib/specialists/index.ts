@@ -1,6 +1,7 @@
 import { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 import type { SpecialistId } from "./contracts";
 import * as KSBt from "./ks-bt";
+import { createIsolatedRunnerPlan, evaluateDeliveryGate, validateIsolatedRunnerResult } from "./ks-bt-runner";
 import * as KST from "./ks-t";
 import * as KS3D from "./ks-3d";
 import * as KSS from "./ks-s";
@@ -12,6 +13,8 @@ export { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 export { validateSpecialistDescriptor } from "./contracts";
 export type { SpecialistDescriptor, SpecialistId, SpecialistPermission, SpecialistResult } from "./contracts";
 export * from "./ks-bt";
+export * from "./ks-bt-runner";
+export * from "./ks-bt-jobs";
 export * from "./ks-t";
 export * from "./ks-3d";
 export * from "./ks-s";
@@ -24,13 +27,13 @@ export * from "./ks-f";
 export function listStingerSpecialists(){return SPECIALIST_CATALOG;}
 export function getStingerSpecialist(id:SpecialistId){return getSpecialist(id);}
 type LocalOperationResult = Readonly<{ok:true;data:unknown}|{ok:false;error:string}>;
-const MAX_SPECIALIST_INPUT_BYTES = 10 * 1024 * 1024;
+const MAX_SPECIALIST_INPUT_BYTES = 16 * 1024 * 1024;
 const MAX_SPECIALIST_ARRAY_ITEMS = 1_000;
 function inputRecord(input:unknown):Record<string,unknown>{
   if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("Specialist input must be an object.");
   let serialized:string;
   try { serialized = JSON.stringify(input); } catch { throw new Error("Specialist input must be serializable JSON."); }
-  if(new TextEncoder().encode(serialized).byteLength > MAX_SPECIALIST_INPUT_BYTES) throw new Error("Specialist input exceeds the 10 MiB safety limit.");
+  if(new TextEncoder().encode(serialized).byteLength > MAX_SPECIALIST_INPUT_BYTES) throw new Error("Specialist input exceeds the 16 MiB safety limit.");
   return input as Record<string,unknown>;
 }
 function requiredArray<T>(value:unknown,label:string):T[]{
@@ -47,7 +50,10 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
     const data=inputRecord(input); let result:unknown;
     switch(id){
       case "ks-bt":
-        if(operation==="create-test-plan")result=KSBt.createTestPlan(String(data.name??""),requiredArray<KSBt.TestCase>(data.cases,"cases"));
+        if(operation==="create-runner-plan")result=createIsolatedRunnerPlan({repository:data.repository,headSha:data.headSha,paths:requiredArray<string>(data.paths,"paths")});
+        else if(operation==="validate-runner-result")result=validateIsolatedRunnerResult(data.result,{repository:String(data.repository??""),headSha:String(data.headSha??"")});
+        else if(operation==="evaluate-delivery-gate")result=evaluateDeliveryGate(data);
+        else if(operation==="create-test-plan")result=KSBt.createTestPlan(String(data.name??""),requiredArray<KSBt.TestCase>(data.cases,"cases"));
         else if(operation==="summarize-results")result=KSBt.summarizeTestResults(requiredArray<KSBt.TestResult>(data.results,"results"));
         else if(operation==="group-failures")result=KSBt.groupRegressionFailures(requiredArray<KSBt.TestResult>(data.results,"results"));
         else if(operation==="evaluate-plan")result=KSBt.evaluateTestPlan(data.plan as KSBt.TestPlan,requiredArray<KSBt.TestResult>(data.results,"results"));
@@ -63,6 +69,9 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="create-cylinder")result=KS3D.createCylinderMesh(Number(data.radius),Number(data.height),data.segments===undefined?32:Number(data.segments));
         else if(operation==="create-cone")result=KS3D.createConeMesh(Number(data.radius),Number(data.height),data.segments===undefined?32:Number(data.segments));
         else if(operation==="validate-mesh")result=KS3D.validateMesh(data.mesh as KS3D.Mesh);
+        else if(operation==="transform-mesh")result=KS3D.transformMesh(data.mesh as KS3D.Mesh,data.transform as KS3D.MeshTransform);
+        else if(operation==="merge-meshes")result=KS3D.mergeMeshes(requiredArray<KS3D.Mesh>(data.meshes,"meshes"));
+        else if(operation==="mesh-bounds")result=KS3D.calculateMeshBounds(data.mesh as KS3D.Mesh);
         else if(operation==="export-obj")result=KS3D.exportMeshToObj(data.mesh as KS3D.Mesh);
         else if(operation==="export-stl")result=KS3D.exportMeshToAsciiStl(data.mesh as KS3D.Mesh);
         else throw new Error("Unsupported KS-3D operation."); break;
@@ -73,9 +82,12 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="report")result=KSS.buildSecurityReport(KSS.inspectSecurityEvidence(requiredArray<KSS.SecurityEvidence>(data.evidence,"evidence")),requiredArray<KSS.SecurityFinding>(data.findings??[],"findings"));
         else throw new Error("Unsupported KS-S operation."); break;
       case "ks-v":
-        if(operation==="create-manifest")result=await KSV.createIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"));
+        if(operation==="encrypt-backup")result=await KSV.encryptVaultBackup(requiredArray<KSV.VaultFile>(data.files,"files"),String(data.passphrase??""));
+        else if(operation==="decrypt-backup")result=await KSV.decryptVaultBackup(data.backup as KSV.EncryptedVaultBackup,String(data.passphrase??""));
+        else if(operation==="create-manifest")result=await KSV.createIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"));
         else if(operation==="verify-manifest")result=await KSV.verifyIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"),data.manifest as KSV.IntegrityManifest);
         else if(operation==="restore-preflight")result=KSV.validateRestorePlan(requiredArray<{sourcePath:string;targetPath:string;expectedHash:string;actualHash:string}>(data.items,"items"));
+        else if(operation==="signed-restore-preflight")result=await KSV.verifySignedRestorePreflight(requiredArray<KSV.VaultFile>(data.files,"files"),data.signedManifest as KSV.SignedIntegrityManifest,data.trustedPublicKey as JsonWebKey,requiredArray<{sourcePath:string;targetPath:string;expectedHash:string;actualHash:string}>(data.items,"items"));
         else throw new Error("Unsupported KS-V operation."); break;
       case "ks-i":
         if(operation==="aggregate")result=KSI.aggregateOperationalMetrics(requiredArray<KSI.OperationalEvent>(data.events,"events"));
@@ -89,6 +101,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="can-invoke")result=KSN.canInvokeIntegration(data.integration as Parameters<typeof KSN.canInvokeIntegration>[0],data.context as Parameters<typeof KSN.canInvokeIntegration>[1]);
         else if(operation==="validate-resolved-addresses")result=KSN.validateResolvedIntegrationAddresses(data.addresses);
         else if(operation==="validate-redirect-chain")result=KSN.validateIntegrationRedirectChain(data.urls);
+        else if(operation==="validate-pinned-target")result=KSN.validatePinnedIntegrationTarget({url:data.url,resolvedAddresses:data.resolvedAddresses,connectedAddress:data.connectedAddress});
         else throw new Error("Unsupported KS-N operation."); break;
       case "ks-ts":
         if(operation==="create-entry")result=KSTs.createTreasuryEntry(data.entry as KSTs.TreasuryEntry);
@@ -99,3 +112,6 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
     return {ok:true,data:result};
   }catch(error){return {ok:false,error:error instanceof Error?error.message:"Specialist operation failed."};}
 }
+
+export { invokeSpecialistThroughRuntime } from "./runtime";
+export type { SpecialistRuntimeEvent, SpecialistRuntimeRequest, SpecialistRuntimeResult } from "./runtime";

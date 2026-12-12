@@ -77,24 +77,34 @@ export function summarizeTreasury(entries: readonly TreasuryEntry[]) {
     normalized.push(result.entry);
   });
 
-  const currencies = [...new Set(normalized.map((entry) => entry.currency))];
+  const currencies = [...new Set(normalized.map((entry) => entry.currency))].sort();
   const mixedCurrencies = currencies.length > 1;
   if (mixedCurrencies) errors.push("Mixed currencies cannot be totalled without an explicit exchange rate.");
-  const currency = mixedCurrencies ? "MIXED" : currencies[0] ?? "BRL";
-  let revenueCents = 0, expenseCents = 0;
-  if (!mixedCurrencies) {
-    for (const entry of normalized) {
-      const next = entry.kind === "revenue" ? revenueCents + entry.amountCents : expenseCents + entry.amountCents;
-      if (!Number.isSafeInteger(next)) {
-        errors.push(`Aggregate amount exceeds safe integer range for entry ${entry.id}.`);
-        continue;
-      }
-      if (entry.kind === "revenue") revenueCents = next;
-      else expenseCents = next;
+
+  const totals = new Map(currencies.map(currency => [currency, { currency, revenueCents: 0, expenseCents: 0 }]));
+  for (const entry of normalized) {
+    const total = totals.get(entry.currency);
+    if (!total) continue;
+    const next = entry.kind === "revenue" ? total.revenueCents + entry.amountCents : total.expenseCents + entry.amountCents;
+    if (!Number.isSafeInteger(next)) {
+      errors.push(`Aggregate amount exceeds safe integer range for ${entry.currency} entry ${entry.id}.`);
+      continue;
     }
+    if (entry.kind === "revenue") total.revenueCents = next;
+    else total.expenseCents = next;
   }
+
+  const byCurrency = [...totals.values()].map(total => ({
+    ...total,
+    balanceCents: total.revenueCents - total.expenseCents,
+  }));
+  const currency = mixedCurrencies ? "MIXED" : currencies[0] ?? "BRL";
+  const primary = byCurrency[0];
+  const revenueCents = mixedCurrencies ? 0 : primary?.revenueCents ?? 0;
+  const expenseCents = mixedCurrencies ? 0 : primary?.expenseCents ?? 0;
   return {
     currency, revenueCents, expenseCents, balanceCents: revenueCents - expenseCents,
+    byCurrency,
     entryCount: normalized.length, errors,
   };
 }

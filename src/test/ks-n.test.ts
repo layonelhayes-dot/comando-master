@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateRetryDelay, canInvokeIntegration, validateIntegrationEndpoint, validateIntegrationRedirectChain, validateResolvedIntegrationAddresses } from "../lib/specialists/ks-n";
+import { calculateRetryDelay, canInvokeIntegration, validateIntegrationEndpoint, validateIntegrationRedirectChain, validatePinnedIntegrationTarget, validateResolvedIntegrationAddresses } from "../lib/specialists/ks-n";
 
 describe("KS-N", () => {
   it("accepts secure public endpoints and rejects unsafe URL schemes and credentials", () => {
@@ -94,6 +94,52 @@ describe("KS-N", () => {
       "https://api.example.com", "https://api.example.com",
     ]).valid).toBe(false);
     expect(validateIntegrationRedirectChain(Array.from({ length: 7 }, (_, i) => `https://host${i}.example.com`).concat()).valid).toBe(false);
+  });
+
+  it("pins the socket to a previously validated public DNS answer", () => {
+    expect(validatePinnedIntegrationTarget({
+      url: "https://api.example.com/v1",
+      resolvedAddresses: ["8.8.8.8", "1.1.1.1"],
+      connectedAddress: "1.1.1.1",
+    })).toMatchObject({
+      valid: true,
+      hostname: "api.example.com",
+      pinnedAddress: "1.1.1.1",
+      tlsServerName: "api.example.com",
+      redirectsAllowed: false,
+      requiresPinnedTransport: true,
+    });
+  });
+
+  it("canonicalizes equivalent IPv6 answers and binds IP-literal endpoints to their exact address", () => {
+    expect(validateResolvedIntegrationAddresses([
+      "2606:4700:4700::1111",
+      "2606:4700:4700:0:0:0:0:1111",
+    ])).toMatchObject({ valid: true, addresses: ["2606:4700:4700:0:0:0:0:1111"] });
+    expect(validatePinnedIntegrationTarget({
+      url: "https://8.8.8.8",
+      resolvedAddresses: ["1.1.1.1"],
+      connectedAddress: "1.1.1.1",
+    }).valid).toBe(false);
+    expect(validatePinnedIntegrationTarget({
+      url: "https://[2606:4700:4700::1111]",
+      resolvedAddresses: ["2606:4700:4700:0:0:0:0:1111"],
+      connectedAddress: "2606:4700:4700::1111",
+    }).valid).toBe(true);
+  });
+
+  it("rejects socket address mismatch, private DNS answers and malformed input", () => {
+    expect(validatePinnedIntegrationTarget({
+      url: "https://api.example.com",
+      resolvedAddresses: ["8.8.8.8"],
+      connectedAddress: "1.1.1.1",
+    }).valid).toBe(false);
+    expect(validatePinnedIntegrationTarget({
+      url: "https://api.example.com",
+      resolvedAddresses: ["8.8.8.8", "127.0.0.1"],
+      connectedAddress: "8.8.8.8",
+    }).valid).toBe(false);
+    expect(validatePinnedIntegrationTarget(null as never).valid).toBe(false);
   });
 
 });

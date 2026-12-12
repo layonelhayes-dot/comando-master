@@ -58,6 +58,11 @@ function parseIpv6(host: string): number[] | null {
   return [...leftValues, ...Array.from({ length: zeros }, () => 0), ...rightValues];
 }
 
+function normalizeIpv6(host: string): string | null {
+  const groups = parseIpv6(host);
+  return groups ? groups.map(group => group.toString(16)).join(":") : null;
+}
+
 function isBlockedIpv6(host: string): boolean {
   const groups = parseIpv6(host);
   if (!groups) return true;
@@ -136,7 +141,9 @@ export function validateResolvedIntegrationAddresses(input: unknown) {
       if (!groups || isBlockedIpv6(raw)) {
         return { valid: false, addresses: [], reason: "DNS returned a private, reserved, malformed or non-global IPv6 address." };
       }
-      normalized.push(raw.toLowerCase());
+      const canonical = normalizeIpv6(raw);
+      if (!canonical) return { valid: false, addresses: [], reason: "DNS returned a malformed IPv6 address." };
+      normalized.push(canonical);
       continue;
     }
     const parts = raw.split(".");
@@ -167,4 +174,53 @@ export function validateIntegrationRedirectChain(input: unknown) {
     urls.push(checked.normalized);
   }
   return { valid: true, urls, reason: null };
+}
+
+
+/**
+ * Builds a pinned connection target after DNS resolution.
+ * The transport adapter must connect to pinnedAddress directly, preserve tlsServerName,
+ * and disable automatic redirects; a normal fetch(url) does not enforce this contract.
+ */
+export function validatePinnedIntegrationTarget(input: {
+  url: unknown;
+  resolvedAddresses: unknown;
+  connectedAddress: unknown;
+}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { valid: false, reason: "Endpoint and connected address are required." };
+  }
+  if (typeof input.url !== "string" || typeof input.connectedAddress !== "string") {
+    return { valid: false, reason: "Endpoint and connected address are required." };
+  }
+  const endpoint = validateIntegrationEndpoint(input.url);
+  if (!endpoint.valid || !endpoint.normalized) return { valid: false, reason: endpoint.reason };
+  const resolved = validateResolvedIntegrationAddresses(input.resolvedAddresses);
+  if (!resolved.valid) return { valid: false, reason: resolved.reason };
+  const connected = validateResolvedIntegrationAddresses([input.connectedAddress]);
+  if (!connected.valid || !connected.addresses[0]) {
+    return { valid: false, reason: connected.reason ?? "Connected address is invalid." };
+  }
+  if (!resolved.addresses.includes(connected.addresses[0])) {
+    return { valid: false, reason: "The socket connected to an address outside the validated DNS answer set." };
+  }
+  const hostname = new URL(endpoint.normalized).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const literalAddress = hostname.includes(":")
+    ? normalizeIpv6(hostname)
+    : /^\d+(?:\.\d+){3}$/.test(hostname)
+      ? hostname.split(".").map(Number).join(".")
+      : null;
+  if (literalAddress && (!resolved.addresses.includes(literalAddress) || connected.addresses[0] !== literalAddress)) {
+    return { valid: false, reason: "An IP-literal endpoint must connect to that exact validated address." };
+  }
+  return {
+    valid: true,
+    url: endpoint.normalized,
+    hostname,
+    pinnedAddress: connected.addresses[0],
+    tlsServerName: hostname,
+    redirectsAllowed: false as const,
+    requiresPinnedTransport: true as const,
+    reason: null,
+  };
 }

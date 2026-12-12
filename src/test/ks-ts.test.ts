@@ -25,6 +25,26 @@ describe("KS-Ts", () => {
     ])).toMatchObject({ currency: "MIXED", revenueCents: 0, expenseCents: 0, balanceCents: 0 });
   });
 
+
+  it("preserves independent totals per currency without converting or mixing them", () => {
+    const summary = summarizeTreasury([
+      { id: "brl-in", kind: "revenue", amountCents: 1500, currency: "BRL", occurredAt: "2026-12-01" },
+      { id: "brl-out", kind: "expense", amountCents: 400, currency: "BRL", occurredAt: "2026-12-02" },
+      { id: "usd-in", kind: "revenue", amountCents: 250, currency: "USD", occurredAt: "2026-12-01" },
+      { id: "usd-out", kind: "expense", amountCents: 50, currency: "USD", occurredAt: "2026-12-02" },
+    ]);
+    expect(summary).toMatchObject({
+      currency: "MIXED",
+      revenueCents: 0,
+      expenseCents: 0,
+      balanceCents: 0,
+      byCurrency: [
+        { currency: "BRL", revenueCents: 1500, expenseCents: 400, balanceCents: 1100 },
+        { currency: "USD", revenueCents: 250, expenseCents: 50, balanceCents: 200 },
+      ],
+    });
+  });
+
   it("rejects malformed and duplicate entries and bounds batches", () => {
     expect(summarizeTreasury([null as never]).entryCount).toBe(0);
     const duplicate = { id: "same", kind: "revenue" as const, amountCents: 10, currency: "BRL", occurredAt: "2026-12-01" };

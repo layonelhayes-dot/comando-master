@@ -3,6 +3,7 @@ import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { getCommandCenterFailure } from "@/lib/stinger-response-guard";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 import { requiresProviderCostConsent } from "@/lib/stinger-cost-consent";
+import { invokeSpecialistThroughRuntime } from "@/lib/specialists/runtime";
 
 type Project = string;
 
@@ -60,13 +61,40 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
       }
       throw new Error(redactSensitiveValues(detail || error.message || "Não foi possível acessar a Edge Function do Supabase."));
     }
-    const responseFailure = getCommandCenterFailure(data);
+    let responseData: unknown = data;
+    if (action === "execute" && data && typeof data === "object" && (data as { queued?: unknown }).queued === true) {
+      const taskId = (data as { taskId?: unknown }).taskId;
+      if (typeof taskId !== "string" || !/^[0-9a-f-]{36}$/i.test(taskId)) throw new Error("O servidor enfileirou a execução sem retornar um identificador válido de tarefa.");
+      const deadline = Date.now() + 15 * 60_000;
+      let taskFinished = false;
+      while (Date.now() < deadline && !taskFinished) {
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        const statusResult = await supabase.functions.invoke("command-center", { body: { action: "task-status", taskId } });
+        if (statusResult.error) throw new Error(redactSensitiveValues(getCommandCenterFailure(statusResult.data) || statusResult.error.message || "Não foi possível consultar o worker STINGER."));
+        const statusFailure = getCommandCenterFailure(statusResult.data);
+        if (statusFailure) throw new Error(redactSensitiveValues(statusFailure));
+        const task = statusResult.data && typeof statusResult.data === "object" ? (statusResult.data as { task?: Record<string, unknown> }).task : null;
+        if (!task || typeof task.state !== "string") throw new Error("O worker STINGER retornou um estado de tarefa inválido.");
+        if (task.state === "failed" || task.state === "cancelled") {
+          const evidence = task.evidence && typeof task.evidence === "object" ? task.evidence as Record<string, unknown> : {};
+          throw new Error(evidence.reviewRequired === true ? "A tarefa STINGER falhou e foi marcada para revisão. Não repita a execução sem conferir possíveis efeitos externos." : "A tarefa STINGER terminou sem sucesso. Consulte o histórico para ver os detalhes.");
+        }
+        if (task.state === "completed") {
+          const evidence = task.evidence && typeof task.evidence === "object" ? task.evidence as Record<string, unknown> : {};
+          if (typeof evidence.commitSha !== "string" || typeof evidence.pullRequestUrl !== "string" || typeof evidence.pullRequestNumber !== "number" || !Array.isArray(evidence.changedFiles)) throw new Error("A tarefa foi finalizada, mas as evidências de resultado estão incompletas. Consulte o histórico.");
+          responseData = { success: true, summary: typeof evidence.summary === "string" ? evidence.summary : "Proposta criada pelo STINGER.", analysis: typeof evidence.analysis === "string" ? evidence.analysis : "", changedFiles: evidence.changedFiles.filter((item): item is string => typeof item === "string"), commitSha: evidence.commitSha, pullRequestUrl: evidence.pullRequestUrl, pullRequestNumber: evidence.pullRequestNumber, note: typeof evidence.note === "string" ? evidence.note : "Pull Request criada pelo worker STINGER.", taskId };
+          taskFinished = true;
+        }
+      }
+      if (!taskFinished) throw new Error("A tarefa STINGER continua em processamento. ID: " + taskId + ". Consulte o histórico; não envie uma segunda execução.");
+    }
+    const responseFailure = getCommandCenterFailure(responseData);
     if (responseFailure) throw new Error(redactSensitiveValues(responseFailure));
     operation = transitionStingerOperation(operation, "validating", new Date().toISOString());
     publishStingerOperation(operation);
     operation = transitionStingerOperation(operation, "completed", new Date().toISOString());
     publishStingerOperation(operation);
-    return data as T;
+    return responseData as T;
   } catch (error) {
     const safeMessage = error instanceof Error ? redactSensitiveValues(error.message).slice(0, 500) : "Falha desconhecida na operação.";
     if (!["completed", "failed", "cancelled"].includes(operation.stage)) {
@@ -78,7 +106,8 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
 }
 
 export type GitHubRepository = { name:string; fullName:string; private:boolean; description:string; defaultBranch:string; updatedAt:string; url:string };
-export type GitHubFile = { path:string; sha:string; type:string };
+export type GitHubFile = { path:string; sha:string; type:string; size?:number };
+export type GitHubFileContent = { path:string; content:string; truncated:boolean; sha:string };
 
 export async function createGitHubRepository(input: {
   name: string;
@@ -97,8 +126,13 @@ export async function listGitHubRepositories(): Promise<{repositories:GitHubRepo
 export async function listGitHubTree(project:string, branch?:string): Promise<{repository:string;branch:string;headSha:string;files:GitHubFile[]}> {
   return invokeCommandCenter({action:"github-tree",project,...(branch ? {branch} : {})});
 }
-export async function readGitHubFile(project:string,path:string,branch?:string): Promise<{path:string;content:string;truncated:boolean;sha:string}> {
+export async function readGitHubFile(project:string,path:string,branch?:string): Promise<GitHubFileContent> {
   return invokeCommandCenter({action:"github-file",project,path,...(branch ? {branch} : {})});
+}
+export async function readGitHubFiles(project:string,paths:string[],branch:string,headSha:string): Promise<{
+  repository:string;branch:string;headSha:string;files:GitHubFileContent[];
+}> {
+  return invokeCommandCenter({action:"github-files",project,paths,branch,headSha});
 }
 export async function listGitHubWorkflows(project:string): Promise<{workflows:Array<{id:number;name:string;path:string;state:string;html_url:string}>}> {
   return invokeCommandCenter({action:"github-workflows",project});
@@ -184,7 +218,7 @@ export async function requestStingerOperationApproval(input: {
   context?: string;
   branch?: string;
   confirmedCritical: true;
-}): Promise<{ approvalId: string; expiresAt: string }> {
+}): Promise<{ approvalId: string; expiresAt: string; headSha: string; branch: string }> {
   return invokeCommandCenter({ action: "operation-approval-issue", ...input });
 }
 
@@ -211,6 +245,8 @@ export type StingerTaskHistoryItem = {
   max_attempts: number;
   created_at: string;
   updated_at: string;
+  lease_until: string | null;
+  leaseExpired: boolean;
   checkpoint: unknown;
   evidence: unknown;
 };
@@ -229,4 +265,24 @@ export async function listDailyAuditAlerts(project: string): Promise<{alerts: Ar
   state: "open" | "closed";
 }>}> {
   return invokeCommandCenter({ action: "alerts", project });
+}
+
+
+export async function listKsiOperationalEvents(limit = 500): Promise<{ events: Array<{
+  id: string; component: string; operation: string; durationMs: number; success: boolean; occurredAt: string;
+}> }> {
+  return invokeCommandCenter({ action: "intelligence-events", limit });
+}
+
+
+/** Loads persisted, redacted operational events and analyzes them through KS-I locally. */
+export async function buildKsiIntelligenceReport(limit = 500) {
+  const { events } = await listKsiOperationalEvents(limit);
+  return invokeSpecialistThroughRuntime({
+    requestId: crypto.randomUUID(),
+    component: "ks-i",
+    operation: "report",
+    input: { events },
+    grantedPermissions: ["project:read"],
+  });
 }
