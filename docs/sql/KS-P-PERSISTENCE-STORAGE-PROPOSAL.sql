@@ -33,7 +33,26 @@ create table if not exists ksi_private.ks_p_evidence_objects (
   created_by uuid not null references auth.users(id),
   created_at timestamptz not null default now(),
   foreign key (case_id, tenant_id) references ksi_private.ks_p_cases(id, tenant_id),
-  check (object_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}$')
+  check (object_path ~ '^[0-9a-f-]{8}-[0-9a-f-]{4}-[1-8][0-9a-f-]{3}-[89ab][0-9a-f-]{3}-[0-9a-f-]{12}/[0-9a-f-]{8}-[0-9a-f-]{4}-[1-8][0-9a-f-]{3}-[89ab][0-9a-f-]{3}-[0-9a-f-]{12}/[0-9a-f-]{8}-[0-9a-f-]{4}-[1-8][0-9a-f-]{3}-[89ab][0-9a-f-]{3}-[0-9a-f-]{12}\\.(pdf|png|jpg|webp|txt|json)
+);
+
+create index if not exists ks_p_evidence_objects_case_time_idx
+  on ksi_private.ks_p_evidence_objects(tenant_id, case_id, created_at desc);
+
+alter table ksi_private.ks_p_evidence_objects enable row level security;
+revoke all on ksi_private.ks_p_evidence_objects from public, anon, authenticated;
+revoke update, delete on ksi_private.ks_p_evidence_objects from service_role;
+grant select, insert on ksi_private.ks_p_evidence_objects to service_role;
+
+-- Do not create broad storage.objects policies for authenticated or anon.
+-- The bucket remains private. A trusted server function uses the service role
+-- only after checking the caller's JWT, auth.uid(), tenant membership and case.
+-- Service-role credentials must never be shipped to web, Android or iOS clients.
+--
+-- Before staging: test path traversal rejection, cross-tenant upload/download,
+-- signed URL expiry, overwrite prevention, MIME spoofing, size enforcement,
+-- hash verification, orphan cleanup, retention and audit logging.
+)
 );
 
 create index if not exists ks_p_evidence_objects_case_time_idx
