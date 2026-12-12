@@ -179,7 +179,7 @@ export async function runFixedTeamCollaboration(
   const peerContext = successfulProviders.map(provider =>
     "CONTRIBUIÇÃO " + provider.toUpperCase() + ":\n" + contributions[provider]
   ).join("\n\n");
-  const reviewResults = await Promise.all(successfulProviders.map(provider => {
+  const reviewResults = successfulProviders.length > 1 ? await Promise.all(successfulProviders.map(provider => {
     const peerContextForProvider = successfulProviders
       .filter(peer => peer !== provider)
       .map(peer => "CONTRIBUIÇÃO " + peer.toUpperCase() + ":\n" + contributions[peer])
@@ -195,7 +195,7 @@ export async function runFixedTeamCollaboration(
       "\nEntregue sua revisão e sua conclusão atualizada.",
     ].join("\n");
     return invokeMeasured(provider, "peer-review", reviewPrompt);
-  }));
+  })) : [];
   reviewResults.forEach((result, index) => {
     const provider = successfulProviders[index]!;
     if (result.ok) {
@@ -219,7 +219,7 @@ export async function runFixedTeamCollaboration(
   return Object.freeze({
     taskId: request.taskId,
     team,
-    complete: team.every(provider => Boolean(contributions[provider]) && Boolean(reviews[provider])),
+    complete: team.every(provider => Boolean(contributions[provider])) && (team.length === 1 || team.every(provider => Boolean(reviews[provider]))),
     attempts: Object.freeze(attempts),
     contributions: Object.freeze(contributions),
     reviews: Object.freeze(reviews),
