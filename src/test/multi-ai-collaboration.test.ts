@@ -71,6 +71,21 @@ describe("Multi-IA fixed collaboration teams", () => {
     ]));
   });
 
+  it("gives each fixed provider a distinct perspective without changing the roster", async () => {
+    const systems: Record<string, string> = {};
+    const result = await runFixedTeamCollaboration(
+      { taskId: "task-lenses-0001", prompt: "Review a technical design.", mode: "planejar" },
+      async ({ provider, system }) => {
+        systems[provider] = system;
+        return provider + " response";
+      },
+    );
+    expect(result.complete).toBe(true);
+    expect(systems.chatgpt).toContain("planejamento e resolução de problemas");
+    expect(systems.gemini).toContain("análise ampla, pesquisa");
+    expect(systems.claude).toContain("revisão crítica, arquitetura");
+  });
+
   it("does not waste a self-review call for a single-provider mode", async () => {
     const invoke = vi.fn(async () => "Gemini response.");
     const result = await runFixedTeamCollaboration(
