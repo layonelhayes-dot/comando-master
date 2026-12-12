@@ -14,6 +14,7 @@ export { validateSpecialistDescriptor } from "./contracts";
 export type { SpecialistDescriptor, SpecialistId, SpecialistPermission, SpecialistResult } from "./contracts";
 export * from "./ks-bt";
 export * from "./ks-bt-runner";
+export * from "./ks-bt-jobs";
 export * from "./ks-t";
 export * from "./ks-3d";
 export * from "./ks-s";
