@@ -18,7 +18,7 @@ create table if not exists public.ksi_multi_ai_collaboration_events (
   total_tokens bigint check (total_tokens is null or total_tokens >= 0),
   estimated_cost_usd_micros bigint check (estimated_cost_usd_micros is null or estimated_cost_usd_micros >= 0),
   cost_status text not null default 'unavailable' check (cost_status in ('estimated','unconfigured','unavailable')),
-  error_code text check (error_code is null or error_code in ('provider_timeout','provider_unavailable','empty_response')),
+  error_code text check (error_code is null or error_code in ('provider_timeout','provider_unavailable','provider_not_configured','provider_model_not_configured','provider_rate_limited','provider_auth_failed','empty_response')),
   occurred_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
   unique (user_id,task_id,provider,phase),
