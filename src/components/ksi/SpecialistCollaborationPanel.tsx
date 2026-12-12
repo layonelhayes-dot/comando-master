@@ -48,6 +48,8 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
   const [runtimeInput, setRuntimeInput] = useState("{}");
   const [grantedPermissions, setGrantedPermissions] = useState<SpecialistPermission[]>([]);
   const [runtimeBusy, setRuntimeBusy] = useState(false);
+  const [synthesisBusy, setSynthesisBusy] = useState(false);
+  const [stingerSynthesis, setStingerSynthesis] = useState<MultiAiResult | null>(null);
   const runtimeComponent = RUNTIME_COMPONENTS[component];
   const runtimeOperations = useMemo(
     () => runtimeComponent ? listSpecialistRuntimeOperations(runtimeComponent) : [],
@@ -131,6 +133,29 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
       setError(reason instanceof Error ? redactSensitiveValues(reason.message) : "A operação local ou a colaboração Multi-IA falhou.");
     } finally {
       setRuntimeBusy(false);
+    }
+  }
+
+  async function runStingerSynthesis() {
+    if (!result) return;
+    if (!result.complete) {
+      setError("A consolidação final exige uma colaboração completa; resolva primeiro as falhas de participação.");
+      return;
+    }
+    setSynthesisBusy(true);
+    setError("");
+    setStingerSynthesis(null);
+    try {
+      const synthesis = await collaborateWithFixedTeam({
+        component: "stinger",
+        prompt: "Atue como STINGER, executor e consolidador central da KSI. Produza uma síntese final objetiva da colaboração recebida: decisão recomendada, fatos sustentados, pontos de concordância, divergências não resolvidas, riscos, lacunas de evidência e próximos passos. Não invente consenso, não trate saída de IA como autorização e não execute nenhuma operação. Se houver incerteza, declare-a explicitamente.",
+        context: result.synthesisInput,
+      });
+      setStingerSynthesis(synthesis);
+    } catch (reason) {
+      setError(reason instanceof Error ? redactSensitiveValues(reason.message) : "STINGER não conseguiu concluir a etapa de consolidação.");
+    } finally {
+      setSynthesisBusy(false);
     }
   }
 
@@ -298,6 +323,26 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
                 <p className="mt-2 text-xs text-muted-foreground">Este pacote reúne tarefa, contexto, equipe, contribuições, revisões e participação. Ainda não representa uma síntese final do STINGER.</p>
                 <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words font-sans text-xs">{result.synthesisInput}</pre>
               </details>
+              {result.complete && <section className="space-y-2 rounded-lg border border-primary/40 p-3">
+                <h3 className="text-sm font-semibold">Consolidação final pelo STINGER</h3>
+                <p className="text-xs text-muted-foreground">Etapa adicional: convoca a equipe fixa do STINGER (ChatGPT, Gemini, Claude, Nemotron e DeepSeek) para consolidar contribuições e divergências. Pode gerar consumo adicional de API e exige o consentimento de custo configurado.</p>
+                <button type="button" onClick={runStingerSynthesis} disabled={synthesisBusy || busy || runtimeBusy}
+                  className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+                  {synthesisBusy ? "STINGER consolidando..." : "Consolidar resultado com STINGER"}
+                </button>
+                {stingerSynthesis && <div className="space-y-3 border-t border-border pt-3">
+                  <p className="text-xs font-semibold">{stingerSynthesis.complete ? "Equipe STINGER completa" : "Consolidação incompleta"} · {stingerSynthesis.team.join(", ")}</p>
+                  {Object.entries(stingerSynthesis.contributions).map(([provider, value]) => <article key={"stinger-synthesis-"+provider}>
+                    <h4 className="text-xs font-semibold">{provider.toUpperCase()} · síntese independente</h4>
+                    <pre className="mt-1 whitespace-pre-wrap break-words font-sans text-xs">{value}</pre>
+                  </article>)}
+                  {Object.entries(stingerSynthesis.reviews).map(([provider, value]) => <article key={"stinger-review-"+provider}>
+                    <h4 className="text-xs font-semibold">{provider.toUpperCase()} · revisão final</h4>
+                    <pre className="mt-1 whitespace-pre-wrap break-words font-sans text-xs">{value}</pre>
+                  </article>)}
+                  {!stingerSynthesis.complete && <p role="status" className="text-xs text-destructive">A consolidação do STINGER está incompleta; não a trate como resultado final validado.</p>}
+                </div>}
+              </section>}
               {!result.complete && <p role="status" className="rounded-md border border-destructive/40 p-3 text-sm">A equipe não concluiu todas as etapas. Não interprete o resultado como consenso nem como revisão completa.</p>}
             </div>
           )}
