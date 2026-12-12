@@ -46,7 +46,7 @@ jobs:
           version: 2.67.1
 
       - name: Deploy only Command Center Edge Function
-                env:
+        env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           supabase functions deploy command-center --project-ref yhesbpspjprmeuehxwyp --yes
