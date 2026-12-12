@@ -71,6 +71,26 @@ function idempotency(value: unknown): string {
   return value;
 }
 
+function publicP256Jwk(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Chave pública JWK inválida.");
+  }
+  const jwk = value as Record<string, unknown>;
+  const allowedFields = new Set(["kty", "crv", "x", "y", "alg", "use", "ext", "key_ops"]);
+  if (Object.keys(jwk).some((field) => !allowedFields.has(field))
+    || jwk.kty !== "EC" || jwk.crv !== "P-256"
+    || typeof jwk.x !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jwk.x)
+    || typeof jwk.y !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jwk.y)
+    || (jwk.alg !== undefined && jwk.alg !== "ES256")
+    || (jwk.use !== undefined && jwk.use !== "sig")
+    || (jwk.ext !== undefined && jwk.ext !== true)
+    || (jwk.key_ops !== undefined && (!Array.isArray(jwk.key_ops)
+      || jwk.key_ops.length !== 1 || jwk.key_ops[0] !== "verify"))) {
+    throw new Error("Informe uma chave pública ECDSA P-256 JWK válida, sem material privado.");
+  }
+  return jwk;
+}
+
 /** Client must carry a verified user JWT; the database derives actor identity from auth.uid(). */
 export class PhantomPersistence {
   constructor(private readonly client: PhantomRpcClient) {}
@@ -88,24 +108,24 @@ export class PhantomPersistence {
 
   async registerTrustedSignerKey(input: { tenantId: string; publicJwk: Record<string, unknown> }): Promise<unknown> {
     const tenantId = uuid(input.tenantId, "Tenant");
-    const jwk = input.publicJwk;
-    const allowedFields = new Set(["kty", "crv", "x", "y", "alg", "use", "ext", "key_ops"]);
-    if (!jwk || typeof jwk !== "object" || Array.isArray(jwk)
-      || Object.keys(jwk).some((field) => !allowedFields.has(field))
-      || jwk.kty !== "EC" || jwk.crv !== "P-256"
-      || typeof jwk.x !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jwk.x)
-      || typeof jwk.y !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jwk.y)
-      || (jwk.alg !== undefined && jwk.alg !== "ES256")
-      || (jwk.use !== undefined && jwk.use !== "sig")
-      || (jwk.ext !== undefined && jwk.ext !== true)
-      || (jwk.key_ops !== undefined && (!Array.isArray(jwk.key_ops)
-        || jwk.key_ops.length !== 1 || jwk.key_ops[0] !== "verify"))) {
-      throw new Error("Informe uma chave pública ECDSA P-256 JWK válida, sem material privado.");
-    }
+    const jwk = publicP256Jwk(input.publicJwk);
     const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_register_trusted_signer_key", {
       p_tenant_id: tenantId, p_public_jwk: input.publicJwk,
     });
     return record(unwrap<unknown>(data, error, "Não foi possível registrar a chave confiável"));
+  }
+
+  async getTrustedSignerKey(input: { tenantId: string; keyFingerprint: string }): Promise<{ publicJwk: JsonWebKey; keyFingerprint: string }> {
+    const tenantId = uuid(input.tenantId, "Tenant");
+    if (!SHA256.test(input.keyFingerprint)) throw new Error("Fingerprint da chave do signatário inválido.");
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_get_trusted_signer_key", {
+      p_tenant_id: tenantId, p_key_fingerprint: input.keyFingerprint,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível consultar a chave confiável"));
+    if (value.keyFingerprint !== input.keyFingerprint || value.status !== "active") {
+      throw new Error("A chave confiável não está ativa.");
+    }
+    return { publicJwk: publicP256Jwk(value.publicJwk) as JsonWebKey, keyFingerprint: input.keyFingerprint };
   }
 
   async createCase(input: { tenantId: string; title: string; idempotencyKey: string }): Promise<PhantomCase> {
