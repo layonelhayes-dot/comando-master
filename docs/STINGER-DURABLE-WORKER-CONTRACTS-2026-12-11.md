@@ -53,6 +53,23 @@ The worker service is not provisioned or deployed by this branch. The async flag
 - Cancellation of an in-flight external operation and automatic safe replay are intentionally not enabled.
 
 
+## Stage-level execution progress checkpoints
+
+The asynchronous STINGER execution path now persists metadata-only checkpoints between major phases:
+
+- Repository and approved SHA loaded.
+- CI context loaded.
+- Supplementary analysis completed.
+- Relevant files selected and read.
+- Patch generated and validated.
+- Git blobs and commit object created.
+- Isolated branch created.
+- Pull Request created.
+
+Each checkpoint preserves the original approval ID, request digest, branch and exact head SHA, adds a bounded stage/progress/timestamp, sets `resumeSafe: false`, and renews the active lease through `ksi_checkpoint_stinger_task`. If checkpoint persistence fails, execution stops and the task is treated as uncertain; it does not continue without a durable record.
+
+These checkpoints improve visibility and lease renewal but **do not yet implement mid-operation resume**. Long-running provider calls are still protected by the heartbeat, and an expired task remains review-required rather than being replayed automatically. No prompt, file contents, generated code, provider output or credentials are included in checkpoints.
+
 ## Internal worker authentication hardening
 
 The private route now validates both server-side credentials before parsing or processing the task: the Supabase service-role key and the independently generated worker secret. Missing or mismatched values are rejected. A Deno contract test covers valid credentials and missing/incorrect bearer, API-key and worker-secret values; the PR validation workflow runs this test and type-checks the imported module. This does not make the service-role key safe to expose: it remains restricted to the worker and Supabase server environments.
