@@ -71,7 +71,8 @@ export type CollaborationResult = Readonly<{
 
 const MAX_PROMPT_CHARS = 30_000;
 const MAX_CONTEXT_CHARS = 30_000;
-const MAX_RESPONSE_CHARS = 30_000;
+const MAX_RESPONSE_CHARS = 12_000;
+const MAX_PEER_CONTEXT_PER_PROVIDER = 10_000;
 
 export function resolveCollaborationTeam(request: Pick<CollaborationRequest, "component" | "mode">): readonly AiProviderId[] {
   if (request.component) return COMPONENT_TEAMS[request.component];
@@ -91,6 +92,12 @@ export function validateCollaborationRequest(request: CollaborationRequest): voi
   }
   if (Boolean(request.component) === Boolean(request.mode)) {
     throw new Error("Informe exatamente um componente ou um modo para selecionar a equipe.");
+  }
+  if (request.component && !Object.prototype.hasOwnProperty.call(COMPONENT_TEAMS, request.component)) {
+    throw new Error("Componente inválido para colaboração Multi-IA.");
+  }
+  if (request.mode && !Object.prototype.hasOwnProperty.call(MODE_TEAMS, request.mode)) {
+    throw new Error("Modo inválido para colaboração Multi-IA.");
   }
 }
 
