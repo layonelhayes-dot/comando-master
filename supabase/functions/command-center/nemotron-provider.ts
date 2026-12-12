@@ -21,7 +21,7 @@ export function buildNemotronPayload(
     messages,
     temperature: 0.2,
     max_tokens: maxTokens,
-    reasoning_effort: "high",
+    chat_template_kwargs: { enable_thinking: true },
     stream: false,
     ...(options.jsonMode ? { response_format: { type: "json_object" } } : {}),
   };
