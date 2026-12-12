@@ -31,6 +31,11 @@ type OperationPermissionMap = Readonly<Record<string, readonly SpecialistPermiss
  * descriptor. This keeps read-only analysis from requiring write permissions.
  */
 const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap>> = {
+  "ks-c": {
+    "validate-build-request": ["project:read"],
+    "validate-app-manifest": ["project:read"],
+    "create-source-project-plan": ["project:read"],
+  },
   "ks-bt": {
     "create-runner-plan": ["project:read"],
     "validate-runner-result": ["project:read"],
