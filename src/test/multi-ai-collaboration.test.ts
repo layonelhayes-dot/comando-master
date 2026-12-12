@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  COMPONENT_TEAMS,
+  MODE_TEAMS,
+  resolveCollaborationTeam,
+  runFixedTeamCollaboration,
+  validateCollaborationRequest,
+} from "../supabase/functions/command-center/multi-ai-collaboration";
+
+describe("Multi-IA fixed collaboration teams", () => {
+  it("preserves the exact mode rosters", () => {
+    expect(MODE_TEAMS.conversar).toEqual(["gemini"]);
+    expect(MODE_TEAMS.planejar).toEqual(["chatgpt", "gemini", "claude"]);
+    expect(MODE_TEAMS.analisar).toEqual(["gemini", "chatgpt"]);
+    expect(MODE_TEAMS.criar).toEqual(["chatgpt", "gemini", "claude", "nemotron"]);
+    expect(MODE_TEAMS["ks-3d"]).toEqual(["nemotron", "chatgpt", "gemini"]);
+  });
+
+  it("preserves the exact component rosters and keeps KSI out of the component roster", () => {
+    expect(COMPONENT_TEAMS.stinger).toEqual(["chatgpt", "gemini", "claude", "nemotron", "deepseek"]);
+    expect(COMPONENT_TEAMS["ks-bt"]).toEqual(["chatgpt", "gemini", "claude", "nemotron"]);
+    expect(COMPONENT_TEAMS["ks-p"]).toEqual(["claude", "chatgpt", "gemini", "nemotron"]);
+    expect(Object.keys(COMPONENT_TEAMS)).not.toContain("ksi");
+    expect(resolveCollaborationTeam({ component: "ks-3d" })).toEqual(MODE_TEAMS["ks-3d"]);
+  });
+
+  it("requires exactly one fixed component or mode", () => {
+    expect(() => validateCollaborationRequest({ taskId: "task-123456", prompt: "x", mode: "criar" })).not.toThrow();
+    expect(() => validateCollaborationRequest({ taskId: "task-123456", prompt: "x", component: "ks-bt" })).not.toThrow();
+    expect(() => validateCollaborationRequest({ taskId: "task-123456", prompt: "x" })).toThrow();
+    expect(() => validateCollaborationRequest({ taskId: "task-123456", prompt: "x", component: "ks-bt", mode: "criar" })).toThrow();
+  });
+
+  it("convokes every member, runs peer review and reports full participation", async () => {
+    const calls: string[] = [];
+    const invoke = vi.fn(async ({ provider, phase }: { provider: string; phase: string }) => {
+      calls.push(provider + ":" + phase);
+      return provider + " " + phase + " response";
+    });
+    const result = await runFixedTeamCollaboration(
+      { taskId: "task-123456", prompt: "Planeje uma arquitetura.", mode: "planejar" },
+      invoke,
+    );
+    expect(result.team).toEqual(["chatgpt", "gemini", "claude"]);
+    expect(result.complete).toBe(true);
+    expect(Object.keys(result.contributions)).toHaveLength(3);
+    expect(Object.keys(result.reviews)).toHaveLength(3);
+    expect(calls).toHaveLength(6);
+    expect(calls).toEqual(expect.arrayContaining([
+      "chatgpt:independent", "gemini:independent", "claude:independent",
+      "chatgpt:peer-review", "gemini:peer-review", "claude:peer-review",
+    ]));
+  });
+
+  it("never silently replaces an unavailable provider and marks collaboration incomplete", async () => {
+    const invoke = vi.fn(async ({ provider }: { provider: string }) => {
+      if (provider === "claude") throw new Error("provider timeout");
+      return provider + " response";
+    });
+    const result = await runFixedTeamCollaboration(
+      { taskId: "task-123456", prompt: "Analise o projeto.", mode: "planejar" },
+      invoke,
+    );
+    expect(result.team).toEqual(["chatgpt", "gemini", "claude"]);
+    expect(result.complete).toBe(false);
+    expect(result.attempts.some(item => item.provider === "claude" && item.phase === "independent" && item.status === "failed")).toBe(true);
+    expect(result.synthesisInput).toContain("claude=falhou");
+    expect(result.reviews.claude).toBeUndefined();
+  });
+});
