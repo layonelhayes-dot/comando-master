@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildStingerTaskTransition, canTransitionStingerTask, sanitizeStingerProjectMemory,
-  validateStingerCheckpoint, validateStingerTaskInput,
+  validateStingerCheckpoint, validateStingerTaskInput, isStingerTaskLeaseExpired,
+  buildStingerProgressCheckpoint,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -52,4 +53,31 @@ describe("STINGER durable task contracts", () => {
     expect(sanitizeStingerProjectMemory("Private key -----BEGIN RSA PRIVATE KEY-----secret-----END RSA PRIVATE KEY----- note"))
       .not.toContain("-----BEGIN RSA");
   });
+  it("builds bounded progress checkpoints while preserving immutable approval scope", () => {
+    const base = {
+      approvalId: "11111111-1111-4111-8111-111111111111",
+      requestDigest: "a".repeat(64),
+      branch: "main",
+      headSha: "b".repeat(40),
+    };
+    expect(buildStingerProgressCheckpoint(base, "files-read", 50, "2026-12-12T00:00:00.000Z"))
+      .toMatchObject({ ...base, stage: "files-read", progress: 50, resumeSafe: false });
+    expect(() => buildStingerProgressCheckpoint({ ...base, headSha: "main" }, "files-read", 50)).toThrow(/immutable approval scope/i);
+    expect(() => buildStingerProgressCheckpoint(base, "files-read", 101)).toThrow(/percentage/i);
+    expect(() => buildStingerProgressCheckpoint(base, "unknown" as never, 50)).toThrow(/stage/i);
+    expect(() => buildStingerProgressCheckpoint({ ...base, api_key: "secret" }, "files-read", 50)).toThrow(/segredos/i);
+  });
+
+  it("inspects expired leases without mutating task state", () => {
+    const now = "2026-12-11T20:00:00.000Z";
+    expect(isStingerTaskLeaseExpired("2026-12-11T19:59:59.000Z", now)).toBe(true);
+    expect(isStingerTaskLeaseExpired(now, now)).toBe(true);
+    expect(isStingerTaskLeaseExpired("2026-12-11T20:00:01.000Z", now)).toBe(false);
+    expect(isStingerTaskLeaseExpired(null, now)).toBe(false);
+    expect(isStingerTaskLeaseExpired("not-a-date", now)).toBe(false);
+    const task = { state: "running", lease_until: "2026-12-11T19:59:59.000Z" };
+    isStingerTaskLeaseExpired(task.lease_until, now);
+    expect(task.state).toBe("running");
+  });
+
 });

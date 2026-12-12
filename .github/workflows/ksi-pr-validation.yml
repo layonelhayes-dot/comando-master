@@ -12,6 +12,7 @@ on:
       - "scripts/**"
       - "android-wrapper/**"
       - "ks-c/**"
+      - "ks-bt-sandbox/**"
       - "package.json"
       - "package-lock.json"
       - "vite.config.*"
@@ -25,6 +26,7 @@ on:
       - "supabase/**"
       - "android-wrapper/**"
       - "ks-c/**"
+      - "ks-bt-sandbox/**"
       - "package.json"
       - "package-lock.json"
       - "vite.config.*"
@@ -74,6 +76,13 @@ jobs:
           src/test/specialist-*.test.ts src/test/stinger-specialist-discovery.test.ts
       - name: Run automated tests
         run: npm test
+      - name: Run STINGER worker contract tests
+        run: node --test stinger-worker/worker.test.mjs
+      - name: Run KS-BT isolated sandbox contract tests
+        run: |
+          node --check ks-bt-sandbox/runner.mjs
+          node --check ks-bt-sandbox/workspace.mjs
+          node --test ks-bt-sandbox/*.test.mjs
       - name: Run KS-C native specification tests
         run: python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
       - name: Build web application
@@ -91,7 +100,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Test STINGER file processing helpers
-        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts supabase/functions/command-center/supabase-project-url.deno.test.ts supabase/functions/command-center/nemotron-provider.deno.test.ts supabase/functions/command-center/operation-policy.deno.test.ts
+        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts supabase/functions/command-center/supabase-project-url.deno.test.ts supabase/functions/command-center/nemotron-provider.deno.test.ts supabase/functions/command-center/operation-policy.deno.test.ts supabase/functions/command-center/worker-auth.deno.test.ts
       - name: Check Command Center Edge Function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
 

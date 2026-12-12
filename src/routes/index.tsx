@@ -9,6 +9,7 @@ import ksiLogo from "../../branding/ksi-logo.png";
 import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
+import { KsVaultPanel } from "@/components/ksi/KsVaultPanel";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
@@ -110,6 +111,7 @@ export function KsiApp() {
   const [integrationStatusError, setIntegrationStatusError] = useState("");
   const [integrationStatusBusy, setIntegrationStatusBusy] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
   const [taskHistoryOpen, setTaskHistoryOpen] = useState(false);
@@ -855,7 +857,7 @@ export function KsiApp() {
           <button onClick={() => setSidebarOpen(false)}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Finanças e movimentações</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><ShieldCheck/><span><strong>KS-S · Sentinel</strong><small>Segurança e monitoramento</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><LockKeyhole/><span><strong>KS-V · Vault</strong><small>Propriedade intelectual e backups</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setVaultOpen(true); }}><LockKeyhole/><span><strong>KS-V · Vault</strong><small>Backups criptografados e integridade</small></span></button>
           <button onClick={() => setSidebarOpen(false)}><BarChart3/><span><strong>KS-I · Intelligence</strong><small>Métricas e análises</small></span></button>
           <button onClick={() => setSidebarOpen(false)}><Zap/><span><strong>KS-N · Nexus</strong><small>Conexões, integrações e APIs</small></span></button>
           <button onClick={() => setSidebarOpen(false)}><Database/><span><strong>KS-DB</strong><small>Bancos e gestão de dados</small></span></button>
@@ -889,6 +891,8 @@ export function KsiApp() {
       </section>}
 
 
+      {vaultOpen && <KsVaultPanel project={project} onClose={() => setVaultOpen(false)} />}
+
       {taskHistoryOpen && <section className="task-history-panel">
         <div className="audit-alert-heading">
           <div><History size={16} /> HISTÓRICO DO STINGER</div>
@@ -901,7 +905,7 @@ export function KsiApp() {
         {taskHistory.map(task => <article key={task.id} className="task-history-item">
           <strong>{task.title}</strong>
           <span>{task.project}</span>
-          <small>{task.state.replace(/_/g, " ").toUpperCase()} · {task.step} · {task.attempts}/{task.max_attempts} tentativa(s)</small>
+          <small>{task.leaseExpired ? "LEASE EXPIRADO — REVISÃO NECESSÁRIA" : task.state.replace(/_/g, " ").toUpperCase()} · {task.step} · {task.attempts}/{task.max_attempts} tentativa(s)</small>
           <small>{new Date(task.updated_at).toLocaleString("pt-BR")}</small>
         </article>)}
         <p className="audit-alert-footer">Tarefas interrompidas não são retomadas automaticamente nesta versão.</p>

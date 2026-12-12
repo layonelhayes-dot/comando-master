@@ -70,6 +70,14 @@ function uniqueValidEvents(events: readonly OperationalEvent[]): OperationalEven
   return result;
 }
 
+function averageDuration(events: readonly OperationalEvent[]): number {
+  let mean = 0;
+  for (let index = 0; index < events.length; index += 1) {
+    mean += (events[index]!.durationMs - mean) / (index + 1);
+  }
+  return mean;
+}
+
 export function aggregateOperationalMetrics(events: readonly OperationalEvent[]) {
   const errors = validate(events);
   const valid = uniqueValidEvents(events);
@@ -80,9 +88,7 @@ export function aggregateOperationalMetrics(events: readonly OperationalEvent[])
     successCount,
     failureCount,
     successRate: valid.length ? successCount / valid.length : 0,
-    averageDurationMs: valid.length
-      ? valid.reduce((total, event) => total + event.durationMs, 0) / valid.length
-      : 0,
+    averageDurationMs: averageDuration(valid),
     errors,
   };
 }
@@ -97,7 +103,7 @@ export function detectOperationalBottlenecks(events: readonly OperationalEvent[]
   return [...groups].map(([component, items]) => ({
     component,
     eventCount: items.length,
-    averageDurationMs: items.reduce((total, event) => total + event.durationMs, 0) / items.length,
+    averageDurationMs: averageDuration(items),
     failureRate: items.filter((event) => !event.success).length / items.length,
   })).filter((item) => item.averageDurationMs >= 5_000 || item.failureRate > 0)
     .sort((a, b) => b.failureRate - a.failureRate || b.averageDurationMs - a.averageDurationMs);
@@ -121,7 +127,7 @@ function latencyStats(events: readonly OperationalEvent[]) {
     eventCount: durations.length,
     minMs: durations[0] ?? 0,
     maxMs: durations[durations.length - 1] ?? 0,
-    averageMs: durations.reduce((sum, duration) => sum + duration / durations.length, 0),
+    averageMs: averageDuration(events),
     p50Ms: percentile(0.5),
     p95Ms: percentile(0.95),
   };

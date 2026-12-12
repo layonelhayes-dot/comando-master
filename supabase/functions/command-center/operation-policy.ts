@@ -22,9 +22,11 @@ const READ_ONLY_ACTIONS = new Set([
   "integration-list",
   "integration-test",
   "integration-test-provider",
+  "intelligence-events",
   "ks-c-generate-spec",
   "render-services",
   "task-history",
+  "task-status",
   "vercel-projects",
   "web-search",
 ]);
@@ -74,8 +76,12 @@ export function hasCriticalConfirmation(action: string, confirmedCritical: unkno
   return !requiresCriticalConfirmation(action) || confirmedCritical === true;
 }
 
-export async function createOperationRequestDigest(project: string, branch: string, request: string, context = ""): Promise<string> {
-  const payload = JSON.stringify([project, branch, request, context]);
+export async function createOperationRequestDigest(project: string, branch: string, request: string, context = "", headSha = ""): Promise<string> {
+  const normalizedHeadSha = headSha.trim().toLowerCase();
+  if (!/^[0-9a-f]{40}$/.test(normalizedHeadSha)) {
+    throw new Error("A aprovação exige o SHA completo de 40 caracteres da branch.");
+  }
+  const payload = JSON.stringify([project, branch, request, context, normalizedHeadSha]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
