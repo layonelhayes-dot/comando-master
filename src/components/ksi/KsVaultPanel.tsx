@@ -73,9 +73,10 @@ export function KsVaultPanel({ project, onClose }: Props) {
     setImportFile(null);
     void listGitHubTree(project).then(result => {
       if (!active) return;
+      const pathCandidates = result.files.filter(file => file.type === "blob" && isBackupCandidate(file.path));
       const seen = new Set<string>();
-      const candidates = result.files.filter(file => {
-        if (file.type !== "blob" || !isBackupCandidate(file.path)) return false;
+      const candidates = pathCandidates.filter(file => {
+        if (typeof file.size !== "number" || file.size < 0 || file.size > MAX_FILE_CHARS) return false;
         const key = file.path.normalize("NFC").toLowerCase();
         if (seen.has(key)) return false;
         seen.add(key);
