@@ -155,8 +155,8 @@ export async function runFixedTeamCollaboration(
   const reviewSettled = await Promise.allSettled(successfulProviders.map(provider => {
     const peerContextForProvider = successfulProviders
       .filter(peer => peer !== provider)
-      .map(peer => "CONTRIBUIÇÃO " + peer.toUpperCase() + ":\\n" + contributions[peer])
-      .join("\\n\\n")
+      .map(peer => "CONTRIBUIÇÃO " + peer.toUpperCase() + ":\n" + contributions[peer])
+      .join("\n\n")
       .slice(0, MAX_PEER_CONTEXT_PER_PROVIDER);
     return invoke({
       provider,
@@ -167,11 +167,11 @@ export async function runFixedTeamCollaboration(
         "Revise criticamente as contribuições da equipe para a tarefa abaixo.",
         "Identifique concordâncias, erros, lacunas, riscos e divergências. Corrija sua própria posição quando necessário.",
         "Não presuma que a maioria está correta. Não fabrique consenso.",
-        "\\nTAREFA:\\n" + request.prompt,
-        request.context ? "\\nCONTEXTO:\\n" + request.context : "",
-        "\\nCONTRIBUIÇÕES DOS OUTROS MEMBROS:\\n" + peerContextForProvider,
-        "\\nEntregue sua revisão e sua conclusão atualizada.",
-      ].join("\\n"),
+        "\nTAREFA:\n" + request.prompt,
+        request.context ? "\nCONTEXTO:\n" + request.context : "",
+        "\nCONTRIBUIÇÕES DOS OUTROS MEMBROS:\n" + peerContextForProvider,
+        "\nEntregue sua revisão e sua conclusão atualizada.",
+      ].join("\n"),
     });
   }));
   reviewSettled.forEach((settled, index) => {
