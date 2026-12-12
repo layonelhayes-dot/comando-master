@@ -378,10 +378,11 @@ export async function runPhantomStaticAssessment(input: {
     const markerIndex = finding.id.lastIndexOf(marker);
     const lineNumber = Number(finding.id.slice(finding.id.lastIndexOf(":") + 1));
     const sourcePath = markerIndex >= 0 ? finding.id.slice(0, markerIndex) : "unknown-source";
-    if (!SAFE_ID.test(`finding`) || !Number.isSafeInteger(lineNumber) || lineNumber < 1 || sourcePath === "unknown-source") {
+    if (!Number.isSafeInteger(lineNumber) || lineNumber < 1 || sourcePath === "unknown-source") {
       throw new Error("Sentinel returned a finding with invalid source provenance.");
     }
     const redactedSnippet = finding.evidence ?? finding.message;
+    if (!globalThis.crypto?.subtle) throw new Error("Web Crypto SHA-256 is unavailable for evidence hashing.");
     const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(redactedSnippet));
     const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
     findings.push(Object.freeze({
