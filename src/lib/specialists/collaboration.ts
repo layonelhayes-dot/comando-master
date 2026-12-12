@@ -2,7 +2,7 @@ import {
   collaborateWithFixedTeam,
   type MultiAiComponent,
   type MultiAiResult,
-} from "@/lib/command-executor";
+} from "../command-executor";
 import {
   invokeSpecialistThroughRuntime,
   type SpecialistRuntimeRequest,
