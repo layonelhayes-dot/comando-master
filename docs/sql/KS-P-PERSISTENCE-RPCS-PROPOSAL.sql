@@ -877,6 +877,7 @@ declare
   v_resources jsonb;
   v_network jsonb;
   v_technique text;
+  v_inserted integer := 0;
 begin
   if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
   if not exists (
@@ -897,7 +898,7 @@ begin
   v_image := p_job->>'imageDigest';
   v_resources := p_job->'resourceLimits';
   v_network := p_job->'networkPolicy';
-  if v_profile not in ('static-analysis','web-app-lab','api-lab','mobile-app-lab','network-lab')
+  if v_profile is null or v_profile not in ('static-analysis','web-app-lab','api-lab','mobile-app-lab','network-lab')
     or coalesce(v_asset,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
     or coalesce(v_image,'') !~ '^sha256:[a-f0-9]{64}$'
     or v_resources is null or jsonb_typeof(v_resources)<>'object'
@@ -921,10 +922,10 @@ begin
     or v_network is null or jsonb_typeof(v_network)<>'object'
     or (v_network - array['egress','internetAccess','publicDns','hostNetwork','allowedDestinations']) <> '{}'::jsonb
     or jsonb_object_length(v_network)<>5
-    or v_network->>'egress'<>'deny-all'
-    or v_network->>'internetAccess'<>'false'
-    or v_network->>'publicDns'<>'false'
-    or v_network->>'hostNetwork'<>'false'
+    or v_network->>'egress' is distinct from 'deny-all'
+    or v_network->>'internetAccess' is distinct from 'false'
+    or v_network->>'publicDns' is distinct from 'false'
+    or v_network->>'hostNetwork' is distinct from 'false'
     or jsonb_typeof(v_network->'allowedDestinations')<>'array'
     or jsonb_array_length(v_network->'allowedDestinations')<>0 then
     raise exception 'invalid_lab_job_profile_or_limits' using errcode='22023';
@@ -958,6 +959,7 @@ begin
     p_tenant_id,p_case_id,p_authorization_row_id,v_actor,v_profile,v_asset,v_image,
     v_network,v_resources,(v_resources->>'maxAttempts')::integer,p_idempotency_key
   ) on conflict (tenant_id,idempotency_key) do nothing;
+  get diagnostics v_inserted = row_count;
 
   select * into v_run from ksi_private.ks_p_lab_runs
   where tenant_id=p_tenant_id and idempotency_key=p_idempotency_key for update;
@@ -967,7 +969,7 @@ begin
     or v_run.network_policy<>v_network or v_run.resource_limits<>v_resources then
     raise exception 'idempotency_key_reused_with_different_payload' using errcode='23505';
   end if;
-  return jsonb_build_object('job',to_jsonb(v_run),'duplicate',v_run.created_at < clock_timestamp()-interval '1 millisecond');
+  return jsonb_build_object('job',to_jsonb(v_run),'duplicate',v_inserted=0);
 end;
 $function$;
 
@@ -1035,6 +1037,12 @@ begin
   where id=p_run_id and lease_owner=p_worker_id
     and status in ('leased','running','cancel_requested','cleanup_pending')
     and lease_until>clock_timestamp()
+    and (status='cleanup_pending' or exists (
+      select 1 from ksi_private.ks_p_authorizations a
+      where a.id=authorization_id and a.tenant_id=tenant_id and a.case_id=case_id
+        and a.verification_status='verified' and a.revoked_at is null
+        and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    ))
   returning * into v_run;
   if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
   return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
