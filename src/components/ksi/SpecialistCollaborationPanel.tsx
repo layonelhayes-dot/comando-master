@@ -39,7 +39,7 @@ const RUNTIME_COMPONENTS: Partial<Record<MultiAiComponent, SpecialistId>> = {
   "ks-p": "ks-p",
 };
 
-export function SpecialistCollaborationPanel({ component, onClose }: Props) {
+export function SpecialistCollaborationPanel({ component, onClose, initialPrompt, initialContext }: Props) {
   const [prompt, setPrompt] = useState("");
   const [context, setContext] = useState("");
   const [busy, setBusy] = useState(false);
