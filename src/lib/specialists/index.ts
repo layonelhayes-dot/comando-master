@@ -9,6 +9,7 @@ import * as KSV from "./ks-v";
 import * as KSI from "./ks-i";
 import * as KSN from "./ks-n";
 import * as KSTs from "./ks-ts";
+import * as KSP from "./ks-p";
 export { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 export { validateSpecialistDescriptor } from "./contracts";
 export type { SpecialistDescriptor, SpecialistId, SpecialistPermission, SpecialistResult } from "./contracts";
@@ -22,6 +23,7 @@ export * from "./ks-v";
 export * from "./ks-i";
 export * from "./ks-n";
 export * from "./ks-ts";
+export * from "./ks-p";
 export * from "./ks-db";
 export * from "./ks-f";
 export function listStingerSpecialists(){return SPECIALIST_CATALOG;}
@@ -108,6 +110,12 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="summarize")result=KSTs.summarizeTreasury(requiredArray<KSTs.TreasuryEntry>(data.entries,"entries"));
         else if(operation==="budget")result=KSTs.evaluateBudgetThreshold(data.budget as Parameters<typeof KSTs.evaluateBudgetThreshold>[0]);
         else throw new Error("Unsupported KS-Ts operation."); break;
+      case "ks-p":
+        if(operation==="validate-authorization")result=KSP.validatePhantomAuthorization(data.authorization,data.now===undefined?Date.now():Number(data.now));
+        else if(operation==="evaluate-operation")result=KSP.evaluatePhantomOperation(data as Parameters<typeof KSP.evaluatePhantomOperation>[0]);
+        else if(operation==="create-lab-plan")result=KSP.createCyberRangePlan(data as Parameters<typeof KSP.createCyberRangePlan>[0]);
+        else if(operation==="validate-isolation-attestation")result=KSP.validateCyberRangeIsolationAttestation(data.attestation);
+        else throw new Error("Unsupported KS-P operation."); break;
     }
     return {ok:true,data:result};
   }catch(error){return {ok:false,error:error instanceof Error?error.message:"Specialist operation failed."};}
