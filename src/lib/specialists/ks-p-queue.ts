@@ -15,8 +15,8 @@ export type PhantomLabNetworkPolicy = Readonly<{
   hostNetwork: false;
   allowedDestinations: readonly [];
 }>;
-export type PhantomVerifiedAuthorization = PhantomAuthorization & Readonly<{
-  verificationStatus: "verified";
+export type PhantomLabAuthorizationRecord = PhantomAuthorization & Readonly<{
+  verificationStatus: "pending" | "verified" | "rejected";
   revokedAt: string | null;
 }>;
 export type PhantomLabJobRequest = Readonly<{
@@ -97,7 +97,7 @@ function boundedInteger(value: unknown, min: number, max: number): boolean {
  */
 export function preparePhantomLabJob(input: {
   request: PhantomLabJobRequest;
-  authorization: PhantomVerifiedAuthorization;
+  authorization: PhantomLabAuthorizationRecord;
   now?: number;
 }): {
   valid: boolean;
