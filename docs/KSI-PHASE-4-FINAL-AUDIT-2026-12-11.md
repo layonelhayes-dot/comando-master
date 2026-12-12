@@ -227,3 +227,28 @@ Nenhuma migration remota, deploy, criação de serviço, alteração Auth, merge
 - Adicionado `worker-auth.ts` e teste Deno cobrindo credenciais válidas, bearer inválido, apikey inválida, segredo inválido e segredo ausente.
 - O workflow de validação passou a executar esse teste Deno. A verificação de tipos da Edge Function no primeiro checkpoint pós-alteração passou; a validação integral, Android e security scan do HEAD mais recente ainda precisam concluir.
 - O README do worker e este contrato foram corrigidos para refletir o mecanismo real, sem alegar autenticação JWT de usuário na rota interna.
+
+
+## Continuação autônoma — hardening KS-S e backup KS-V
+
+**Checkpoint de código:** `86561f300716ec6e571ac5b7de477c8e31354474` (documentação e código adicionais podem avançar depois deste SHA).
+
+### KS-S — Sentinel
+- Expandida a detecção heurística local para tokens GitHub fine-grained, npm, PyPI, Stripe, SendGrid, JWTs literais e cabeçalhos PEM de chave privada.
+- Novas famílias de tokens são redigidas antes de evidências/relatórios serem retornados.
+- Testes sintéticos verificam detecção e ausência dos valores literais na saída.
+- Limites e natureza heurística permanecem; não substitui Gitleaks nem prova ausência de segredos.
+
+### KS-V — Vault
+- Implementado pacote de backup portátil criptografado com AES-256-GCM.
+- Chave derivada por PBKDF2-SHA-256 (310.000 iterações), salt aleatório de 128 bits, nonce de 96 bits e AAD vinculada à versão do formato.
+- Importação verifica autenticação criptográfica e revalida o manifesto SHA-256 antes de devolver arquivos em memória.
+- Dispatcher local e runtime central expõem `encrypt-backup` e `decrypt-backup` com permissão de leitura.
+- Passphrase não é armazenada; o usuário precisa guardá-la separadamente. Nenhum upload, armazenamento em nuvem ou escrita automática de arquivos foi adicionado.
+
+### CI
+- No checkpoint `df86794c5f47a80a52b58bce7a295928fc6f9c95`, Security Scan passou; a validação integral da PR ainda estava em andamento e não é evidência para o código KS-V criptográfico subsequente.
+- No checkpoint `86561f300716ec6e571ac5b7de477c8e31354474`, workflows PR de validação e Android foram enfileirados; ainda sem resultado final no momento desta atualização.
+- Não declarar os novos testes KS-S/KS-V aprovados até o workflow do HEAD mais recente concluir.
+
+Nenhum merge, deploy, migration remota, alteração Auth ou ativação de infraestrutura foi realizado.
