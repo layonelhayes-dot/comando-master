@@ -218,10 +218,12 @@ describe("provider secret provisioning", () => {
     ])).toThrow(/inválido/);
   });
 
-  it("never forwards KSI control-plane GitHub, Vercel, Render or Browserless tokens into app runtimes", () => {
+  it("never forwards KSI control-plane Claude, DeepSeek, Nemotron, GitHub, Vercel, Render or Browserless tokens into app runtimes", () => {
     expect(buildDeploymentSecretEntries({
       openai: "openai-secret",
       gemini: "gemini-secret",
+      claude: "claude-control-plane-key",
+      deepseek: "deepseek-control-plane-key",
       "nvidia-nemotron": "nemotron-control-plane-key",
       github: "github-control-plane-token",
       vercel: "vercel-admin-token",
