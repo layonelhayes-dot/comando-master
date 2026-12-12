@@ -2,31 +2,31 @@
 
 ## Separation and API surface
 - `ksi_private` contains Phantom tables and is never exposed through PostgREST.
-- `ksi_api` is the only intended exposed schema and will contain narrow RPCs only; it is not implemented yet.
-- The adapter uses a user-scoped Supabase client carrying a verified access JWT. It must never use a service-role key or accept a caller-supplied actor identity.
-- Every RPC must derive the actor from `auth.uid()`, check active tenant membership and role, and bind all resources to the same tenant.
+- `ksi_api` is reserved for narrow RPCs only. It is not configured as an exposed schema in `supabase/config.toml`; do not expose it until the SQL and grants pass independent review.
+- The TypeScript adapter uses a user-scoped Supabase client carrying a verified access JWT. It must never use a service-role key or accept a caller-supplied actor identity.
+- Every RPC derives the actor from `auth.uid()`, checks active tenant membership and role, and binds resources to the same tenant.
+- RPCs use `SECURITY DEFINER` only because clients have no direct table grants; each function fixes `search_path = ''`, fully qualifies objects, revokes default PUBLIC/anon execution, and performs explicit JWT identity and tenant-role checks. Function ownership must be reviewed before deployment.
 
-## Data model
-- tenants and tenant_members establish explicit workspace isolation.
-- cases bind investigations to one tenant.
-- trusted_signer_keys support independent key registration, rotation and revocation.
-- authorizations bind a signed envelope to a case and a tenant-local trusted key.
-- evidence_events are append-only, tenant-bound, ordered and idempotent.
-- lab_runs bind immutable image digests and lifecycle leases to a tenant-local authorization.
-- response_approvals separate requester and approver.
-- detection_events retain normalized signals and rule versions.
+## Data model and proposed RPCs
+- `ks_p_tenants` and `ks_p_tenant_members` establish explicit workspace isolation.
+- `ks_p_cases` binds investigations to one tenant.
+- `ks_p_trusted_signer_keys` stores public JWKs; registration requires tenant-owner role and an AAL2 session.
+- `ks_p_authorizations` binds a signed envelope to a case and tenant-local trusted key. New records remain `pending`; SQL does not claim to verify ECDSA signatures.
+- `ks_p_evidence_events` is append-only, tenant-bound, ordered and idempotent. The database derives actor identity, server recording time, sequence and SHA-256 chain hash while holding the case row lock.
+- `ks_p_lab_runs` binds immutable image digests and lifecycle leases to a tenant-local authorization.
+- `ks_p_response_approvals` separates requester and approver.
+- `ks_p_detection_events` retains normalized signals and rule versions.
+- Proposed RPCs: `ks_p_create_tenant`, `ks_p_register_trusted_signer_key`, `ks_p_create_case`, `ks_p_register_authorization`, `ks_p_append_evidence_event`, and `ks_p_get_case_bundle`.
 
-## Security requirements before RPC implementation
-1. Generate a real migration from the reviewed proposal; this SQL file is design-only.
-2. Add SECURITY DEFINER RPCs in `ksi_api` with an empty/explicit safe search_path, fixed ownership and EXECUTE granted only to authenticated.
-3. Add active tenant membership and role checks to every RPC. A tenant ID supplied by the client is only a selector; membership must independently authorize it.
-4. Derive actor IDs with `auth.uid()`. Never accept actor, owner, role, approval or membership claims from client input.
-5. Verify authorization signatures against an active trusted public key before registration; store key ID and signature metadata.
-6. Compute canonical event hashes in the database, lock the case row while allocating sequence numbers, enforce idempotency and reject duplicate/replayed event IDs.
-7. Keep evidence rows append-only: no update/delete grants or RPCs. Store evidence blobs in private Storage with bounded metadata, object access checks, size/type limits and retention.
-8. Use composite tenant foreign keys for every relationship; test cross-tenant references and concurrent evidence appends.
-9. Add tests for membership revocation, role boundaries, replay, signer rotation/revocation, evidence tampering, lease expiry, cancellation and cleanup failure.
-10. Add `ksi_api` to Supabase's exposed schemas only after RPC review. Keep `ksi_private` unexposed.
+## Security requirements before operational use
+1. Generate a real migration with the Supabase CLI; the SQL under `docs/sql` is a review proposal, not migration history.
+2. Run the migration in an isolated development database and test rollback/re-apply behavior.
+3. Audit function owner, `SECURITY DEFINER`, fixed search path, EXECUTE grants and the exact PostgREST exposed-schema list.
+4. Test tenant isolation, guessed IDs, membership revocation, role boundaries, idempotency replay, concurrent evidence appends and append-only behavior.
+5. Add an independent ECDSA verifier. Authorization records remain `pending` and must never authorize a lab or assessment until a trusted verifier records a verified result. Key enrollment and rotation need independent review.
+6. Store evidence blobs in private Storage with object-level access checks, size/type limits, retention and malware-safe handling. Metadata-only event rows are not the evidence object store.
+7. Add worker lease, cancellation, retry, cleanup and crash-recovery tests before connecting lab runs to an executor.
+8. Do not add `ksi_api` to exposed schemas until the API functions have passed review and staging tests. Keep `ksi_private` unexposed.
 
 ## Current status
-The TypeScript adapter is a contract only. RPCs and tables are not deployed, so persistence is not operational. No Supabase production schema, Storage bucket, secrets, worker, or paid service was changed.
+The SQL proposal now includes narrow RPC bodies and the TypeScript adapter exposes matching tenant, key, case, authorization, evidence and bundle calls. These are still source-level contracts: no migration file was generated with the CLI, no RPC or table exists in production, and no API schema was exposed. The current Supabase project was only inspected read-only. No Storage bucket, secret, worker, deployment or paid service was changed.
