@@ -359,7 +359,7 @@ export async function buildKsiIntelligenceReport(limit = 500) {
  * The deterministic local report and read permission gate run before any
  * external provider is called. The collaboration output is advisory only.
  */
-export async function buildKsiIntelligenceReportWithCollaboration(limit = 500) {
+export async function buildKsiIntelligenceReportWithCollaboration(limit = 500, prompt = "Analise o relatório operacional do KS-I. Identifique padrões, gargalos, riscos, anomalias e recomendações fundamentadas. Diferencie evidência observada de hipótese e preserve divergências.") {
   const { events } = await listKsiOperationalEvents(limit);
   const specialist = await invokeSpecialistThroughRuntime({
     requestId: crypto.randomUUID(),
@@ -377,7 +377,7 @@ export async function buildKsiIntelligenceReportWithCollaboration(limit = 500) {
   }
   const collaboration = await collaborateWithFixedTeam({
     component: "ks-i",
-    prompt: "Analise o relatório operacional do KS-I. Identifique padrões, gargalos, riscos, anomalias e recomendações fundamentadas. Diferencie evidência observada de hipótese e preserve divergências.",
+    prompt,
     context: JSON.stringify({ events, deterministicReport: specialist.data }).slice(0, 24_000),
   });
   return { specialist, collaboration } as const;
