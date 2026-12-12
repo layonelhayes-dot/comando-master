@@ -8,7 +8,7 @@ export type AiProviderId = "chatgpt" | "gemini" | "claude" | "nemotron" | "deeps
 export type CollaborationMode = "conversar" | "planejar" | "analisar" | "criar" | "ks-3d";
 export type CollaborationComponent =
   | "stinger" | "ks-c" | "ks-bt" | "ks-3d" | "ks-t" | "ks-s" | "ks-v"
-  | "ks-i" | "ks-n" | "ks-ts" | "ks-f" | "ks-db" | "ks-m" | "ks-p";
+  | "ks-i" | "ks-n" | "ks-ts" | "ks-f" | "ks-db" | "ks-p";
 
 export const MODE_TEAMS: Readonly<Record<CollaborationMode, readonly AiProviderId[]>> = Object.freeze({
   conversar: ["gemini"],
@@ -31,7 +31,6 @@ export const COMPONENT_TEAMS: Readonly<Record<CollaborationComponent, readonly A
   "ks-ts": ["chatgpt", "gemini", "claude"],
   "ks-f": ["claude", "chatgpt", "gemini", "deepseek"],
   "ks-db": ["chatgpt", "claude", "deepseek", "gemini"],
-  "ks-m": ["gemini", "chatgpt", "claude"],
   "ks-p": ["claude", "chatgpt", "gemini", "nemotron"],
 });
 
