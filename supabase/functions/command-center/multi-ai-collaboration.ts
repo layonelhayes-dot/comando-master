@@ -166,8 +166,13 @@ export async function runFixedTeamCollaboration(
       }
       const rawUsage = typeof raw === "string" ? undefined : raw.usage;
       const validCount = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+      const validCost = rawUsage?.estimatedCostUsdMicros === undefined
+        || rawUsage.estimatedCostUsdMicros === null
+        || validCount(rawUsage.estimatedCostUsdMicros);
+      const validCostStatus = rawUsage?.costStatus === undefined
+        || rawUsage.costStatus === "estimated" || rawUsage.costStatus === "unconfigured";
       const usage = rawUsage && validCount(rawUsage.inputTokens) && validCount(rawUsage.outputTokens)
-        && validCount(rawUsage.totalTokens)
+        && validCount(rawUsage.totalTokens) && validCost && validCostStatus
         ? Object.freeze({
             inputTokens: rawUsage.inputTokens,
             outputTokens: rawUsage.outputTokens,
