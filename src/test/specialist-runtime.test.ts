@@ -174,4 +174,31 @@ describe("central specialist runtime", () => {
     }
   });
 
+
+  it("routes the KS-BT delivery gate through the central read-only runtime", async () => {
+    const sha = "e".repeat(40);
+    const result = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-delivery-gate",
+      component: "ks-bt",
+      operation: "evaluate-delivery-gate",
+      input: {
+        repository: "owner/project",
+        headSha: sha,
+        build: { repository: "owner/project", headSha: sha, status: "passed", artifactRefs: ["artifact://build/1"] },
+        tests: {
+          repository: "owner/project", headSha: sha, platform: "node", status: "passed",
+          testCount: 2, passed: 2, failed: 0, skipped: 0, durationMs: 20,
+          evidenceRefs: ["artifact://tests/1"],
+        },
+        security: {
+          repository: "owner/project", headSha: sha, status: "passed",
+          criticalFindings: 0, highFindings: 0, evidenceRefs: ["artifact://security/1"],
+        },
+      },
+      grantedPermissions: ["project:read"],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data).toMatchObject({ status: "ready", headSha: sha });
+  });
+
 });
