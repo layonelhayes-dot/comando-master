@@ -120,6 +120,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="normalize-finding")result=KSP.normalizePhantomFinding(data as Parameters<typeof KSP.normalizePhantomFinding>[0]);
         else if(operation==="compare-detections")result=KSP.comparePhantomDetections(data as Parameters<typeof KSP.comparePhantomDetections>[0]);
         else if(operation==="assess-risk")result=KSP.assessPhantomRisk(data as Parameters<typeof KSP.assessPhantomRisk>[0]);
+        else if(operation==="run-static-assessment")result=await KSP.runPhantomStaticAssessment(data as Parameters<typeof KSP.runPhantomStaticAssessment>[0]);
         else throw new Error("Unsupported KS-P operation."); break;
     }
     return {ok:true,data:result};
