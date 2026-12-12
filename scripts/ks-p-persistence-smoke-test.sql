@@ -251,3 +251,36 @@ begin
   end if;
 end;
 $test$;
+
+-- Security regression: every exposed RPC must be SECURITY DEFINER with an empty
+-- search_path, owned by the migration role, and unreachable by anon/PUBLIC.
+do $security$
+declare
+  v_function record;
+  v_count integer := 0;
+begin
+  for v_function in
+    select p.oid, p.proname, p.prosecdef, p.proowner, p.proconfig
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'ksi_api'
+  loop
+    v_count := v_count + 1;
+    if not v_function.prosecdef then
+      raise exception 'KS-P RPC % is not SECURITY DEFINER', v_function.proname;
+    end if;
+    if v_function.proowner <> (select oid from pg_roles where rolname='postgres') then
+      raise exception 'KS-P RPC % is not owned by postgres', v_function.proname;
+    end if;
+    if not coalesce(v_function.proconfig, array[]::text[]) @> array['search_path=""'] then
+      raise exception 'KS-P RPC % does not pin an empty search_path', v_function.proname;
+    end if;
+    if has_function_privilege('anon', v_function.oid, 'execute') then
+      raise exception 'anon/PUBLIC can execute KS-P RPC %', v_function.proname;
+    end if;
+  end loop;
+  if v_count <> 12 then
+    raise exception 'Expected 12 KS-P RPCs, found %', v_count;
+  end if;
+end;
+$security$;
