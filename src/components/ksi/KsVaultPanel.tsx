@@ -1,0 +1,213 @@
+import { useEffect, useMemo, useState } from "react";
+import { listGitHubTree, readGitHubFile } from "@/lib/command-executor";
+import {
+  decryptVaultBackup, encryptVaultBackup, type VaultFile,
+} from "@/lib/specialists/ks-v";
+import { redactSecurityText } from "@/lib/specialists/ks-s";
+
+type TreeFile = { path: string; sha: string; type: string };
+type Props = { project: string; onClose: () => void };
+
+const MAX_VISIBLE_FILES = 250;
+const MAX_SELECTED_FILES = 100;
+const MAX_FILE_CHARS = 50_000;
+const BINARY_EXTENSIONS = new Set([
+  "7z", "a", "apk", "avi", "bin", "bmp", "class", "db", "dmg", "doc", "docx",
+  "eot", "exe", "gif", "gz", "heic", "ico", "jar", "jpeg", "jpg", "keystore",
+  "mp3", "mp4", "o", "otf", "pdf", "png", "ppt", "pptx", "psd", "so", "sqlite",
+  "tar", "ttf", "war", "webm", "woff", "woff2", "xls", "xlsx", "zip",
+]);
+const BLOCKED_SEGMENTS = new Set([".git", ".ssh", ".aws", ".azure", ".gnupg", ".npm", ".config"]);
+const BLOCKED_NAMES = new Set(["credentials", "service-account.json", ".npmrc", ".pypirc", ".netrc"]);
+
+function isBackupCandidate(path: string): boolean {
+  if (!path || path.length > 240 || path.startsWith("/") || path.includes("\\")
+    || path.split("/").some(part => !part || part === "." || part === ".." || BLOCKED_SEGMENTS.has(part.toLowerCase()))) return false;
+  const name = path.split("/").at(-1)!.toLowerCase();
+  if (name === ".env" || name.startsWith(".env.") || BLOCKED_NAMES.has(name)
+    || name.endsWith(".pem") || name.endsWith(".key") || name.endsWith(".p12") || name.endsWith(".pfx")) return false;
+  const extension = name.includes(".") ? name.split(".").at(-1)! : "";
+  return !BINARY_EXTENSIONS.has(extension);
+}
+
+function downloadEncryptedBackup(backup: unknown, filename: string) {
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function KsVaultPanel({ project, onClose }: Props) {
+  const [treeFiles, setTreeFiles] = useState<TreeFile[]>([]);
+  const [branch, setBranch] = useState("");
+  const [headSha, setHeadSha] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const [passphrase, setPassphrase] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [verifiedFiles, setVerifiedFiles] = useState<string[]>([]);
+  const [importFile, setImportFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    setMessage("");
+    setTreeFiles([]);
+    setSelected([]);
+    setVerifiedFiles([]);
+    void listGitHubTree(project).then(result => {
+      if (!active) return;
+      const candidates = result.files.filter(file => file.type === "blob" && isBackupCandidate(file.path))
+        .sort((a, b) => a.path.localeCompare(b.path));
+      setTreeFiles(candidates.slice(0, MAX_VISIBLE_FILES));
+      setBranch(result.branch);
+      setHeadSha(result.headSha);
+      setSelected(candidates.slice(0, Math.min(MAX_SELECTED_FILES, MAX_VISIBLE_FILES)).map(file => file.path));
+      if (candidates.length > MAX_VISIBLE_FILES) {
+        setMessage("O repositório possui " + candidates.length + " arquivos elegíveis. A lista mostra os primeiros " + MAX_VISIBLE_FILES + "; selecione até " + MAX_SELECTED_FILES + " por backup.");
+      }
+    }).catch(reason => {
+      if (active) setError(reason instanceof Error ? reason.message : "Não foi possível carregar os arquivos do projeto.");
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [project]);
+
+  const visibleFiles = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return query ? treeFiles.filter(file => file.path.toLowerCase().includes(query)) : treeFiles;
+  }, [treeFiles, search]);
+
+  function toggleFile(path: string) {
+    setSelected(current => current.includes(path)
+      ? current.filter(item => item !== path)
+      : current.length >= MAX_SELECTED_FILES ? current : [...current, path]);
+  }
+
+  async function exportBackup() {
+    if (selected.length === 0) { setError("Selecione pelo menos um arquivo."); return; }
+    if (selected.length > MAX_SELECTED_FILES) { setError("O limite é de 100 arquivos por backup."); return; }
+    if (passphrase.length < 16) { setError("A senha do backup precisa ter pelo menos 16 caracteres."); return; }
+    setBusy(true);
+    setError("");
+    setMessage("Lendo arquivos da revisão " + headSha.slice(0, 12) + "...");
+    setVerifiedFiles([]);
+    try {
+      const byPath = new Map(treeFiles.map(file => [file.path, file]));
+      const files: VaultFile[] = [];
+      for (const path of selected) {
+        const expected = byPath.get(path);
+        if (!expected) throw new Error("Arquivo fora da listagem original: " + path);
+        const item = await readGitHubFile(project, path, branch);
+        if (item.truncated || item.content.length > MAX_FILE_CHARS) throw new Error("Arquivo excede o limite de leitura segura: " + path);
+        if (item.sha !== expected.sha) throw new Error("O repositório mudou durante a leitura. Reinicie o backup para manter uma revisão consistente.");
+        if (redactSecurityText(item.content) !== item.content) throw new Error("Foi detectado conteúdo com formato de segredo em " + path + ". Remova esse arquivo da seleção antes de continuar.");
+        files.push({ path: item.path, content: item.content });
+      }
+      const backup = await encryptVaultBackup(files, passphrase);
+      const projectName = project.split("/").pop() || "ksi-project";
+      const date = new Date().toISOString().slice(0, 10);
+      downloadEncryptedBackup(backup, projectName + "-ksi-vault-" + date + ".json");
+      setMessage("Backup criptografado gerado: " + files.length + " arquivos · revisão " + headSha.slice(0, 12) + ". A senha não foi armazenada.");
+      setPassphrase("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Falha ao gerar backup criptografado.");
+      setMessage("");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyBackup() {
+    if (!importFile) { setError("Selecione um arquivo de backup."); return; }
+    if (importFile.size > 20 * 1024 * 1024) { setError("O arquivo de backup excede 20 MiB."); return; }
+    if (passphrase.length < 16) { setError("Informe a senha usada na criação do backup."); return; }
+    setBusy(true);
+    setError("");
+    setMessage("Descriptografando e verificando a integridade...");
+    setVerifiedFiles([]);
+    try {
+      const payload = JSON.parse(await importFile.text()) as unknown;
+      const restored = await decryptVaultBackup(payload, passphrase);
+      setVerifiedFiles(restored.files.map(file => file.path));
+      setMessage("Integridade confirmada. " + restored.files.length + " arquivos verificados. Nenhum arquivo foi gravado no repositório.");
+      setPassphrase("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Não foi possível verificar o backup.");
+      setMessage("");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="fixed right-4 top-20 z-[90] flex max-h-[calc(100vh-6rem)] w-[min(680px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
+      <header className="flex items-center justify-between border-b border-border px-4 py-3">
+        <div>
+          <div className="text-xs font-bold tracking-[0.18em] text-muted-foreground">KS-V · KSI VAULT</div>
+          <h2 className="mt-1 text-base font-semibold">Backup e integridade do projeto</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{project} · {branch || "carregando branch"}</p>
+        </div>
+        <button type="button" onClick={onClose} className="rounded-md p-2 hover:bg-accent" aria-label="Fechar Vault">×</button>
+      </header>
+
+      <div className="space-y-4 overflow-y-auto p-4">
+        <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+          A criptografia é feita localmente no navegador com AES-256-GCM e PBKDF2-SHA-256. A senha não é enviada ao servidor nem armazenada pela KSI. Arquivos de credenciais, chaves privadas e formatos binários são excluídos da seleção.
+        </div>
+
+        <section className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Criar backup criptografado</h3>
+            <span className="text-xs text-muted-foreground">{selected.length}/{MAX_SELECTED_FILES} selecionados</span>
+          </div>
+          <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Filtrar arquivos..." className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
+          <div className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+            {loading && <p className="p-2 text-sm text-muted-foreground">Carregando arquivos do repositório...</p>}
+            {!loading && visibleFiles.length === 0 && <p className="p-2 text-sm text-muted-foreground">Nenhum arquivo elegível encontrado.</p>}
+            {visibleFiles.map(file => (
+              <label key={file.path} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-accent">
+                <input type="checkbox" checked={selected.includes(file.path)} onChange={() => toggleFile(file.path)} disabled={busy || (!selected.includes(file.path) && selected.length >= MAX_SELECTED_FILES)} />
+                <span className="min-w-0 flex-1 truncate">{file.path}</span>
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Limites atuais: 100 arquivos, 50 KB por arquivo e 10 MiB no total. O backup fica vinculado à revisão consultada: {headSha ? headSha.slice(0, 12) : "—"}.</p>
+        </section>
+
+        <section className="space-y-2 border-t border-border pt-3">
+          <h3 className="text-sm font-semibold">Senha de criptografia</h3>
+          <input type="password" autoComplete="new-password" value={passphrase} onChange={event => setPassphrase(event.target.value)} placeholder="Mínimo de 16 caracteres" className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={exportBackup} disabled={busy || loading || selected.length === 0} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+              {busy ? "Processando..." : "Gerar backup"}
+            </button>
+          </div>
+        </section>
+
+        <section className="space-y-2 border-t border-border pt-3">
+          <h3 className="text-sm font-semibold">Verificar backup existente</h3>
+          <input type="file" accept=".json,application/json" onChange={event => setImportFile(event.target.files?.[0] ?? null)} className="block w-full text-xs" />
+          <button type="button" onClick={verifyBackup} disabled={busy || !importFile} className="rounded-md border border-border px-3 py-2 text-sm font-semibold hover:bg-accent disabled:opacity-50">
+            Verificar integridade
+          </button>
+          {verifiedFiles.length > 0 && <div className="max-h-28 overflow-y-auto rounded-md border border-border p-2 text-xs text-muted-foreground">
+            {verifiedFiles.map(path => <div key={path}>{path}</div>)}
+          </div>}
+        </section>
+
+        {message && <p role="status" className="rounded-md border border-border p-3 text-sm">{message}</p>}
+        {error && <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        <p className="text-xs text-muted-foreground">A verificação não restaura arquivos automaticamente. A restauração no repositório exige uma operação separada, revisão e aprovação explícita do proprietário.</p>
+      </div>
+    </section>
+  );
+}
