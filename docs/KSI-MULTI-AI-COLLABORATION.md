@@ -47,7 +47,7 @@ KSI intentionally does not appear in the component table.
 6. Return a synthesis package to STINGER, including all contributions, reviews and participation status.
 7. STINGER consolidates the output and preserves material disagreements.
 
-A provider failure does not trigger substitution. The session is marked incomplete and the missing provider is named in the structured attempt record. Successful members may continue, but the result must not be represented as full-team collaboration.
+Each provider also receives a distinct contribution lens (engineering/planning for ChatGPT, broad analysis/research for Gemini, critical architecture/review for Claude, technical systems/agents for Nemotron, and algorithms/software engineering for DeepSeek). These lenses diversify attention; they do not alter the fixed roster or assign authority to any provider.\n\nA provider failure does not trigger substitution. The session is marked incomplete and the missing provider is named in the structured attempt record. Successful members may continue, but the result must not be represented as full-team collaboration.
 
 ## Current implementation checkpoint
 
