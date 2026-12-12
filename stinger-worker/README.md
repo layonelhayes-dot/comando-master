@@ -53,7 +53,7 @@ Do not sync or deploy this service until the Supabase migrations have been appro
 - The Edge Function renews the lease while processing and finalizes through the lease-aware RPC.
 - A lost response is not replayed automatically. Expired running tasks become `failed` with `outcome=uncertain` and `reviewRequired=true`.
 - A task with uncertain external effects must be reviewed before a new approval is issued.
-- SIGTERM/SIGINT stop new polling and allow the current request to finish.
+- SIGTERM/SIGINT stop new polling and prevent additional task claims within an already loaded batch; the in-flight Edge Function request is allowed to finish.
 
 This worker is not operational until the migration is applied and the external service is provisioned with the server secrets.
 
