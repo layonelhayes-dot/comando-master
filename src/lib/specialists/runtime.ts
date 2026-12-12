@@ -97,6 +97,7 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "validate-isolation-attestation": ["security:lab-plan"],
     "normalize-finding": ["security:authorize"],
     "compare-detections": ["security:inspect"],
+    "assess-risk": ["security:inspect"],
   },
 };
 
