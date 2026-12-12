@@ -207,7 +207,7 @@ begin
   v_issued := (p_envelope->>'issuedAt')::timestamptz;
   v_expires := (p_envelope->>'expiresAt')::timestamptz;
   if v_auth_id is null or v_auth_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
-    or p_envelope->>'ownerId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_envelope->>'ownerId' is null or p_envelope->>'ownerId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
     or p_envelope->>'purpose' is null or char_length(btrim(p_envelope->>'purpose')) not between 1 and 500
     or p_envelope->>'targetKind' is null or p_envelope->>'targetKind' not in ('generated-lab','client-asset')
     or jsonb_typeof(p_envelope->'targetAssetIds') is distinct from 'array'
@@ -219,12 +219,15 @@ begin
     or jsonb_typeof(p_envelope->'allowedTechniques') is distinct from 'array'
     or case when jsonb_typeof(p_envelope->'allowedTechniques')='array'
       then jsonb_array_length(p_envelope->'allowedTechniques') not between 1 and 30 else true end
+    or p_envelope->>'authorizationEvidenceRef' is null
     or p_envelope->>'authorizationEvidenceRef' !~ '^(evidence|vault)://(?!\.\.?(/|$))(?!.*(/)\.\.?(/|$))[A-Za-z0-9._:/-]{3,240}$'
-    or p_envelope->>'ownerApprovalId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_envelope->>'ownerApprovalId' is null or p_envelope->>'ownerApprovalId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_envelope->>'issuedAt' is null
     or p_envelope->>'issuedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    or p_envelope->>'expiresAt' is null
     or p_envelope->>'expiresAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or v_issued is null or v_expires is null or v_expires <= v_issued
-    or p_envelope->>'maxDurationSeconds' !~ '^[0-9]{1,5}$'
+    or p_envelope->>'maxDurationSeconds' is null or p_envelope->>'maxDurationSeconds' !~ '^[0-9]{1,5}$'
     or (p_envelope->>'maxDurationSeconds')::integer not between 1 and 86400
     or p_signature !~ '^[A-Za-z0-9+/]{86}==$'
     or octet_length(decode(p_signature,'base64')) <> 64 then
