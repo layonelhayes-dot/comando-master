@@ -1,0 +1,68 @@
+# KS-P — Persistence and runtime deployment gates
+
+Date: 2026-12-12
+Status: implementation design; no remote database changes performed.
+
+## Current verified boundary
+
+The Phantom core currently validates authorization structure, plans Cyber Range jobs without provisioning, performs local static heuristics, creates deterministic synthetic detection scenarios, scores findings, and creates a local evidence chain. The central specialist runtime emits metadata-only events through an optional callback. It does not persist them by itself.
+
+The existing `public.ksi_operational_events` table and `public.ksi_record_operational_event` RPC are for KSI operational telemetry. The existing schema's component allow-list does not include `ks-p`; this table is not a Phantom case, authorization, evidence, or forensic ledger. Do not overload it or silently change its deployed contract.
+
+## Proposed persistence boundaries
+
+Use separate server-only tables and RPCs for:
+- `ks_p_authorizations`: signed authorization envelope, signer key fingerprint, validity, revocation state, asset scope and technique scope.
+- `ks_p_cases`: tenant/customer owner, case state, incident category, severity, exact asset references and timestamps.
+- `ks_p_evidence_objects`: immutable object metadata, SHA-256, storage object key, media type, size, retention class and case reference. Do not store raw secrets in event rows.
+- `ks_p_evidence_events`: append-only chain entries, actor identity, event time, previous hash, event hash and signature metadata.
+- `ks_p_response_approvals`: proposed action, requester, approver, decision, scope binding, expiry and idempotency key.
+- `ks_p_lab_runs`: declared lab profile, image digest, network policy, resource ceilings, lifecycle, worker lease and cleanup status.
+- `ks_p_detection_events`: normalized signals and rule versions, separated from raw evidence payloads.
+
+## Security model
+
+1. Keep all Phantom tables in a non-exposed schema (proposed `ksi_private`) and deny direct `anon`/ `authenticated` access.
+2. Expose narrow RPCs only through a trusted server runtime; do not ship service-role or secret keys to the Android/web client.
+3. Derive the acting user from a verified server session. Never trust caller-supplied `user_id`, owner, tenant, role, approval or actor fields.
+4. Bind every write to tenant, case, asset, active authorization and an idempotency key. Re-check authorization at execution time, not only at planning time.
+5. Use append-only inserts for evidence events; no update/delete RPC for chain entries. Hash canonical event bytes server-side and use a trusted signing key held outside the client.
+6. Store evidence blobs in a private bucket with object-level access checks, size/type limits, retention and malware-safe handling. Hash before and after transfer.
+7. Keep response plans declarative. High-impact actions require separate, explicit approvals and a second authorization check immediately before execution.
+8. Every lab worker must run with deny-egress by default, a private network, no host mounts, no privileged mode, read-only root filesystem where practical, bounded CPU/RAM/storage/time, and automatic teardown. A plan or attestation string is not proof of isolation.
+
+## Required server-side RPC contract (not yet deployed)
+
+- `ks_p_create_case`: creates a case for the authenticated tenant after validating ownership and active contract.
+- `ks_p_register_authorization`: validates the signed envelope against a persistent trusted-key registry and records expiry/revocation.
+- `ks_p_append_evidence_event`: accepts metadata and a storage object key, computes canonical hashes server-side, serializes writes per case, and rejects duplicate sequence/idempotency keys.
+- `ks_p_get_case_bundle`: returns only case-scoped metadata for an authorized actor.
+- `ks_p_request_response_approval` / `ks_p_decide_response_approval`: separate request and decision; requester cannot approve own high-impact action.
+- `ks_p_claim_lab_job` / `ks_p_complete_lab_job`: lease-based worker protocol with retries, cancellation, heartbeat and cleanup confirmation.
+
+## Cloud execution path
+
+1. API receives an authenticated request and validates session, tenant and role.
+2. Policy engine resolves exact asset scope and authorization at current time.
+3. Queue stores a declarative job with an idempotency key and strict resource profile.
+4. A dedicated worker claims a short lease and launches only a pre-approved lab image by immutable digest.
+5. Network policy blocks all egress except explicitly allow-listed internal control-plane paths.
+6. Worker streams metadata and findings; evidence objects go to private storage.
+7. A supervisor validates worker identity, image digest, network policy, resource ceilings and teardown before marking the run complete.
+8. Failed cleanup quarantines the worker and keeps the run in a failed/needs-review state.
+
+## Validation gates before operational status
+
+- [ ] Supabase migration reviewed and applied in a development environment.
+- [ ] RLS, grants, RPC execute permissions and security-definer search paths independently audited.
+- [ ] Tenant isolation tests cover cross-tenant read/write, guessed IDs, replay and revoked authorization.
+- [ ] Evidence chain survives process restart and detects mutation, deletion, reordering and stale timestamps.
+- [ ] Key rotation, revocation, recovery and signer identity are tested.
+- [ ] Worker image is pinned by digest; isolation and deny-egress are verified from outside the worker.
+- [ ] Cancellation, lease expiry, retries, cleanup and crash recovery are tested.
+- [ ] No customer asset can be scanned unless exact scope and current approval are revalidated.
+- [ ] Independent security review and controlled pilot completed.
+
+## Explicit non-goals of this change
+
+No migration was applied, no production schema was modified, no worker was provisioned, no cloud service was purchased, no external scan was run, and no containment or recovery action was executed. The design does not claim forensic-grade chain of custody or 95% completion.
