@@ -137,14 +137,9 @@ export function finalizeKsBtJob(job: KsBtJob, leaseToken: string, now: string, r
   const finalState: KsBtJobState = cancelled || result.status === "cancelled"
     ? "cancelled"
     : result.status === "failed" ? "failed" : "completed";
+  const { leaseToken: _leaseToken, leaseUntil: _leaseUntil, ...withoutLease } = job;
   return {
-    job: cloneJob(job, {
-      state: finalState,
-      updatedAt: now,
-      result,
-      leaseToken: undefined,
-      leaseUntil: undefined,
-    }),
+    job: Object.freeze({ ...withoutLease, state: finalState, updatedAt: now, result }),
     errors: [] as string[],
   };
 }
@@ -157,13 +152,9 @@ export function expireKsBtJobLease(job: KsBtJob, now: string) {
     errors.push("KS-BT job does not have an expired active lease.");
   }
   if (errors.length) return { job: null, errors };
+  const { leaseToken: _leaseToken, leaseUntil: _leaseUntil, ...withoutLease } = job;
   return {
-    job: cloneJob(job, {
-      state: "needs_review",
-      updatedAt: now,
-      leaseToken: undefined,
-      leaseUntil: undefined,
-    }),
+    job: Object.freeze({ ...withoutLease, state: "needs_review", updatedAt: now }),
     errors: [] as string[],
   };
 }
@@ -177,14 +168,9 @@ export function requeueFailedKsBtJob(job: KsBtJob, now: string, ownerApproved: b
   if (job.state !== "failed") errors.push("Only known-failed KS-BT jobs can be retried; uncertain jobs require review.");
   if (job.attempts >= job.maxAttempts) errors.push("KS-BT job has exhausted its retry limit.");
   if (errors.length) return { job: null, errors };
+  const { cancelRequestedAt: _cancelRequestedAt, result: _result, ...withoutCancellation } = job;
   return {
-    job: cloneJob(job, {
-      state: "queued",
-      availableAt: now,
-      updatedAt: now,
-      cancelRequestedAt: undefined,
-      result: undefined,
-    }),
+    job: Object.freeze({ ...withoutCancellation, state: "queued", availableAt: now, updatedAt: now }),
     errors: [] as string[],
   };
 }
