@@ -242,7 +242,7 @@ export function evaluateDeliveryGate(input: unknown): DeliveryGateResult {
     repository,
     headSha,
     reasons,
-    evidenceRefs: [...new Set(evidenceRefs)].slice(0, 300),
+    evidenceRefs: [...new Set(evidenceRefs.map(ref => redactSecurityText(ref).slice(0, 512)))].slice(0, 300),
   });
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return blocked("", "", ["Delivery gate input must be an object."]);
