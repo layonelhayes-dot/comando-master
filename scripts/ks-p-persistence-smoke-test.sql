@@ -109,6 +109,22 @@ begin
     raise exception 'new authorization must remain pending before trusted verification';
   end if;
 
+  begin
+    perform ksi_api.ks_p_request_response_approval(
+      v_tenant,v_case,
+      jsonb_build_object(
+        'operation','revoke-session',
+        'assetId','lab-app-001',
+        'authorizationId','authz-smoke-001'
+      ),
+      clock_timestamp()+interval '30 minutes',
+      'smoke-pending-approval-0001'
+    );
+    raise exception 'pending authorization unexpectedly allowed response approval';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   v_receipt := jsonb_build_object(
     'verifierVersion','ks-p-edge-v1',
     'algorithm','ECDSA-P256-SHA256',
