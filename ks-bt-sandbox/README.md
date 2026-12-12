@@ -19,7 +19,7 @@ This package contains the first server-side execution adapter for KS-BT. It is d
 - Root filesystem is read-only; only the per-job workspace is writable.
 - Runs as UID/GID 65532, drops all Linux capabilities and disables privilege escalation.
 - 4 GiB memory and swap ceiling, 2 CPU cores, 128 PIDs, 30-minute maximum per phase.
-- `/tmp` is a 256 MiB noexec/nosuid/nodev tmpfs.
+- `/tmp` is a 2 GiB noexec/nosuid/nodev tmpfs. The image dependency cache is copied into this per-job tmpfs before execution so tools can write cache metadata without mutating the immutable image.
 - No secrets or credentials are injected into the container.
 - Standard output/error are bounded and passed through secret-pattern redaction.
 
@@ -38,7 +38,7 @@ pnpm, Yarn, Bun, Windows batch Gradle wrappers and projects requiring live depen
 ## Server-side configuration
 
 - Set `KS_BT_WORKSPACE_ROOT` to an absolute, private directory owned by the runner service. It must exist before staging.
-- Provide a preloaded, trusted immutable image digest for the selected platform. The image must contain the exact runtime/toolchain and prewarmed offline caches under `/opt/ksi-cache` (npm, Gradle, Go and Cargo as applicable).
+- Provide a preloaded, trusted immutable image digest for the selected platform. The image must contain the exact runtime/toolchain and prewarmed offline caches under `/opt/ksi-cache` (npm, Gradle, Go and Cargo as applicable). The cache is copied into the per-job tmpfs before each command phase.
 - Images must not contain credentials, Docker sockets, SSH agents or cloud metadata access.
 - Keep source checkout credentials outside the workspace. The staging process copies tracked files only and does not copy `.git`.
 
