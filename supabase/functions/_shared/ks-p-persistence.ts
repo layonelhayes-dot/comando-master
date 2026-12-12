@@ -44,7 +44,7 @@ export type PhantomEvidenceAppendResult = Readonly<{
 
 type PhantomRpcClient = Readonly<{
   schema: (name: string) => Readonly<{
-    rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>;
+    rpc: (name: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>;
   }>;
 }>;
 
