@@ -78,7 +78,7 @@ export function parseGoTestJsonReport(output) {
     try { event = JSON.parse(line); } catch { return null; }
     if (!event || typeof event !== "object" || typeof event.Test !== "string") continue;
     if (!["pass", "fail", "skip"].includes(event.Action)) continue;
-    cases.set(event.Test, event.Action === "pass" ? "passed" : event.Action === "fail" ? "failed" : "skipped");
+    cases.set(String(event.Package ?? "") + "::" + event.Test, event.Action === "pass" ? "passed" : event.Action === "fail" ? "failed" : "skipped");
   }
   if (!cases.size) return null;
   return summary(
