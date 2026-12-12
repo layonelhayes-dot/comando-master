@@ -153,6 +153,24 @@ describe("Multi-IA fixed collaboration teams", () => {
     expect(result.attempts[0]?.usage).toBeUndefined();
   });
 
+  it("classifies provider failures without retaining raw error details", async () => {
+    const cases = [
+      { message: "CLAUDE_MODEL_ID não configurado", code: "provider_model_not_configured" },
+      { message: "credencial gemini não configurada", code: "provider_not_configured" },
+      { message: "HTTP 429 rate limit exceeded", code: "provider_rate_limited" },
+      { message: "HTTP 401 invalid API key", code: "provider_auth_failed" },
+    ];
+    for (const item of cases) {
+      const result = await runFixedTeamCollaboration(
+        { taskId: "task-error-" + item.code, prompt: "Run the provider.", mode: "conversar" },
+        async () => { throw new Error(item.message); },
+      );
+      expect(result.complete).toBe(false);
+      expect(result.attempts[0]).toMatchObject({ status: "failed", errorCode: item.code });
+      expect(JSON.stringify(result.attempts)).not.toContain(item.message);
+    }
+  });
+
   it("never silently replaces an unavailable provider and marks collaboration incomplete", async () => {
     const invoke = vi.fn(async ({ provider }: { provider: string }) => {
       if (provider === "claude") throw new Error("provider timeout");
