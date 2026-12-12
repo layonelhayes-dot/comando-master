@@ -16,11 +16,11 @@ describe("specialist dispatcher safety boundaries", () => {
 
   it("rejects oversized serialized payloads before specialist processing", async () => {
     const result = await invokeSpecialistLocalOperation("ks-t", "evaluate", {
-      candidate: { name: "x".repeat(10 * 1024 * 1024) },
+      candidate: { name: "x".repeat(16 * 1024 * 1024) },
     });
 
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain("10 MiB safety limit");
+    if (!result.ok) expect(result.error).toContain("16 MiB safety limit");
   });
 
   it("rejects non-serializable input", async () => {
