@@ -228,7 +228,7 @@ export async function runSandboxedCommand(input, {
     }
   }
   return {
-    id: id(),
+    id: jobId,
     repository: request.repository,
     headSha: request.headSha,
     platform: request.platform,
@@ -250,5 +250,5 @@ export const SANDBOX_SECURITY_PROFILE = Object.freeze({
   pids: 128,
   capabilities: "all dropped",
   privilegeEscalation: "disabled",
-  tmpfs: "256 MiB, noexec, nosuid, nodev",
+  tmpfs: "2 GiB, noexec, nosuid, nodev",
 });
