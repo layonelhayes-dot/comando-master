@@ -155,7 +155,7 @@ describe("provider secret provisioning", () => {
       "GEMINI_API_KEY",
       "ANTHROPIC_API_KEY",
       "DEEPSEEK_API_KEY",
-      "NVIDIA_NEMOTRON_API_KEY",
+      "KSI_NEMOTRON_API_KEY",
       "COMMAND_CENTER_GITHUB_TOKEN",
       "TAVILY_API_KEY",
       "VERCEL_TOKEN",
