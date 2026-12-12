@@ -115,6 +115,7 @@ export function KsiApp() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [specialistWorkspace, setSpecialistWorkspace] = useState<MultiAiComponent | null>(null);
+  const [specialistPrefill, setSpecialistPrefill] = useState<{prompt:string;context:string}|null>(null);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
   const [taskHistoryOpen, setTaskHistoryOpen] = useState(false);
@@ -932,12 +933,27 @@ export function KsiApp() {
           <span>{alert.body.split("\n").filter(Boolean).slice(0, 3).join(" · ").slice(0, 220)}</span>
           <small>#{alert.number} · {new Date(alert.updatedAt).toLocaleString("pt-BR")}</small>
         </a>)}
-        <p className="audit-alert-footer">Os detalhes completos e o histórico ficam no GitHub.</p>
+        {auditAlerts.length > 0 && <button type="button" onClick={() => {
+          const evidence = auditAlerts.slice(0, 20).map(alert => ({
+            number: alert.number,
+            state: alert.state,
+            title: alert.title.slice(0, 240),
+            body: alert.body.split("\\n").filter(Boolean).slice(0, 4).join(" · ").slice(0, 700),
+            updatedAt: alert.updatedAt,
+          }));
+          setSpecialistPrefill({
+            prompt: "Analise os alertas de Sentinel abaixo. Agrupe causas prováveis sem presumir que sejam fatos, identifique severidade, recorrência, evidências ausentes e próximos passos defensivos. Não execute correções nem altere sistemas.",
+            context: redactSensitiveValues(JSON.stringify({ project, alerts: evidence })).slice(0, 18_000),
+          });
+          setSpecialistWorkspace("ks-s");
+          setAlertsOpen(false);
+        }} className="mt-2 w-full rounded-md border border-border px-3 py-2 text-xs font-semibold hover:bg-accent">Analisar alertas com equipe Multi-IA do KS-S</button>}
+                <p className="audit-alert-footer">Os detalhes completos e o histórico ficam no GitHub.</p>
       </section>}
 
 
       {vaultOpen && <KsVaultPanel project={project} onClose={() => setVaultOpen(false)} />}
-      {specialistWorkspace && <SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => setSpecialistWorkspace(null)} />}
+      {specialistWorkspace && <SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} />}
 
       {taskHistoryOpen && <section className="task-history-panel">
         <div className="audit-alert-heading">
