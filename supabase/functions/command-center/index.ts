@@ -378,7 +378,7 @@ async function buildRepositoryContext(token: string, project: string, request: s
     try {
       const content = await readBlob(token, repo.repository, item.sha);
       const remaining = maxChars - used;
-      const excerpt = redactSensitiveValues(content.slice(0, Math.min(remaining, 8_000)));
+      const excerpt = redactLogSecrets(content.slice(0, Math.min(remaining, 8_000)));
       if (!excerpt) continue;
       const block = "===== " + item.path + " =====\n" + excerpt;
       parts.push(block);
@@ -398,7 +398,7 @@ async function buildRepositoryContext(token: string, project: string, request: s
     readCount,
     truncated: used >= maxChars || ranked.length > 50,
     unreadable,
-    context: redactSensitiveValues([
+    context: redactLogSecrets([
       "REPOSITÓRIO: " + repo.repository,
       "BRANCH: " + repo.branch,
       "COMMIT: " + repo.headSha,
@@ -1915,7 +1915,10 @@ Deno.serve(async (req) => {
           (body.branch != null && (typeof body.branch !== "string" || body.branch.length > 200))) {
         return json({ error: "Solicitação inválida para leitura do repositório." }, 400);
       }
-      return json(await buildRepositoryContext(githubToken, body.project, body.request, typeof body.branch === "string" ? body.branch : undefined));
+      const repositoryToken = await readKsiProviderApiKey(user.id, "github") ||
+        Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
+      if (!repositoryToken) throw new Error("Configure uma integração GitHub para ler o repositório.");
+      return json(await buildRepositoryContext(repositoryToken, body.project, body.request, typeof body.branch === "string" ? body.branch : undefined));
     }
     if (action === "multi-ai-collaborate") {
       if (body.confirmedCritical !== true) return json({ error: "A colaboração Multi-IA exige confirmação explícita de consumo de APIs externas." }, 403);
@@ -1947,7 +1950,7 @@ Deno.serve(async (req) => {
         nemotron: await loadCollaborationKey("nvidia-nemotron", "NVIDIA_NEMOTRON_API_KEY"),
       };
       const result = await runFixedTeamCollaboration({
-        taskId, prompt: redactSensitiveValues(body.prompt.trim()), context: typeof body.context === "string" ? redactSensitiveValues(body.context) : "",
+        taskId, prompt: redactLogSecrets(body.prompt.trim()), context: typeof body.context === "string" ? redactLogSecrets(body.context) : "",
         ...(mode ? { mode } : {}), ...(component ? { component } : {}),
       }, async ({ provider, system, prompt }) => {
         const key = keys[provider];
