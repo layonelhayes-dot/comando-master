@@ -133,6 +133,94 @@ export function evaluatePhantomOperation(input: {
   return { decision: "eligible-for-lab-planning", executionPermitted: false, reason: "Policy check passed for planning; execution remains disabled." };
 }
 
+
+export type PhantomFindingSeverity = "critical" | "high" | "medium" | "low" | "informational";
+export type PhantomFinding = Readonly<{
+  id: string;
+  assetId: string;
+  title: string;
+  description: string;
+  severity: PhantomFindingSeverity;
+  confidence: number;
+  evidenceRefs: readonly string[];
+  priorityScore: number;
+}>;
+
+/** Normalizes a finding for a generated lab. Evidence is referenced, never fabricated or fetched. */
+export function normalizePhantomFinding(input: {
+  authorization: PhantomAuthorization;
+  now?: number;
+  id: string;
+  assetId: string;
+  title: string;
+  description: string;
+  severity: PhantomFindingSeverity;
+  confidence: number;
+  evidenceRefs: readonly string[];
+}): PhantomFinding {
+  const authorization = validatePhantomAuthorization(input.authorization, input.now);
+  if (!authorization.valid || !authorization.active || input.authorization.targetKind !== "generated-lab") {
+    throw new Error("An active generated-lab authorization is required to normalize a Phantom finding.");
+  }
+  if (!isPhantomAssetInScope(input.authorization, input.assetId)) throw new Error("Finding asset is outside the exact authorized scope.");
+  if (!input.authorization.allowedTechniques.includes("vulnerability-assessment")) throw new Error("Vulnerability assessment is not explicitly authorized.");
+  if (!SAFE_ID.test(input.id) || typeof input.title !== "string" || !input.title.trim() || input.title.length > 200
+    || typeof input.description !== "string" || !input.description.trim() || input.description.length > 4_000) {
+    throw new Error("Finding identity, title and description must be valid and bounded.");
+  }
+  if (!["critical", "high", "medium", "low", "informational"].includes(input.severity)) throw new Error("Unsupported finding severity.");
+  if (!Number.isInteger(input.confidence) || input.confidence < 0 || input.confidence > 100) throw new Error("Finding confidence must be an integer from 0 to 100.");
+  if (!Array.isArray(input.evidenceRefs) || input.evidenceRefs.length < 1 || input.evidenceRefs.length > 20
+    || !input.evidenceRefs.every((ref) => typeof ref === "string" && EVIDENCE_REF.test(ref))
+    || new Set(input.evidenceRefs).size !== input.evidenceRefs.length) throw new Error("Findings require unique, bounded evidence references.");
+  const severityWeight: Record<PhantomFindingSeverity, number> = {
+    critical: 100, high: 80, medium: 55, low: 30, informational: 10,
+  };
+  const priorityScore = Math.round(severityWeight[input.severity] * (input.confidence / 100));
+  return Object.freeze({
+    id: input.id, assetId: input.assetId, title: input.title.trim(),
+    description: input.description.trim(), severity: input.severity,
+    confidence: input.confidence, evidenceRefs: Object.freeze([...input.evidenceRefs]),
+    priorityScore,
+  });
+}
+
+export type PhantomDetectionMetrics = Readonly<{
+  truePositive: number;
+  falsePositive: number;
+  falseNegative: number;
+  precision: number;
+  recall: number;
+  f1: number;
+}>;
+
+/** Compares deterministic lab ground truth with observed detections; it does not inspect a live environment. */
+export function comparePhantomDetections(input: {
+  expectedSignalIds: readonly string[];
+  detectedSignalIds: readonly string[];
+}): PhantomDetectionMetrics {
+  const validIds = (ids: readonly string[]) => Array.isArray(ids) && ids.length <= 500
+    && ids.every((id) => typeof id === "string" && SAFE_ID.test(id))
+    && new Set(ids).size === ids.length;
+  if (!validIds(input.expectedSignalIds) || input.expectedSignalIds.length === 0 || !validIds(input.detectedSignalIds)) {
+    throw new Error("Expected and detected signal ids must be unique, safe, and bounded; expected signals cannot be empty.");
+  }
+  const expected = new Set(input.expectedSignalIds);
+  const detected = new Set(input.detectedSignalIds);
+  const truePositive = [...expected].filter((id) => detected.has(id)).length;
+  const falseNegative = expected.size - truePositive;
+  const falsePositive = detected.size - truePositive;
+  const precision = truePositive + falsePositive === 0 ? 0 : truePositive / (truePositive + falsePositive);
+  const recall = truePositive + falseNegative === 0 ? 0 : truePositive / (truePositive + falseNegative);
+  const f1 = precision + recall === 0 ? 0 : 2 * precision * recall / (precision + recall);
+  return Object.freeze({
+    truePositive, falsePositive, falseNegative,
+    precision: Number(precision.toFixed(4)),
+    recall: Number(recall.toFixed(4)),
+    f1: Number(f1.toFixed(4)),
+  });
+}
+
 export type CyberRangePlan = Readonly<{
   id: string;
   ownerId: string;
