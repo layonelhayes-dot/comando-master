@@ -206,4 +206,67 @@ export class PhantomPersistence {
     });
     return unwrap<unknown>(data, error, "Não foi possível carregar o caso");
   }
+  async requestResponseApproval(input: {
+    tenantId: string;
+    caseId: string;
+    scopeSnapshot: Record<string, unknown>;
+    expiresAt: string;
+    idempotencyKey: string;
+  }): Promise<unknown> {
+    const tenantId = uuid(input.tenantId, "Tenant");
+    const caseId = uuid(input.caseId, "Caso");
+    if (!input.scopeSnapshot || typeof input.scopeSnapshot !== "object" || Array.isArray(input.scopeSnapshot)) {
+      throw new Error("O escopo da aprovação deve ser um objeto.");
+    }
+    const snapshot = JSON.stringify(input.scopeSnapshot);
+    if (new TextEncoder().encode(snapshot).byteLength > 8192
+      || typeof input.scopeSnapshot.operation !== "string" || !SAFE_ID.test(input.scopeSnapshot.operation)
+      || typeof input.scopeSnapshot.assetId !== "string" || !SAFE_ID.test(input.scopeSnapshot.assetId)
+      || typeof input.scopeSnapshot.authorizationId !== "string" || !SAFE_ID.test(input.scopeSnapshot.authorizationId)) {
+      throw new Error("O escopo da aprovação é inválido ou excede 8 KiB.");
+    }
+    const expiresAt = Date.parse(input.expiresAt);
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() || expiresAt > Date.now() + 60 * 60 * 1000) {
+      throw new Error("A aprovação deve expirar dentro da próxima hora.");
+    }
+    const key = idempotency(input.idempotencyKey);
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_request_response_approval", {
+      p_tenant_id: tenantId,
+      p_case_id: caseId,
+      p_scope_snapshot: input.scopeSnapshot,
+      p_expires_at: input.expiresAt,
+      p_idempotency_key: key,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível solicitar aprovação"));
+    uuid(value.id, "Identificador da aprovação");
+    if (value.tenantId !== tenantId || value.caseId !== caseId
+      || value.decision !== "pending" || typeof value.actionDigest !== "string"
+      || !SHA256.test(value.actionDigest)) {
+      throw new Error("O banco retornou uma solicitação de aprovação inconsistente.");
+    }
+    return value;
+  }
+
+  async decideResponseApproval(input: {
+    tenantId: string;
+    approvalId: string;
+    decision: "approved" | "rejected";
+  }): Promise<unknown> {
+    const tenantId = uuid(input.tenantId, "Tenant");
+    const approvalId = uuid(input.approvalId, "Aprovação");
+    if (input.decision !== "approved" && input.decision !== "rejected") {
+      throw new Error("A decisão deve ser approved ou rejected.");
+    }
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_decide_response_approval", {
+      p_tenant_id: tenantId,
+      p_approval_id: approvalId,
+      p_decision: input.decision,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível decidir a aprovação"));
+    if (value.id !== approvalId || value.tenantId !== tenantId || value.decision !== input.decision) {
+      throw new Error("O banco retornou uma decisão de aprovação inconsistente.");
+    }
+    return value;
+  }
+
 }
