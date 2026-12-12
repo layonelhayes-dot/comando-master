@@ -117,9 +117,10 @@ Foi adicionada uma cadeia de eventos de evidência encadeada por SHA-256:
 - eventos com identificador, caso, ator declarado, ação, referência e hash do conteúdo, horário, sequência e hash do evento anterior;
 - validação de referências, hashes, IDs únicos, sequência contínua e ordem cronológica;
 - verificação de cada hash e vínculo entre eventos;
-- suporte a um hash-raiz ancorado separadamente para detectar substituição integral do pacote.
+- suporte a um hash-raiz ancorado separadamente para detectar substituição integral do pacote;
+- integração com KS-V para assinar o pacote da cadeia usando ECDSA P-256/SHA-256 e verificar assinatura e integridade com chave pública confiável fornecida separadamente.
 
-Limites: o módulo trabalha com metadados e hashes fornecidos pelo chamador; não lê nem autentica o conteúdo original, não comprova a identidade do ator, não fornece carimbo de tempo confiável e não persiste a cadeia. Sem um hash-raiz guardado em fonte independente, uma cadeia inteira pode ser substituída. Não equivale ainda a uma cadeia de custódia forense operacional.
+Limites: o módulo trabalha com metadados e hashes fornecidos pelo chamador; não lê nem autentica o conteúdo original, não comprova a identidade do ator, não fornece carimbo de tempo confiável e não persiste a cadeia nem guarda a chave pública confiável. A assinatura protege o pacote desde que a chave pública de verificação venha de fonte independente. Sem um hash-raiz guardado em fonte independente, uma cadeia inteira pode ser substituída. Não equivale ainda a uma cadeia de custódia forense operacional.
 
 ## 10. Motor explicável de priorização de risco
 
@@ -149,7 +150,7 @@ Ainda não implementado:
 - provisionamento e isolamento real de laboratório;
 - executor dinâmico de avaliação ofensiva, DAST/API/mobile/network assessment ou simulação adversária;
 - telemetria defensiva em tempo real e integração operacional contínua com Sentinel; a integração atual cobre somente a varredura estática heurística local;
-- evidências com cadeia de custódia e verificação de autenticidade;
+- persistência/ledger da cadeia de custódia, autenticação de atores, carimbo de tempo confiável e trust store persistente para chaves de assinatura;
 - isolamento multi-tenant;
 - portal de cliente, contratos, GRC e relatórios operacionais;
 - framework de extensões executável.
