@@ -38,8 +38,13 @@ const COMMANDS = Object.freeze({
 });
 
 const SECRET_PATTERNS = [
+  /-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----[\s\S]*?-----END \1-----/g,
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g,
+  /\b(?:npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,})\b/g,
   /\b(?:sk_live_|sk_test_|rk_live_|rk_test_)[A-Za-z0-9]{12,}\b/g,
+  /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
   /\b(?:Bearer\s+)[A-Za-z0-9._~+/-]{12,}/gi,
   /\b(?:token|secret|api[_-]?key|password)=([^\s&]+)/gi,
 ];
