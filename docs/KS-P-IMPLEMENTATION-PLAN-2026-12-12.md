@@ -156,3 +156,14 @@ Ainda não implementado:
 - framework de extensões executável.
 
 Nenhum teste ofensivo externo, alteração de produção, deploy, migration remota, serviço pago ou operação destrutiva foi executado.
+
+## 12. Auditoria somente leitura do Supabase
+
+A leitura do projeto Supabase vinculado confirmou:
+- projeto ativo e saudável, PostgreSQL 17;
+- ainda não existem tabelas próprias de trust store, autorizações KS-P ou evidências KS-P;
+- `public.ksi_operation_approvals` existe, mas é um ledger de aprovação de execução STINGER com escopo restrito; não representa autorização de cliente para avaliações Phantom;
+- o advisor reporta cinco tabelas com RLS habilitado e sem policies (`ksi_access_requests`, `ksi_operation_approvals`, `ksi_signup_rate_limits`, `stinger_project_memory`, `stinger_tasks`). Isso é compatível com uso server-only, mas exige manter acesso restrito a serviços privilegiados; nenhuma policy pública foi criada;
+- o advisor de Auth reporta Leaked Password Protection desativado. Não foi alterado por esta implementação.
+
+Nenhuma migration, SQL remoto, configuração Auth, segredo ou policy foi modificada. A criação de persistência KS-P exige desenho e aprovação próprios, migration versionada, revisão RLS e validação antes de qualquer aplicação.
