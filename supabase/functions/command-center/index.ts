@@ -1981,7 +1981,7 @@ Deno.serve(async (req) => {
       const repo = await getRepository(githubToken, body.project, requestedBranch);
       if (action === "github-tree") {
         return json({repository:repo.repository, branch:repo.branch, headSha:repo.headSha,
-          files:repo.tree.filter(x => x.type === "blob").map(x => ({path:x.path,sha:x.sha,type:x.type}))});
+          files:repo.tree.filter(x => x.type === "blob").map(x => ({path:x.path,sha:x.sha,type:x.type,size:x.size}))});
       }
       if (action === "github-files") {
         if (!Array.isArray(body.paths) || body.paths.length < 1 || body.paths.length > 100
