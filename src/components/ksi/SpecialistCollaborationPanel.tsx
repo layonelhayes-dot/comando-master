@@ -28,6 +28,7 @@ function formatUsdMicros(value: number | null | undefined) {
 }
 
 const RUNTIME_COMPONENTS: Partial<Record<MultiAiComponent, SpecialistId>> = {
+  "ks-c": "ks-c",
   "ks-bt": "ks-bt",
   "ks-t": "ks-t",
   "ks-3d": "ks-3d",
