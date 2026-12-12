@@ -4,7 +4,7 @@ import {
   preparePhantomLabJob,
   recoverExpiredPhantomLabLease,
   type PhantomLabJobRequest,
-  type PhantomVerifiedAuthorization,
+  type PhantomLabAuthorizationRecord,
 } from "../lib/specialists/ks-p-queue";
 import { invokeSpecialistThroughRuntime } from "../lib/specialists/runtime";
 
@@ -13,7 +13,7 @@ const tenantId = "11111111-1111-4111-8111-111111111111";
 const caseId = "22222222-2222-4222-8222-222222222222";
 const authorizationRowId = "33333333-3333-4333-8333-333333333333";
 
-const authorization: PhantomVerifiedAuthorization = {
+const authorization: PhantomLabAuthorizationRecord = {
   id: "auth-lab-001",
   ownerId: "owner-001",
   purpose: "Avaliação de um laboratório gerado e isolado.",
