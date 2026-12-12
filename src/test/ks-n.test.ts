@@ -115,7 +115,7 @@ describe("KS-N", () => {
     expect(validateResolvedIntegrationAddresses([
       "2606:4700:4700::1111",
       "2606:4700:4700:0:0:0:0:1111",
-    ])).toMatchObject({ valid: true, addresses: ["2606:4700:4700:0:0:0:1111"] });
+    ])).toMatchObject({ valid: true, addresses: ["2606:4700:4700:0:0:0:0:1111"] });
     expect(validatePinnedIntegrationTarget({
       url: "https://8.8.8.8",
       resolvedAddresses: ["1.1.1.1"],
