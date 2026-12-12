@@ -63,6 +63,8 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     report: ["security:inspect"],
   },
   "ks-v": {
+    "encrypt-backup": ["project:read"],
+    "decrypt-backup": ["project:read"],
     "create-manifest": ["project:read"],
     "verify-manifest": ["project:read"],
     "restore-preflight": ["project:read"],
