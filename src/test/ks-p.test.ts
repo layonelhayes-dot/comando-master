@@ -3,6 +3,7 @@ import {
   createCyberRangePlan,
   comparePhantomDetections,
   assessPhantomRisk,
+  runPhantomStaticAssessment,
   evaluatePhantomOperation,
   normalizePhantomFinding,
   isPhantomAssetInScope,
@@ -319,6 +320,59 @@ describe("KS-P Phantom foundation", () => {
     });
     expect(allowed.ok).toBe(true);
     if (allowed.ok) expect(allowed.data).toMatchObject({ model: "KS-P-EXPLAINABLE-RISK-v1", isCvss: false });
+  });
+
+
+  it("runs Sentinel static heuristics only for an explicitly authorized generated-lab asset", async () => {
+    const result = await runPhantomStaticAssessment({
+      authorization, now: NOW, assetId: "lab-app-001", scanId: "static-scan-001",
+      files: [{ path: "src/app.ts", content: "function render(input) { return eval(input); }" }],
+    });
+    expect(result).toMatchObject({
+      scanner: "ksi-static-heuristics", status: "executed",
+      filesScanned: 1, evidencePersisted: false, executionPerformed: false,
+    });
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]).toMatchObject({
+      assetId: "lab-app-001", severity: "high", heuristicConfidence: 75,
+      evidence: { sourcePath: "src/app.ts", lineNumber: 1, persistence: "session-only" },
+    });
+    expect(result.findings[0].evidence.sha256).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("rejects static assessment outside scope, for client assets, or without vulnerability authorization", async () => {
+    await expect(runPhantomStaticAssessment({
+      authorization, now: NOW, assetId: "lab-db-excluded", scanId: "static-scan-002",
+      files: [{ path: "src/app.ts", content: "eval(input);" }],
+    })).rejects.toThrow(/outside the exact authorized scope/i);
+    await expect(runPhantomStaticAssessment({
+      authorization: { ...authorization, targetKind: "client-asset" }, now: NOW,
+      assetId: "lab-app-001", scanId: "static-scan-003",
+      files: [{ path: "src/app.ts", content: "eval(input);" }],
+    })).rejects.toThrow(/generated-lab authorization/i);
+    await expect(runPhantomStaticAssessment({
+      authorization: { ...authorization, allowedTechniques: ["configuration-review"] }, now: NOW,
+      assetId: "lab-app-001", scanId: "static-scan-004",
+      files: [{ path: "src/app.ts", content: "eval(input);" }],
+    })).rejects.toThrow(/not explicitly authorized/i);
+  });
+
+  it("routes Sentinel-backed static assessment through the central runtime with both grants", async () => {
+    const input = {
+      authorization, now: NOW, assetId: "lab-app-001", scanId: "static-scan-005",
+      files: [{ path: "src/app.ts", content: "eval(input);" }],
+    };
+    const denied = await invokeSpecialistThroughRuntime({
+      requestId: "phantom-static-denied", component: "ks-p", operation: "run-static-assessment",
+      input, grantedPermissions: ["security:inspect"],
+    });
+    expect(denied.ok).toBe(false);
+    const allowed = await invokeSpecialistThroughRuntime({
+      requestId: "phantom-static-allowed", component: "ks-p", operation: "run-static-assessment",
+      input, grantedPermissions: ["security:inspect", "security:authorize"],
+    });
+    expect(allowed.ok).toBe(true);
+    if (allowed.ok) expect(allowed.data).toMatchObject({ scanner: "ksi-static-heuristics", executionPerformed: false });
   });
 
   it("routes planning through the central runtime and enforces dedicated grants", async () => {
