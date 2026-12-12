@@ -2048,7 +2048,8 @@ alter default privileges in schema ksi_private revoke all on tables from public,
     or p_envelope->>'ownerId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
     or p_envelope->>'purpose' is null
     or char_length(btrim(p_envelope->>'purpose')) not between 1 and 500
-    or p_envelope->>'targetKind' is distinct from all (array['generated-lab','client-asset'])
+    or p_envelope->>'targetKind' is null
+    or p_envelope->>'targetKind' not in ('generated-lab','client-asset')
     or jsonb_typeof(p_envelope->'targetAssetIds') is distinct from 'array'
     or case when jsonb_typeof(p_envelope->'targetAssetIds') = 'array'
       then jsonb_array_length(p_envelope->'targetAssetIds') not between 1 and 100 else true end
@@ -2995,7 +2996,7 @@ alter default privileges in schema ksi_private revoke all on tables from public,
 -- Grant EXECUTE only to authenticated; revoke from anon and PUBLIC.
 -- Configure ksi_api as an exposed PostgREST schema only after RPC review.
 
-    or v_action not in ('collected','hashed','transferred','analyzed','exported','sealed','accessed')
+    or v_action is null or v_action not in ('collected','hashed','transferred','analyzed','exported','sealed','accessed')
     or v_evidence_ref is null or char_length(v_evidence_ref) not between 10 and 240
     or v_evidence_sha !~ '^[a-f0-9]{64}),
   created_at timestamptz not null default now(),
