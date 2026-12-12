@@ -35,6 +35,15 @@ function boundedText(value: unknown, label: string): string {
   return value.slice(0, MAX_TEXT);
 }
 
+export function containsSensitiveSecurityPattern(value: string): boolean {
+  if (typeof value !== "string" || new TextEncoder().encode(value).byteLength > 50_000) return true;
+  for (const pattern of SECRET_PATTERNS) {
+    pattern.lastIndex = 0;
+    if (pattern.test(value)) return true;
+  }
+  return false;
+}
+
 export function redactSecurityText(value: string): string {
   let safe = boundedText(value, "Security text");
   for (const pattern of SECRET_PATTERNS) {
