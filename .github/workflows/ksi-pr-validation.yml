@@ -12,6 +12,7 @@ on:
       - "scripts/**"
       - "android-wrapper/**"
       - "ks-c/**"
+      - "ks-bt-sandbox/**"
       - "package.json"
       - "package-lock.json"
       - "vite.config.*"
@@ -76,6 +77,11 @@ jobs:
         run: npm test
       - name: Run STINGER worker contract tests
         run: node --test stinger-worker/worker.test.mjs
+      - name: Run KS-BT isolated sandbox contract tests
+        run: |
+          node --check ks-bt-sandbox/runner.mjs
+          node --check ks-bt-sandbox/workspace.mjs
+          node --test ks-bt-sandbox/*.test.mjs
       - name: Run KS-C native specification tests
         run: python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
       - name: Build web application
