@@ -46,11 +46,13 @@ function KS3DWorkspace() {
   const sendPrompt = () => {
     const value = prompt.trim();
     if (!value) return;
+    const created = engineRef.current ? createPrimitiveFromPrompt(engineRef.current, value) : null;
     setMessages((current) => [
       ...current,
       { role: "user", text: value },
-      { role: "assistant", text: engineRef.current ? `Objeto criado no motor KS-3D: ${createPrimitiveFromPrompt(engineRef.current, value).name}. A geometria já está na cena.` : "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." },
+      { role: "assistant", text: created ? `Objeto criado no motor KS-3D: ${created.name}. A geometria já está na cena.` : "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." },
     ]);
+    setObjectCount(engineRef.current?.listObjects().length ?? 0);
     setPrompt("");
     setActiveTab("Chat");
   };
