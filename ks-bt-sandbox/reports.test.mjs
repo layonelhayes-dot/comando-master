@@ -41,22 +41,22 @@ test("parses Go JSON terminal test events once per test identity", () => {
     { Action: "pass", Package: "example/a", Test: "TestSame" },
     { Action: "pass", Package: "example/b", Test: "TestSame" },
     { Action: "output", Package: "example/a", Test: "TestSame" },
-  ].map(JSON.stringify).join("\\n");
+  ].map(JSON.stringify).join("\n");
   assert.equal(parseGoTestJsonReport(repeatedNames)?.total, 2);
-  assert.equal(parseGoTestJsonReport('{"Action":"pass","Test":"x"}\\nnot-json'), null);
+  assert.equal(parseGoTestJsonReport('{"Action":"pass","Test":"x"}\nnot-json'), null);
 });
 
 test("parses pytest, Cargo, Gradle, Vitest and Jest summaries", () => {
   assert.deepEqual(parseTextTestSummary("=== 2 failed, 3 passed, 1 skipped in 0.42s ===", "python"),
-    { source: "pytest-summary", total: 6, passed: 3, failed: 2, skipped: 1, status: "failed" });
+    { source: "pytest-summary", total: 6, passed: 3, failed: 2, skipped: 1, status: "failed", attested: false });
   assert.deepEqual(parseTextTestSummary("test result: ok. 4 passed; 0 failed; 1 ignored;", "rust"),
-    { source: "cargo-test-summary", total: 5, passed: 4, failed: 0, skipped: 1, status: "passed" });
+    { source: "cargo-test-summary", total: 5, passed: 4, failed: 0, skipped: 1, status: "passed", attested: false });
   assert.deepEqual(parseTextTestSummary("12 tests completed, 2 failed", "android-gradle"),
-    { source: "gradle-test-summary", total: 12, passed: 10, failed: 2, skipped: 0, status: "failed" });
+    { source: "gradle-test-summary", total: 12, passed: 10, failed: 2, skipped: 0, status: "failed", attested: false });
   assert.deepEqual(parseTextTestSummary("Tests  4 passed (4)", "node"),
-    { source: "vitest-summary", total: 4, passed: 4, failed: 0, skipped: 0, status: "passed" });
+    { source: "vitest-summary", total: 4, passed: 4, failed: 0, skipped: 0, status: "passed", attested: false });
   assert.deepEqual(parseTextTestSummary("Tests: 1 failed, 3 passed, 4 total", "node"),
-    { source: "jest-summary", total: 4, passed: 3, failed: 1, skipped: 0, status: "failed" });
+    { source: "jest-summary", total: 4, passed: 3, failed: 1, skipped: 0, status: "failed", attested: false });
 });
 
 test("does not invent test counts when command output has no recognized report", () => {
