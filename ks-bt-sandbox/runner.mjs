@@ -134,7 +134,6 @@ function dockerArgs({ workspace, image, command, timeoutMs, containerName, jobId
     "--env", "CARGO_NET_OFFLINE=true",
     "--env", "PIP_NO_INDEX=1",
     "--env", "npm_config_offline=true",
-    "--env", "PIP_NO_INDEX=1",
     "--stop-timeout", String(Math.max(1, Math.ceil(timeoutMs / 1000))),
     "--entrypoint", "/bin/sh",
     image,
