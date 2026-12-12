@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildPhantomEvidenceChain,
   verifyPhantomEvidenceChain,
+  sealPhantomEvidenceChain,
+  verifySealedPhantomEvidenceChain,
   type PhantomEvidenceInput,
 } from "../lib/specialists/ks-p-evidence";
 
@@ -42,6 +44,39 @@ describe("KS-P evidence chain", () => {
     const result = await verifyPhantomEvidenceChain(tampered);
     expect(result.valid).toBe(false);
     expect(result.checked).toBe(0);
+  });
+
+
+  it("seals the event chain with the KS-V signing flow and verifies against a separate trusted key", async () => {
+    const chain = await buildPhantomEvidenceChain("case-001", entries);
+    const keyPair = await generateVaultSigningKeyPair();
+    const sealed = await sealPhantomEvidenceChain(chain, keyPair);
+    const trusted = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+    const result = await verifySealedPhantomEvidenceChain(sealed, trusted);
+    expect(result).toMatchObject({
+      valid: true, signatureValid: true, rootHash: sealed.rootHash,
+      checkedEvents: 2, evidencePersisted: false,
+    });
+    expect(sealed.persistence).toBe("not-persisted");
+  });
+
+  it("rejects altered evidence and a different trusted signer", async () => {
+    const chain = await buildPhantomEvidenceChain("case-001", entries);
+    const keyPair = await generateVaultSigningKeyPair();
+    const otherPair = await generateVaultSigningKeyPair();
+    const sealed = await sealPhantomEvidenceChain(chain, keyPair);
+    const wrongKey = await crypto.subtle.exportKey("jwk", otherPair.publicKey);
+    expect((await verifySealedPhantomEvidenceChain(sealed, wrongKey)).valid).toBe(false);
+    const tampered = {
+      ...sealed,
+      chain: {
+        ...sealed.chain,
+        entries: sealed.chain.entries.map((entry, index) =>
+          index === 0 ? { ...entry, actorId: "changed-actor-001" } : entry),
+      },
+    };
+    const trusted = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+    expect((await verifySealedPhantomEvidenceChain(tampered, trusted)).valid).toBe(false);
   });
 
   it("rejects duplicate event ids, out-of-order timestamps, and malformed evidence hashes", async () => {
