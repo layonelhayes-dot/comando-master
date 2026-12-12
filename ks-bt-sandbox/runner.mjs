@@ -112,6 +112,7 @@ function dockerArgs({ workspace, image, command, timeoutMs, containerName, jobId
     "--read-only",
     "--memory=4g", "--memory-swap=4g",
     "--pull=never",
+    "--init",
     "--cpus=2", "--pids-limit=128",
     "--cap-drop=ALL",
     "--security-opt=no-new-privileges",
