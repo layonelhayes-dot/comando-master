@@ -104,6 +104,21 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
   },
 };
 
+export type SpecialistRuntimeOperation = Readonly<{
+  operation: string;
+  requiredPermissions: readonly SpecialistPermission[];
+}>;
+
+/** Lists only operations registered in the central deterministic runtime. */
+export function listSpecialistRuntimeOperations(component: SpecialistId): readonly SpecialistRuntimeOperation[] {
+  const operations = OPERATION_PERMISSIONS[component];
+  if (!operations) return [];
+  return Object.entries(operations).map(([operation, requiredPermissions]) => Object.freeze({
+    operation,
+    requiredPermissions: Object.freeze([...(requiredPermissions ?? [])]),
+  }));
+}
+
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const OPERATION_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ALLOWED_PERMISSIONS = new Set<SpecialistPermission>([
