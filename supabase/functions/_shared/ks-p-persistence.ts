@@ -156,7 +156,14 @@ export class PhantomPersistence {
       p_signer_key_fingerprint: input.signerKeyFingerprint, p_signature: input.signature,
       p_idempotency_key: key,
     });
-    return record(unwrap<unknown>(data, error, "Não foi possível registrar a autorização")) as unknown as PhantomPersistedAuthorization;
+    const value = record(unwrap<unknown>(data, error, "Não foi possível registrar a autorização"));
+    uuid(value.id, "Identificador da autorização");
+    if (value.tenantId !== tenantId || value.caseId !== caseId
+      || value.signerKeyFingerprint !== input.signerKeyFingerprint
+      || value.verificationStatus !== "pending") {
+      throw new Error("O banco retornou um registro de autorização inconsistente.");
+    }
+    return value as unknown as PhantomPersistedAuthorization;
   }
 
   async appendEvidence(input: PhantomEvidenceAppend): Promise<PhantomEvidenceAppendResult> {
