@@ -14,7 +14,7 @@ It rejects malformed events, unsupported severities, invalid digests, more than 
 - Sorts events chronologically.
 - Deduplicates repeated event IDs and repeated `(asset, rule, version, digest)` signals.
 - Groups events by exact asset and bounded time window.
-- Produces an incident timeline with first/last seen, rules, severities, event count, confidence, priority score and recommended triage.
+- Produces an incident timeline with first/last seen, rules, severities, event count, the highest individual event confidence (no additive confidence inflation), priority score and recommended triage.
 - Uses a deterministic severity-weighted heuristic; it is not CVSS and does not establish causality.
 - Marks every result `causalRelationshipConfirmed: false`.
 
