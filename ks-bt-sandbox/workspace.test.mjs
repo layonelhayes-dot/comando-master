@@ -77,3 +77,13 @@ test("cleanup refuses paths outside the private workspace root", async () => {
     await assert.rejects(cleanupSandboxWorkspace({ workspacePath: f.source, workspaceRoot: f.workspaceRoot }));
   } finally { await f.cleanup(); }
 });
+
+test("staging refuses secret-shaped content in otherwise ordinary tracked source", async () => {
+  const f = await gitFixture({ "src/config.js": 'export const token = "github_pat_abcdefghijklmnopqrstuvwxyz1234567890";' });
+  try {
+    await assert.rejects(prepareSandboxWorkspace({
+      sourcePath: f.source, workspaceRoot: f.workspaceRoot, repository: "owner/project",
+      headSha: f.headSha,
+    }), /secret-shaped material/);
+  } finally { await f.cleanup(); }
+});
