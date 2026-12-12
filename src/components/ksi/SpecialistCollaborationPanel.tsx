@@ -62,7 +62,7 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
         );
         if (!report.specialist.ok) throw new Error(report.specialist.error);
         setDeterministicSummary(JSON.stringify(report.specialist.data, null, 2).slice(0, 8_000));
-        if (!report.collaboration) throw new Error(report.collaborationSkippedReason ?? "A colaboração do KS-I foi bloqueada pelo gate local.");
+        if (!report.collaboration) throw new Error(("collaborationSkippedReason" in report ? report.collaborationSkippedReason : undefined) ?? "A colaboração do KS-I foi bloqueada pelo gate local.");
         setResult(report.collaboration);
       } else {
         const collaboration = await collaborateWithFixedTeam({
