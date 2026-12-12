@@ -37,7 +37,13 @@ test("parses Go JSON terminal test events once per test identity", () => {
   assert.deepEqual(parseGoTestJsonReport(output), {
     source: "go-test-json", total: 3, passed: 1, failed: 1, skipped: 1, status: "failed",
   });
-  assert.equal(parseGoTestJsonReport('{"Action":"pass","Test":"x"}\nnot-json'), null);
+  const repeatedNames = [
+    { Action: "pass", Package: "example/a", Test: "TestSame" },
+    { Action: "pass", Package: "example/b", Test: "TestSame" },
+    { Action: "output", Package: "example/a", Test: "TestSame" },
+  ].map(JSON.stringify).join("\\n");
+  assert.equal(parseGoTestJsonReport(repeatedNames)?.total, 2);
+  assert.equal(parseGoTestJsonReport('{"Action":"pass","Test":"x"}\\nnot-json'), null);
 });
 
 test("parses pytest, Cargo, Gradle, Vitest and Jest summaries", () => {
