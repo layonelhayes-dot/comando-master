@@ -312,3 +312,33 @@ export async function buildKsiIntelligenceReport(limit = 500) {
     grantedPermissions: ["project:read"],
   });
 }
+
+
+/**
+ * KS-I report path with its fixed ChatGPT/Gemini/Claude team.
+ * The deterministic local report and read permission gate run before any
+ * external provider is called. The collaboration output is advisory only.
+ */
+export async function buildKsiIntelligenceReportWithCollaboration(limit = 500) {
+  const { events } = await listKsiOperationalEvents(limit);
+  const specialist = await invokeSpecialistThroughRuntime({
+    requestId: crypto.randomUUID(),
+    component: "ks-i",
+    operation: "report",
+    input: { events },
+    grantedPermissions: ["project:read"],
+  });
+  if (!specialist.ok) {
+    return {
+      specialist,
+      collaboration: null,
+      collaborationSkippedReason: "A operação local do KS-I foi rejeitada ou falhou; provedores externos não foram convocados.",
+    } as const;
+  }
+  const collaboration = await collaborateWithFixedTeam({
+    component: "ks-i",
+    prompt: "Analise o relatório operacional do KS-I. Identifique padrões, gargalos, riscos, anomalias e recomendações fundamentadas. Diferencie evidência observada de hipótese e preserve divergências.",
+    context: JSON.stringify({ events, deterministicReport: specialist.data }).slice(0, 24_000),
+  });
+  return { specialist, collaboration } as const;
+}
