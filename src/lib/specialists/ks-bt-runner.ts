@@ -126,7 +126,7 @@ export function createIsolatedRunnerPlan(input: {
         required: true,
         checkout: "disposable",
         credentials: "none",
-        network: "restricted",
+        network: "none",
         filesystem: "workspace-only",
         timeoutSeconds: 1800,
         maxMemoryMb: 4096,
