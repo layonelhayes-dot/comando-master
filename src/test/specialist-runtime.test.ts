@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeAll } from "vitest";
 import { webcrypto } from "node:crypto";
 beforeAll(() => { Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true }); });
-import { invokeSpecialistThroughRuntime } from "../lib/specialists/runtime";
+import { invokeSpecialistThroughRuntime, listSpecialistRuntimeOperations } from "../lib/specialists/runtime";
 
 const baseRequest = {
   requestId: "ksi-runtime-0001",
@@ -21,6 +21,54 @@ const baseRequest = {
 };
 
 describe("central specialist runtime", () => {
+  it("exposes only the deterministic operations registered for each specialist", () => {
+    expect(listSpecialistRuntimeOperations("ks-c").map(item => item.operation)).toEqual(expect.arrayContaining(["validate-build-request", "validate-app-manifest", "create-source-project-plan"]));
+    expect(listSpecialistRuntimeOperations("ks-3d").map(item => item.operation)).toContain("create-box");
+    expect(listSpecialistRuntimeOperations("ks-t").map(item => item.operation)).toEqual(expect.arrayContaining(["evaluate", "rank", "report"]));
+    expect(listSpecialistRuntimeOperations("ks-n").map(item => item.operation)).toContain("validate-pinned-target");
+    expect(listSpecialistRuntimeOperations("ks-ts").find(item => item.operation === "create-entry")?.requiredPermissions).toEqual(["finance:write"]);
+    expect(listSpecialistRuntimeOperations("ks-p").map(item => item.operation)).toContain("run-synthetic-scenario");
+    expect(listSpecialistRuntimeOperations("ks-f")).toEqual([]);
+    expect(listSpecialistRuntimeOperations("ks-db")).toEqual([]);
+  });
+
+  it("runs KS-C build-contract validation before any package dispatch", async () => {
+    const result = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-ksc",
+      component: "ks-c",
+      operation: "validate-build-request",
+      input: { request: { appName: "KSI Test", applicationId: "com.ksi.test", target: "native-android", variant: "debug", sourceRevision: "a".repeat(40) } },
+      grantedPermissions: ["project:read"],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data).toMatchObject({ valid: true, errors: [] });
+  });
+
+  it("validates KS-C app manifests and immutable source intake plans", async () => {
+    const manifest = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-ksc-manifest",
+      component: "ks-c",
+      operation: "validate-app-manifest",
+      input: { manifest: { id: "com.ksi.sample", version: "1.0.0", displayName: "KSI Sample", target: "ios", minimumKsiApi: "1.0.0", requestedCapabilities: ["network.read"] } },
+      grantedPermissions: ["project:read"],
+    });
+    expect(manifest.ok).toBe(true);
+    if (manifest.ok) expect(manifest.data).toEqual({ valid: true });
+
+    const intake = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-ksc-intake",
+      component: "ks-c",
+      operation: "create-source-project-plan",
+      input: {
+        request: { repository: "owner/sample", appName: "KSI Sample", applicationId: "com.ksi.sample", target: "ios", variant: "release", sourceRevision: "b".repeat(40) },
+        sourcePaths: ["package.json", "capacitor.config.ts"],
+      },
+      grantedPermissions: ["project:read"],
+    });
+    expect(intake.ok).toBe(true);
+    if (intake.ok) expect(intake.data).toMatchObject({ valid: true, stack: "capacitor", plan: { target: "ios", sourceRevision: "b".repeat(40) } });
+  });
+
   it("dispatches registered local operations and emits metadata-only events", async () => {
     const onEvent = vi.fn();
     const result = await invokeSpecialistThroughRuntime(baseRequest, {

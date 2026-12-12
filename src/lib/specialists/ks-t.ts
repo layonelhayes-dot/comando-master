@@ -60,10 +60,10 @@ export function evaluateTechnology(item: TechnologyCandidate): TechnologyEvaluat
   if (!valid) {
     screeningDecision = "insufficient-data";
     decisionReasons.push("Candidate data or evidence is incomplete or invalid.");
-  } else if (criteria.security < 2) {
+  } else if ((criteria.security ?? 0) < 2) {
     screeningDecision = "reject";
     decisionReasons.push("Security score is below the minimum screening threshold.");
-  } else if (criteria.licenseClarity < 2) {
+  } else if ((criteria.licenseClarity ?? 0) < 2) {
     screeningDecision = "reject";
     decisionReasons.push("License clarity is below the minimum screening threshold.");
   } else {

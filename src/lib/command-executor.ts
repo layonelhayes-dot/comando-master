@@ -202,6 +202,81 @@ export async function converseWithStinger({ data }: { data: { message: string; c
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
 }
 
+export type MultiAiMode = "conversar" | "planejar" | "analisar" | "criar" | "ks-3d";
+export type MultiAiComponent = "stinger" | "ks-c" | "ks-bt" | "ks-3d" | "ks-t" | "ks-s" | "ks-v" | "ks-i" | "ks-n" | "ks-ts" | "ks-f" | "ks-db" | "ks-p";
+export type MultiAiResult = {
+  taskId: string;
+  team: string[];
+  complete: boolean;
+  persistenceStatus: "saved" | "unavailable";
+  attempts: Array<{
+    provider: string; phase: "independent" | "peer-review"; status: "succeeded" | "failed";
+    errorCode?: string; durationMs: number;
+    usage?: { inputTokens: number; outputTokens: number; totalTokens: number; estimatedCostUsdMicros?: number | null; costStatus?: "estimated" | "unconfigured" };
+  }>;
+  contributions: Record<string, string>;
+  reviews: Record<string, string>;
+  synthesisInput: string;
+};
+
+/** Invokes every provider in the fixed roster selected by a mode or component. */
+export async function collaborateWithFixedTeam(input: {
+  prompt: string;
+  context?: string;
+  mode?: MultiAiMode;
+  component?: MultiAiComponent;
+}): Promise<MultiAiResult> {
+  return invokeCommandCenter<MultiAiResult>({
+    action: "multi-ai-collaborate",
+    taskId: crypto.randomUUID(),
+    ...input,
+  });
+}
+
+export type MultiAiHistoryEvent = {
+  taskId: string;
+  component: string;
+  provider: string;
+  phase: "independent" | "peer-review";
+  status: "succeeded" | "failed";
+  durationMs: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
+  estimatedCostUsdMicros: number | null;
+  costStatus: "estimated" | "unconfigured" | "unavailable";
+  errorCode: string | null;
+  occurredAt: string;
+};
+
+export async function listMultiAiHistory(component: MultiAiComponent, limit = 30): Promise<{
+  events: MultiAiHistoryEvent[];
+  persistenceStatus: "saved" | "unavailable";
+}> {
+  return invokeCommandCenter({ action: "multi-ai-history", component, limit });
+}
+
+/** Reads a bounded, immutable repository snapshot for a fixed-team analysis. */
+export async function getRepositoryContext(input: {
+  project: string;
+  request: string;
+  branch?: string;
+}): Promise<{
+  repository: string;
+  branch: string;
+  headSha: string;
+  candidateCount: number;
+  readCount: number;
+  truncated: boolean;
+  unreadable: string[];
+  context: string;
+}> {
+  return invokeCommandCenter({
+    action: "repository-context",
+    ...input,
+  });
+}
+
 /** Conversa com o agente ChatGPT por meio da Edge Function autenticada. */
 export async function converseWithChatGPT({ data }: { data: { message: string; context?: string; project?: string; accessKey?: string } }): Promise<{reply: string}> {
   return invokeCommandCenter<{reply: string}>({ action: "chat-openai", ...data });
@@ -285,4 +360,34 @@ export async function buildKsiIntelligenceReport(limit = 500) {
     input: { events },
     grantedPermissions: ["project:read"],
   });
+}
+
+
+/**
+ * KS-I report path with its fixed ChatGPT/Gemini/Claude team.
+ * The deterministic local report and read permission gate run before any
+ * external provider is called. The collaboration output is advisory only.
+ */
+export async function buildKsiIntelligenceReportWithCollaboration(limit = 500, prompt = "Analise o relatório operacional do KS-I. Identifique padrões, gargalos, riscos, anomalias e recomendações fundamentadas. Diferencie evidência observada de hipótese e preserve divergências.") {
+  const { events } = await listKsiOperationalEvents(limit);
+  const specialist = await invokeSpecialistThroughRuntime({
+    requestId: crypto.randomUUID(),
+    component: "ks-i",
+    operation: "report",
+    input: { events },
+    grantedPermissions: ["project:read"],
+  });
+  if (!specialist.ok) {
+    return {
+      specialist,
+      collaboration: null,
+      collaborationSkippedReason: "A operação local do KS-I foi rejeitada ou falhou; provedores externos não foram convocados.",
+    } as const;
+  }
+  const collaboration = await collaborateWithFixedTeam({
+    component: "ks-i",
+    prompt,
+    context: JSON.stringify({ events, deterministicReport: specialist.data }).slice(0, 24_000),
+  });
+  return { specialist, collaboration } as const;
 }

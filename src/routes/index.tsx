@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadKsiSnapshot, saveKsiSnapshot, type KsiSnapshot } from "@/lib/ksi-persistence";
 import { KS_C_ROLE_LABEL, STINGER_ROLE_LABEL } from "@/lib/ksi-architecture";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
-import { analyzeProjectIdea, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, listStingerTaskHistory, type StingerTaskHistoryItem, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile } from "@/lib/command-executor";
+import { getRepositoryContext, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, listStingerTaskHistory, type StingerTaskHistoryItem, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile, collaborateWithFixedTeam } from "@/lib/command-executor";
 import type { StingerOperation } from "@/lib/stinger-operation-state";
 import { createFileRoute } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.png";
@@ -10,6 +10,8 @@ import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { KsVaultPanel } from "@/components/ksi/KsVaultPanel";
+import { SpecialistCollaborationPanel } from "@/components/ksi/SpecialistCollaborationPanel";
+import type { MultiAiComponent } from "@/lib/command-executor";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
@@ -112,6 +114,8 @@ export function KsiApp() {
   const [integrationStatusBusy, setIntegrationStatusBusy] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [specialistWorkspace, setSpecialistWorkspace] = useState<MultiAiComponent | null>(null);
+  const [specialistPrefill, setSpecialistPrefill] = useState<{prompt:string;context:string}|null>(null);
   const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
   const [alertsError, setAlertsError] = useState("");
   const [taskHistoryOpen, setTaskHistoryOpen] = useState(false);
@@ -217,8 +221,8 @@ export function KsiApp() {
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [activeOperation, setActiveOperation] = useState<StingerOperation | null>(null);
-  // STINGER owns the flow: ChatGPT is the primary conversational provider; Gemini is the fallback and secondary reviewer for repository work.
-  const modeAgents = mode === "Conversar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
+  // Visual roster mirrors the fixed teams configured for each interface mode.
+  const modeAgents = mode === "Conversar" ? ["GEMINI"] : mode === "Planejar" ? ["CHATGPT", "GEMINI", "CLAUDE"] : mode === "Analisar" ? ["GEMINI", "CHATGPT"] : ["CHATGPT", "GEMINI", "CLAUDE", "NEMOTRON"];
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
 
@@ -656,7 +660,29 @@ export function KsiApp() {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:"Não encontrei resultados confiáveis para essa consulta. Tente especificar o serviço, produto ou página desejada." }]);
         } else {
           const searchContext = search.results.map((item,index) => (index+1) + ". " + item.title + "\nURL: " + item.url + "\nTrecho: " + item.snippet).join("\n\n");
-          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000), project } });
+          const selectedMode = mode === "Conversar" ? "conversar" as const : mode === "Planejar" ? "planejar" as const : mode === "Analisar" ? "analisar" as const : "criar" as const;
+          const collaboration = await collaborateWithFixedTeam({
+            mode: selectedMode,
+            prompt: request,
+            context: (conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000),
+          });
+          const stingerSynthesis = selectedMode !== "conversar" && collaboration.complete
+            ? await collaborateWithFixedTeam({
+                component: "stinger",
+                prompt: "Atue como STINGER, coordenador e consolidador da KSI. Sintetize a colaboração do modo selecionado em uma resposta final: fatos sustentados, decisão ou resposta, concordâncias, divergências não resolvidas, riscos e limitações das fontes. Não invente consenso nem evidências; não execute ações.",
+                context: collaboration.synthesisInput,
+              })
+            : null;
+          const reviewed = Object.entries(stingerSynthesis?.reviews ?? {});
+          const stingerContributions = Object.entries(stingerSynthesis?.contributions ?? {});
+          const modeReviews = Object.entries(collaboration.reviews);
+          const displayed = reviewed.length ? reviewed : stingerContributions.length ? stingerContributions
+            : modeReviews.length ? modeReviews : Object.entries(collaboration.contributions);
+          const complete = collaboration.complete && (selectedMode === "conversar" || stingerSynthesis?.complete === true);
+          const reply = {
+            reply: displayed.map(([provider, answer]) => "### " + provider.toUpperCase() + "\n" + answer).join("\n\n")
+              + (complete ? "" : "\n\nATENÇÃO: participação ou consolidação incompleta; confira os provedores ausentes no registro."),
+          };
           const sources = search.results.map(item => "[" + item.title.replaceAll("[", "").replaceAll("]", "") + "](" + item.url + ")").join("\n");
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\n\n**Fontes consultadas:**\n" + sources }]);
         }
@@ -687,7 +713,7 @@ export function KsiApp() {
       return;
     }
     const isSystemDiagnosisRequest = /diagn[oó]stic[oa]|estado atual (do|da) (sistema|ksi|integra[cç][oõ]es)|quais m[oó]dulos|integra[cç][oõ]es (do|da) ksi|sa[uú]de do sistema|auditoria geral/i.test(request);
-    if (!diabloActive && (mode === "Criar" || mode === "Analisar" || mode === "Planejar" || isSystemDiagnosisRequest)) {
+    if (mode === "Criar" || mode === "Analisar" || mode === "Planejar" || isSystemDiagnosisRequest) {
       // System diagnostics always use the repository-reading path, never a free-form chat answer.
       const isAnalysisMode = mode === "Analisar" || isSystemDiagnosisRequest;
       const isPlanningMode = mode === "Planejar";
@@ -702,15 +728,69 @@ export function KsiApp() {
       }]);
       try {
         const conversationalQuestion = !isPlanningMode && isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
-        const result = conversationalQuestion
-          ? await converseWithStinger({ data: { message: request, context: conversationContext, project } }).then((reply) => ({ report: reply.reply }))
-          : await analyzeProjectIdea({ data: { project, request: isPlanningMode ? "Elabore um plano técnico executável, organizado por etapas, com dependências, riscos, arquivos/componentes envolvidos e critérios objetivos de validação. Não implemente nem altere arquivos. Solicitação: " + request : request, context: conversationContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
+        const collaborationMode = isAnalysisMode ? "analisar" as const : isPlanningMode ? "planejar" as const : "criar" as const;
+        const repoSnapshot = conversationalQuestion ? null : await getRepositoryContext({
+          project,
+          request,
+          ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}),
+        });
+        const collaborationContext = [
+          repoSnapshot?.context.slice(0, 24_000) ?? "",
+          conversationContext.slice(-6_000),
+        ].filter(Boolean).join("\n\n").slice(0, 30_000);
+        const collaboration = await collaborateWithFixedTeam({
+          mode: collaborationMode,
+          prompt: (isPlanningMode
+            ? "Elabore um plano técnico executável, com etapas, dependências, riscos e critérios objetivos. Não implemente nem altere arquivos. Solicitação: " + request
+            : request) + (diabloActive
+              ? "\n\nMODO DIABLO: faça uma revisão crítica rigorosa, procurando falhas, contradições, riscos e pontos cegos, sem substituir a equipe fixa deste modo."
+              : ""),
+          context: collaborationContext,
+        });
+        const stingerSynthesis = collaboration.complete
+          ? await collaborateWithFixedTeam({
+              component: "stinger",
+              prompt: "Atue como STINGER, coordenador e consolidador da KSI. Produza uma síntese final objetiva: resposta ou decisão recomendada, fatos sustentados, concordâncias, divergências não resolvidas, riscos, lacunas de evidência e próximos passos. Preserve divergências, não invente consenso nem evidências e não execute ações.",
+              context: collaboration.synthesisInput,
+            })
+          : null;
+        const peerReviews = Object.entries(collaboration.reviews)
+          .map(([provider, review]) => "### " + provider.toUpperCase() + "\n" + review)
+          .join("\n\n");
+        const initialContributions = Object.entries(collaboration.contributions)
+          .map(([provider, contribution]) => "### CONTRIBUIÇÃO INICIAL — " + provider.toUpperCase() + "\n" + contribution)
+          .join("\n\n");
+        const stingerReviews = Object.entries(stingerSynthesis?.reviews ?? {})
+          .map(([provider, review]) => "### STINGER · " + provider.toUpperCase() + "\n" + review)
+          .join("\n\n");
+        const stingerContributions = Object.entries(stingerSynthesis?.contributions ?? {})
+          .map(([provider, contribution]) => "### STINGER · CONTRIBUIÇÃO INICIAL — " + provider.toUpperCase() + "\n" + contribution)
+          .join("\n\n");
+        const synthesisComplete = stingerSynthesis?.complete === true;
+        const participationNote = !collaboration.complete
+          ? "ATENÇÃO: a equipe do modo não concluiu todas as participações/revisões. STINGER não realizou consolidação final."
+          : synthesisComplete
+            ? "Colaboração do modo e consolidação Multi-IA do STINGER concluídas com participação integral."
+            : "ATENÇÃO: a equipe fixa do STINGER não concluiu a consolidação integral. Não trate o resultado como final validado.";
+        const repositoryCoverage = repoSnapshot
+          ? "\n\nSnapshot analisado: " + repoSnapshot.repository + " / " + repoSnapshot.branch
+            + " @ " + repoSnapshot.headSha.slice(0, 7) + "; " + repoSnapshot.readCount + " de "
+            + repoSnapshot.candidateCount + " arquivos candidatos lidos."
+            + (repoSnapshot.truncated ? " Contexto truncado pelo limite seguro; a análise não cobre o repositório inteiro." : "")
+          : "";
+        const result = {
+          report: (synthesisComplete
+            ? stingerReviews || stingerContributions
+            : peerReviews || initialContributions || "Nenhum provedor retornou conteúdo.")
+            + repositoryCoverage,
+        };
         setMessages((m) => [...m, {
           role: "assistant",
-          agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : isPlanningMode ? "STINGER — PLANO TÉCNICO" : "STINGER — PARECER CONSOLIDADO",
-          text: result.report
+          agent: isAnalysisMode ? "STINGER — ANÁLISE MULTI-IA" : isPlanningMode ? "STINGER — PLANEJAMENTO MULTI-IA" : "STINGER — CRIAÇÃO MULTI-IA",
+          text: result.report + "\n\n" + participationNote
         }]);
-        setPlanReady(!isAnalysisMode && !isPlanningMode);
+        setPlanReady(!isAnalysisMode && !isPlanningMode && collaboration.complete && synthesisComplete);
+        setDiabloActive(false);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha inesperada na análise.";
         setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE. " + message + "\n\nNenhuma alteração foi feita no repositório." }]);
@@ -721,10 +801,18 @@ export function KsiApp() {
     }
 
     try {
-      const result = diabloActive
-        ? await converseWithChatGPT({ data: { message: request, context: conversationContext + "\n\nMODO DIABLO: atue como agente especializado de análise crítica, procure falhas, contradições, riscos e pontos cegos. Seja rigoroso e objetivo.", project } })
-        : await converseWithStinger({ data: { message: request, context: conversationContext, project } });
-      setMessages((m) => [...m, { role: "assistant", agent: diabloActive ? "DIABLO — ANÁLISE CRÍTICA" : "STINGER", text: result.reply }]);
+      const collaboration = await collaborateWithFixedTeam({
+        mode: "conversar",
+        prompt: diabloActive
+          ? request + "\n\nMODO DIABLO: faça uma análise crítica rigorosa, procurando falhas, contradições, riscos e pontos cegos."
+          : request,
+        context: conversationContext,
+      });
+      const result = {
+        reply: (collaboration.reviews.gemini || collaboration.contributions.gemini || "Gemini não retornou conteúdo.")
+          + (collaboration.complete ? "" : "\n\nATENÇÃO: a participação de Gemini ficou incompleta. Confira o registro da colaboração."),
+      };
+      setMessages((m) => [...m, { role: "assistant", agent: diabloActive ? "DIABLO — ANÁLISE CRÍTICA" : "GEMINI — CONVERSAR", text: result.reply }]);
       setDiabloActive(false);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
@@ -851,27 +939,23 @@ export function KsiApp() {
         <div className="ksi-sidebar-status"><span className="online-dot"/> ECOSSISTEMA ONLINE</div>
         <nav className="ksi-sidebar-nav">
           <button onClick={() => setSidebarOpen(false)}><Activity/><span><strong>Command Center</strong><small>Painel principal</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("stinger"); }}><Bot/><span><strong>STINGER · Equipe Multi-IA</strong><small>Colaboração do executor central</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Zap/><span><strong>Plugins</strong><small>Catálogo de ferramentas externas</small></span></button>
           <button onClick={() => { setSidebarOpen(false); openCredentials("ksi"); }}><KeyRound/><span><strong>Credenciais da KSI</strong><small>Chaves exclusivas do núcleo KSI</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><Code2/><span><strong>KS-3D</strong><small>Criação e edição 2D/3D</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Finanças e movimentações</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-3d"); }}><Code2/><span><strong>KS-3D</strong><small>Colaboração 3D e geometria</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-ts"); }}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Análise financeira consultiva</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento · em desenvolvimento</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><ShieldCheck/><span><strong>KS-S · Sentinel</strong><small>Segurança e monitoramento</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-s"); }}><ShieldCheck/><span><strong>Equipe Multi-IA · KS-S</strong><small>Revisão consultiva de segurança</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setVaultOpen(true); }}><LockKeyhole/><span><strong>KS-V · Vault</strong><small>Backups criptografados e integridade</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><BarChart3/><span><strong>KS-I · Intelligence</strong><small>Métricas e análises</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><Zap/><span><strong>KS-N · Nexus</strong><small>Conexões, integrações e APIs</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><Database/><span><strong>KS-DB</strong><small>Bancos e gestão de dados</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); window.location.href="/ks-c-diagnostics"; }}><CheckCircle2/><span><strong>KS-BT</strong><small>Testes e validação</small></span></button>
-          <button onClick={() => setSidebarOpen(false)}><Sparkles/><span><strong>KS-T · Transformium</strong><small>Pesquisa tecnológica</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-v"); }}><LockKeyhole/><span><strong>Equipe Multi-IA · KS-V</strong><small>Revisão consultiva de integridade</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-i"); }}><BarChart3/><span><strong>KS-I · Intelligence</strong><small>Métricas e análises</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-n"); }}><Zap/><span><strong>KS-N · Nexus</strong><small>Conexões, integrações e APIs</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-bt"); }}><CheckCircle2/><span><strong>KS-BT</strong><small>Testes e validação</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-t"); }}><Sparkles/><span><strong>KS-T · Transformium</strong><small>Pesquisa tecnológica</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-p"); }}><ShieldCheck/><span><strong>KS-P · Phantom</strong><small>Segurança cibernética interna</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-c"); }}><Code2/><span><strong>KS-C</strong><small>Empacotamento e construção de apps</small></span></button>
         </nav>
-        <div className="ksi-sidebar-divider"/>
-        <div className="ksi-sidebar-tools">
-          <button onClick={() => { setSidebarOpen(false); setSharedChatOpenRequest(value => value + 1); }}><MessageCircle/><span>Chat compartilhado</span></button>
-          <button onClick={() => { setSidebarOpen(false); setTaskHistoryOpen(true); }}><History/><span>Histórico do STINGER</span></button>
-          <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><Bell/><span>Notificações e alertas</span></button>
-          <button onClick={() => { setSidebarOpen(false); setChatVisible(!chatVisible); }}><EyeOff/><span>Visibilidade do chat</span></button>
-          <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Settings/><span>Configurações</span></button>
-        </div>
       </aside>
 
       {alertsOpen && <section className="audit-alert-panel">
@@ -887,11 +971,27 @@ export function KsiApp() {
           <span>{alert.body.split("\n").filter(Boolean).slice(0, 3).join(" · ").slice(0, 220)}</span>
           <small>#{alert.number} · {new Date(alert.updatedAt).toLocaleString("pt-BR")}</small>
         </a>)}
-        <p className="audit-alert-footer">Os detalhes completos e o histórico ficam no GitHub.</p>
+        {auditAlerts.length > 0 && <button type="button" onClick={() => {
+          const evidence = auditAlerts.slice(0, 20).map(alert => ({
+            number: alert.number,
+            state: alert.state,
+            title: alert.title.slice(0, 240),
+            body: alert.body.split("\\n").filter(Boolean).slice(0, 4).join(" · ").slice(0, 700),
+            updatedAt: alert.updatedAt,
+          }));
+          setSpecialistPrefill({
+            prompt: "Analise os alertas de Sentinel abaixo. Agrupe causas prováveis sem presumir que sejam fatos, identifique severidade, recorrência, evidências ausentes e próximos passos defensivos. Não execute correções nem altere sistemas.",
+            context: redactSensitiveValues(JSON.stringify({ project, alerts: evidence })).slice(0, 18_000),
+          });
+          setSpecialistWorkspace("ks-s");
+          setAlertsOpen(false);
+        }} className="mt-2 w-full rounded-md border border-border px-3 py-2 text-xs font-semibold hover:bg-accent">Analisar alertas com equipe Multi-IA do KS-S</button>}
+                <p className="audit-alert-footer">Os detalhes completos e o histórico ficam no GitHub.</p>
       </section>}
 
 
       {vaultOpen && <KsVaultPanel project={project} onClose={() => setVaultOpen(false)} />}
+      {specialistWorkspace && <SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} />}
 
       {taskHistoryOpen && <section className="task-history-panel">
         <div className="audit-alert-heading">
@@ -1114,6 +1214,33 @@ export function KsiApp() {
             {githubRuns.slice(0,8).map(run => <a className="github-run-row" key={run.id} href={run.html_url} target="_blank" rel="noreferrer">
               <span>{run.display_title || run.name}</span><small>{run.status} · {run.conclusion || "em andamento"} · {run.head_branch}</small>
             </a>)}
+            {githubRuns.length > 0 && <div className="mt-3 grid grid-cols-1 gap-2">
+              <button type="button" className="save-settings" onClick={() => {
+                const evidence = githubRuns.slice(0, 8).map(run => ({
+                  id: run.id, workflow: run.name, title: run.display_title,
+                  status: run.status, conclusion: run.conclusion, branch: run.head_branch, createdAt: run.created_at,
+                }));
+                setSpecialistPrefill({
+                  prompt: "Avalie as execuções recentes do GitHub Actions como KS-BT. Identifique falhas, execuções pendentes, regressões possíveis, cobertura insuficiente e critérios objetivos para liberar uma entrega. Não repita workflows nem altere o repositório.",
+                  context: redactSensitiveValues(JSON.stringify({ project, runs: evidence })).slice(0, 16_000),
+                });
+                setSpecialistWorkspace("ks-bt");
+                setExplorerOpen(false);
+              }}>ANALISAR EXECUÇÕES COM KS-BT</button>
+              <button type="button" className="save-settings" onClick={() => {
+                const builds = githubRuns.filter(run => /ks-c|android|apk|packag|build/i.test(run.name + " " + run.display_title)).slice(0, 8);
+                const evidence = builds.map(run => ({
+                  id: run.id, workflow: run.name, title: run.display_title,
+                  status: run.status, conclusion: run.conclusion, branch: run.head_branch, createdAt: run.created_at,
+                }));
+                setSpecialistPrefill({
+                  prompt: "Revise estas execuções de empacotamento como equipe fixa do KS-C. Verifique evidências de build, estado, branch, possíveis lacunas de validação e critérios de entrega multiplataforma. Não inicie builds nem publique artefatos.",
+                  context: redactSensitiveValues(JSON.stringify({ project, matchingRuns: evidence, note: evidence.length ? undefined : "Nenhuma execução identificada pelo nome como build/empacotamento." })).slice(0, 16_000),
+                });
+                setSpecialistWorkspace("ks-c");
+                setExplorerOpen(false);
+              }}>REVISAR EMPACOTAMENTO COM KS-C</button>
+            </div>}
           </div>
           {githubFileContent && <div className="github-file-preview">
             <div className="github-file-title"><strong>{githubFileContent.path}</strong><button onClick={() => setGithubFileContent(null)}>Voltar à lista</button></div>
@@ -1157,7 +1284,7 @@ export function KsiApp() {
           <div className="settings-section-heading"><strong>ADICIONAR CREDENCIAL</strong><span>Criptografia AES-GCM</span></div>
           <label className="credential-label">SERVIÇO EXTERNO
             <select className="credential-input" value={credentialProvider} onChange={(e) => setCredentialProvider(e.target.value as Exclude<IntegrationProvider, "supabase">)}>
-              <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="nvidia-nemotron">NVIDIA Nemotron</option><option value="github">GitHub</option><option value="tavily">Tavily</option><option value="vercel">Vercel</option><option value="render">Render</option><option value="browserless">Browserless</option>
+              <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="deepseek">DeepSeek</option><option value="nvidia-nemotron">NVIDIA Nemotron</option><option value="github">GitHub</option><option value="tavily">Tavily</option><option value="vercel">Vercel</option><option value="render">Render</option><option value="browserless">Browserless</option>
             </select>
           </label>
           <label className="credential-label">CHAVE / TOKEN
@@ -1168,7 +1295,7 @@ export function KsiApp() {
           <div className="settings-section-heading"><strong>CREDENCIAIS CADASTRADAS</strong><span>{credentialIntegrations.length}</span></div>
           {credentialIntegrations.map(item => <div className="connection-row" key={item.provider}>
             <span>{item.provider.toUpperCase()}<small style={{display:"block",opacity:.7,fontSize:10}}>•••••••• · {item.fields.join(" · ")} · {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
-            {(["openai","gemini","nvidia-nemotron","github","vercel","render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
+            {(["openai","gemini","claude","deepseek","nvidia-nemotron","github","vercel","render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
               setCredentialBusy(true); setCredentialMessage("");
               try {
                 const result = await testProjectProviderIntegration(project, item.provider as Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">, credentialScope);

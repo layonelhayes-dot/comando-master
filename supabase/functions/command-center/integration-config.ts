@@ -1,9 +1,11 @@
-export type ApiProvider = "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
+export type ApiProvider = "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
 
 export const INTEGRATION_PROVIDER_ENV: Record<ApiProvider, string> = {
   openai: "OPENAI_API_KEY",
   gemini: "GEMINI_API_KEY",
-  "nvidia-nemotron": "NVIDIA_NEMOTRON_API_KEY",
+  claude: "ANTHROPIC_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY",
+  "nvidia-nemotron": "KSI_NEMOTRON_API_KEY",
   github: "COMMAND_CENTER_GITHUB_TOKEN",
   tavily: "TAVILY_API_KEY",
   vercel: "VERCEL_TOKEN",
@@ -36,6 +38,8 @@ export function buildDeploymentSecretEntries(
   // These credentials belong to KSI's control plane, never to an app runtime.
   // Nemotron is a KSI control-plane model, not an application runtime dependency.
   delete runtimeCredentials["nvidia-nemotron"];
+  delete runtimeCredentials.claude;
+  delete runtimeCredentials.deepseek;
   delete runtimeCredentials.github;
   delete runtimeCredentials.vercel;
   delete runtimeCredentials.render;

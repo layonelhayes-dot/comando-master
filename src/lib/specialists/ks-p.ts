@@ -41,7 +41,8 @@ function parseStrictTimestamp(value: unknown): number {
   const match = ISO_TIMESTAMP.exec(value);
   if (!match) return Number.NaN;
   const datePart = value.slice(0, 10);
-  const [year, month, day] = datePart.split("-").map(Number);
+  const parts = datePart.split("-").map(Number);
+  const year = parts[0] ?? Number.NaN, month = parts[1] ?? Number.NaN, day = parts[2] ?? Number.NaN;
   const calendarDate = new Date(Date.UTC(year, month - 1, day));
   if (calendarDate.getUTCFullYear() !== year || calendarDate.getUTCMonth() !== month - 1 || calendarDate.getUTCDate() !== day) return Number.NaN;
   const timestamp = Date.parse(value);

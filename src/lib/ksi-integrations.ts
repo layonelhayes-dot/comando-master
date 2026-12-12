@@ -8,10 +8,10 @@ export type SupabaseCredentialBundle = {
 };
 
 export type ApiCredentialBundle = { apiKey: string };
-export type IntegrationProvider = "supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
+export type IntegrationProvider = "supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
 export type ParsedIntegrationMessage =
   | { provider: "supabase"; credentials: SupabaseCredentialBundle; sanitizedMessage: string; missingFields: string[] }
-  | { provider: "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] };
+  | { provider: Exclude<IntegrationProvider, "supabase">; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] };
 
 function capture(message: string, patterns: RegExp[]): { value: string; match: string } | null {
   for (const pattern of patterns) {
@@ -71,9 +71,11 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
   const supabaseCredentials = extractSupabaseCredentials(message);
   if (supabaseCredentials) return supabaseCredentials;
 
-  const providers: Array<{provider: "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"; label: RegExp; token: RegExp}> = [
+  const providers: Array<{provider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"; label: RegExp; token: RegExp}> = [
     { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/ },
     { provider: "nvidia-nemotron", label: /(?:NVIDIA[_\s-]*NEMOTRON[_\s-]*(?:API[_\s-]*)?KEY|NEMOTRON[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*NEMOTRON)\s*[:=]\s*(nvapi-[A-Za-z0-9_-]{20,512})/i, token: /\bnvapi-[A-Za-z0-9_-]{20,512}\b/i },
+    { provider: "claude", label: /(?:ANTHROPIC[_\s-]*(?:API[_\s-]*)?KEY|CLAUDE[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*CLAUDE)\s*[:=]\s*(sk-ant-[A-Za-z0-9_-]{20,512})/i, token: /\bsk-ant-[A-Za-z0-9_-]{20,512}\b/ },
+    { provider: "deepseek", label: /(?:DEEPSEEK[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*DEEPSEEK)\s*[:=]\s*(sk-[A-Za-z0-9_-]{20,512})/i, token: /(?!)/ },
     { provider: "gemini", label: /(?:GEMINI[_\s-]*(?:API[_\s-]*)?KEY|GOOGLE[_\s-]*AI[_\s-]*KEY|CHAVE[_\s-]*GEMINI)\s*[:=]\s*(AIza[0-9A-Za-z_-]{30,})/i, token: /\bAIza[0-9A-Za-z_-]{30,}\b/ },
     { provider: "github", label: /(?:GITHUB[_\s-]*(?:PERSONAL[_\s-]*)?ACCESS[_\s-]*TOKEN|GITHUB[_\s-]*TOKEN|GH[_\s-]*TOKEN|CHAVE[_\s-]*GITHUB)\s*[:=]\s*((?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}))/i, token: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/ },
     { provider: "tavily", label: /(?:TAVILY[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*TAVILY)\s*[:=]\s*(tvly-[A-Za-z0-9_-]{20,})/i, token: /\btvly-[A-Za-z0-9_-]{20,}\b/ },
@@ -82,16 +84,34 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
     { provider: "browserless", label: /(?:BROWSERLESS[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*BROWSERLESS)\s*[:=]\s*([A-Za-z0-9_-]{20,512})/i, token: /\bBROWSERLESS_TOKEN_[A-Za-z0-9_-]{20,}\b/ },
   ];
 
+  // Explicit provider labels take precedence over generic token shapes.
+  // This prevents sk-ant-* (Claude) and sk-* (DeepSeek) keys from being
+  // misclassified as OpenAI merely because their prefixes overlap.
+  const labeledCandidate = providers
+    .map(candidate => ({ candidate, labeled: capture(message, [candidate.label]) }))
+    .find(item => item.labeled !== null);
+
+  if (labeledCandidate?.labeled) {
+    const value = labeledCandidate.labeled.value;
+    return {
+      provider: labeledCandidate.candidate.provider,
+      credentials: { apiKey: value },
+      sanitizedMessage: message.replaceAll(value, "[CHAVE DE API OCULTADA]"),
+      missingFields: [],
+    };
+  }
+
+  // Unlabeled key pastes are accepted only where a provider-specific token
+  // format is unambiguous. DeepSeek remains label-required because its sk-*
+  // prefix overlaps with OpenAI's key family.
   for (const candidate of providers) {
-    const labeled = capture(message, [candidate.label]);
     const detected = message.match(candidate.token);
-    const value = labeled?.value ?? detected?.[0] ?? "";
+    const value = detected?.[0] ?? "";
     if (!value) continue;
-    const sanitizedMessage = message.replaceAll(value, "[CHAVE DE API OCULTADA]");
     return {
       provider: candidate.provider,
       credentials: { apiKey: value },
-      sanitizedMessage,
+      sanitizedMessage: message.replaceAll(value, "[CHAVE DE API OCULTADA]"),
       missingFields: [],
     };
   }

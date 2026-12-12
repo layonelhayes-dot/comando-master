@@ -4,6 +4,7 @@ const PROVIDER_COST_ACTIONS = new Set([
   "browser-plan",
   "chat",
   "chat-openai",
+  "multi-ai-collaborate",
   "edit-image",
   "generate-image",
   "integration-test-provider",

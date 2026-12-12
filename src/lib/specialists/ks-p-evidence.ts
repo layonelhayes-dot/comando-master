@@ -41,7 +41,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function validTimestamp(value: unknown): value is string {
   if (typeof value !== "string" || !ISO_TIMESTAMP.test(value)) return false;
-  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  const parts = value.slice(0, 10).split("-").map(Number);
+  const year = parts[0] ?? Number.NaN, month = parts[1] ?? Number.NaN, day = parts[2] ?? Number.NaN;
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1
     && date.getUTCDate() === day && Number.isFinite(Date.parse(value));

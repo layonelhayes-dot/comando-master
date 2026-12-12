@@ -80,6 +80,22 @@ describe("STINGER model API key intake", () => {
     expect(parsed?.sanitizedMessage).not.toContain(key);
   });
 
+  it("recognizes and redacts a labeled Anthropic Claude key", () => {
+    const key = "sk-ant-ABCDEFGHIJKLMNOPQRSTUVWXYZ123456";
+    const parsed = extractIntegrationCredentials("ANTHROPIC_API_KEY=" + key);
+    expect(parsed?.provider).toBe("claude");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
+
+  it("recognizes a labeled DeepSeek key without misclassifying it as OpenAI", () => {
+    const key = "sk-ABCDEFGHIJKLMNOPQRSTUVWXYZ123456";
+    const parsed = extractIntegrationCredentials("DEEPSEEK_API_KEY=" + key);
+    expect(parsed?.provider).toBe("deepseek");
+    expect(parsed?.credentials).toEqual({ apiKey: key });
+    expect(parsed?.sanitizedMessage).not.toContain(key);
+  });
+
   it("does not mistake ordinary text for a provider key", () => {
     expect(extractIntegrationCredentials("Quero conectar o GitHub ao STINGER.")).toBeNull();
   });
@@ -125,6 +141,8 @@ describe("provider secret provisioning", () => {
     const entries = buildProviderSecretEntries({
       openai: "openai-secret",
       gemini: "gemini-secret",
+      claude: "claude-secret",
+      deepseek: "deepseek-secret",
       "nvidia-nemotron": "nemotron-secret",
       github: "github-secret",
       tavily: "tavily-secret",
@@ -135,7 +153,9 @@ describe("provider secret provisioning", () => {
     expect(entries.map(({ name }) => name)).toEqual([
       "OPENAI_API_KEY",
       "GEMINI_API_KEY",
-      "NVIDIA_NEMOTRON_API_KEY",
+      "ANTHROPIC_API_KEY",
+      "DEEPSEEK_API_KEY",
+      "KSI_NEMOTRON_API_KEY",
       "COMMAND_CENTER_GITHUB_TOKEN",
       "TAVILY_API_KEY",
       "VERCEL_TOKEN",
@@ -198,10 +218,12 @@ describe("provider secret provisioning", () => {
     ])).toThrow(/inválido/);
   });
 
-  it("never forwards KSI control-plane GitHub, Vercel, Render or Browserless tokens into app runtimes", () => {
+  it("never forwards KSI control-plane Claude, DeepSeek, Nemotron, GitHub, Vercel, Render or Browserless tokens into app runtimes", () => {
     expect(buildDeploymentSecretEntries({
       openai: "openai-secret",
       gemini: "gemini-secret",
+      claude: "claude-control-plane-key",
+      deepseek: "deepseek-control-plane-key",
       "nvidia-nemotron": "nemotron-control-plane-key",
       github: "github-control-plane-token",
       vercel: "vercel-admin-token",
@@ -257,6 +279,8 @@ describe("STINGER read-only provider health checks", () => {
   it.each([
     ["openai", "https://api.openai.com/v1/models", "Authorization"],
     ["gemini", "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", "x-goog-api-key"],
+    ["claude", "https://api.anthropic.com/v1/models?limit=1", "x-api-key"],
+    ["deepseek", "https://api.deepseek.com/models", "Authorization"],
     ["nvidia-nemotron", "https://integrate.api.nvidia.com/v1/models", "Authorization"],
     ["github", "https://api.github.com/user", "Authorization"],
     ["vercel", "https://api.vercel.com/v2/user", "Authorization"],

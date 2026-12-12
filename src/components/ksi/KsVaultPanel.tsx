@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { listGitHubTree, readGitHubFiles } from "@/lib/command-executor";
+import { collaborateWithFixedTeam, listGitHubTree, readGitHubFiles, type MultiAiResult } from "@/lib/command-executor";
+import { redactSensitiveValues } from "@/lib/secret-redaction";
 import {
   decryptVaultBackup, encryptVaultBackup, type VaultFile,
 } from "@/lib/specialists/ks-v";
@@ -67,6 +68,10 @@ export function KsVaultPanel({ project, onClose }: Props) {
   const [error, setError] = useState("");
   const [verifiedFiles, setVerifiedFiles] = useState<string[]>([]);
   const [importFile, setImportFile] = useState<File | null>(null);
+  const [backupReviewContext, setBackupReviewContext] = useState<{project:string;branch:string;headSha:string;fileCount:number;totalBytes:number;paths:string[]}|null>(null);
+  const [backupReview, setBackupReview] = useState<MultiAiResult|null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -76,6 +81,9 @@ export function KsVaultPanel({ project, onClose }: Props) {
     setTreeFiles([]);
     setSelected([]);
     setVerifiedFiles([]);
+    setBackupReviewContext(null);
+    setBackupReview(null);
+    setReviewError("");
     setPassphrase("");
     setImportFile(null);
     void listGitHubTree(project).then(result => {
@@ -147,6 +155,9 @@ export function KsVaultPanel({ project, onClose }: Props) {
       const projectName = project.split("/").pop() || "ksi-project";
       const date = createdAt.slice(0, 10);
       downloadEncryptedBackup(backup, projectName + "-ksi-vault-" + date + ".json");
+      setBackupReviewContext({ project, branch, headSha, fileCount: files.length, totalBytes, paths: files.map(file => file.path) });
+      setBackupReview(null);
+      setReviewError("");
       setMessage("Backup criptografado gerado: " + files.length + " arquivos · origem autenticada " + project + "@" + headSha.slice(0, 12) + ". A senha não foi armazenada.");
       setPassphrase("");
     } catch (reason) {
@@ -154,6 +165,25 @@ export function KsVaultPanel({ project, onClose }: Props) {
       setMessage("");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function reviewBackupWithTeam() {
+    if (!backupReviewContext) return;
+    setReviewBusy(true);
+    setReviewError("");
+    setBackupReview(null);
+    try {
+      const result = await collaborateWithFixedTeam({
+        component: "ks-v",
+        prompt: "Faça uma revisão técnica dos metadados deste backup do KS-V. Avalie cobertura, rastreabilidade da origem, consistência da revisão Git, limites e riscos de restauração. Não peça nem tente inferir senha, chave, conteúdo dos arquivos ou dados ausentes. Separe fatos observados, riscos e recomendações; preserve divergências entre os modelos.",
+        context: redactSensitiveValues(JSON.stringify(backupReviewContext)).slice(0, 12_000),
+      });
+      setBackupReview(result);
+    } catch (reason) {
+      setReviewError(reason instanceof Error ? redactSensitiveValues(reason.message) : "Não foi possível convocar a equipe fixa do KS-V.");
+    } finally {
+      setReviewBusy(false);
     }
   }
 
@@ -235,6 +265,28 @@ export function KsVaultPanel({ project, onClose }: Props) {
           </div>}
         </section>
 
+        {backupReviewContext && <section className="space-y-2 border-t border-border pt-3">
+          <div>
+            <h3 className="text-sm font-semibold">Revisão Multi-IA dos metadados do backup</h3>
+            <p className="mt-1 text-xs text-muted-foreground">Convoca a equipe fixa do KS-V para revisar somente projeto, branch, SHA, quantidade, tamanho e caminhos. Conteúdo dos arquivos, backup criptografado e senha não são enviados.</p>
+          </div>
+          <button type="button" onClick={reviewBackupWithTeam} disabled={reviewBusy || busy} className="rounded-md border border-border px-3 py-2 text-sm font-semibold hover:bg-accent disabled:opacity-50">
+            {reviewBusy ? "Convocando ChatGPT, Gemini e Claude..." : "Revisar metadados com equipe KS-V"}
+          </button>
+          {reviewError && <p role="alert" className="rounded-md border border-destructive/50 p-3 text-sm text-destructive">{reviewError}</p>}
+          {backupReview && <div className="space-y-2 rounded-md border border-border p-3">
+            <p className="text-xs font-semibold">{backupReview.complete ? "Equipe KS-V completa" : "Equipe KS-V incompleta"} · {backupReview.attempts.filter(item => item.phase === "independent" && item.status === "succeeded").length}/{backupReview.team.length} respostas iniciais</p>
+            {Object.entries(backupReview.contributions).map(([provider, value]) => <article key={"vault-review-"+provider}>
+              <h4 className="text-xs font-semibold">{provider.toUpperCase()} · contribuição</h4>
+              <pre className="mt-1 whitespace-pre-wrap break-words font-sans text-xs">{value}</pre>
+            </article>)}
+            {Object.entries(backupReview.reviews).map(([provider, value]) => <article key={"vault-peer-"+provider}>
+              <h4 className="text-xs font-semibold">{provider.toUpperCase()} · revisão cruzada</h4>
+              <pre className="mt-1 whitespace-pre-wrap break-words font-sans text-xs">{value}</pre>
+            </article>)}
+            {!backupReview.complete && <p role="status" className="text-xs text-destructive">Participação incompleta. Não interprete esta revisão como validação integral.</p>}
+          </div>}
+        </section>}
         {message && <p role="status" className="rounded-md border border-border p-3 text-sm">{message}</p>}
         {error && <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
         <p className="text-xs text-muted-foreground">A verificação não restaura arquivos automaticamente. A restauração no repositório exige uma operação separada, revisão e aprovação explícita do proprietário.</p>

@@ -8,8 +8,9 @@ import { validateStingerGeneratedFiles, validateStingerTestPreservation } from "
 import { githubActionsRunsPath, githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
+import { redactSensitiveValues } from "../../../src/lib/secret-redaction.ts";
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
-import { buildNemotronPayload, extractNemotronContent, NEMOTRON_CHAT_COMPLETIONS_URL } from "./nemotron-provider.ts";
+import { buildNemotronPayload, consumeNemotronStream, NEMOTRON_CHAT_COMPLETIONS_URL } from "./nemotron-provider.ts";
 import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runStingerProviderChain, runWithProviderFallback } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
@@ -18,6 +19,7 @@ import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { buildStingerProgressCheckpoint, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
+import { COMPONENT_TEAMS, resolveCollaborationTeam, runFixedTeamCollaboration, validateCollaborationRequest, type AiProviderId, type CollaborationComponent, type CollaborationMode, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
 import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
@@ -106,7 +108,38 @@ async function readGitHubJobLog(token: string, repository: string, jobId: number
 }
 
 
-async function askOpenAI(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false): Promise<string> {
+type ProviderUsageCallback = (usage: ProviderTokenUsage) => void;
+
+function emitProviderUsage(callback: ProviderUsageCallback | undefined, raw: Record<string, unknown> | undefined, inputKey: string, outputKey: string, totalKey: string) {
+  if (!callback || !raw) return;
+  const input = raw[inputKey], output = raw[outputKey], total = raw[totalKey];
+  if (!Number.isSafeInteger(input) || (input as number) < 0 || !Number.isSafeInteger(output) || (output as number) < 0) return;
+  const inputTokens = input as number, outputTokens = output as number;
+  callback({
+    inputTokens, outputTokens,
+    totalTokens: Number.isSafeInteger(total) && (total as number) >= 0 ? total as number : inputTokens + outputTokens,
+  });
+}
+
+function addConfiguredProviderCost(provider: AiProviderId, usage: ProviderTokenUsage): ProviderTokenUsage {
+  const prefix: Record<AiProviderId, string> = {
+    chatgpt: "KSI_CHATGPT", gemini: "KSI_GEMINI", claude: "KSI_CLAUDE",
+    nemotron: "KSI_NEMOTRON", deepseek: "KSI_DEEPSEEK",
+  };
+  const inputRate = Deno.env.get(prefix[provider] + "_INPUT_USD_PER_MILLION");
+  const outputRate = Deno.env.get(prefix[provider] + "_OUTPUT_USD_PER_MILLION");
+  const validRate = (value: string | undefined) => value !== undefined
+    && /^(?:0|[1-9]\d*)(?:\.\d{1,8})?$/.test(value)
+    && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 100_000;
+  if (!validRate(inputRate) || !validRate(outputRate)) {
+    return { ...usage, estimatedCostUsdMicros: null, costStatus: "unconfigured" };
+  }
+  const micros = Math.round(usage.inputTokens * Number(inputRate) + usage.outputTokens * Number(outputRate));
+  if (!Number.isSafeInteger(micros) || micros < 0) return { ...usage, estimatedCostUsdMicros: null, costStatus: "unconfigured" };
+  return { ...usage, estimatedCostUsdMicros: micros, costStatus: "estimated" };
+}
+
+async function askOpenAI(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false, onUsage?: ProviderUsageCallback): Promise<string> {
   const response = await fetchModelWithTimeout("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -120,12 +153,13 @@ async function askOpenAI(apiKey: string, system: string, user: string, maxTokens
   });
   if (!response.ok) throw new Error(`OpenAI (${response.status}): ${(await response.text()).slice(0, 400)}`);
   const data = await response.json();
+  emitProviderUsage(onUsage, data.usage, "prompt_tokens", "completion_tokens", "total_tokens");
   const text = data.choices?.[0]?.message?.content?.trim();
   if (!text) throw new Error("OpenAI retornou uma resposta vazia.");
   return text;
 }
 
-async function askGeminiModel(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false): Promise<string> {
+async function askGeminiModel(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false, onUsage?: ProviderUsageCallback): Promise<string> {
   const response = await fetchModelWithTimeout(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     {
@@ -144,6 +178,7 @@ async function askGeminiModel(apiKey: string, system: string, user: string, maxT
   );
   if (!response.ok) throw new Error("Gemini (" + response.status + "): " + (await response.text()).slice(0, 400));
   const data = await response.json();
+  emitProviderUsage(onUsage, data.usageMetadata, "promptTokenCount", "candidatesTokenCount", "totalTokenCount");
   const answer = data.candidates?.[0]?.content?.parts?.map((part: {text?: string}) => part.text ?? "").join("\n").trim();
   if (!answer) throw new Error("Gemini retornou uma resposta vazia.");
   return answer;
@@ -236,19 +271,53 @@ async function runStingerChat(openaiKey: string, geminiKey: string, nemotronKey:
   );
 }
 
-async function runNemotron(apiKey: string, system: string, user: string, maxTokens = 2400, jsonMode = false): Promise<string> {
+async function runNemotron(apiKey: string, system: string, user: string, maxTokens = 2400, jsonMode = false, onUsage?: ProviderUsageCallback): Promise<string> {
   const payload = buildNemotronPayload([
     { role: "system", content: system },
     { role: "user", content: user },
   ], { maxTokens, jsonMode });
   const response = await fetchModelWithTimeout(NEMOTRON_CHAT_COMPLETIONS_URL, {
     method: "POST",
-    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "application/json" },
+    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify(payload),
   }, 90_000);
   if (!response.ok) throw new Error("NVIDIA Nemotron (" + response.status + "): " + (await response.text()).slice(0, 400));
-  const answer = extractNemotronContent(await response.json());
-  if (!answer) throw new Error("NVIDIA Nemotron retornou uma resposta vazia.");
+  if (!response.body) throw new Error("NVIDIA Nemotron não iniciou o fluxo de resposta.");
+  const result = await consumeNemotronStream(response.body);
+  if (result.usage) onUsage?.(result.usage);
+  if (!result.content) throw new Error("NVIDIA Nemotron retornou uma resposta vazia.");
+  return result.content;
+}
+
+async function askClaudeModel(apiKey: string, system: string, user: string, maxTokens = 3500, onUsage?: ProviderUsageCallback): Promise<string> {
+  const model = Deno.env.get("CLAUDE_MODEL_ID") ?? "";
+  if (!model) throw new Error("CLAUDE_MODEL_ID não configurado; nenhum modelo Claude foi presumido.");
+  const response = await fetchModelWithTimeout("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+    body: JSON.stringify({ model, max_tokens: Math.min(maxTokens, 8192), system, messages: [{ role: "user", content: user }] }),
+  });
+  if (!response.ok) throw new Error("Anthropic Claude (" + response.status + "): " + (await response.text()).slice(0, 400));
+  const data = await response.json();
+  emitProviderUsage(onUsage, data.usage, "input_tokens", "output_tokens", "total_tokens");
+  const answer = data.content?.filter((part: { type?: string }) => part.type === "text").map((part: { text?: string }) => part.text ?? "").join("\\n").trim();
+  if (!answer) throw new Error("Claude retornou uma resposta vazia.");
+  return answer;
+}
+
+async function askDeepSeekModel(apiKey: string, system: string, user: string, maxTokens = 3500, onUsage?: ProviderUsageCallback): Promise<string> {
+  const model = Deno.env.get("DEEPSEEK_MODEL_ID") ?? "";
+  if (!model) throw new Error("DEEPSEEK_MODEL_ID não configurado; nenhum modelo DeepSeek foi presumido.");
+  const response = await fetchModelWithTimeout("https://api.deepseek.com/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ model, max_tokens: Math.min(maxTokens, 8192), temperature: 0.15, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+  });
+  if (!response.ok) throw new Error("DeepSeek (" + response.status + "): " + (await response.text()).slice(0, 400));
+  const data = await response.json();
+  emitProviderUsage(onUsage, data.usage, "prompt_tokens", "completion_tokens", "total_tokens");
+  const answer = data.choices?.[0]?.message?.content?.trim();
+  if (!answer) throw new Error("DeepSeek retornou uma resposta vazia.");
   return answer;
 }
 
@@ -321,6 +390,62 @@ async function readBlob(token: string, repository: string, sha: string) {
   const binary = atob(blob.content.replace(/\n/g, ""));
   const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
   return new TextDecoder().decode(bytes);
+}
+
+async function buildRepositoryContext(token: string, project: string, request: string, requestedBranch?: string) {
+  const repo = await getRepository(token, project, requestedBranch);
+  const ext = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
+  const excluded = /(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i;
+  const candidates = repo.tree.filter(item => item.type === "blob" &&
+    (item.path.startsWith("src/") || item.path.startsWith("supabase/") ||
+      /^(package\.json|README\.md|vite\.config\.[^/]+|tsconfig[^/]*\.json|\.github\/workflows\/[^/]+)$/i.test(item.path)) &&
+    ext.test(item.path) && !excluded.test(item.path) && (item.size ?? 0) <= 100_000);
+  const terms = request.toLowerCase().match(/[a-z0-9_-]{3,}/g) ?? [];
+  const ranked = candidates.map(item => ({
+    ...item,
+    score: terms.reduce((score, term) => score + (item.path.toLowerCase().includes(term) ? 3 : 0), 0) +
+      (item.path === "package.json" || item.path === "README.md" ? 2 : 0),
+  })).sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
+  const parts: string[] = [];
+  const maxChars = 24_000;
+  let used = 0;
+  let readCount = 0;
+  const unreadable: string[] = [];
+  for (const item of ranked.slice(0, 50)) {
+    if (used >= maxChars) break;
+    try {
+      const content = await readBlob(token, repo.repository, item.sha);
+      const remaining = maxChars - used;
+      const excerpt = redactSensitiveValues(content.slice(0, Math.min(remaining, 8_000)));
+      if (!excerpt) continue;
+      const block = "===== " + item.path + " =====\n" + excerpt;
+      parts.push(block);
+      used += block.length;
+      readCount += 1;
+    } catch {
+      unreadable.push(item.path);
+    }
+  }
+  let ci = "Status recente do GitHub Actions indisponível.";
+  try { ci = await getCiContext(token, repo.repository, repo.branch); } catch { /* GitHub Actions read permission may be absent. */ }
+  return {
+    repository: repo.repository,
+    branch: repo.branch,
+    headSha: repo.headSha,
+    candidateCount: candidates.length,
+    readCount,
+    truncated: used >= maxChars || ranked.length > 50,
+    unreadable,
+    context: redactSensitiveValues([
+      "REPOSITÓRIO: " + repo.repository,
+      "BRANCH: " + repo.branch,
+      "COMMIT: " + repo.headSha,
+      "ARQUIVOS LIDOS: " + readCount + " de " + candidates.length + " candidatos.",
+      "ARQUIVOS INACESSÍVEIS: " + (unreadable.join(", ") || "nenhum"),
+      "CI RECENTE:\n" + ci,
+      "CONTEÚDO DOS ARQUIVOS:\n" + parts.join("\n\n"),
+     ].join("\n\n").slice(0, 30_000)),
+  };
 }
 
 async function getCiContext(token: string, repository: string, branch: string) {
@@ -770,14 +895,14 @@ async function ensureIntegrationBucket(url: string, serviceKey: string) {
 
 type IntegrationVaultObject = {
   version:number;
-  provider:"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
+  provider:"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
   encrypted_payload:string;
   encryption_iv:string;
   metadata:Record<string,unknown>;
   updated_at:string;
 };
 
-async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
+async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
   const path = provider === "supabase" ? `${userId}/${projectKey}.json` : `${userId}/${projectKey}.${provider}.json`;
@@ -796,7 +921,7 @@ async function readIntegrationVaultObject(userId:string, projectKey:string, prov
 }
 
 async function revokeIntegration(userId:string, projectValue:unknown, providerValue:unknown, scopeValue:unknown = "project") {
-  const supported = ["supabase", "openai", "gemini", "nvidia-nemotron", "github", "tavily", "vercel", "render", "browserless"];
+  const supported = ["supabase", "openai", "gemini", "claude", "deepseek", "nvidia-nemotron", "github", "tavily", "vercel", "render", "browserless"];
   if (typeof providerValue !== "string" || !supported.includes(providerValue)) {
     throw new Error("Provedor inválido para revogação.");
   }
@@ -839,7 +964,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
-  if (provider === "openai" || provider === "gemini" || provider === "nvidia-nemotron" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
+  if (provider === "openai" || provider === "gemini" || provider === "claude" || provider === "deepseek" || provider === "nvidia-nemotron" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
     const input = rawCredentials as Record<string, unknown>;
     const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
     const valid = provider === "nvidia-nemotron"
@@ -848,7 +973,11 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
         ? /^sk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{20,500}$/.test(apiKey)
         : provider === "gemini"
         ? /^AIza[0-9A-Za-z_-]{30,200}$/.test(apiKey)
-        : provider === "github"
+        : provider === "claude"
+          ? /^sk-ant-[A-Za-z0-9_-]{20,512}$/.test(apiKey)
+          : provider === "deepseek"
+            ? /^sk-(?!ant-)[A-Za-z0-9_-]{20,512}$/.test(apiKey)
+            : provider === "github"
           ? /^(?:gh[pousr]_[A-Za-z0-9]{20,500}|github_pat_[A-Za-z0-9_]{20,500})$/.test(apiKey)
           : provider === "tavily"
             ? /^tvly-[A-Za-z0-9_-]{20,200}$/.test(apiKey)
@@ -907,7 +1036,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
-async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
+async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
   const item = await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
@@ -919,7 +1048,7 @@ async function readProviderApiKey(userId:string, projectValue:unknown, provider:
   if (typeof payload.apiKey !== "string" || !payload.apiKey) throw new Error("A chave de IA armazenada está inválida.");
   return payload.apiKey;
 }
-async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
+async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const item = await readIntegrationVaultObject(userId, "global", provider);
   if (!item) return "";
   const key = await integrationVaultKey();
@@ -959,7 +1088,7 @@ async function testProviderIntegration(
   providerValue: unknown,
   scopeValue: unknown = "project",
 ) {
-  const supported = ["openai", "gemini", "nvidia-nemotron", "github", "vercel", "render"] as const;
+  const supported = ["openai", "gemini", "claude", "deepseek", "nvidia-nemotron", "github", "vercel", "render"] as const;
   if (typeof providerValue !== "string" || !supported.includes(providerValue as TestableApiProvider)) {
     throw new Error("Provedor inválido ou sem endpoint de verificação somente leitura.");
   }
@@ -1237,7 +1366,7 @@ async function configureExternalPlatformIntegration(
 async function listIntegrations(userId: string, projectValue: unknown, scopeValue: unknown = "project") {
   const project = await resolveIntegrationScope(scopeValue, projectValue);
   const scope = project.scope;
-  const providers:Array<"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","nvidia-nemotron","github","tavily","vercel","render","browserless"];
+  const providers:Array<"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","claude","deepseek","nvidia-nemotron","github","tavily","vercel","render","browserless"];
   const items = await Promise.all(providers.map(async provider => {
     if (scope === "ksi" && provider === "supabase") return null;
     return readIntegrationVaultObject(userId, project.key, provider);
@@ -1245,7 +1374,9 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
   const serverProviders = new Set<string>([
     ...(scope === "ksi" && Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
     ...(scope === "ksi" && Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
-    ...(scope === "ksi" && Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
+    ...(scope === "ksi" && Deno.env.get("ANTHROPIC_API_KEY") ? ["claude"] : []),
+    ...(scope === "ksi" && Deno.env.get("DEEPSEEK_API_KEY") ? ["deepseek"] : []),
+    ...(scope === "ksi" && (Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY")) ? ["nvidia-nemotron"] : []),
     ...(scope === "ksi" && (Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN")) ? ["github"] : []),
     ...(scope === "ksi" && Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
     ...(scope === "ksi" && Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
@@ -1318,7 +1449,7 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
     Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
   const openai = await readKsiProviderApiKey(task.user_id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
   const gemini = await readKsiProviderApiKey(task.user_id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-  const nemotron = await readKsiProviderApiKey(task.user_id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+  const nemotron = await readKsiProviderApiKey(task.user_id, "nvidia-nemotron") || Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
   if (!githubToken || (!openai && !gemini && !nemotron)) {
     return json({ error: "Credenciais de execução do STINGER não estão disponíveis no cofre ou no servidor." }, 503);
   }
@@ -1816,6 +1947,152 @@ Deno.serve(async (req) => {
       if (typeof image !== "string" || image.length < 100 || image.length > 15_000_000) throw new Error("O provedor não retornou uma imagem editada válida.");
       return json({ imageDataUrl: "data:image/png;base64," + image, model: "gpt-image-2.5-flare" });
     }
+    if (action === "repository-context") {
+      if (typeof body.project !== "string" || typeof body.request !== "string" ||
+          body.request.trim().length < 1 || body.request.length > 8000 ||
+          (body.branch != null && (typeof body.branch !== "string" || body.branch.length > 200))) {
+        return json({ error: "Solicitação inválida para leitura do repositório." }, 400);
+      }
+      const repositoryToken = await readKsiProviderApiKey(user.id, "github") ||
+        Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
+      if (!repositoryToken) throw new Error("Configure uma integração GitHub para ler o repositório.");
+      return json(await buildRepositoryContext(repositoryToken, body.project, body.request, typeof body.branch === "string" ? body.branch : undefined));
+    }
+    if (action === "multi-ai-collaborate") {
+      if (body.confirmedCritical !== true) return json({ error: "A colaboração Multi-IA exige confirmação explícita de consumo de APIs externas." }, 403);
+      const mode = typeof body.mode === "string" ? body.mode as CollaborationMode : undefined;
+      const component = typeof body.component === "string" ? body.component as CollaborationComponent : undefined;
+      if (component === "ks-f" || component === "ks-db") {
+        return json({ error: component.toUpperCase() + " permanece em desenvolvimento; a convocação externa da equipe está bloqueada até a liberação operacional." }, 403);
+      }
+      if (typeof body.prompt !== "string" || body.prompt.trim().length < 1 || body.prompt.length > 30000) {
+        return json({ error: "Prompt inválido para colaboração Multi-IA." }, 400);
+      }
+      if (body.context != null && (typeof body.context !== "string" || body.context.length > 30000)) {
+        return json({ error: "Contexto inválido para colaboração Multi-IA." }, 400);
+      }
+      const taskId = typeof body.taskId === "string" ? body.taskId : "";
+      const collaborationRequest = {
+        taskId,
+        prompt: redactSensitiveValues(body.prompt.trim()),
+        context: typeof body.context === "string" ? redactSensitiveValues(body.context) : "",
+        ...(mode ? { mode } : {}),
+        ...(component ? { component } : {}),
+      };
+      try {
+        validateCollaborationRequest(collaborationRequest);
+      } catch (error) {
+        return json({ error: error instanceof Error ? error.message : "Solicitação Multi-IA inválida." }, 400);
+      }
+      const requiredTeam = resolveCollaborationTeam(collaborationRequest);
+      const loadCollaborationKey = async (
+        provider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron",
+        environmentNames: string | readonly string[],
+      ): Promise<string> => {
+        try {
+          const names = typeof environmentNames === "string" ? [environmentNames] : environmentNames;
+          return await readKsiProviderApiKey(user.id, provider) ||
+            names.map(name => Deno.env.get(name) || "").find(Boolean) || "";
+        } catch {
+          // A vault failure is isolated to this provider; the collaboration runner records its missing participation.
+          return "";
+        }
+      };
+      const providerConfig: Record<AiProviderId, { vaultProvider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron"; environmentNames: string | readonly string[] }> = {
+        chatgpt: { vaultProvider: "openai", environmentNames: "OPENAI_API_KEY" },
+        gemini: { vaultProvider: "gemini", environmentNames: "GEMINI_API_KEY" },
+        claude: { vaultProvider: "claude", environmentNames: "ANTHROPIC_API_KEY" },
+        deepseek: { vaultProvider: "deepseek", environmentNames: "DEEPSEEK_API_KEY" },
+        nemotron: { vaultProvider: "nvidia-nemotron", environmentNames: ["KSI_NEMOTRON_API_KEY", "NVIDIA_NEMOTRON_API_KEY"] },
+      };
+      const keys: Partial<Record<AiProviderId, string>> = {};
+      await Promise.all(requiredTeam.map(async provider => {
+        const config = providerConfig[provider];
+        keys[provider] = await loadCollaborationKey(config.vaultProvider, config.environmentNames);
+      }));
+      const result = await runFixedTeamCollaboration(collaborationRequest, async ({ provider, system, prompt }) => {
+        const key = keys[provider] ?? "";
+        if (!key) throw new Error("provider_unavailable: credencial " + provider + " não configurada");
+        let reportedUsage: ProviderTokenUsage | undefined;
+        const onUsage: ProviderUsageCallback = usage => { reportedUsage = addConfiguredProviderCost(provider, usage); };
+        let text: string;
+        if (provider === "chatgpt") text = await askOpenAI(key, system, prompt, 3500, false, onUsage);
+        else if (provider === "gemini") text = await askGeminiModel(key, system, prompt, 3500, false, onUsage);
+        else if (provider === "claude") text = await askClaudeModel(key, system, prompt, 3500, onUsage);
+        else if (provider === "deepseek") text = await askDeepSeekModel(key, system, prompt, 3500, onUsage);
+        else text = await runNemotron(key, system, prompt, 3500, false, onUsage);
+        return { text, ...(reportedUsage ? { usage: reportedUsage } : {}) };
+      });
+      let persistenceStatus: "saved" | "unavailable" = "unavailable";
+      const targetType = component ? "component" : "mode";
+      const targetId = component ?? mode;
+      if (targetId) {
+        const occurredAt = new Date().toISOString();
+        const auditRows = result.attempts.map(attempt => ({
+          user_id: user.id,
+          task_id: result.taskId,
+          target_type: targetType,
+          target_id: targetId,
+          provider: attempt.provider,
+          phase: attempt.phase,
+          status: attempt.status,
+          duration_ms: attempt.durationMs,
+          input_tokens: attempt.usage?.inputTokens ?? null,
+          output_tokens: attempt.usage?.outputTokens ?? null,
+          total_tokens: attempt.usage?.totalTokens ?? null,
+          estimated_cost_usd_micros: attempt.usage?.estimatedCostUsdMicros ?? null,
+          cost_status: attempt.usage?.costStatus ?? "unavailable",
+          error_code: attempt.errorCode ?? null,
+          occurred_at: occurredAt,
+        }));
+        const { error: auditError } = await membershipClient
+          .from("ksi_multi_ai_collaboration_events")
+          .upsert(auditRows, { onConflict: "user_id,task_id,provider,phase" });
+        if (auditError) {
+          console.warn("[command-center] Multi-IA participation metadata could not be persisted.");
+        } else {
+          persistenceStatus = "saved";
+        }
+      }
+      return json({ ...result, persistenceStatus });
+    }
+    if (action === "multi-ai-history") {
+      const component = typeof body.component === "string" ? body.component : "";
+      if (!Object.prototype.hasOwnProperty.call(COMPONENT_TEAMS, component)) {
+        return json({ error: "Componente inválido para consultar o histórico Multi-IA." }, 400);
+      }
+      const requestedLimit = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.floor(body.limit) : 30;
+      const limit = Math.max(1, Math.min(100, requestedLimit));
+      const { data: events, error: historyError } = await membershipClient
+        .from("ksi_multi_ai_collaboration_events")
+        .select("task_id,target_id,provider,phase,status,duration_ms,input_tokens,output_tokens,total_tokens,estimated_cost_usd_micros,cost_status,error_code,occurred_at")
+        .eq("user_id", user.id)
+        .eq("target_type", "component")
+        .eq("target_id", component)
+        .order("occurred_at", { ascending: false })
+        .limit(limit);
+      if (historyError) {
+        return json({ events: [], persistenceStatus: "unavailable" });
+      }
+      return json({
+        events: (events ?? []).map(event => ({
+          taskId: event.task_id,
+          component: event.target_id,
+          provider: event.provider,
+          phase: event.phase,
+          status: event.status,
+          durationMs: Number(event.duration_ms),
+          inputTokens: event.input_tokens == null ? null : Number(event.input_tokens),
+          outputTokens: event.output_tokens == null ? null : Number(event.output_tokens),
+          totalTokens: event.total_tokens == null ? null : Number(event.total_tokens),
+          estimatedCostUsdMicros: event.estimated_cost_usd_micros == null ? null : Number(event.estimated_cost_usd_micros),
+          costStatus: event.cost_status,
+          errorCode: event.error_code,
+          occurredAt: event.occurred_at,
+        })),
+        persistenceStatus: "saved",
+      });
+    }
     if (action === "chat-openai") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
         return json({error: "Mensagem inválida."}, 400);
@@ -1833,7 +2110,7 @@ Deno.serve(async (req) => {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
       const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
       if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
       return json({reply: await runStingerChat(openai, gemini, nemotron, body.message, typeof body.context === "string" ? body.context : "", projectValue)});
     }
@@ -2081,7 +2358,7 @@ Deno.serve(async (req) => {
       }
       const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
       if (!openai && !gemini && !nemotron) throw new Error("Configure ao menos um provedor de IA: OpenAI, Gemini ou NVIDIA Nemotron.");
       return json(await repairPullRequest(body.project,body.pullRequestNumber,{github:githubToken,openai,gemini,nemotron}));
     }
@@ -2099,7 +2376,7 @@ Deno.serve(async (req) => {
     }
     const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
     const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-    const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+    const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
     if (!openai && !gemini && !nemotron) {
       throw new Error("Configure ao menos um provedor de IA: OpenAI, Gemini ou NVIDIA Nemotron.");
     }

@@ -1,4 +1,4 @@
-export type SpecialistId = "ks-bt" | "ks-t" | "ks-3d" | "ks-s" | "ks-v" | "ks-i" | "ks-n" | "ks-ts" | "ks-db" | "ks-f" | "ks-p";
+export type SpecialistId = "ks-c" | "ks-bt" | "ks-t" | "ks-3d" | "ks-s" | "ks-v" | "ks-i" | "ks-n" | "ks-ts" | "ks-db" | "ks-f" | "ks-p";
 export type SpecialistPermission = "project:read" | "project:write" | "tests:run" | "network:read" | "network:write" | "assets:write" | "security:inspect" | "security:authorize" | "security:lab-plan" | "finance:read" | "finance:write" | "database:read" | "database:write" | "repository:read" | "repository:write";
 export type SpecialistDescriptor = Readonly<{
   id: SpecialistId; name: string; description: string; version: "1.0.0";
