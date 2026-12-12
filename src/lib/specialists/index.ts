@@ -25,6 +25,7 @@ export * from "./ks-n";
 export * from "./ks-ts";
 export * from "./ks-p";
 export * from "./ks-p-authorization";
+export * from "./ks-p-evidence";
 export * from "./ks-db";
 export * from "./ks-f";
 export function listStingerSpecialists(){return SPECIALIST_CATALOG;}
