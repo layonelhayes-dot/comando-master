@@ -37,7 +37,8 @@ export function validatePhantomEvidenceUploadDescriptor(value: unknown): Phantom
 
 export function createPhantomEvidenceObjectPath(tenantId: string, caseId: string, descriptor: PhantomEvidenceUploadDescriptor, objectId = crypto.randomUUID()): string {
   if (!UUID.test(tenantId) || !UUID.test(caseId) || !UUID.test(objectId)) throw new Error("Identificadores de armazenamento inválidos.");
-  const extension = TYPES[descriptor.contentType];
+  const validated = validatePhantomEvidenceUploadDescriptor(descriptor);
+  const extension = TYPES[validated.contentType];
   return `${tenantId.toLowerCase()}/${caseId.toLowerCase()}/${objectId.toLowerCase()}.${extension}`;
 }
 
@@ -50,6 +51,7 @@ export function validatePhantomEvidenceObjectPath(path: unknown, tenantId: strin
 }
 
 export function verifyPhantomEvidenceBytes(bytes: Uint8Array, contentType: PhantomEvidenceMediaType): void {
+  if (!Object.prototype.hasOwnProperty.call(TYPES, contentType)) throw new Error("Tipo de arquivo não permitido.");
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > MAX_BYTES) {
     throw new Error("Tamanho do objeto armazenado inválido.");
   }
