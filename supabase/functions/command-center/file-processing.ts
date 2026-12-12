@@ -102,14 +102,23 @@ async function inflatePdfStream(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 function decodePdfLiteral(value: string): string {
-  return value.replace(/\\\\([nrtbf()\\\\])/g, (_, escaped: string) => ({
-    n: "\\n", r: "\\r", t: "\\t", b: "\\b", f: "\\f", "(": "(", ")": ")", "\\\\": "\\\\",
-  })[escaped] ?? escaped).replace(/\\\\([0-7]{1,3})/g, (_, octal: string) =>
-    String.fromCharCode(parseInt(octal, 8)));
+  let result = "";
+  for (let index = 0; index < value.length; index++) {
+    const character = value[index];
+    if (character !== "\\" || index + 1 >= value.length) { result += character; continue; }
+    const next = value[++index];
+    const escapes: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", "(": "(", ")": ")", "\\": "\\" };
+    if (/[0-7]/.test(next)) {
+      let octal = next;
+      for (let count = 0; count < 2 && /[0-7]/.test(value[index + 1] ?? ""); count++) octal += value[++index];
+      result += String.fromCharCode(parseInt(octal, 8));
+    } else result += escapes[next] ?? next;
+  }
+  return result;
 }
 
 function decodePdfHex(value: string): string {
-  const normalized = value.replace(/\\s/g, "").replace(/>$/, "");
+  const normalized = value.replace(/\s/g, "").replace(/>$/, "");
   const padded = normalized.length % 2 ? normalized + "0" : normalized;
   const bytes = Uint8Array.from(padded.match(/.{2}/g) ?? [], pair => parseInt(pair, 16));
   if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
@@ -122,14 +131,14 @@ function decodePdfHex(value: string): string {
 
 function extractPdfTextOperators(source: string): string[] {
   const output: string[] = [];
-  const textBlocks = source.match(/BT[\\s\\S]*?ET/g) ?? [];
+  const textBlocks = source.match(/BT[\s\S]*?ET/g) ?? [];
   for (const block of textBlocks) {
-    const tokens = /\\(((?:\\\\.|[^\\\\)])*)\\)\\s*Tj|<([\\da-fA-F\\s]+)>\\s*Tj|\\[((?:\\s|\\([^)]*\\)|<[^>]*>|-?\\d+(?:\\.\\d+)?)+)\\]\\s*TJ/g;
+    const tokens = /\(((?:\\.|[^\\)])*)\)\s*Tj|<([\da-fA-F\s]+)>\s*Tj|\[((?:\s|\([^)]*\)|<[^>]*>|-?\d+(?:\.\d+)?)+)\]\s*TJ/g;
     for (const match of block.matchAll(tokens)) {
       if (match[1] !== undefined) output.push(decodePdfLiteral(match[1]));
       else if (match[2] !== undefined) output.push(decodePdfHex(match[2]));
       else if (match[3] !== undefined) {
-        const parts = [...match[3].matchAll(/\\(((?:\\\\.|[^\\\\)])*)\\)|<([\\da-fA-F\\s]+)>/g)];
+        const parts = [...match[3].matchAll(/\(((?:\\.|[^\\)])*)\)|<([\da-fA-F\s]+)>/g)];
         output.push(parts.map(part => part[1] !== undefined ? decodePdfLiteral(part[1]) : decodePdfHex(part[2] ?? "")).join(""));
       }
     }
@@ -141,20 +150,20 @@ async function extractPdfText(bytes: Uint8Array): Promise<string> {
   const source = new TextDecoder("latin1").decode(bytes);
   if (!source.startsWith("%PDF-")) throw new Error("O arquivo não possui uma assinatura PDF válida.");
   const streams: string[] = [];
-  const streamPattern = /<<(.*?)>>\\s*stream\\r?\\n/g;
+  const streamPattern = /<<(.*?)>>\s*stream\r?\n/g;
   for (const match of source.matchAll(streamPattern)) {
     const start = (match.index ?? 0) + match[0].length;
     const end = source.indexOf("endstream", start);
     if (end < 0) continue;
-    const raw = bytes.subarray(start, end - (source[end - 1] === "\\r" ? 1 : 0));
+    const raw = bytes.subarray(start, end - (source[end - 1] === "\r" ? 1 : 0));
     try {
-      const decoded = /\\/FlateDecode/.test(match[1]) ? await inflatePdfStream(raw) : raw;
+      const decoded = /\/FlateDecode/.test(match[1]) ? await inflatePdfStream(raw) : raw;
       streams.push(new TextDecoder("latin1").decode(decoded));
     } catch {
       // Unsupported or malformed streams are skipped; extraction remains best-effort.
     }
   }
-  const searchable = streams.length ? streams.join("\\n") : source;
+  const searchable = streams.length ? streams.join("\n") : source;
   const text = extractPdfTextOperators(searchable).join(" ");
   if (!text.trim()) throw new Error("Não foi possível extrair texto deste PDF. PDFs digitalizados, criptografados ou com fontes/estruturas especiais exigem OCR ou um leitor especializado.");
   return text.slice(0, 50000);
@@ -170,20 +179,20 @@ export async function extractOfficeText(base64: string, kind: "docx" | "xlsx" | 
   }
   const workbook = archive["xl/workbook.xml"];
   if (!workbook) throw new Error("O XLSX não contém xl/workbook.xml.");
-  const shared = archive["xl/sharedStrings.xml"] ? [...strFromU8(archive["xl/sharedStrings.xml"]).matchAll(/<si\\b[^>]*>([\\s\\S]*?)<\\/si>/g)].map(match => xmlText(match[1])) : [];
-  const sheets = Object.keys(archive).filter(path => /^xl\\/worksheets\\/sheet\\d+\\.xml$/.test(path)).sort();
+  const shared = archive["xl/sharedStrings.xml"] ? [...strFromU8(archive["xl/sharedStrings.xml"]).matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(match => xmlText(match[1])) : [];
+  const sheets = Object.keys(archive).filter(path => /^xl\/worksheets\/sheet\d+\.xml$/.test(path)).sort();
   const text = sheets.slice(0, 30).map((path, index) => {
     const xml = strFromU8(archive[path]);
-    const rows = [...xml.matchAll(/<row\\b[^>]*>([\\s\\S]*?)<\\/row>/g)].slice(0, 500).map(row =>
-      [...row[1].matchAll(/<c\\b([^>]*)>([\\s\\S]*?)<\\/c>/g)].map(cell => {
-        const type = /\\bt="([^"]+)"/.exec(cell[1])?.[1];
-        const value = /<v>([\\s\\S]*?)<\\/v>/.exec(cell[2])?.[1] ?? xmlText(cell[2]);
+    const rows = [...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].slice(0, 500).map(row =>
+      [...row[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)].map(cell => {
+        const type = /\bt="([^"]+)"/.exec(cell[1])?.[1];
+        const value = /<v>([\s\S]*?)<\/v>/.exec(cell[2])?.[1] ?? xmlText(cell[2]);
         return type === "s" ? (shared[Number(value)] ?? "") : xmlText(value);
-      }).join("\\t")
+      }).join("\t")
     );
-    return "Planilha " + (index + 1) + "\\n" + rows.join("\\n");
+    return "Planilha " + (index + 1) + "\n" + rows.join("\n");
   });
-  return { text: text.join("\\n\\n").slice(0, 50000), sheets: sheets.map((_, index) => "Planilha " + (index + 1)) };
+  return { text: text.join("\n\n").slice(0, 50000), sheets: sheets.map((_, index) => "Planilha " + (index + 1)) };
 }
 
 function escapeXml(value: string): string {
@@ -225,7 +234,7 @@ export async function createOfficeFile(kind: "pdf" | "docx" | "xlsx", content: s
   let output: Uint8Array;
   let mimeType: string;
   if (kind === "pdf") {
-    const lines = content.replace(/\\r\\n?/g, "\\n").split("\\n").flatMap(line => {
+    const lines = content.replace(/\r\n?/g, "\n").split("\n").flatMap(line => {
       const chunks: string[] = [];
       for (let offset = 0; offset < Math.max(line.length, 1); offset += 92) chunks.push(line.slice(offset, offset + 92));
       return chunks;
@@ -245,22 +254,22 @@ export async function createOfficeFile(kind: "pdf" | "docx" | "xlsx", content: s
         const bytes = Uint8Array.from([...line].map(character => character.codePointAt(0)! <= 255 ? character.codePointAt(0)! : 63));
         const hex = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
         return `1 0 0 1 48 ${790 - lineIndex * 13} Tm <${hex}> Tj`;
-      }).join("\\n");
+      }).join("\n");
       const stream = `BT /F1 10 Tf ${commands} ET`;
       objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${streamId} 0 R >>`;
-      objects[streamId] = `<< /Length ${new TextEncoder().encode(stream).length} >>\\nstream\\n${stream}\\nendstream`;
+      objects[streamId] = `<< /Length ${new TextEncoder().encode(stream).length} >>\nstream\n${stream}\nendstream`;
     });
     objects[2] = `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
-    let pdf = "%PDF-1.4\\n%\\xE2\\xE3\\xCF\\xD3\\n";
+    let pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
     const offsets = [0];
     for (let id = 1; id < objects.length; id++) {
       offsets[id] = new TextEncoder().encode(pdf).length;
-      pdf += `${id} 0 obj\\n${objects[id]}\\nendobj\\n`;
+      pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`;
     }
     const xrefOffset = new TextEncoder().encode(pdf).length;
-    pdf += `xref\\n0 ${objects.length}\\n0000000000 65535 f \\n`;
-    for (let id = 1; id < objects.length; id++) pdf += `${String(offsets[id]).padStart(10, "0")} 00000 n \\n`;
-    pdf += `trailer\\n<< /Size ${objects.length} /Root 1 0 R >>\\nstartxref\\n${xrefOffset}\\n%%EOF`;
+    pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+    for (let id = 1; id < objects.length; id++) pdf += `${String(offsets[id]).padStart(10, "0")} 00000 n \n`;
+    pdf += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
     output = new TextEncoder().encode(pdf);
     mimeType = "application/pdf";
   } else if (kind === "docx") {
