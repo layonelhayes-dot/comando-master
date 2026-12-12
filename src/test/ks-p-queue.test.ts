@@ -155,6 +155,9 @@ describe("KS-P Cyber Range queue policy", () => {
       expired: true, nextStatus: "quarantined",
       requeueAutomatically: false, cleanupRequired: true,
     });
+    expect(recoverExpiredPhantomLabLease({
+      status: "leased", leaseExpiresAt: "not-a-time", now: NOW,
+    })).toMatchObject({ expired: true, nextStatus: "quarantined", cleanupRequired: true });
   });
 
   it("requires supervisor approval to recover a quarantined runner", () => {
