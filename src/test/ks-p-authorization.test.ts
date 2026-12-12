@@ -52,6 +52,14 @@ describe("KS-P signed authorization", () => {
     expect((await verifySignedPhantomAuthorization(signed, untrusted, NOW)).valid).toBe(false);
   });
 
+  it("rejects a mismatched private and public key pair before signing", async () => {
+    const pair = await generatePhantomAuthorizationKeyPair();
+    const otherPair = await generatePhantomAuthorizationKeyPair();
+    await expect(signPhantomAuthorization(authorization, {
+      privateKey: pair.privateKey, publicKey: otherPair.publicKey,
+    }, NOW)).rejects.toThrow(/do not form a matching pair/i);
+  });
+
   it("rejects expired authorizations and malformed signature encodings", async () => {
     const pair = await generatePhantomAuthorizationKeyPair();
     const signed = await signPhantomAuthorization(authorization, pair, NOW);
