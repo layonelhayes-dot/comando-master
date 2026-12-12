@@ -25,6 +25,8 @@ export type PhantomPersistedAuthorization = Readonly<{
   tenantId: string;
   envelope: PhantomAuthorization;
   signerKeyFingerprint: string;
+  envelopeSha256: string;
+  signatureSha256: string;
   issuedAt: string;
   expiresAt: string;
   revokedAt: string | null;
@@ -160,8 +162,15 @@ export class PhantomPersistence {
     uuid(value.id, "Identificador da autorização");
     if (value.tenantId !== tenantId || value.caseId !== caseId
       || value.signerKeyFingerprint !== input.signerKeyFingerprint
+      || typeof value.envelopeSha256 !== "string" || !SHA256.test(value.envelopeSha256)
+      || typeof value.signatureSha256 !== "string" || !SHA256.test(value.signatureSha256)
       || !["pending", "verified"].includes(String(value.verificationStatus))) {
       throw new Error("O banco retornou um registro de autorização inconsistente.");
+    }
+    if (value.signatureSha256 !== await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input.signature)).then(
+      digest => Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join(""),
+    )) {
+      throw new Error("O hash da assinatura retornado pelo banco não corresponde ao conteúdo enviado.");
     }
     return value as unknown as PhantomPersistedAuthorization;
   }
