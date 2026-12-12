@@ -106,3 +106,5 @@ The SQL proposals have not been parsed or executed against a development databas
 These SQL changes remain unexecuted source proposals. A database-side cryptographic verifier is still required before any authorization can move from `pending` to `verified`.
 
 A read-only query against the connected PostgreSQL project also confirmed that the strict JWK JSON-type checks accept a WebCrypto-shaped public P-256 JWK and reject a string-valued `ext` and numeric coordinate. The SQL-computed fingerprint for a fixed test key matched the SHA-256 of the TypeScript canonical JSON representation. This validates the helper expressions only; it does not execute the proposed schema or RPC functions.
+
+The TypeScript signer now exports `fingerprintPhantomAuthorizationPublicKey()` as the single canonical key-ID helper. Signing and verification both use it, and a fixed-vector unit test asserts the same fingerprint returned by the read-only PostgreSQL expression check.
