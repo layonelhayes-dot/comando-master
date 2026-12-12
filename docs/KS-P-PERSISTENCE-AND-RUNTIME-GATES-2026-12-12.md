@@ -108,3 +108,12 @@ These SQL changes remain unexecuted source proposals. A database-side cryptograp
 A read-only query against the connected PostgreSQL project also confirmed that the strict JWK JSON-type checks accept a WebCrypto-shaped public P-256 JWK and reject a string-valued `ext` and numeric coordinate. The SQL-computed fingerprint for a fixed test key matched the SHA-256 of the TypeScript canonical JSON representation. This validates the helper expressions only; it does not execute the proposed schema or RPC functions.
 
 The TypeScript signer now exports `fingerprintPhantomAuthorizationPublicKey()` as the single canonical key-ID helper. Signing and verification both use it, and a fixed-vector unit test asserts the same fingerprint returned by the read-only PostgreSQL expression check.
+
+## Trusted authorization verification flow
+- Added an authenticated RPC to retrieve an active tenant-trusted public signer key.
+- The `ks-p-api` Edge Function now verifies the signed authorization with `verifySignedPhantomAuthorization()` before storing it.
+- After successful verification, a server-only finalization RPC marks the record `verified`. That RPC is executable only by `service_role`, rechecks tenant/key status, authorization expiry/revocation, signature digest and receipt bindings.
+- The API supports legacy `SUPABASE_SERVICE_ROLE_KEY` and the current `SUPABASE_SECRET_KEYS` JSON environment. For a new secret key it sends the value only in `apikey`, never as a Bearer JWT. User-scoped operations continue to use the caller's JWT and a publishable/anon key.
+- If the trusted server secret or the database RPCs are unavailable, activation fails closed and the authorization remains unverified. No secret was added or changed in the project.
+
+This verifier path is implemented in source but not end-to-end operational until the SQL migration is reviewed/applied, `ksi_api` is explicitly exposed, and the Edge Function is deployed with its normal server-side environment.
