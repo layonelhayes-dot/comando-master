@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { invokeSpecialistThroughRuntime } from "../lib/specialists/runtime";
 import { correlatePhantomDetections, type PhantomDetectionSignal } from "../lib/specialists/ks-p-correlation";
 
 const digest = (value: string) => value.padEnd(64, "0").slice(0, 64);
@@ -34,4 +35,23 @@ describe("KS-P detection correlation", () => {
     expect(() => correlatePhantomDetections({ events, windowMs: 10 })).toThrow();
     expect(() => correlatePhantomDetections({ events: Array.from({ length: 2_001 }, (_, i) => ({ ...events[0], id: `event-${i}-001` })) })).toThrow();
   });
+});
+
+it("runs through the central KS-P runtime and enforces inspect permission", async () => {
+  const allowed = await invokeSpecialistThroughRuntime({
+    requestId: "correlate-run-001",
+    component: "ks-p",
+    operation: "correlate-detections",
+    input: { events },
+    grantedPermissions: ["security:inspect"],
+  });
+  expect(allowed.ok).toBe(true);
+  const denied = await invokeSpecialistThroughRuntime({
+    requestId: "correlate-run-002",
+    component: "ks-p",
+    operation: "correlate-detections",
+    input: { events },
+    grantedPermissions: [],
+  });
+  expect(denied.ok).toBe(false);
 });
