@@ -273,3 +273,51 @@ Nenhum merge, deploy, migration remota, alteração Auth ou ativação de infrae
 - Nenhum merge, deploy, migration remota, alteração Auth ou operação destrutiva foi executada.
 
 Ajustes descobertos pela própria CI foram corrigidos antes desta aprovação: dispatcher KS-V que caía indevidamente no ramo de operação desconhecida, mensagem do limite de entrada e regex multiline para redação integral de chaves PEM.
+
+
+## Revalidação e executor isolado KS-BT — 2026-12-12
+
+**HEAD validado:** `3350044069ebc6637da8db7ad0acb4f440f348b9`  
+**PR:** #51 — Draft, aberta e não mesclada.
+
+### KS-BT — mudanças implementadas
+
+- `ks-bt-runner.ts`: planos de execução vinculados a repositório e SHA exatos; perfis offline; gate de entrega que exige evidências de build, testes e segurança no mesmo SHA e bloqueia falhas, evidências incompletas e achados críticos/altos.
+- `ks-bt-sandbox/workspace.mjs`: staging de checkout limpo e verificado por origem GitHub + SHA; copia somente arquivos rastreados no Git; exclui `.git` e arquivos não rastreados; recusa symlinks, submodules, entradas de índice não mescladas, caminhos de credenciais e conteúdo com padrões conhecidos de segredos; limite de 20.000 arquivos e 250 MiB.
+- `ks-bt-sandbox/runner.mjs`: adaptador Node server-side para Docker; exige digest imutável configurado por plataforma; `--pull=never`; rede desativada; root filesystem somente leitura; UID/GID 65532; capabilities removidas; no-new-privileges; 4 GiB RAM, 2 CPUs, 128 PIDs; tmpfs de 2 GiB; somente workspace montado como gravável; ambiente do Docker client reduzido a PATH/HOME; sem credenciais herdadas; logs limitados e redigidos; container nomeado e etiquetado por job.
+- `cleanupSandboxWorkspace`: limpeza restrita a diretório UUID diretamente dentro do workspace root privado.
+- Testes Node do adaptador e staging: **12 aprovados**.
+- O plano TypeScript foi alinhado com rede `none`; Node aceita somente npm + package-lock na primeira imagem; Gradle aceita wrapper Unix; perfis pnpm/Yarn/Bun e wrapper Windows permanecem explicitamente recusados até imagens offline validadas.
+
+### Validação no HEAD
+
+- KSI pull request validation — run [48910212358](https://github.com/layonelhayes-dot/comando-master/actions/runs/48910212358): **success**.
+  - 56 arquivos Vitest aprovados; **399 testes aprovados, zero falhas**.
+  - 3 testes de contrato do worker STINGER aprovados.
+  - 12 testes KS-BT sandbox/staging aprovados.
+  - Type-check da Edge Function STINGER, type-check dos especialistas, lint e build web aprovados.
+  - Template Android KS-C compilado e verificado.
+- KSI Security Scan — run [48910204691](https://github.com/layonelhayes-dot/comando-master/actions/runs/48910204691): **success**, Gitleaks aprovado.
+- Build KSI Android — run [48910212250](https://github.com/layonelhayes-dot/comando-master/actions/runs/48910212250): **success**. APK debug, AAB debug e manifesto de proveniência foram gerados e enviados.
+  - APK: `command-center-debug-apk`, SHA-256 `03bf745d903fb48d209ae43105d9bdd587964fe5c2f20fe87fcaa56f5edae821`.
+  - AAB: `command-center-debug-aab`, SHA-256 `0c6ee274efa19963954c5c42526b43118760ca853f28dae63b115365f7f38389`.
+  - Manifesto: `ksi-android-build-provenance`.
+  - Artefatos expiram em 2026-12-26. São builds debug, não releases assinadas.
+
+### Limites que permanecem — não declarar KS-BT operacional
+
+- Os testes do adaptador usam Docker mockado; nenhum container real foi iniciado ou validado nesta execução.
+- Não existe ainda worker KS-BT provisionado, fila/tabela persistente, endpoint autenticado de submissão/status/cancelamento, parser de relatórios por framework, coletor/upload de artefatos ou integração visual na KSI.
+- Nenhuma imagem OCI de produção foi criada/assinada/publicada; os digests por plataforma ainda precisam ser configurados em ambiente server-side.
+- O host de produção ainda precisa de quota de disco por job, isolamento VM/host dedicado, monitor de containers órfãos e TTL cleanup. O adaptador não substitui essas proteções.
+- O resultado Docker de baixo nível ainda precisa ser convertido em resultado normalizado de testes e evidências antes de alimentar o gate de entrega.
+
+### Segurança e operações
+
+- Nenhuma migration Supabase foi aplicada.
+- Nenhuma Edge Function foi implantada.
+- Nenhum worker Render foi provisionado.
+- Nenhuma chave, segredo ou service-role foi criada ou inserida.
+- Nenhum merge, deploy, release assinado ou operação destrutiva foi executada.
+
+**Conclusão:** o KS-BT agora tem um adaptador de execução em contêiner com staging e controles fail-closed implementados e testados por contrato. Isso representa avanço concreto de código, mas ainda não constitui um serviço de sandbox em produção nem comprova isolamento real de containers.
