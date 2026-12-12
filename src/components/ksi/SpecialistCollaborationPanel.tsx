@@ -24,6 +24,10 @@ const LABELS: Record<MultiAiComponent, string> = {
   "ks-p": "KS-P Phantom",
 };
 
+function formatUsdMicros(value: number | null | undefined) {
+  return value == null ? "custo não configurado" : "US$ " + (value / 1_000_000).toFixed(6);
+}
+
 const RUNTIME_COMPONENTS: Partial<Record<MultiAiComponent, SpecialistId>> = {
   "ks-bt": "ks-bt",
   "ks-t": "ks-t",
@@ -277,6 +281,7 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
                 <div key={event.taskId + event.provider + event.phase + index} className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs">
                   <span>{event.provider.toUpperCase()} · {event.phase === "independent" ? "contribuição" : "revisão"}</span>
                   <span>{event.status === "succeeded" ? "Concluído" : "Falhou"} · {event.durationMs} ms</span>
+                  <span className="w-full text-muted-foreground">{event.totalTokens == null ? "tokens indisponíveis" : event.totalTokens.toLocaleString("pt-BR") + " tokens"} · {formatUsdMicros(event.estimatedCostUsdMicros)} ({event.costStatus})</span>
                   <span className="w-full text-muted-foreground">{new Date(event.occurredAt).toLocaleString("pt-BR")}</span>
                 </div>
               ))}
@@ -301,6 +306,7 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
                     <div key={attempt.provider + attempt.phase + index} className="flex items-center justify-between gap-2 text-xs">
                       <span>{attempt.provider.toUpperCase()} · {attempt.phase === "independent" ? "contribuição" : "revisão cruzada"}</span>
                       <span className="text-xs text-muted-foreground">{attempt.durationMs} ms</span>
+                      {attempt.usage && <span className="text-[11px] text-muted-foreground">{attempt.usage.totalTokens.toLocaleString("pt-BR")} tokens · {formatUsdMicros(attempt.usage.estimatedCostUsdMicros)} ({attempt.usage.costStatus ?? "unconfigured"})</span>}
                       <span className={attempt.status === "succeeded" ? "text-emerald-500" : "text-destructive"}>{attempt.status === "succeeded" ? "Concluído" : "Falhou"}</span>
                     </div>
                   ))}
