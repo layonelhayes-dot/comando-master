@@ -93,6 +93,24 @@ describe("KS-P server persistence adapter", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("returns an already verified authorization on an idempotent retry", async () => {
+    const fingerprint = "c".repeat(64);
+    const verified = {
+      id: "33333333-3333-4333-8333-333333333333",
+      tenantId, caseId, signerKeyFingerprint: fingerprint,
+      verificationStatus: "verified",
+    };
+    const { client } = mockClient(verified);
+    const store = new PhantomPersistence(client);
+    const result = await store.registerAuthorization({
+      tenantId, caseId, envelope: {} as never,
+      signerKeyFingerprint: fingerprint,
+      signature: "A".repeat(86) + "==",
+      idempotencyKey: "ks-p-auth-key-0000001",
+    });
+    expect(result.verificationStatus).toBe("verified");
+  });
+
   it("rejects malformed ECDSA signature encoding before database access", async () => {
     const { client, rpc } = mockClient();
     const store = new PhantomPersistence(client);
