@@ -68,6 +68,8 @@ export function KsVaultPanel({ project, onClose }: Props) {
     setTreeFiles([]);
     setSelected([]);
     setVerifiedFiles([]);
+    setPassphrase("");
+    setImportFile(null);
     void listGitHubTree(project).then(result => {
       if (!active) return;
       const seen = new Set<string>();
@@ -173,7 +175,7 @@ export function KsVaultPanel({ project, onClose }: Props) {
           <h2 className="mt-1 text-base font-semibold">Backup e integridade do projeto</h2>
           <p className="mt-1 text-xs text-muted-foreground">{project} · {branch || "carregando branch"}</p>
         </div>
-        <button type="button" onClick={onClose} className="rounded-md p-2 hover:bg-accent" aria-label="Fechar Vault">×</button>
+        <button type="button" onClick={onClose} disabled={busy} className="rounded-md p-2 hover:bg-accent disabled:opacity-40" aria-label="Fechar Vault">×</button>
       </header>
 
       <div className="space-y-4 overflow-y-auto p-4">
