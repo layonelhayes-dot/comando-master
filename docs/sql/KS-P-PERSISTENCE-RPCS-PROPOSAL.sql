@@ -1012,6 +1012,2213 @@ begin
     raise exception 'trusted_worker_role_required' using errcode='42501';
   end if;
   if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}
+  join ksi_private.ks_p_authorizations a
+    on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+  where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    and r.created_at + make_interval(secs => (r.resource_limits->>'timeoutSeconds')::integer) > clock_timestamp()
+  order by r.created_at,r.id
+  for update of r skip locked
+  limit 1;
+  if not found then return jsonb_build_object('claimed',false); end if;
+  v_from_status := v_run.status;
+
+  update ksi_private.ks_p_lab_runs
+  set status='leased',lease_owner=p_worker_id,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      attempts=attempts+1,updated_at=clock_timestamp()
+  where id=v_run.id
+  returning * into v_run;
+  insert into ksi_private.ks_p_lab_run_events(
+    tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
+  ) values (
+    v_run.tenant_id,v_run.case_id,v_run.id,'worker','claimed',v_from_status,'leased',
+    jsonb_build_object('workerId',p_worker_id,'attempt',v_run.attempts)
+  );
+  return jsonb_build_object('claimed',true,'job',to_jsonb(v_run));
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_heartbeat_lab_run(
+  p_run_id uuid, p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+  update ksi_private.ks_p_lab_runs r
+  set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  where r.id=p_run_id and r.lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>clock_timestamp()
+    and (status='cleanup_pending' or exists (
+      select 1 from ksi_private.ks_p_authorizations a
+      where a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+        and a.verification_status='verified' and a.revoked_at is null
+        and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    ))
+  returning * into v_run;
+  if not found then raise exception 'active_worker_lease_not_owned_or_authorization_inactive' using errcode='42501'; end if;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_transition_lab_run(
+  p_run_id uuid, p_worker_id text, p_next_status text,
+  p_cleanup_verified boolean default false, p_isolation_verified boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_now timestamptz := clock_timestamp();
+  v_from_status text;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+  v_from_status := v_run.status;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  insert into ksi_private.ks_p_lab_run_events(
+    tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
+  ) values (
+    v_run.tenant_id,v_run.case_id,v_run.id,'worker',
+    case when p_next_status='quarantined' then 'quarantined' else 'transitioned' end,
+    v_from_status,p_next_status,
+    jsonb_build_object('workerId',p_worker_id,'cleanupAttested',p_cleanup_verified,'isolationAttested',p_isolation_verified)
+  );
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  if v_next<>v_run.status then
+    insert into ksi_private.ks_p_lab_run_events(
+      tenant_id,case_id,lab_run_id,actor_id,actor_kind,event_type,from_status,to_status,details
+    ) values (
+      p_tenant_id,v_run.case_id,v_run.id,v_actor,'user',
+      case when v_next='cancelled' then 'cancelled' else 'cancel_requested' end,
+      v_run.status,v_next,'{}'::jsonb
+    );
+  end if;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id,tenant_id,case_id,status
+    from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  ),
+  quarantined as (
+    update ksi_private.ks_p_lab_runs r
+    set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+    from expired e where r.id=e.id
+    returning r.id,r.tenant_id,r.case_id,e.status as previous_status
+  )
+  insert into ksi_private.ks_p_lab_run_events(
+    tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
+  )
+  select tenant_id,case_id,id,'system','quarantined',previous_status,'quarantined',
+    jsonb_build_object('reason','lease_expired')
+  from quarantined;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
+  from ksi_private.ks_p_lab_runs r
+  join ksi_private.ks_p_authorizations a
+    on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+  where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    and r.created_at + make_interval(secs => (r.resource_limits->>'timeoutSeconds')::integer) > clock_timestamp()
+  order by r.created_at,r.id
+  for update of r skip locked
+  limit 1;
+  if not found then return jsonb_build_object('claimed',false); end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status='leased',lease_owner=p_worker_id,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      attempts=attempts+1,updated_at=clock_timestamp()
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('claimed',true,'job',to_jsonb(v_run));
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_heartbeat_lab_run(
+  p_run_id uuid, p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+  update ksi_private.ks_p_lab_runs r
+  set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  where r.id=p_run_id and r.lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>clock_timestamp()
+    and (status='cleanup_pending' or exists (
+      select 1 from ksi_private.ks_p_authorizations a
+      where a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+        and a.verification_status='verified' and a.revoked_at is null
+        and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    ))
+  returning * into v_run;
+  if not found then raise exception 'active_worker_lease_not_owned_or_authorization_inactive' using errcode='42501'; end if;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_transition_lab_run(
+  p_run_id uuid, p_worker_id text, p_next_status text,
+  p_cleanup_verified boolean default false, p_isolation_verified boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_now timestamptz := clock_timestamp();
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
+  from ksi_private.ks_p_lab_runs r
+  join ksi_private.ks_p_authorizations a
+    on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+  where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    and r.created_at + make_interval(secs => (r.resource_limits->>'timeoutSeconds')::integer) > clock_timestamp()
+  order by r.created_at,r.id
+  for update of r skip locked
+  limit 1;
+  if not found then return jsonb_build_object('claimed',false); end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status='leased',lease_owner=p_worker_id,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      attempts=attempts+1,updated_at=clock_timestamp()
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('claimed',true,'job',to_jsonb(v_run));
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_heartbeat_lab_run(
+  p_run_id uuid, p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+  update ksi_private.ks_p_lab_runs r
+  set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  where r.id=p_run_id and r.lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>clock_timestamp()
+    and (status='cleanup_pending' or exists (
+      select 1 from ksi_private.ks_p_authorizations a
+      where a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+        and a.verification_status='verified' and a.revoked_at is null
+        and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    ))
+  returning * into v_run;
+  if not found then raise exception 'active_worker_lease_not_owned_or_authorization_inactive' using errcode='42501'; end if;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_transition_lab_run(
+  p_run_id uuid, p_worker_id text, p_next_status text,
+  p_cleanup_verified boolean default false, p_isolation_verified boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_now timestamptz := clock_timestamp();
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
+  from ksi_private.ks_p_lab_runs r
+  join ksi_private.ks_p_authorizations a
+    on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+  where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    and r.created_at + make_interval(secs => (r.resource_limits->>'timeoutSeconds')::integer) > clock_timestamp()
+  order by r.created_at,r.id
+  for update of r skip locked
+  limit 1;
+  if not found then return jsonb_build_object('claimed',false); end if;
+  v_from_status := v_run.status;
+
+  update ksi_private.ks_p_lab_runs
+  set status='leased',lease_owner=p_worker_id,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      attempts=attempts+1,updated_at=clock_timestamp()
+  where id=v_run.id
+  returning * into v_run;
+  insert into ksi_private.ks_p_lab_run_events(
+    tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
+  ) values (
+    v_run.tenant_id,v_run.case_id,v_run.id,'worker','claimed',v_from_status,'leased',
+    jsonb_build_object('workerId',p_worker_id,'attempt',v_run.attempts)
+  );
+  return jsonb_build_object('claimed',true,'job',to_jsonb(v_run));
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_heartbeat_lab_run(
+  p_run_id uuid, p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+  update ksi_private.ks_p_lab_runs r
+  set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  where r.id=p_run_id and r.lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>clock_timestamp()
+    and (status='cleanup_pending' or exists (
+      select 1 from ksi_private.ks_p_authorizations a
+      where a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+        and a.verification_status='verified' and a.revoked_at is null
+        and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    ))
+  returning * into v_run;
+  if not found then raise exception 'active_worker_lease_not_owned_or_authorization_inactive' using errcode='42501'; end if;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_transition_lab_run(
+  p_run_id uuid, p_worker_id text, p_next_status text,
+  p_cleanup_verified boolean default false, p_isolation_verified boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_now timestamptz := clock_timestamp();
+  v_from_status text;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+  v_from_status := v_run.status;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  insert into ksi_private.ks_p_lab_run_events(
+    tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
+  ) values (
+    v_run.tenant_id,v_run.case_id,v_run.id,'worker',
+    case when p_next_status='quarantined' then 'quarantined' else 'transitioned' end,
+    v_from_status,p_next_status,
+    jsonb_build_object('workerId',p_worker_id,'cleanupAttested',p_cleanup_verified,'isolationAttested',p_isolation_verified)
+  );
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  if v_next<>v_run.status then
+    insert into ksi_private.ks_p_lab_run_events(
+      tenant_id,case_id,lab_run_id,actor_id,actor_kind,event_type,from_status,to_status,details
+    ) values (
+      p_tenant_id,v_run.case_id,v_run.id,v_actor,'user',
+      case when v_next='cancelled' then 'cancelled' else 'cancel_requested' end,
+      v_run.status,v_next,'{}'::jsonb
+    );
+  end if;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id,tenant_id,case_id,status
+    from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  ),
+  quarantined as (
+    update ksi_private.ks_p_lab_runs r
+    set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+    from expired e where r.id=e.id
+    returning r.id,r.tenant_id,r.case_id,e.status as previous_status
+  )
+  insert into ksi_private.ks_p_lab_run_events(
+    tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
+  )
+  select tenant_id,case_id,id,'system','quarantined',previous_status,'quarantined',
+    jsonb_build_object('reason','lease_expired')
+  from quarantined;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
+  from ksi_private.ks_p_lab_runs r
+  join ksi_private.ks_p_authorizations a
+    on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+  where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    and r.created_at + make_interval(secs => (r.resource_limits->>'timeoutSeconds')::integer) > clock_timestamp()
+  order by r.created_at,r.id
+  for update of r skip locked
+  limit 1;
+  if not found then return jsonb_build_object('claimed',false); end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status='leased',lease_owner=p_worker_id,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      attempts=attempts+1,updated_at=clock_timestamp()
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('claimed',true,'job',to_jsonb(v_run));
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_heartbeat_lab_run(
+  p_run_id uuid, p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+  update ksi_private.ks_p_lab_runs r
+  set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  where r.id=p_run_id and r.lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>clock_timestamp()
+    and (status='cleanup_pending' or exists (
+      select 1 from ksi_private.ks_p_authorizations a
+      where a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+        and a.verification_status='verified' and a.revoked_at is null
+        and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    ))
+  returning * into v_run;
+  if not found then raise exception 'active_worker_lease_not_owned_or_authorization_inactive' using errcode='42501'; end if;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_transition_lab_run(
+  p_run_id uuid, p_worker_id text, p_next_status text,
+  p_cleanup_verified boolean default false, p_isolation_verified boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_now timestamptz := clock_timestamp();
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
+  from ksi_private.ks_p_lab_runs r
+  join ksi_private.ks_p_authorizations a
+    on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+  where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    and r.created_at + make_interval(secs => (r.resource_limits->>'timeoutSeconds')::integer) > clock_timestamp()
+  order by r.created_at,r.id
+  for update of r skip locked
+  limit 1;
+  if not found then return jsonb_build_object('claimed',false); end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status='leased',lease_owner=p_worker_id,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      attempts=attempts+1,updated_at=clock_timestamp()
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('claimed',true,'job',to_jsonb(v_run));
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_heartbeat_lab_run(
+  p_run_id uuid, p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+  update ksi_private.ks_p_lab_runs r
+  set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  where r.id=p_run_id and r.lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>clock_timestamp()
+    and (status='cleanup_pending' or exists (
+      select 1 from ksi_private.ks_p_authorizations a
+      where a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+        and a.verification_status='verified' and a.revoked_at is null
+        and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    ))
+  returning * into v_run;
+  if not found then raise exception 'active_worker_lease_not_owned_or_authorization_inactive' using errcode='42501'; end if;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_transition_lab_run(
+  p_run_id uuid, p_worker_id text, p_next_status text,
+  p_cleanup_verified boolean default false, p_isolation_verified boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_now timestamptz := clock_timestamp();
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+  v_from_status := v_run.status;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  insert into ksi_private.ks_p_lab_run_events(
+    tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
+  ) values (
+    v_run.tenant_id,v_run.case_id,v_run.id,'worker',
+    case when p_next_status='quarantined' then 'quarantined' else 'transitioned' end,
+    v_from_status,p_next_status,
+    jsonb_build_object('workerId',p_worker_id,'cleanupAttested',p_cleanup_verified,'isolationAttested',p_isolation_verified)
+  );
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  if v_next<>v_run.status then
+    insert into ksi_private.ks_p_lab_run_events(
+      tenant_id,case_id,lab_run_id,actor_id,actor_kind,event_type,from_status,to_status,details
+    ) values (
+      p_tenant_id,v_run.case_id,v_run.id,v_actor,'user',
+      case when v_next='cancelled' then 'cancelled' else 'cancel_requested' end,
+      v_run.status,v_next,'{}'::jsonb
+    );
+  end if;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id,tenant_id,case_id,status
+    from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  ),
+  quarantined as (
+    update ksi_private.ks_p_lab_runs r
+    set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+    from expired e where r.id=e.id
+    returning r.id,r.tenant_id,r.case_id,e.status as previous_status
+  )
+  insert into ksi_private.ks_p_lab_run_events(
+    tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
+  )
+  select tenant_id,case_id,id,'system','quarantined',previous_status,'quarantined',
+    jsonb_build_object('reason','lease_expired')
+  from quarantined;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
+  from ksi_private.ks_p_lab_runs r
+  join ksi_private.ks_p_authorizations a
+    on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+  where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    and r.created_at + make_interval(secs => (r.resource_limits->>'timeoutSeconds')::integer) > clock_timestamp()
+  order by r.created_at,r.id
+  for update of r skip locked
+  limit 1;
+  if not found then return jsonb_build_object('claimed',false); end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status='leased',lease_owner=p_worker_id,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      attempts=attempts+1,updated_at=clock_timestamp()
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('claimed',true,'job',to_jsonb(v_run));
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_heartbeat_lab_run(
+  p_run_id uuid, p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+  update ksi_private.ks_p_lab_runs r
+  set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  where r.id=p_run_id and r.lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>clock_timestamp()
+    and (status='cleanup_pending' or exists (
+      select 1 from ksi_private.ks_p_authorizations a
+      where a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+        and a.verification_status='verified' and a.revoked_at is null
+        and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    ))
+  returning * into v_run;
+  if not found then raise exception 'active_worker_lease_not_owned_or_authorization_inactive' using errcode='42501'; end if;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_transition_lab_run(
+  p_run_id uuid, p_worker_id text, p_next_status text,
+  p_cleanup_verified boolean default false, p_isolation_verified boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_now timestamptz := clock_timestamp();
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
+  from ksi_private.ks_p_lab_runs r
+  join ksi_private.ks_p_authorizations a
+    on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+  where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    and r.created_at + make_interval(secs => (r.resource_limits->>'timeoutSeconds')::integer) > clock_timestamp()
+  order by r.created_at,r.id
+  for update of r skip locked
+  limit 1;
+  if not found then return jsonb_build_object('claimed',false); end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status='leased',lease_owner=p_worker_id,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      attempts=attempts+1,updated_at=clock_timestamp()
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('claimed',true,'job',to_jsonb(v_run));
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_heartbeat_lab_run(
+  p_run_id uuid, p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+  update ksi_private.ks_p_lab_runs r
+  set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  where r.id=p_run_id and r.lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>clock_timestamp()
+    and (status='cleanup_pending' or exists (
+      select 1 from ksi_private.ks_p_authorizations a
+      where a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+        and a.verification_status='verified' and a.revoked_at is null
+        and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    ))
+  returning * into v_run;
+  if not found then raise exception 'active_worker_lease_not_owned_or_authorization_inactive' using errcode='42501'; end if;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_transition_lab_run(
+  p_run_id uuid, p_worker_id text, p_next_status text,
+  p_cleanup_verified boolean default false, p_isolation_verified boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_now timestamptz := clock_timestamp();
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
+
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
   from ksi_private.ks_p_lab_runs r
   join ksi_private.ks_p_authorizations a
     on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
