@@ -1925,6 +1925,9 @@ Deno.serve(async (req) => {
       if (body.confirmedCritical !== true) return json({ error: "A colaboração Multi-IA exige confirmação explícita de consumo de APIs externas." }, 403);
       const mode = typeof body.mode === "string" ? body.mode as CollaborationMode : undefined;
       const component = typeof body.component === "string" ? body.component as CollaborationComponent : undefined;
+      if (component === "ks-f" || component === "ks-db") {
+        return json({ error: component.toUpperCase() + " permanece em desenvolvimento; a convocação externa da equipe está bloqueada até a liberação operacional." }, 403);
+      }
       if (typeof body.prompt !== "string" || body.prompt.trim().length < 1 || body.prompt.length > 30000) {
         return json({ error: "Prompt inválido para colaboração Multi-IA." }, 400);
       }
