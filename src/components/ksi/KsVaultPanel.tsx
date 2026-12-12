@@ -18,19 +18,26 @@ const BINARY_EXTENSIONS = new Set([
   "mp3", "mp4", "o", "otf", "pdf", "png", "ppt", "pptx", "psd", "so", "sqlite",
   "tar", "ttf", "war", "webm", "woff", "woff2", "xls", "xlsx", "zip",
 ]);
-const BLOCKED_SEGMENTS = new Set([".git", ".ssh", ".aws", ".azure", ".gnupg", ".npm", ".config"]);
-const BLOCKED_NAMES = new Set(["credentials", "service-account.json", ".npmrc", ".pypirc", ".netrc"]);
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i;
+const BLOCKED_SEGMENTS = new Set([
+  ".git", ".ssh", ".aws", ".azure", ".gcloud", ".gnupg", ".config", ".docker",
+  ".kube", ".terraform", ".npm",
+]);
+const BLOCKED_NAMES = new Set([
+  "credentials", "service-account.json", "application_default_credentials.json",
+  "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".npmrc", ".pypirc", ".netrc",
+]);
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 
 function isBackupCandidate(path: string): boolean {
-  if (!path || path.length > 240 || /[\\x00-\\x1f\\x7f]/.test(path)
-    || path.startsWith("/") || path.includes("\\\\") || path.includes(":")
+  if (!path || path.length > 240 || /[\x00-\x1f\x7f]/.test(path)
+    || path.startsWith("/") || path.includes("\\") || path.includes(":")
     || path.split("/").some(part => !part || part === "." || part === ".."
-      || part.endsWith(".") || part.endsWith(" ") || BLOCKED_SEGMENTS.has(part.toLowerCase())
-      || WINDOWS_RESERVED.test(part))) return false;
+      || part.endsWith(".") || part.endsWith(" ")
+      || BLOCKED_SEGMENTS.has(part.toLowerCase()) || WINDOWS_RESERVED.test(part))) return false;
   const name = path.split("/").at(-1)!.toLowerCase();
   if (name === ".env" || name.startsWith(".env.") || BLOCKED_NAMES.has(name)
-    || name.endsWith(".pem") || name.endsWith(".key") || name.endsWith(".p12") || name.endsWith(".pfx")) return false;
+    || [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".tfstate.backup"]
+      .some(suffix => name.endsWith(suffix))) return false;
   const extension = name.includes(".") ? name.split(".").at(-1)! : "";
   return !BINARY_EXTENSIONS.has(extension);
 }
