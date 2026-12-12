@@ -37,6 +37,10 @@ describe("KS-P private persistence schema proposal", () => {
   it("keeps the evidence event table append-only through ordinary grants", () => {
     expect(schema).toContain("revoke all on ksi_private.ks_p_evidence_events from public, anon, authenticated, service_role");
     expect(schema).toContain("grant select, insert on ksi_private.ks_p_evidence_events to service_role");
+    expect(schema).toContain("revoke all on ksi_private.ks_p_detection_events from public, anon, authenticated, service_role");
+    expect(schema).toContain("grant select, insert on ksi_private.ks_p_detection_events to service_role");
+    expect(schema).not.toMatch(/grant[^;]*update[^;]*ks_p_detection_events/is);
+    expect(schema).not.toMatch(/grant[^;]*delete[^;]*ks_p_detection_events/is);
     expect(schema).not.toMatch(/grant[^;]*update[^;]*ks_p_evidence_events/is);
     expect(schema).not.toMatch(/grant[^;]*delete[^;]*ks_p_evidence_events/is);
   });
