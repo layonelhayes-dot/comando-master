@@ -176,6 +176,9 @@ export async function runFixedTeamCollaboration(
 
   const successfulProviders = team.filter(provider => Boolean(contributions[provider]));
   const reviews: Record<string, string> = {};
+  const peerContext = successfulProviders.map(provider =>
+    "CONTRIBUIÇÃO " + provider.toUpperCase() + ":\\n" + contributions[provider]
+  ).join("\\n\\n");
   const reviewResults = await Promise.all(successfulProviders.map(provider => {
     const peerContextForProvider = successfulProviders
       .filter(peer => peer !== provider)
