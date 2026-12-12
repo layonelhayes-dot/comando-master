@@ -117,3 +117,6 @@ The TypeScript signer now exports `fingerprintPhantomAuthorizationPublicKey()` a
 - If the trusted server secret or the database RPCs are unavailable, activation fails closed and the authorization remains unverified. No secret was added or changed in the project.
 
 This verifier path is implemented in source but not end-to-end operational until the SQL migration is reviewed/applied, `ksi_api` is explicitly exposed, and the Edge Function is deployed with its normal server-side environment.
+
+### Verification retry and key compatibility
+The authorization registration endpoint is idempotent across retries: if the database already returns the same authorization as verified, the API returns that verified record instead of attempting a second state transition. If the prior attempt stopped after insertion, the record remains pending and the same request can safely retry verification. User-scoped database calls use the caller JWT; the only privileged operation uses a server-only secret/service-role credential to call the restricted finalization RPC. The adapter itself never accepts or stores that credential.
