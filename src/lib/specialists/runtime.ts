@@ -34,6 +34,7 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
   "ks-bt": {
     "create-runner-plan": ["project:read"],
     "validate-runner-result": ["project:read"],
+    "evaluate-delivery-gate": ["project:read"],
     "create-test-plan": ["project:read"],
     "summarize-results": ["project:read"],
     "group-failures": ["project:read"],
