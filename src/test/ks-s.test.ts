@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildSecurityReport, inspectSecurityEvidence, normalizeSecurityFindings, redactSecurityText, scanSecuritySources } from "../lib/specialists/ks-s";
+import { buildSecurityReport, containsSensitiveSecurityPattern, inspectSecurityEvidence, normalizeSecurityFindings, redactSecurityText, scanSecuritySources } from "../lib/specialists/ks-s";
 
 describe("KS-S", () => {
+  it("checks complete bounded file contents for secret patterns without returning secret values", () => {
+    const secret = "github_pat_" + "A".repeat(30);
+    expect(containsSensitiveSecurityPattern("prefix " + secret + " suffix")).toBe(true);
+    expect(containsSensitiveSecurityPattern("ordinary source code without credentials")).toBe(false);
+    expect(containsSensitiveSecurityPattern("x".repeat(50_001))).toBe(true);
+  });
+
   it("redacts multiple common credential formats without storing literal credential samples", () => {
     const secrets = [
       ["ghp_", "12345678901234567890"].join(""),
