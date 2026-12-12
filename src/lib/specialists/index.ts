@@ -82,7 +82,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
       case "ks-v":
         if(operation==="encrypt-backup")result=await KSV.encryptVaultBackup(requiredArray<KSV.VaultFile>(data.files,"files"),String(data.passphrase??""));
         else if(operation==="decrypt-backup")result=await KSV.decryptVaultBackup(data.backup as KSV.EncryptedVaultBackup,String(data.passphrase??""));
-        if(operation==="create-manifest")result=await KSV.createIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"));
+        else if(operation==="create-manifest")result=await KSV.createIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"));
         else if(operation==="verify-manifest")result=await KSV.verifyIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"),data.manifest as KSV.IntegrityManifest);
         else if(operation==="restore-preflight")result=KSV.validateRestorePlan(requiredArray<{sourcePath:string;targetPath:string;expectedHash:string;actualHash:string}>(data.items,"items"));
         else if(operation==="signed-restore-preflight")result=await KSV.verifySignedRestorePreflight(requiredArray<KSV.VaultFile>(data.files,"files"),data.signedManifest as KSV.SignedIntegrityManifest,data.trustedPublicKey as JsonWebKey,requiredArray<{sourcePath:string;targetPath:string;expectedHash:string;actualHash:string}>(data.items,"items"));
