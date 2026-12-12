@@ -52,3 +52,5 @@ Registered through the KS-P specialist dispatcher with operation-level `security
 ## Not implemented
 
 No database queue RPCs, queue table mutations, worker process, lease heartbeat, image registry, sandbox provisioner, network namespace, egress enforcement, snapshot/restore, cleanup controller or runtime isolation attestation is implemented. The policy contract is not evidence that a lab can safely run. No lab job was enqueued or executed.
+
+Every lab request is additionally bound to the exact persisted authorization row, tenant and case IDs. Matching only the authorization's human-readable ID or asset list is insufficient; all three persisted identifiers must match before the request can be considered eligible.
