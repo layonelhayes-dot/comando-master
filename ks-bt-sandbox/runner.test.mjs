@@ -10,7 +10,7 @@ import { runSandboxedCommand, validateSandboxRequest, SANDBOX_SECURITY_PROFILE }
 const sha = "a".repeat(40);
 const repository = "owner/project";
 const image = "registry.example/ksi/ks-bt-node@sha256:" + "b".repeat(64);
-const envFor = root => ({ KS_BT_WORKSPACE_ROOT: root });
+const envFor = root => ({ KS_BT_WORKSPACE_ROOT: root, KS_BT_NODE_IMAGE: image });
 const commands = [
   { phase: "install", executable: "npm", args: ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"] },
   { phase: "test", executable: "npm", args: ["test"] },
@@ -54,9 +54,10 @@ test("sandbox security profile disables network, inherited credentials and privi
 
 test("sandbox rejects mutable tags, mismatched commands and invalid revisions", () => {
   const input = validInput("/tmp/workspace");
-  assert.throws(() => validateSandboxRequest({ ...input, image: "node:22" }, { KS_BT_WORKSPACE_ROOT: "/tmp" }), /sha256 digest/);
-  assert.throws(() => validateSandboxRequest({ ...input, headSha: "main" }, { KS_BT_WORKSPACE_ROOT: "/tmp" }), /commit SHA/);
-  assert.throws(() => validateSandboxRequest({ ...input, commands: [{ executable: "sh", args: ["-c", "id"] }] }, { KS_BT_WORKSPACE_ROOT: "/tmp" }), /allowlist/);
+  assert.throws(() => validateSandboxRequest({ ...input, image: "node:22" }, envFor("/tmp")), /sha256 digest/);
+  assert.throws(() => validateSandboxRequest({ ...input, image: "registry.example/attacker@sha256:" + "c".repeat(64) }, envFor("/tmp")), /server-configured/);
+  assert.throws(() => validateSandboxRequest({ ...input, headSha: "main" }, envFor("/tmp")), /commit SHA/);
+  assert.throws(() => validateSandboxRequest({ ...input, commands: [{ executable: "sh", args: ["-c", "id"] }] }, envFor("/tmp")), /allowlist/);
 });
 
 test("sandbox runs only the allowlisted profile inside a no-network, resource-limited container", async () => {
