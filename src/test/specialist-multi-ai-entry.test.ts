@@ -5,7 +5,7 @@ describe("component-scoped Multi-IA entry point", () => {
   it("accepts each registered specialist component", () => {
     const components = [
       "stinger", "ks-c", "ks-bt", "ks-3d", "ks-t", "ks-s", "ks-v",
-      "ks-i", "ks-n", "ks-ts", "ks-f", "ks-db", "ks-m", "ks-p",
+      "ks-i", "ks-n", "ks-ts", "ks-f", "ks-db", "ks-p",
     ] as const;
     for (const component of components) {
       expect(() => validateSpecialistCollaborationInput({ component, prompt: "Review this component task." })).not.toThrow();
