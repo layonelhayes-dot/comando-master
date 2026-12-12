@@ -44,7 +44,7 @@ KSI intentionally does not appear in the component table.
 2. Convocate every provider in the fixed roster. Never shrink or silently replace the roster.
 3. Run independent first-round contributions concurrently.
 4. Share successful first-round contributions with every responding participant.
-5. Run a peer-review round in which each responding participant critiques the shared work and updates its conclusion.
+5. Run a peer-review round in which each responding participant critiques only the other successful members' contributions and updates its conclusion. The review context is capped per provider.
 6. Return a synthesis package to STINGER, including all contributions, reviews and participation status.
 7. STINGER consolidates the output and preserves material disagreements.
 
@@ -52,13 +52,13 @@ A provider failure does not trigger substitution. The session is marked incomple
 
 ## Current implementation checkpoint
 
-The provider-agnostic fixed-roster contract and two-phase collaboration runner are implemented in `supabase/functions/command-center/multi-ai-collaboration.ts`. The authenticated Command Center action `multi-ai-collaborate` now invokes the selected fixed team, performs independent contributions and peer review, and returns participation state. The client exposes `collaborateWithFixedTeam`; Conversar, Planejar, Analisar, Criar and the web-research response path are routed through their respective mode teams. A shared specialist dispatch helper (`invokeSpecialistTaskWithCollaboration`) now runs the deterministic operation-level permission gate first and only then calls the exact component team with the bounded result as advisory context. Development-only components remain blocked before any external provider call. KS-I's operational intelligence report also has a dedicated `buildKsiIntelligenceReportWithCollaboration` path that runs the local report first and then invokes the fixed ChatGPT/Gemini/Claude team.
+The provider-agnostic fixed-roster contract and two-phase collaboration runner are implemented in `supabase/functions/command-center/multi-ai-collaboration.ts`. The authenticated Command Center action `multi-ai-collaborate` invokes the selected fixed team, records every provider attempt, and returns contributions, peer reviews and participation state. The review prompt excludes each model's own initial contribution and is bounded per reviewer. Conversar, Planejar, Analisar and Criar use their configured mode teams. For technical Planejar/Analisar/Criar requests, the client first retrieves a bounded GitHub repository snapshot and recent CI metadata, redacts detected credentials, then supplies that context to the selected fixed team. This avoids the previous second analysis call that could invoke models outside the mode's roster. Conversational Analisar requests do not fetch repository files. The web-research response path also uses the selected mode team. A shared specialist dispatch helper (`invokeSpecialistTaskWithCollaboration`) exists and enforces the deterministic operation-level permission gate before external collaboration, but most component workspaces have not yet been migrated to it. KS-I has a dedicated `buildKsiIntelligenceReportWithCollaboration` path that runs the local report first and then invokes the fixed ChatGPT/Gemini/Claude team.
 
 Claude and DeepSeek now have encrypted-vault credential intake, read-only health probes, server-side API adapters and server secret mappings. Their credentials are explicitly excluded from deployment secrets forwarded to generated application runtimes. Claude model selection is configured through `CLAUDE_MODEL_ID`; DeepSeek model selection is configured through `DEEPSEEK_MODEL_ID`. The backend intentionally fails that provider's attempt when its model ID is missing instead of silently selecting another model.
 
 The UI integration selector exposes both providers. Multi-IA calls require explicit provider-cost confirmation in the client and are also rejected by the backend unless `confirmedCritical` is true. Provider keys remain server-side.
 
-This is a materially expanded integration checkpoint, not a claim that the full product integration is complete. The current UI displays the peer reviews and STINGER's repository analysis; a dedicated collaboration transcript/participation panel and durable event persistence remain outstanding.
+This is a materially expanded integration checkpoint, not a claim that the full product integration is complete. The current UI displays peer reviews and a repository-snapshot coverage note. A dedicated collaboration transcript/participation panel and durable event persistence remain outstanding.
 
 ## Remaining implementation work
 
