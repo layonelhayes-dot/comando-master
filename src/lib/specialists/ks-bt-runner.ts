@@ -17,7 +17,7 @@ export type IsolatedRunnerPlan = Readonly<{
     required: true;
     checkout: "disposable";
     credentials: "none";
-    network: "restricted";
+    network: "none";
     filesystem: "workspace-only";
     timeoutSeconds: 1800;
     maxMemoryMb: 4096;
@@ -67,25 +67,25 @@ export function createIsolatedRunnerPlan(input: {
     platform = "node";
     if (paths.has("package-lock.json")) {
       commands = [
-        { phase: "install", executable: "npm", args: ["ci", "--ignore-scripts", "--no-audit", "--no-fund"] },
+        { phase: "install", executable: "npm", args: ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"] },
         { phase: "test", executable: "npm", args: ["test"] },
         { phase: "build", executable: "npm", args: ["run", "build", "--if-present"] },
       ];
     } else if (paths.has("pnpm-lock.yaml")) {
       commands = [
-        { phase: "install", executable: "pnpm", args: ["install", "--frozen-lockfile", "--ignore-scripts"] },
+        { phase: "install", executable: "pnpm", args: ["install", "--frozen-lockfile", "--ignore-scripts", "--offline"] },
         { phase: "test", executable: "pnpm", args: ["test"] },
         { phase: "build", executable: "pnpm", args: ["run", "build", "--if-present"] },
       ];
     } else if (paths.has("yarn.lock")) {
       commands = [
-        { phase: "install", executable: "yarn", args: ["install", "--immutable", "--mode=skip-builds"] },
+        { phase: "install", executable: "yarn", args: ["install", "--immutable", "--mode=skip-builds", "--offline"] },
         { phase: "test", executable: "yarn", args: ["test"] },
         { phase: "build", executable: "yarn", args: ["run", "build"] },
       ];
     } else if (paths.has("bun.lock") || paths.has("bun.lockb")) {
       commands = [
-        { phase: "install", executable: "bun", args: ["install", "--frozen-lockfile", "--ignore-scripts"] },
+        { phase: "install", executable: "bun", args: ["install", "--frozen-lockfile", "--ignore-scripts", "--offline"] },
         { phase: "test", executable: "bun", args: ["test"] },
         { phase: "build", executable: "bun", args: ["run", "build"] },
       ];
@@ -97,14 +97,14 @@ export function createIsolatedRunnerPlan(input: {
     platform = "android-gradle";
     const executable = paths.has("gradlew") ? "./gradlew" : "gradlew.bat";
     commands = [
-      { phase: "test", executable, args: ["test"] },
-      { phase: "build", executable, args: ["assembleDebug"] },
+      { phase: "test", executable, args: ["test", "--offline"] },
+      { phase: "build", executable, args: ["assembleDebug", "--offline"] },
     ];
   } else if (paths.has("go.mod")) {
     platform = "go";
     commands = [
-      { phase: "test", executable: "go", args: ["test", "./..."] },
-      { phase: "build", executable: "go", args: ["build", "./..."] },
+      { phase: "test", executable: "go", args: ["test", "-mod=readonly", "./..."] },
+      { phase: "build", executable: "go", args: ["build", "-mod=readonly", "./..."] },
     ];
   } else if (paths.has("Cargo.toml")) {
     platform = "rust";
@@ -113,8 +113,8 @@ export function createIsolatedRunnerPlan(input: {
       return { errors };
     }
     commands = [
-      { phase: "test", executable: "cargo", args: ["test", "--locked"] },
-      { phase: "build", executable: "cargo", args: ["build", "--locked"] },
+      { phase: "test", executable: "cargo", args: ["test", "--locked", "--offline"] },
+      { phase: "build", executable: "cargo", args: ["build", "--locked", "--offline"] },
     ];
   } else if (paths.has("pyproject.toml") || paths.has("requirements.txt")) {
     platform = "python";
