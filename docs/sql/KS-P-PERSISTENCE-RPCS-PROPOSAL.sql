@@ -370,10 +370,10 @@ begin
   if v_event_id is null or v_event_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
     or v_action is null or v_action not in ('collected','hashed','transferred','analyzed','exported','sealed','accessed')
     or v_evidence_ref is null
-    or v_evidence_ref !~ '^(evidence|vault)://(?!\\.\\.?(/|$))(?!.*(/)\\.\\.?(/|$))[A-Za-z0-9._:/-]{3,240}$'
+    or v_evidence_ref !~ '^(evidence|vault)://(?!\.\.?(/|$))(?!.*(/)\.\.?(/|$))[A-Za-z0-9._:/-]{3,240}$'
     or v_evidence_sha is null or v_evidence_sha !~ '^[a-f0-9]{64}$'
     or p_event->>'recordedAt' is null
-    or p_event->>'recordedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    or p_event->>'recordedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or v_observed_at is null then
     raise exception 'invalid_evidence_event' using errcode = '22023';
   end if;
