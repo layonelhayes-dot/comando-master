@@ -182,6 +182,6 @@ Limites explícitos:
 - nenhuma resposta, contenção ou remediação é executada;
 - eventos não são persistidos e não representam telemetria real do Sentinel;
 - a presença de um ID de regra habilitada é uma simulação de detecção, não prova que a regra está implantada ou funciona em produção;
-- esta etapa valida o fluxo lógico do Purple Team com dados sintéticos. Não substitui Cyber Range isolado, provisionamento de laboratório, instrumentação real ou teste de ponta a ponta.
+- esta etapa valida o fluxo lógico do Purple Team com dados sintéticos, incluindo falsos positivos e detecções perdidas. Não substitui Cyber Range isolado, provisionamento de laboratório, instrumentação real ou teste de ponta a ponta.
 
 A próxima etapa de infraestrutura deve integrar um executor isolado verificável, persistência de eventos/evidências e uma fonte real de telemetria, sem habilitar execução até que o isolamento e as aprovações sejam verificados.
