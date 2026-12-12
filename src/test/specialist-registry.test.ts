@@ -6,7 +6,7 @@ describe("free-first specialist registry", () => {
     expect(SPECIALIST_CATALOG.map(item => item.id)).toEqual(["ks-bt","ks-t","ks-3d","ks-s","ks-v","ks-i","ks-n","ks-ts","ks-db","ks-f","ks-p"]);
     expect(getSpecialist("ks-db")?.status).toBe("development-only");
     expect(getSpecialist("ks-f")?.status).toBe("development-only");
-    expect(getSpecialist("ks-p")?.status).toBe("implemented");
+    expect(getSpecialist("ks-p")?.status).toBe("core-implemented");
   });
   it("has unique, valid descriptors and permission metadata", () => {
     expect(new Set(SPECIALIST_CATALOG.map(item => item.id)).size).toBe(11);
