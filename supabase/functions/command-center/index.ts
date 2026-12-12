@@ -19,7 +19,7 @@ import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { buildStingerProgressCheckpoint, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
-import { COMPONENT_TEAMS, runFixedTeamCollaboration, type AiProviderId, type CollaborationComponent, type CollaborationMode } from "./multi-ai-collaboration.ts";
+import { COMPONENT_TEAMS, runFixedTeamCollaboration, type AiProviderId, type CollaborationComponent, type CollaborationMode, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
 import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
@@ -108,7 +108,38 @@ async function readGitHubJobLog(token: string, repository: string, jobId: number
 }
 
 
-async function askOpenAI(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false): Promise<string> {
+type ProviderUsageCallback = (usage: ProviderTokenUsage) => void;
+
+function emitProviderUsage(callback: ProviderUsageCallback | undefined, raw: Record<string, unknown> | undefined, inputKey: string, outputKey: string, totalKey: string) {
+  if (!callback || !raw) return;
+  const input = raw[inputKey], output = raw[outputKey], total = raw[totalKey];
+  if (!Number.isSafeInteger(input) || (input as number) < 0 || !Number.isSafeInteger(output) || (output as number) < 0) return;
+  const inputTokens = input as number, outputTokens = output as number;
+  callback({
+    inputTokens, outputTokens,
+    totalTokens: Number.isSafeInteger(total) && (total as number) >= 0 ? total as number : inputTokens + outputTokens,
+  });
+}
+
+function addConfiguredProviderCost(provider: AiProviderId, usage: ProviderTokenUsage): ProviderTokenUsage {
+  const prefix: Record<AiProviderId, string> = {
+    chatgpt: "KSI_CHATGPT", gemini: "KSI_GEMINI", claude: "KSI_CLAUDE",
+    nemotron: "KSI_NEMOTRON", deepseek: "KSI_DEEPSEEK",
+  };
+  const inputRate = Deno.env.get(prefix[provider] + "_INPUT_USD_PER_MILLION");
+  const outputRate = Deno.env.get(prefix[provider] + "_OUTPUT_USD_PER_MILLION");
+  const validRate = (value: string | undefined) => value !== undefined
+    && /^(?:0|[1-9]\\d*)(?:\\.\\d{1,8})?$/.test(value)
+    && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 100_000;
+  if (!validRate(inputRate) || !validRate(outputRate)) {
+    return { ...usage, estimatedCostUsdMicros: null, costStatus: "unconfigured" };
+  }
+  const micros = Math.round(usage.inputTokens * Number(inputRate) + usage.outputTokens * Number(outputRate));
+  if (!Number.isSafeInteger(micros) || micros < 0) return { ...usage, estimatedCostUsdMicros: null, costStatus: "unconfigured" };
+  return { ...usage, estimatedCostUsdMicros: micros, costStatus: "estimated" };
+}
+
+async function askOpenAI(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false, onUsage?: ProviderUsageCallback): Promise<string> {
   const response = await fetchModelWithTimeout("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -122,12 +153,13 @@ async function askOpenAI(apiKey: string, system: string, user: string, maxTokens
   });
   if (!response.ok) throw new Error(`OpenAI (${response.status}): ${(await response.text()).slice(0, 400)}`);
   const data = await response.json();
+  emitProviderUsage(onUsage, data.usage, "prompt_tokens", "completion_tokens", "total_tokens");
   const text = data.choices?.[0]?.message?.content?.trim();
   if (!text) throw new Error("OpenAI retornou uma resposta vazia.");
   return text;
 }
 
-async function askGeminiModel(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false): Promise<string> {
+async function askGeminiModel(apiKey: string, system: string, user: string, maxTokens = 3500, jsonMode = false, onUsage?: ProviderUsageCallback): Promise<string> {
   const response = await fetchModelWithTimeout(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     {
@@ -146,6 +178,7 @@ async function askGeminiModel(apiKey: string, system: string, user: string, maxT
   );
   if (!response.ok) throw new Error("Gemini (" + response.status + "): " + (await response.text()).slice(0, 400));
   const data = await response.json();
+  emitProviderUsage(onUsage, data.usageMetadata, "promptTokenCount", "candidatesTokenCount", "totalTokenCount");
   const answer = data.candidates?.[0]?.content?.parts?.map((part: {text?: string}) => part.text ?? "").join("\n").trim();
   if (!answer) throw new Error("Gemini retornou uma resposta vazia.");
   return answer;
@@ -238,7 +271,7 @@ async function runStingerChat(openaiKey: string, geminiKey: string, nemotronKey:
   );
 }
 
-async function runNemotron(apiKey: string, system: string, user: string, maxTokens = 2400, jsonMode = false): Promise<string> {
+async function runNemotron(apiKey: string, system: string, user: string, maxTokens = 2400, jsonMode = false, onUsage?: ProviderUsageCallback): Promise<string> {
   const payload = buildNemotronPayload([
     { role: "system", content: system },
     { role: "user", content: user },
@@ -249,12 +282,14 @@ async function runNemotron(apiKey: string, system: string, user: string, maxToke
     body: JSON.stringify(payload),
   }, 90_000);
   if (!response.ok) throw new Error("NVIDIA Nemotron (" + response.status + "): " + (await response.text()).slice(0, 400));
-  const answer = extractNemotronContent(await response.json());
+  const data = await response.json();
+  emitProviderUsage(onUsage, data.usage, "prompt_tokens", "completion_tokens", "total_tokens");
+  const answer = extractNemotronContent(data);
   if (!answer) throw new Error("NVIDIA Nemotron retornou uma resposta vazia.");
   return answer;
 }
 
-async function askClaudeModel(apiKey: string, system: string, user: string, maxTokens = 3500): Promise<string> {
+async function askClaudeModel(apiKey: string, system: string, user: string, maxTokens = 3500, onUsage?: ProviderUsageCallback): Promise<string> {
   const model = Deno.env.get("CLAUDE_MODEL_ID") ?? "";
   if (!model) throw new Error("CLAUDE_MODEL_ID não configurado; nenhum modelo Claude foi presumido.");
   const response = await fetchModelWithTimeout("https://api.anthropic.com/v1/messages", {
@@ -264,12 +299,13 @@ async function askClaudeModel(apiKey: string, system: string, user: string, maxT
   });
   if (!response.ok) throw new Error("Anthropic Claude (" + response.status + "): " + (await response.text()).slice(0, 400));
   const data = await response.json();
+  emitProviderUsage(onUsage, data.usage, "input_tokens", "output_tokens", "total_tokens");
   const answer = data.content?.filter((part: { type?: string }) => part.type === "text").map((part: { text?: string }) => part.text ?? "").join("\\n").trim();
   if (!answer) throw new Error("Claude retornou uma resposta vazia.");
   return answer;
 }
 
-async function askDeepSeekModel(apiKey: string, system: string, user: string, maxTokens = 3500): Promise<string> {
+async function askDeepSeekModel(apiKey: string, system: string, user: string, maxTokens = 3500, onUsage?: ProviderUsageCallback): Promise<string> {
   const model = Deno.env.get("DEEPSEEK_MODEL_ID") ?? "";
   if (!model) throw new Error("DEEPSEEK_MODEL_ID não configurado; nenhum modelo DeepSeek foi presumido.");
   const response = await fetchModelWithTimeout("https://api.deepseek.com/chat/completions", {
@@ -279,6 +315,7 @@ async function askDeepSeekModel(apiKey: string, system: string, user: string, ma
   });
   if (!response.ok) throw new Error("DeepSeek (" + response.status + "): " + (await response.text()).slice(0, 400));
   const data = await response.json();
+  emitProviderUsage(onUsage, data.usage, "prompt_tokens", "completion_tokens", "total_tokens");
   const answer = data.choices?.[0]?.message?.content?.trim();
   if (!answer) throw new Error("DeepSeek retornou uma resposta vazia.");
   return answer;
@@ -1959,11 +1996,15 @@ Deno.serve(async (req) => {
       }, async ({ provider, system, prompt }) => {
         const key = keys[provider];
         if (!key) throw new Error("provider_unavailable: credencial " + provider + " não configurada");
-        if (provider === "chatgpt") return askOpenAI(key, system, prompt, 3500);
-        if (provider === "gemini") return askGeminiModel(key, system, prompt, 3500);
-        if (provider === "claude") return askClaudeModel(key, system, prompt, 3500);
-        if (provider === "deepseek") return askDeepSeekModel(key, system, prompt, 3500);
-        return runNemotron(key, system, prompt, 3500);
+        let reportedUsage: ProviderTokenUsage | undefined;
+        const onUsage: ProviderUsageCallback = usage => { reportedUsage = addConfiguredProviderCost(provider, usage); };
+        let text: string;
+        if (provider === "chatgpt") text = await askOpenAI(key, system, prompt, 3500, false, onUsage);
+        else if (provider === "gemini") text = await askGeminiModel(key, system, prompt, 3500, false, onUsage);
+        else if (provider === "claude") text = await askClaudeModel(key, system, prompt, 3500, onUsage);
+        else if (provider === "deepseek") text = await askDeepSeekModel(key, system, prompt, 3500, onUsage);
+        else text = await runNemotron(key, system, prompt, 3500, false, onUsage);
+        return { text, ...(reportedUsage ? { usage: reportedUsage } : {}) };
       });
       let persistenceStatus: "saved" | "unavailable" = "unavailable";
       const targetType = component ? "component" : "mode";
