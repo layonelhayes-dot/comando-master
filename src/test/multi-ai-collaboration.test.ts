@@ -24,6 +24,19 @@ describe("Multi-IA fixed collaboration teams", () => {
     expect(resolveCollaborationTeam({ component: "ks-3d" })).toEqual(MODE_TEAMS["ks-3d"]);
   });
 
+  it("blocks development-only KS-F and KS-DB before any provider invocation", async () => {
+    const invoke = vi.fn(async () => "should not be called");
+    await expect(runFixedTeamCollaboration(
+      { taskId: "task-ks-f-0001", prompt: "Review Forge.", component: "ks-f" },
+      invoke,
+    )).rejects.toThrow(/permanece em desenvolvimento/);
+    await expect(runFixedTeamCollaboration(
+      { taskId: "task-ks-db-001", prompt: "Review Database.", component: "ks-db" },
+      invoke,
+    )).rejects.toThrow(/permanece em desenvolvimento/);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("requires exactly one fixed component or mode", () => {
     expect(() => validateCollaborationRequest({ taskId: "task-123456", prompt: "x", mode: "criar" })).not.toThrow();
     expect(() => validateCollaborationRequest({ taskId: "task-123456", prompt: "x", component: "ks-bt" })).not.toThrow();
