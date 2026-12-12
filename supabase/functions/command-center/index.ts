@@ -1965,7 +1965,33 @@ Deno.serve(async (req) => {
         if (provider === "deepseek") return askDeepSeekModel(key, system, prompt, 3500);
         return runNemotron(key, system, prompt, 3500);
       });
-      return json(result);
+      let persistenceStatus: "saved" | "unavailable" = "unavailable";
+      const targetType = component ? "component" : "mode";
+      const targetId = component ?? mode;
+      if (targetId) {
+        const occurredAt = new Date().toISOString();
+        const auditRows = result.attempts.map(attempt => ({
+          user_id: user.id,
+          task_id: result.taskId,
+          target_type: targetType,
+          target_id: targetId,
+          provider: attempt.provider,
+          phase: attempt.phase,
+          status: attempt.status,
+          duration_ms: attempt.durationMs,
+          error_code: attempt.errorCode ?? null,
+          occurred_at: occurredAt,
+        }));
+        const { error: auditError } = await membershipClient
+          .from("ksi_multi_ai_collaboration_events")
+          .upsert(auditRows, { onConflict: "user_id,task_id,provider,phase" });
+        if (auditError) {
+          console.warn("[command-center] Multi-IA participation metadata could not be persisted.");
+        } else {
+          persistenceStatus = "saved";
+        }
+      }
+      return json({ ...result, persistenceStatus });
     }
     if (action === "chat-openai") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
