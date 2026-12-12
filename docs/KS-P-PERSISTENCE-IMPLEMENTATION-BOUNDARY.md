@@ -3,7 +3,8 @@
 ## Separation and API surface
 - `ksi_private` contains Phantom tables and is never exposed through PostgREST.
 - `ksi_api` is reserved for narrow RPCs only. It is not configured as an exposed schema in `supabase/config.toml`; do not expose it until the SQL and grants pass independent review.
-- The TypeScript adapter uses a user-scoped Supabase client carrying a verified access JWT. It must never use a service-role key or accept a caller-supplied actor identity.
+- The TypeScript persistence adapter uses a user-scoped Supabase client carrying a verified access JWT. It must never use a service-role key or accept a caller-supplied actor identity.
+- The `ks-p-api` Edge Function uses that same user-scoped path for normal tenant operations. A separate server-only privileged credential is reserved exclusively for the final authorization-verification RPC after ECDSA verification; it is never returned to clients or passed into the adapter.
 - Every RPC derives the actor from `auth.uid()`, checks active tenant membership and role, and binds resources to the same tenant.
 - RPCs use `SECURITY DEFINER` only because clients have no direct table grants; each function fixes `search_path = ''`, fully qualifies objects, revokes default PUBLIC/anon execution, and performs explicit JWT identity and tenant-role checks. Function ownership must be reviewed before deployment.
 
@@ -16,7 +17,8 @@
 - `ks_p_lab_runs` binds immutable image digests and lifecycle leases to a tenant-local authorization.
 - `ks_p_response_approvals` separates requester and approver.
 - `ks_p_detection_events` retains normalized signals and rule versions.
-- Proposed RPCs: `ks_p_create_tenant`, `ks_p_register_trusted_signer_key`, `ks_p_create_case`, `ks_p_register_authorization`, `ks_p_append_evidence_event`, and `ks_p_get_case_bundle`.
+- Proposed user-scoped RPCs: `ks_p_create_tenant`, `ks_p_register_trusted_signer_key`, `ks_p_get_trusted_signer_key`, `ks_p_create_case`, `ks_p_register_authorization`, `ks_p_append_evidence_event`, and `ks_p_get_case_bundle`.
+- Proposed privileged finalization RPC: `ks_p_mark_authorization_verified`, callable only by the server-side verifier after signature verification.
 
 ## Security requirements before operational use
 1. Generate a real migration with the Supabase CLI; the SQL under `docs/sql` is a review proposal, not migration history.
@@ -29,10 +31,10 @@
 8. Do not add `ksi_api` to exposed schemas until the API functions have passed review and staging tests. Keep `ksi_private` unexposed.
 
 ## Current status
-The SQL proposal now includes narrow RPC bodies and the TypeScript adapter exposes matching tenant, key, case, authorization, evidence and bundle calls. These are still source-level contracts: no migration file was generated with the CLI, no RPC or table exists in production, and no API schema was exposed. The current Supabase project was only inspected read-only. No Storage bucket, secret, worker, deployment or paid service was changed.
+The SQL proposal defines the private table schema and grants only; it intentionally contains no RPC function bodies. The RPC names and security contracts are documented separately, and the TypeScript adapter/API expose matching call contracts. These remain source-level designs: no migration file was generated with the CLI, no RPC or table exists in production, and no API schema was exposed. The current Supabase project was only inspected read-only. No Storage bucket, secret, worker, deployment or paid service was changed.
 
 ## Evidence object storage proposal
 A separate private-bucket proposal now defines an immutable object path, server-issued short-lived upload/download URLs, server-side SHA-256 verification, bounded size/type metadata, cross-tenant case binding and audited retention. No Storage bucket or Storage policy has been created. The client receives no service-role credential and has no direct bucket access.
 
 ## Authenticated Edge Function adapter
-A `ks-p-api` Edge Function now exposes an allow-listed request surface for tenant, signer-key, case, authorization, evidence and case-bundle operations. It verifies the bearer token with Supabase Auth, then calls the narrow RPC adapter using the same user JWT and publishable/anon key. It does not use a service-role key. The function requires JWT verification at the gateway and caps JSON request bodies at 64 KiB. It remains undeployed and cannot operate until the reviewed SQL migration and `ksi_api` exposure are available.
+A `ks-p-api` Edge Function now exposes an allow-listed request surface for tenant, signer-key, case, authorization, evidence and case-bundle operations. It verifies the bearer token with Supabase Auth, then calls normal RPCs using the same user JWT and publishable/anon key. For authorization verification only, it uses a server-only secret/service-role credential to invoke the restricted finalization RPC after checking the signature against the separately stored trusted public key. This credential is not exposed to clients and is not used by the persistence adapter. The function requires JWT verification at the gateway and caps JSON request bodies at 64 KiB. It remains undeployed and cannot operate until the reviewed SQL migration, RPCs and `ksi_api` exposure are available.
