@@ -28,7 +28,7 @@ const TECHNIQUES = new Set<PhantomTechnique>([
   "network-security-review", "detection-validation", "incident-tabletop",
 ]);
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/;
-const EVIDENCE_REF = /^(?:evidence|vault):\/\/(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._:/-]{3,240}$/;
+const EVIDENCE_REF = /^(?:evidence|vault):\/\/(?!\.{1,2}(?:\/|$))(?!.*\/\.{1,2}(?:\/|$))[A-Za-z0-9._:/-]{3,240}$/;
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
