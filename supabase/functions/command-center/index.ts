@@ -1376,7 +1376,7 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
     ...(scope === "ksi" && Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
     ...(scope === "ksi" && Deno.env.get("ANTHROPIC_API_KEY") ? ["claude"] : []),
     ...(scope === "ksi" && Deno.env.get("DEEPSEEK_API_KEY") ? ["deepseek"] : []),
-    ...(scope === "ksi" && Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
+    ...(scope === "ksi" && (Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY")) ? ["nvidia-nemotron"] : []),
     ...(scope === "ksi" && (Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN")) ? ["github"] : []),
     ...(scope === "ksi" && Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
     ...(scope === "ksi" && Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
