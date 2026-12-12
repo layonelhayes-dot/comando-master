@@ -11,7 +11,7 @@ export type ApiCredentialBundle = { apiKey: string };
 export type IntegrationProvider = "supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
 export type ParsedIntegrationMessage =
   | { provider: "supabase"; credentials: SupabaseCredentialBundle; sanitizedMessage: string; missingFields: string[] }
-    { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?:proj-|svcacct-)[A-Za-z0-9_-]{20,}\b/ },
+  | { provider: Exclude<IntegrationProvider, "supabase">; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] };
 
 function capture(message: string, patterns: RegExp[]): { value: string; match: string } | null {
   for (const pattern of patterns) {
