@@ -10,7 +10,7 @@ const MAX_ITEMS = 500;
 const MAX_TEXT = 4_000;
 const SEVERITIES = new Set<SecuritySeverity>(["critical", "high", "medium", "low", "info"]);
 const SECRET_PATTERNS: readonly RegExp[] = [
-  /-----BEGIN ((?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY)-----[\\s\\S]*?-----END \\1-----/g,
+  /-----BEGIN ((?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY)-----[\s\S]*?-----END \1-----/g,
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g,
   /github_pat_[A-Za-z0-9_]{20,}/g,
   /npm_[A-Za-z0-9]{30,}/g,
