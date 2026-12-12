@@ -29,7 +29,7 @@ jobs:
           deno-version: v2.x
 
       - name: Report dependency sizes
-        run: deno info supabase/functions/command-center/index.ts
+        run: deno info --reload --node-modules-dir=auto supabase/functions/command-center/index.ts
 
       - name: Validate deployment credential
         env:
