@@ -38,7 +38,8 @@ pnpm, Yarn, Bun, Windows batch Gradle wrappers and projects requiring live depen
 ## Server-side configuration
 
 - Set `KS_BT_WORKSPACE_ROOT` to an absolute, private directory owned by the runner service. It must exist before staging.
-- Provide a preloaded, trusted immutable image digest for the selected platform. The image must contain the exact runtime/toolchain and prewarmed offline caches under `/opt/ksi-cache` (npm, Gradle, Go and Cargo as applicable). The cache is copied into the per-job tmpfs before each command phase.
+- Configure the trusted image digest in the server environment using `KS_BT_NODE_IMAGE`, `KS_BT_PYTHON_IMAGE`, `KS_BT_GO_IMAGE`, `KS_BT_RUST_IMAGE` or `KS_BT_ANDROID_GRADLE_IMAGE`. The request image must exactly match that platform setting; arbitrary image references are rejected.
+- Provide a preloaded, trusted immutable image digest for the selected platform. The image must contain the exact runtime/toolchain, `/bin/sh`, `cp`, `mkdir` and prewarmed offline caches under `/opt/ksi-cache` (npm, Gradle, Go and Cargo as applicable). The cache is copied into the per-job tmpfs before each command phase.
 - Images must not contain credentials, Docker sockets, SSH agents or cloud metadata access.
 - Keep source checkout credentials outside the workspace. The staging process copies tracked files only and does not copy `.git`.
 
