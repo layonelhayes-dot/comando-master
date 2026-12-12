@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PhantomPersistence } from "../../supabase/functions/_shared/ks-p-persistence";
+import { PhantomPersistence, PhantomQueueWorkerPersistence } from "../../supabase/functions/_shared/ks-p-persistence";
 
 const tenantId = "11111111-1111-4111-8111-111111111111";
 const caseId = "22222222-2222-4222-8222-222222222222";
@@ -312,6 +312,59 @@ describe("KS-P server persistence adapter", () => {
     expect(rpc).toHaveBeenCalledWith("ks_p_cancel_lab_run", {
       p_tenant_id: tenantId, p_run_id: runId,
     });
+  });
+
+
+  it("claims and validates a persisted lab lease through the server-only worker adapter", async () => {
+    const runId = "77777777-7777-4777-8777-777777777777";
+    const workerId = "phantom-worker-01";
+    const { client, rpc, schema } = mockClient({
+      claimed: true,
+      job: {
+        id: runId, status: "leased", lease_owner: workerId,
+        lease_until: "2026-12-12T13:00:00.000Z", attempts: 1,
+      },
+    });
+    const worker = new PhantomQueueWorkerPersistence(client);
+    const job = await worker.claimNext(workerId, 60);
+    expect(job).toMatchObject({ id: runId, status: "leased", lease_owner: workerId });
+    expect(schema).toHaveBeenCalledWith("ksi_api");
+    expect(rpc).toHaveBeenCalledWith("ks_p_claim_lab_run", {
+      p_worker_id: workerId, p_lease_seconds: 60,
+    });
+  });
+
+  it("renews leases, records worker transitions and recovers expired leases", async () => {
+    const runId = "77777777-7777-4777-8777-777777777777";
+    const workerId = "phantom-worker-01";
+    const { client, rpc } = mockClient({
+      id: runId, status: "running", leaseUntil: "2026-12-12T13:00:00.000Z",
+    });
+    const worker = new PhantomQueueWorkerPersistence(client);
+    await worker.heartbeat({ runId, workerId, leaseSeconds: 90 });
+    expect(rpc).toHaveBeenNthCalledWith(1, "ks_p_heartbeat_lab_run", {
+      p_run_id: runId, p_worker_id: workerId, p_lease_seconds: 90,
+    });
+
+    rpc.mockResolvedValueOnce({ data: { id: runId, status: "cleanup_pending" }, error: null });
+    await worker.transition({ runId, workerId, nextStatus: "cleanup_pending" });
+    expect(rpc).toHaveBeenNthCalledWith(2, "ks_p_transition_lab_run", {
+      p_run_id: runId, p_worker_id: workerId, p_next_status: "cleanup_pending",
+      p_cleanup_verified: false, p_isolation_verified: false,
+    });
+
+    rpc.mockResolvedValueOnce({ data: { quarantinedCount: 2 }, error: null });
+    await expect(worker.recoverExpiredLeases(20)).resolves.toBe(2);
+    expect(rpc).toHaveBeenNthCalledWith(3, "ks_p_recover_expired_lab_leases", { p_limit: 20 });
+  });
+
+  it("rejects malformed worker identity and lease bounds before RPC access", async () => {
+    const { client, rpc } = mockClient();
+    const worker = new PhantomQueueWorkerPersistence(client);
+    await expect(worker.claimNext("bad worker", 60)).rejects.toThrow(/Identidade do worker/);
+    await expect(worker.claimNext("phantom-worker-01", 301)).rejects.toThrow(/Duração do lease/);
+    await expect(worker.recoverExpiredLeases(501)).rejects.toThrow(/lote de recuperação/);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
 });
