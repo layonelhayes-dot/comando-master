@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp,
@@ -28,6 +29,8 @@ function KS3DWorkspace() {
     { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. A conexão com o motor de geração 3D ainda precisa ser integrada." },
   ]);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const activePointers = useRef(new Map<number, { x: number; y: number }>());
+  const previousPinchDistance = useRef<number | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -48,23 +51,53 @@ function KS3DWorkspace() {
     setActiveTab("Chat");
   };
 
-  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     setDragging(true);
-    setLastPoint({ x: event.clientX, y: event.clientY });
+    if (activePointers.current.size === 2) {
+      const points = [...activePointers.current.values()];
+      previousPinchDistance.current = Math.hypot(points[1]!.x - points[0]!.x, points[1]!.y - points[0]!.y);
+    } else {
+      setLastPoint({ x: event.clientX, y: event.clientY });
+    }
   };
 
-  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging) return;
-    const dx = event.clientX - lastPoint.x;
-    const dy = event.clientY - lastPoint.y;
-    setLastPoint({ x: event.clientX, y: event.clientY });
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!activePointers.current.has(event.pointerId)) return;
+    const previous = activePointers.current.get(event.pointerId)!;
+    const dx = event.clientX - previous.x;
+    const dy = event.clientY - previous.y;
+    activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (activePointers.current.size >= 2) {
+      const points = [...activePointers.current.values()];
+      const distance = Math.hypot(points[1]!.x - points[0]!.x, points[1]!.y - points[0]!.y);
+      const centerX = (points[0]!.x + points[1]!.x) / 2;
+      const centerY = (points[0]!.y + points[1]!.y) / 2;
+      if (previousPinchDistance.current !== null) {
+        const ratio = distance / Math.max(previousPinchDistance.current, 1);
+        setZoom((current) => Math.min(2.8, Math.max(0.45, current * ratio)));
+      }
+      previousPinchDistance.current = distance;
+      setPan((current) => ({ x: current.x + dx, y: current.y + dy }));
+      setLastPoint({ x: centerX, y: centerY });
+      return;
+    }
+
     if (tool === "pan") setPan((current) => ({ x: current.x + dx, y: current.y + dy }));
     if (tool === "orbit") setRotation((current) => ({ x: current.x + dy * 0.35, y: current.y + dx * 0.35 }));
+    setLastPoint({ x: event.clientX, y: event.clientY });
   };
 
-  const stopDragging = () => setDragging(false);
+  const stopDragging = (event: ReactPointerEvent<HTMLDivElement>) => {
+    activePointers.current.delete(event.pointerId);
+    previousPinchDistance.current = null;
+    setDragging(activePointers.current.size > 0);
+    const remaining = [...activePointers.current.values()][0];
+    if (remaining) setLastPoint(remaining);
+  };
   const zoomBy = (amount: number) => setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount)));
 
   return (
