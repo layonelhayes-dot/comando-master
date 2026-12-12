@@ -702,13 +702,34 @@ export function KsiApp() {
       }]);
       try {
         const conversationalQuestion = !isPlanningMode && isAnalysisMode && !/(reposit[oó]rio|c[oó]digo|arquivo|bug|erro|falha|implementar|corrigir|auditar|analis(ar|e)|revis(ar|ão)|arquitetura|depend[eê]ncia|build|apk|supabase|github|banco de dados|sql|typescript|tsx|css|api|funcionalidade|performance|seguran[çc]a)/i.test(request);
+        const collaborationMode = isAnalysisMode ? "analisar" as const : isPlanningMode ? "planejar" as const : "criar" as const;
+        const collaboration = await collaborateWithFixedTeam({
+          mode: collaborationMode,
+          prompt: isPlanningMode
+            ? "Elabore um plano técnico executável, com etapas, dependências, riscos e critérios objetivos. Não implemente nem altere arquivos. Solicitação: " + request
+            : request,
+          context: conversationContext,
+        });
+        const peerReviews = Object.entries(collaboration.reviews)
+          .map(([provider, review]) => "### " + provider.toUpperCase() + "\\n" + review)
+          .join("\\n\\n");
+        const participationNote = collaboration.complete
+          ? "Participação completa: todos os integrantes da equipe fixa responderam e revisaram."
+          : "ATENÇÃO: colaboração incompleta. Confira os provedores ausentes no registro de participação antes de confiar no resultado.";
         const result = conversationalQuestion
-          ? await converseWithStinger({ data: { message: request, context: conversationContext, project } }).then((reply) => ({ report: reply.reply }))
-          : await analyzeProjectIdea({ data: { project, request: isPlanningMode ? "Elabore um plano técnico executável, organizado por etapas, com dependências, riscos, arquivos/componentes envolvidos e critérios objetivos de validação. Não implemente nem altere arquivos. Solicitação: " + request : request, context: conversationContext, ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}) } });
+          ? { report: peerReviews + "\\n\\n" + participationNote }
+          : await analyzeProjectIdea({ data: {
+              project,
+              request: isPlanningMode
+                ? "Consolide o plano técnico considerando a colaboração Multi-IA fornecida no contexto. Não implemente nem altere arquivos. Solicitação original: " + request
+                : "Analise o pedido considerando também as revisões da equipe Multi-IA fornecidas no contexto. Solicitação: " + request,
+              context: (conversationContext + "\\n\\nPACOTE DE COLABORAÇÃO MULTI-IA:\\n" + collaboration.synthesisInput).slice(-24000),
+              ...(project === "layonelhayes-dot/comando-master" ? { branch: "android/local-native-app" } : {}),
+            }});
         setMessages((m) => [...m, {
           role: "assistant",
-          agent: isAnalysisMode ? "STINGER — RELATÓRIO DE ANÁLISE" : isPlanningMode ? "STINGER — PLANO TÉCNICO" : "STINGER — PARECER CONSOLIDADO",
-          text: result.report
+          agent: isAnalysisMode ? "STINGER — ANÁLISE MULTI-IA" : isPlanningMode ? "STINGER — PLANEJAMENTO MULTI-IA" : "STINGER — CRIAÇÃO MULTI-IA",
+          text: result.report + "\\n\\n" + participationNote
         }]);
         setPlanReady(!isAnalysisMode && !isPlanningMode);
       } catch (error) {
