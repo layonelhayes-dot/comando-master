@@ -67,6 +67,12 @@ describe("KS-P server persistence adapter", () => {
     await expect(store.registerTrustedSignerKey({
       tenantId, publicJwk: { kty: "RSA", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43) },
     })).rejects.toThrow(/chave pública ECDSA P-256/);
+    await expect(store.registerTrustedSignerKey({
+      tenantId, publicJwk: { kty: "EC", crv: "P-256", x: "short", y: "B".repeat(43) },
+    })).rejects.toThrow(/chave pública ECDSA P-256/);
+    await expect(store.registerTrustedSignerKey({
+      tenantId, publicJwk: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43), ext: "true" },
+    })).rejects.toThrow(/chave pública ECDSA P-256/);
     expect(rpc).not.toHaveBeenCalled();
   });
 
