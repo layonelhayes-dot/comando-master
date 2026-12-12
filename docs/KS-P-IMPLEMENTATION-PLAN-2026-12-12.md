@@ -98,7 +98,19 @@ Implementado nesta branch:
 - avaliação de impacto com negação por padrão para valores desconhecidos;
 - testes unitários e de runtime para esses comportamentos, incluindo limites de autorização e referências de evidência malformadas.
 
-## 8. Hardening adicional deste ciclo
+## 8. Verificação criptográfica de autorizações (fundação local)
+
+Foi adicionada uma primitiva local de autorização assinada com ECDSA P-256/SHA-256:
+- geração de par de chaves com chave privada não exportável;
+- assinatura de payload canônico, com domínio e versão explícitos;
+- `keyId` derivado por SHA-256 da chave pública;
+- verificação de assinatura destacada contra chave pública fornecida separadamente;
+- rejeição de alteração de proprietário, escopo, técnicas, validade ou metadados assinados;
+- rejeição de autorização expirada/inativa e de codificação de assinatura inválida.
+
+Limite importante: a função recebe a chave pública confiável como parâmetro. Ainda não existe trust store persistente, identidade verificada do signatário, rotação/revogação de chaves ou ledger de aprovações. Portanto, esta primitiva não autentica sozinha a autoridade de um cliente e não libera execução. Ela é uma base criptográfica local, não um fluxo completo de autorização operacional.
+
+## 9. Hardening adicional deste ciclo
 
 - A criação de plano não aceita apenas IDs arbitrários: exige autorização estruturalmente válida e ativa, do mesmo proprietário, para laboratório gerado.
 - Cada ativo do plano precisa estar explicitamente no escopo e não pode estar na lista de exclusão.
