@@ -26,9 +26,12 @@ const DIGEST = /^[a-f0-9]{64}$/;
 const STATES = new Set<KsBtJobState>(["queued", "running", "completed", "failed", "cancelled", "needs_review"]);
 
 function validTime(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.test(value)) return false;
   const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+  if (!Number.isFinite(timestamp)) return false;
+  const datePart = value.slice(0, 10);
+  const date = new Date(datePart + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === datePart;
 }
 
 function cloneJob(job: KsBtJob, patch: Partial<KsBtJob>): KsBtJob {
