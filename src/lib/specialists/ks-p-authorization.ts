@@ -87,6 +87,14 @@ export async function signPhantomAuthorization(
     throw new Error("A non-exportable ECDSA P-256 private key and matching public key are required.");
   }
   const { authorization, payload } = canonicalAuthorization(value, now);
+  const pairChallenge = new TextEncoder().encode("KSI-KS-P-KEY-PAIR-CHECK-v1");
+  const pairSignature = await globalThis.crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" }, keyPair.privateKey, pairChallenge,
+  );
+  const pairMatches = await globalThis.crypto.subtle.verify(
+    { name: "ECDSA", hash: "SHA-256" }, keyPair.publicKey, pairSignature, pairChallenge,
+  );
+  if (!pairMatches) throw new Error("The supplied ECDSA private and public keys do not form a matching pair.");
   const publicJwk = await globalThis.crypto.subtle.exportKey("jwk", keyPair.publicKey);
   const keyId = await sha256Hex(canonicalPublicJwk(publicJwk));
   const signature = await globalThis.crypto.subtle.sign(
