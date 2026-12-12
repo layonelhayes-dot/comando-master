@@ -461,9 +461,11 @@ begin
   if v_claim->>'claimed'<>'true' or v_claim#>>'{job,id}' is distinct from v_second_run_id::text then
     raise exception 'second lab job was not claimed';
   end if;
+  execute 'reset role';
   update ksi_private.ks_p_lab_runs
   set lease_until=clock_timestamp()-interval '1 second'
   where id=v_second_run_id;
+  execute 'set local role service_role';
   v_recovery := ksi_api.ks_p_recover_expired_lab_leases(10);
   if (v_recovery->>'quarantinedCount')::integer<>1
     or (select status from ksi_private.ks_p_lab_runs where id=v_second_run_id)<>'quarantined'
@@ -484,9 +486,15 @@ begin
         where lab_run_id=v_run_id and event_type in ('enqueued','claimed','cancel_requested'))<>3 then
     raise exception 'lab run audit ledger or case bundle is incomplete';
   end if;
-  if has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','update')
+  if has_table_privilege('service_role','ksi_private.ks_p_lab_runs','select')
+    or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','insert')
+    or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','update')
+    or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','delete')
+    or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','select')
+    or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','insert')
+    or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','update')
     or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','delete') then
-    raise exception 'service role can mutate the append-only lab run audit ledger';
+    raise exception 'service role has direct queue-table privileges outside the RPC boundary';
   end if;
 end;
 $queue$;
