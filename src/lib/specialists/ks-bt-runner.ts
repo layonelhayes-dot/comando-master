@@ -1,3 +1,5 @@
+import { redactSecurityText } from "./ks-s";
+
 export type RunnerPlatform = "node" | "android-gradle" | "python" | "go" | "rust";
 export type RunnerPhase = "install" | "test" | "build";
 export type RunnerCommand = Readonly<{
@@ -293,6 +295,6 @@ export function evaluateDeliveryGate(input: unknown): DeliveryGateResult {
     repository,
     headSha,
     reasons: [],
-    evidenceRefs: [...new Set(refs)].slice(0, 300),
+    evidenceRefs: [...new Set(refs.map(ref => redactSecurityText(ref).slice(0, 512)))].slice(0, 300),
   };
 }
