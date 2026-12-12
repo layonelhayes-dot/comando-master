@@ -45,6 +45,8 @@ export type PhantomLabTransitionInput = Readonly<{
   now?: number;
   cleanupVerified?: boolean;
   isolationVerified?: boolean;
+  requesterAuthorized?: boolean;
+  supervisorApproved?: boolean;
 }>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -181,17 +183,32 @@ export function evaluatePhantomLabRunTransition(input: PhantomLabTransitionInput
   if (!TRANSITIONS[input.from]?.includes(input.to)) errors.push("The requested queue state transition is not allowed.");
 
   const workerOwned = ["leased", "running", "cancel-requested", "cleanup-pending"].includes(input.from);
-  if (workerOwned && input.to !== "quarantined"
+  const workerTransition = ["leased", "running", "cleanup-pending", "completed", "retry-wait", "failed", "cancelled"].includes(input.to);
+  if (workerOwned && workerTransition
     && (!input.leaseOwner || !SAFE_ID.test(input.leaseOwner)
       || input.actorLeaseOwner !== input.leaseOwner)) {
     errors.push("The current lease owner must authorize this worker transition.");
   }
-
+  if (input.to === "leased") {
+    const expiry = validIsoTime(input.leaseExpiresAt);
+    if (!input.leaseOwner || !SAFE_ID.test(input.leaseOwner)
+      || input.actorLeaseOwner !== input.leaseOwner || !Number.isFinite(expiry)
+      || expiry <= now || expiry > now + 5 * 60 * 1000 || input.attempts < 1) {
+      errors.push("A bounded, worker-owned lease and incremented attempt counter are required to claim a job.");
+    }
+  }
   if (input.to === "running") {
     const expiry = validIsoTime(input.leaseExpiresAt);
     if (!Number.isFinite(expiry) || expiry <= now) errors.push("A live worker lease is required to start a job.");
   }
-  if (input.to === "completed" || input.to === "cancelled" || input.to === "retry-wait" || input.to === "failed") {
+  if (input.to === "cancel-requested" && input.requesterAuthorized !== true) {
+    errors.push("A tenant-authorized requester is required to request cancellation.");
+  }
+  if (input.from === "quarantined" && input.to === "cleanup-pending" && input.supervisorApproved !== true) {
+    errors.push("Quarantined runner recovery requires explicit supervisor approval.");
+  }
+  if (["completed", "retry-wait", "failed"].includes(input.to)
+    || (input.to === "cancelled" && workerOwned)) {
     if (input.cleanupVerified !== true) errors.push("Runner cleanup must be independently verified before finalization.");
   }
   if (input.to === "completed" && input.isolationVerified !== true) {
