@@ -354,6 +354,62 @@ async function readBlob(token: string, repository: string, sha: string) {
   return new TextDecoder().decode(bytes);
 }
 
+async function buildRepositoryContext(token: string, project: string, request: string, requestedBranch?: string) {
+  const repo = await getRepository(token, project, requestedBranch);
+  const ext = /\\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
+  const excluded = /(^|\\/)(node_modules|dist|build|coverage|\\.git|\\.next|vendor|target)(\\/|$)|(^|\\/)([^/]*\\.lock|[^/]*\\.min\\.[^/]+)$/i;
+  const candidates = repo.tree.filter(item => item.type === "blob" &&
+    (item.path.startsWith("src/") || item.path.startsWith("supabase/") ||
+      /^(package\\.json|README\\.md|vite\\.config\\.[^/]+|tsconfig[^/]*\\.json|\\.github\\/workflows\\/[^/]+)$/i.test(item.path)) &&
+    ext.test(item.path) && !excluded.test(item.path) && (item.size ?? 0) <= 100_000);
+  const terms = request.toLowerCase().match(/[a-z0-9_-]{3,}/g) ?? [];
+  const ranked = candidates.map(item => ({
+    ...item,
+    score: terms.reduce((score, term) => score + (item.path.toLowerCase().includes(term) ? 3 : 0), 0) +
+      (item.path === "package.json" || item.path === "README.md" ? 2 : 0),
+  })).sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
+  const parts: string[] = [];
+  const maxChars = 24_000;
+  let used = 0;
+  let readCount = 0;
+  const unreadable: string[] = [];
+  for (const item of ranked.slice(0, 50)) {
+    if (used >= maxChars) break;
+    try {
+      const content = await readBlob(token, repo.repository, item.sha);
+      const remaining = maxChars - used;
+      const excerpt = content.slice(0, Math.min(remaining, 8_000));
+      if (!excerpt) continue;
+      const block = "===== " + item.path + " =====\\n" + excerpt;
+      parts.push(block);
+      used += block.length;
+      readCount += 1;
+    } catch {
+      unreadable.push(item.path);
+    }
+  }
+  let ci = "Status recente do GitHub Actions indisponível.";
+  try { ci = await getCiContext(token, repo.repository, repo.branch); } catch { /* GitHub Actions read permission may be absent. */ }
+  return {
+    repository: repo.repository,
+    branch: repo.branch,
+    headSha: repo.headSha,
+    candidateCount: candidates.length,
+    readCount,
+    truncated: used >= maxChars || ranked.length > 50,
+    unreadable,
+    context: [
+      "REPOSITÓRIO: " + repo.repository,
+      "BRANCH: " + repo.branch,
+      "COMMIT: " + repo.headSha,
+      "ARQUIVOS LIDOS: " + readCount + " de " + candidates.length + " candidatos.",
+      "ARQUIVOS INACESSÍVEIS: " + (unreadable.join(", ") || "nenhum"),
+      "CI RECENTE:\\n" + ci,
+      "CONTEÚDO DOS ARQUIVOS:\\n" + parts.join("\\n\\n"),
+    ].join("\\n\\n").slice(0, 30_000),
+  };
+}
+
 async function getCiContext(token: string, repository: string, branch: string) {
   type Run = {id:number;name:string;display_title:string;status:string;conclusion:string|null;html_url:string;created_at:string;head_branch:string;head_sha:string};
   const data = await github<{workflow_runs:Run[]}>(token, `/repos/${repository}${githubActionsRunsPath(branch)}`);
@@ -1852,6 +1908,14 @@ Deno.serve(async (req) => {
       const image = result.data?.[0]?.b64_json;
       if (typeof image !== "string" || image.length < 100 || image.length > 15_000_000) throw new Error("O provedor não retornou uma imagem editada válida.");
       return json({ imageDataUrl: "data:image/png;base64," + image, model: "gpt-image-2.5-flare" });
+    }
+    if (action === "repository-context") {
+      if (typeof body.project !== "string" || typeof body.request !== "string" ||
+          body.request.trim().length < 1 || body.request.length > 8000 ||
+          (body.branch != null && (typeof body.branch !== "string" || body.branch.length > 200))) {
+        return json({ error: "Solicitação inválida para leitura do repositório." }, 400);
+      }
+      return json(await buildRepositoryContext(githubToken, body.project, body.request, typeof body.branch === "string" ? body.branch : undefined));
     }
     if (action === "multi-ai-collaborate") {
       if (body.confirmedCritical !== true) return json({ error: "A colaboração Multi-IA exige confirmação explícita de consumo de APIs externas." }, 403);
