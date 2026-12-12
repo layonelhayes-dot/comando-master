@@ -903,7 +903,7 @@ begin
     or coalesce(v_image,'') !~ '^sha256:[a-f0-9]{64}$'
     or v_resources is null or jsonb_typeof(v_resources)<>'object'
     or (v_resources - array['cpuMillicores','memoryMiB','diskMiB','timeoutSeconds','maxAttempts']) <> '{}'::jsonb
-    or jsonb_object_length(v_resources)<>5
+    or (select count(*) from jsonb_object_keys(v_resources))<>5
     or jsonb_typeof(v_resources->'cpuMillicores') is distinct from 'number'
     or jsonb_typeof(v_resources->'memoryMiB') is distinct from 'number'
     or jsonb_typeof(v_resources->'diskMiB') is distinct from 'number'
@@ -921,7 +921,7 @@ begin
     or (v_resources->>'maxAttempts')::numeric <> trunc((v_resources->>'maxAttempts')::numeric)
     or v_network is null or jsonb_typeof(v_network)<>'object'
     or (v_network - array['egress','internetAccess','publicDns','hostNetwork','allowedDestinations']) <> '{}'::jsonb
-    or jsonb_object_length(v_network)<>5
+    or (select count(*) from jsonb_object_keys(v_network))<>5
     or v_network->>'egress' is distinct from 'deny-all'
     or v_network->>'internetAccess' is distinct from 'false'
     or v_network->>'publicDns' is distinct from 'false'
