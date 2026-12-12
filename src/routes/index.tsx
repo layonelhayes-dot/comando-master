@@ -1176,6 +1176,33 @@ export function KsiApp() {
             {githubRuns.slice(0,8).map(run => <a className="github-run-row" key={run.id} href={run.html_url} target="_blank" rel="noreferrer">
               <span>{run.display_title || run.name}</span><small>{run.status} · {run.conclusion || "em andamento"} · {run.head_branch}</small>
             </a>)}
+            {githubRuns.length > 0 && <div className="mt-3 grid grid-cols-1 gap-2">
+              <button type="button" className="save-settings" onClick={() => {
+                const evidence = githubRuns.slice(0, 8).map(run => ({
+                  id: run.id, workflow: run.name, title: run.display_title,
+                  status: run.status, conclusion: run.conclusion, branch: run.head_branch, createdAt: run.created_at,
+                }));
+                setSpecialistPrefill({
+                  prompt: "Avalie as execuções recentes do GitHub Actions como KS-BT. Identifique falhas, execuções pendentes, regressões possíveis, cobertura insuficiente e critérios objetivos para liberar uma entrega. Não repita workflows nem altere o repositório.",
+                  context: redactSensitiveValues(JSON.stringify({ project, runs: evidence })).slice(0, 16_000),
+                });
+                setSpecialistWorkspace("ks-bt");
+                setExplorerOpen(false);
+              }}>ANALISAR EXECUÇÕES COM KS-BT</button>
+              <button type="button" className="save-settings" onClick={() => {
+                const builds = githubRuns.filter(run => /ks-c|android|apk|packag|build/i.test(run.name + " " + run.display_title)).slice(0, 8);
+                const evidence = builds.map(run => ({
+                  id: run.id, workflow: run.name, title: run.display_title,
+                  status: run.status, conclusion: run.conclusion, branch: run.head_branch, createdAt: run.created_at,
+                }));
+                setSpecialistPrefill({
+                  prompt: "Revise estas execuções de empacotamento como equipe fixa do KS-C. Verifique evidências de build, estado, branch, possíveis lacunas de validação e critérios de entrega multiplataforma. Não inicie builds nem publique artefatos.",
+                  context: redactSensitiveValues(JSON.stringify({ project, matchingRuns: evidence, note: evidence.length ? undefined : "Nenhuma execução identificada pelo nome como build/empacotamento." })).slice(0, 16_000),
+                });
+                setSpecialistWorkspace("ks-c");
+                setExplorerOpen(false);
+              }}>REVISAR EMPACOTAMENTO COM KS-C</button>
+            </div>}
           </div>
           {githubFileContent && <div className="github-file-preview">
             <div className="github-file-title"><strong>{githubFileContent.path}</strong><button onClick={() => setGithubFileContent(null)}>Voltar à lista</button></div>
