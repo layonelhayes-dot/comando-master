@@ -6,7 +6,6 @@ import {
   validatePhantomEvidenceObjectPath,
   validatePhantomEvidenceUploadDescriptor,
   verifyPhantomEvidenceBytes,
-  type PhantomEvidenceMediaType,
 } from "../../../src/lib/specialists/ks-p-evidence-storage.ts";
 
 const BUCKET = Deno.env.get("KS_P_EVIDENCE_BUCKET") || "ks-p-evidence";
