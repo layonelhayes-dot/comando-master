@@ -1224,8 +1224,13 @@ begin
     select id,tenant_id,case_id,status
     from ksi_private.ks_p_lab_runs
     where status in ('leased','running','cancel_requested','cleanup_pending')
-      and (lease_until is null or lease_owner is null
-        or lease_owner !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}
+      and (
+        lease_until is null
+        or lease_owner is null
+        or lease_owner !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+        or lease_until<=clock_timestamp()
+      )
+    order by lease_until nulls first
     limit p_limit
     for update skip locked
   ),
@@ -1239,7 +1244,7 @@ begin
     tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
   )
   select tenant_id,case_id,id,'system','quarantined',previous_status,'quarantined',
-    jsonb_build_object('reason','lease_expired')
+    jsonb_build_object('reason','expired_or_malformed_lease')
   from quarantined;
   get diagnostics v_count=row_count;
   return jsonb_build_object('quarantinedCount',v_count);
