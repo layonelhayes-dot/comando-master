@@ -28,14 +28,35 @@ describe("KS-V", () => {
       { path: "src/main.ts", content: "export const ksi = true;" },
       { path: "docs/readme.md", content: "private project data" },
     ];
-    const backup = await encryptVaultBackup(files, "a-strong-backup-passphrase");
+    const metadata = {
+      project: "owner/project",
+      branch: "main",
+      headSha: "a".repeat(40),
+      createdAt: "2026-12-12T02:00:00.000Z",
+    };
+    const backup = await encryptVaultBackup(files, "a-strong-backup-passphrase", metadata);
     expect(backup).toMatchObject({
       version: 1, kdf: "PBKDF2-SHA256", iterations: 310_000, cipher: "AES-256-GCM",
     });
     expect(JSON.stringify(backup)).not.toContain("private project data");
     const restored = await decryptVaultBackup(backup, "a-strong-backup-passphrase");
     expect(restored.files).toEqual(files);
+    expect(restored.metadata).toEqual(metadata);
     expect(await verifyIntegrityManifest(restored.files, restored.manifest)).toMatchObject({ valid: true, checked: 2 });
+  });
+
+
+  it("rejects invalid or path-like project provenance before encryption", async () => {
+    await expect(encryptVaultBackup(
+      [{ path: "safe.txt", content: "x" }],
+      "another-strong-passphrase",
+      { project: "../project", branch: "main", headSha: "a".repeat(40), createdAt: "2026-12-12T02:00:00.000Z" },
+    )).rejects.toThrow(/provenance metadata/i);
+    await expect(encryptVaultBackup(
+      [{ path: "safe.txt", content: "x" }],
+      "another-strong-passphrase",
+      { project: "owner/project", branch: "../main", headSha: "a".repeat(40), createdAt: "2026-12-12T02:00:00.000Z" },
+    )).rejects.toThrow(/provenance metadata/i);
   });
 
   it("rejects wrong passphrases, tampered ciphertext and unsupported backup parameters", async () => {
