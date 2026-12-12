@@ -103,7 +103,7 @@ The SQL proposals have not been parsed or executed against a development databas
 - Evidence events validate the observed timestamp and evidence reference, and idempotent replay is bound to the original actor and observed timestamp.
 - Adapter tests cover valid public P-256 JWKs, private/non-P-256 JWK rejection and malformed signature rejection.
 
-These SQL changes remain unexecuted source proposals. A database-side cryptographic verifier is still required before any authorization can move from `pending` to `verified`.
+These SQL changes remain proposals for production deployment, but they have now been parsed and executed in an ephemeral PostgreSQL 16 CI database. The trusted Edge Function performs ECDSA P-256 verification; the service-role-only finalization RPC checks the verifier receipt and its tenant, authorization, envelope and signature-digest bindings. No production migration has been applied.
 
 A read-only query against the connected PostgreSQL project also confirmed that the strict JWK JSON-type checks accept a WebCrypto-shaped public P-256 JWK and reject a string-valued `ext` and numeric coordinate. The SQL-computed fingerprint for a fixed test key matched the SHA-256 of the TypeScript canonical JSON representation. This validates the helper expressions only; it does not execute the proposed schema or RPC functions.
 
@@ -120,3 +120,35 @@ This verifier path is implemented in source but not end-to-end operational until
 
 ### Verification retry and key compatibility
 The authorization registration endpoint is idempotent across retries: if the database already returns the same authorization as verified, the API returns that verified record instead of attempting a second state transition. If the prior attempt stopped after insertion, the record remains pending and the same request can safely retry verification. User-scoped database calls use the caller JWT; the only privileged operation uses a server-only secret/service-role credential to call the restricted finalization RPC. The adapter itself never accepts or stores that credential.
+
+
+## Persistent response approvals and detection ledger — 2026-12-12
+
+The SQL proposal and server adapter now include:
+
+- `ks_p_request_response_approval`: creates an immutable approval snapshot only when its referenced authorization is verified, active, unrevoked and explicitly includes the exact asset.
+- `ks_p_decide_response_approval`: allows an active owner/admin/approver to approve or reject; the requester cannot approve their own request.
+- `ks_p_expire_response_approvals`: service-role-only bounded expiry operation; expired approvals do not need a human approver.
+- `ks_p_append_detection_event`: persists a normalized detection only against an active verified authorization and an exact in-scope asset. It binds rule ID/version, severity, confidence, timestamp, actor and event digest; replay is idempotent.
+- Case bundles now return authorization, evidence, response-approval and detection-event records.
+- Evidence and detection ledgers are append-only for ordinary service-role operations. Authenticated clients have no direct table privileges.
+
+The Edge Function API and TypeScript persistence adapter expose authenticated approval request/decision and detection-ingestion actions. They continue to use the caller's JWT for user-scoped RPCs; privileged finalization/expiry operations remain server-only.
+
+### CI database smoke tests
+
+The isolated PostgreSQL CI job now executes the schema and all 12 RPCs, then verifies:
+- tenant creation creates the owner membership atomically;
+- cross-tenant case access and case creation are denied;
+- evidence append and replay preserve one event/hash;
+- public P-256 signer enrollment, pending authorization, verifier-receipt binding and server-only finalization;
+- detection ingestion is denied while authorization is pending, succeeds after verification, and is idempotent;
+- response approval is denied for pending authorization, requester self-approval is rejected, a second approver can decide, and a privileged expiry pass marks stale requests expired;
+- case bundles expose current evidence, detection and approval state;
+- every RPC is `SECURITY DEFINER`, owned by the migration role, pins an empty `search_path`, and cannot be executed by `anon`.
+
+The smoke test uses a synthetic signature and a disposable database only to validate database state transitions and grants. It does not test ECDSA cryptography; that is covered by the Edge Function's verification path and its source tests.
+
+### Still blocked on production/runtime gates
+
+No Supabase migration, RPC, schema exposure, secret, bucket or Edge Function was deployed. No actual lab worker, container provisioner, network namespace, egress enforcement, runtime isolation attestation, DAST/API/mobile/network scanner or response executor exists yet. The CI database proves SQL structure and policy behavior in isolation, not production readiness or safe execution.
