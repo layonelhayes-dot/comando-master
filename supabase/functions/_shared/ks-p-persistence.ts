@@ -388,8 +388,9 @@ export class PhantomQueueWorkerPersistence {
   constructor(private readonly client: PhantomRpcClient) {}
 
   async claimNext(workerId: string, leaseSeconds = 120): Promise<Readonly<Record<string, unknown>> | null> {
-    if (!SAFE_ID.test(workerId) || !Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 300) {
-      throw new Error("Identidade do worker ou duração do lease inválida.");
+    if (!SAFE_ID.test(workerId)) throw new Error("Identidade do worker inválida.");
+    if (!Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 300) {
+      throw new Error("Duração do lease inválida.");
     }
     const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_claim_lab_run", {
       p_worker_id: workerId, p_lease_seconds: leaseSeconds,
