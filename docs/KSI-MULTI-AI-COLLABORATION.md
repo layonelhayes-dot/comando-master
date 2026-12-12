@@ -58,16 +58,17 @@ Claude and DeepSeek now have encrypted-vault credential intake, read-only health
 
 The UI integration selector exposes both providers. Multi-IA calls require explicit provider-cost confirmation in the client and are also rejected by the backend unless `confirmedCritical` is true. Provider keys remain server-side.
 
-This is a materially expanded integration checkpoint, not a claim that the full product integration is complete. The current UI displays peer reviews and a repository-snapshot coverage note. A metadata-only audit migration (`202612120001_ksi_multi_ai_collaboration_events.sql`) and backend persistence path now record provider, phase, status, error code and latency; prompts, contexts, model responses and secrets are deliberately excluded. The migration has not been applied to the remote Supabase project, so the UI reports persistence as unavailable until an authorized migration rollout. Token usage/cost telemetry and component-specific operational dispatch remain outstanding. The current panel shows the active session only; it does not claim to be a persistent transcript.
+This is a materially expanded integration checkpoint, not a claim that every external dependency is active. The panel now supports deterministic operation dispatch for runtime-backed components: it lists only registered operations, requires explicit operation-level permission selection, runs the local operation first and calls the component's fixed team only after local success. KS-C and KS-M remain review-only because they do not yet have central deterministic operation registrations. KS-F and KS-DB remain development-only and blocked. A separate STINGER stage can be explicitly invoked after a complete component collaboration and calls the exact fixed STINGER roster.
+
+The metadata-only audit migration (`202612120001_ksi_multi_ai_collaboration_events.sql`) and backend history path store participation, latency, provider-reported input/output/total tokens, and optional cost estimates. Token counts are captured from provider response usage fields where returned. Cost estimates are only calculated when both input and output rates are configured per provider using `KSI_CHATGPT_INPUT_USD_PER_MILLION`, `KSI_CHATGPT_OUTPUT_USD_PER_MILLION`, and the corresponding `KSI_GEMINI_*`, `KSI_CLAUDE_*`, `KSI_NEMOTRON_*`, or `KSI_DEEPSEEK_*` variables. Without those rates, cost is explicitly marked `unconfigured`; no price is guessed. Prompts, contexts, model responses and secrets are excluded from persistence. The migration has not been applied to the remote Supabase project, so persistent history remains unavailable until an authorized migration rollout.
 
 ## Remaining implementation work
 
-- Wire `invokeSpecialistTaskWithCollaboration` into the actual operational entry points of eligible specialist workspaces; the current sidebar panel is consultative and does not replace local specialist operations.
-- Add explicit KS-3D component routing from the operational 3D workspace; the sidebar panel already invokes its fixed advisory team.
-- Apply and validate the metadata-only collaboration audit migration through an approved deployment process; then add token usage/cost telemetry and retention controls.
-- Add configurable provider model IDs and validate configured model availability before enabling a provider.
-- Run the newly added GitHub Actions unit-test workflow and provider integration tests using authorized credentials.
-- Keep provider model IDs configurable and validate them against current official API documentation.
+- Apply and validate the metadata-only migration in the intended Supabase project after explicit rollout approval.
+- Configure and verify provider model IDs, API credentials, and per-million-token input/output rates; then run real provider health/integration tests with explicit cost consent.
+- Complete dedicated deterministic operation contracts for KS-C and KS-M before describing those modules as operationally dispatched through the central runtime.
+- Add retention policy and monitoring for the metadata-only history after migration rollout.
+- Continue validating the APK and KS-C packaging workflows on each new head; CI results apply only to the exact commit tested.
 
 ## Safety and cost
 
