@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts } from "@/lib/command-executor";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
   Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
