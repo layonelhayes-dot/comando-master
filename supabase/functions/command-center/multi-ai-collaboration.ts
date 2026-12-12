@@ -96,6 +96,9 @@ export function validateCollaborationRequest(request: CollaborationRequest): voi
   if (request.component && !Object.prototype.hasOwnProperty.call(COMPONENT_TEAMS, request.component)) {
     throw new Error("Componente inválido para colaboração Multi-IA.");
   }
+  if (request.component === "ks-f" || request.component === "ks-db") {
+    throw new Error(request.component.toUpperCase() + " permanece em desenvolvimento e não pode convocar provedores externos.");
+  }
   if (request.mode && !Object.prototype.hasOwnProperty.call(MODE_TEAMS, request.mode)) {
     throw new Error("Modo inválido para colaboração Multi-IA.");
   }
