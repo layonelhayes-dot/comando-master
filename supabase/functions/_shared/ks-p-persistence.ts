@@ -28,6 +28,7 @@ export type PhantomPersistedAuthorization = Readonly<{
   issuedAt: string;
   expiresAt: string;
   revokedAt: string | null;
+  verificationStatus: "pending" | "verified" | "rejected";
 }>;
 export type PhantomEvidenceAppend = Readonly<{
   tenantId: string;
@@ -73,6 +74,29 @@ function idempotency(value: unknown): string {
 /** Client must carry a verified user JWT; the database derives actor identity from auth.uid(). */
 export class PhantomPersistence {
   constructor(private readonly client: PhantomRpcClient) {}
+
+  async createTenant(input: { name: string; idempotencyKey: string }): Promise<unknown> {
+    if (typeof input.name !== "string" || input.name.trim().length < 2 || input.name.length > 120) {
+      throw new Error("Nome do tenant deve conter entre 2 e 120 caracteres.");
+    }
+    const key = idempotency(input.idempotencyKey);
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_create_tenant", {
+      p_name: input.name.trim(), p_idempotency_key: key,
+    });
+    return record(unwrap<unknown>(data, error, "Não foi possível criar o tenant"));
+  }
+
+  async registerTrustedSignerKey(input: { tenantId: string; publicJwk: Record<string, unknown> }): Promise<unknown> {
+    const tenantId = uuid(input.tenantId, "Tenant");
+    if (!input.publicJwk || typeof input.publicJwk !== "object" || Array.isArray(input.publicJwk)
+      || ["d", "p", "q", "dp", "dq", "qi", "oth", "k"].some((field) => field in input.publicJwk)) {
+      throw new Error("Informe somente uma chave pública JWK.");
+    }
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_register_trusted_signer_key", {
+      p_tenant_id: tenantId, p_public_jwk: input.publicJwk,
+    });
+    return record(unwrap<unknown>(data, error, "Não foi possível registrar a chave confiável"));
+  }
 
   async createCase(input: { tenantId: string; title: string; idempotencyKey: string }): Promise<PhantomCase> {
     const tenantId = uuid(input.tenantId, "Tenant");
