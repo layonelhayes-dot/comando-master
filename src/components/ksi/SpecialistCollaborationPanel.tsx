@@ -58,7 +58,7 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
       if (component === "ks-i") {
         const report = await buildKsiIntelligenceReportWithCollaboration(
           500,
-          redactSensitiveValues(prompt),
+          redactSensitiveValues([prompt, context.trim() ? "CONTEXTO ADICIONAL:\\n" + context : ""].filter(Boolean).join("\\n\\n")),
         );
         if (!report.specialist.ok) throw new Error(report.specialist.error);
         setDeterministicSummary(JSON.stringify(report.specialist.data, null, 2).slice(0, 8_000));
