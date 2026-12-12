@@ -98,6 +98,8 @@ describe("KS-P server persistence adapter", () => {
     const verified = {
       id: "33333333-3333-4333-8333-333333333333",
       tenantId, caseId, signerKeyFingerprint: fingerprint,
+      envelopeSha256: "d".repeat(64),
+      signatureSha256: "5fa0356d33b1265315128dc1d5b9f7573505f343f3e5a00807b48b998c0de83f",
       verificationStatus: "verified",
     };
     const { client } = mockClient(verified);
