@@ -882,7 +882,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
         : provider === "claude"
           ? /^sk-ant-[A-Za-z0-9_-]{20,512}$/.test(apiKey)
           : provider === "deepseek"
-            ? /^sk-[A-Za-z0-9_-]{20,512}$/.test(apiKey)
+            ? /^sk-(?!ant-)[A-Za-z0-9_-]{20,512}$/.test(apiKey)
             : provider === "github"
           ? /^(?:gh[pousr]_[A-Za-z0-9]{20,500}|github_pat_[A-Za-z0-9_]{20,500})$/.test(apiKey)
           : provider === "tavily"
