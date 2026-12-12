@@ -21,6 +21,7 @@ describe("Multi-IA fixed collaboration teams", () => {
     expect(COMPONENT_TEAMS["ks-bt"]).toEqual(["chatgpt", "gemini", "claude", "nemotron"]);
     expect(COMPONENT_TEAMS["ks-p"]).toEqual(["claude", "chatgpt", "gemini", "nemotron"]);
     expect(Object.keys(COMPONENT_TEAMS)).not.toContain("ksi");
+    expect(Object.keys(COMPONENT_TEAMS)).not.toContain("ks-m");
     expect(resolveCollaborationTeam({ component: "ks-3d" })).toEqual(MODE_TEAMS["ks-3d"]);
   });
 
