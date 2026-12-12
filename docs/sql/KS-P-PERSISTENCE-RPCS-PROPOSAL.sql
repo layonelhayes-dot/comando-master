@@ -9,45 +9,8 @@ create schema if not exists ksi_api;
 revoke all on schema ksi_api from public, anon, authenticated;
 grant usage on schema ksi_api to authenticated, service_role;
 
-create table if not exists ksi_private.ks_p_tenants (
-  id uuid primary key default gen_random_uuid(),
-  name text not null check (char_length(name) between 2 and 120),
-  created_by uuid not null references auth.users(id),
-  status text not null default 'active' check (status in ('active','suspended','closed')),
-  idempotency_key text not null check (idempotency_key ~ '^[A-Za-z0-9:_-]{16,128}$'),
-  created_at timestamptz not null default now(),
-  unique (created_by, idempotency_key)
-);
-
-create table if not exists ksi_private.ks_p_tenant_members (
-  tenant_id uuid not null references ksi_private.ks_p_tenants(id),
-  user_id uuid not null references auth.users(id),
-  role text not null check (role in ('owner','admin','analyst','approver','viewer')),
-  status text not null default 'active' check (status in ('active','suspended','revoked')),
-  created_at timestamptz not null default now(),
-  primary key (tenant_id, user_id)
-);
-
-alter table ksi_private.ks_p_cases
-  add constraint ks_p_cases_tenant_fk
-  foreign key (tenant_id) references ksi_private.ks_p_tenants(id);
-
-alter table ksi_private.ks_p_authorizations
-  add column if not exists verification_status text not null default 'pending'
-    check (verification_status in ('pending','verified','rejected')),
-  add column if not exists verified_at timestamptz,
-  add column if not exists verification_receipt text;
-
-alter table ksi_private.ks_p_evidence_events
-  add column if not exists observed_at timestamptz,
-  add column if not exists payload_sha256 text
-    check (payload_sha256 is null or payload_sha256 ~ '^[a-f0-9]{64}$');
-
-alter table ksi_private.ks_p_tenants enable row level security;
-alter table ksi_private.ks_p_tenant_members enable row level security;
-revoke all on all tables in schema ksi_private from public, anon, authenticated;
-revoke update, delete on ksi_private.ks_p_evidence_events from service_role;
-
+-- All ksi_private tables and grants are defined by the companion
+-- KS-P-PERSISTENCE-SCHEMA-PROPOSAL.sql. Do not duplicate or alter them here.
 create or replace function ksi_api.ks_p_create_tenant(p_name text, p_idempotency_key text)
 returns jsonb
 language plpgsql
@@ -222,6 +185,8 @@ declare
   v_issued timestamptz;
   v_expires timestamptz;
   v_auth_id text;
+  v_signature_sha text;
+  v_envelope_sha text;
 begin
   if v_actor is null then raise exception 'authentication_required' using errcode = '42501'; end if;
   if not exists (
@@ -307,18 +272,23 @@ begin
       and k.status='active' and k.valid_from <= now() and (k.valid_until is null or k.valid_until > now())
   ) then raise exception 'trusted_signer_key_not_found' using errcode = '42501'; end if;
 
+  v_signature_sha := encode(extensions.digest(convert_to(p_signature,'UTF8'),'sha256'),'hex');
+  v_envelope_sha := encode(extensions.digest(convert_to(p_envelope::text,'UTF8'),'sha256'),'hex');
+
   insert into ksi_private.ks_p_authorizations(
     tenant_id,case_id,authorization_id,envelope,signer_key_fingerprint,signature,
-    issued_at,expires_at,verification_status,created_by,idempotency_key
+    signature_sha256,envelope_sha256,issued_at,expires_at,verification_status,created_by,idempotency_key
   ) values (
     p_tenant_id,p_case_id,v_auth_id,p_envelope,p_signer_key_fingerprint,p_signature,
-    v_issued,v_expires,'pending',v_actor,p_idempotency_key
+    v_signature_sha,v_envelope_sha,v_issued,v_expires,'pending',v_actor,p_idempotency_key
   ) on conflict (tenant_id,idempotency_key) do nothing;
 
   select * into v_auth from ksi_private.ks_p_authorizations
   where tenant_id=p_tenant_id and idempotency_key=p_idempotency_key;
   if v_auth.case_id <> p_case_id or v_auth.envelope <> p_envelope or v_auth.signature <> p_signature
-    or v_auth.signer_key_fingerprint <> p_signer_key_fingerprint then
+    or v_auth.signer_key_fingerprint <> p_signer_key_fingerprint
+    or v_auth.signature_sha256 <> v_signature_sha
+    or v_auth.envelope_sha256 <> v_envelope_sha then
     raise exception 'idempotency_key_reused_with_different_payload' using errcode = '23505';
   end if;
 
@@ -326,6 +296,7 @@ begin
   -- pending until a separately reviewed verifier records a trusted receipt.
   return jsonb_build_object('id',v_auth.id,'caseId',v_auth.case_id,'tenantId',v_auth.tenant_id,
     'envelope',v_auth.envelope,'signerKeyFingerprint',v_auth.signer_key_fingerprint,
+    'envelopeSha256',v_auth.envelope_sha256,'signatureSha256',v_auth.signature_sha256,
     'issuedAt',v_auth.issued_at,'expiresAt',v_auth.expires_at,'revokedAt',v_auth.revoked_at,
     'verificationStatus',v_auth.verification_status);
 end;
@@ -481,7 +452,84 @@ begin
     or p_verification_receipt->>'algorithm' is distinct from 'ECDSA-P256-SHA256'
     or p_verification_receipt->>'keyFingerprint' is distinct from p_signer_key_fingerprint
     or p_verification_receipt->>'authorizationSha256' is null
-    or p_verification_receipt->>'authorizationSha256' !~ '^[a-f0-9]{64}$'
+    or p_verification_receipt->>'authorizationSha256' !~ '^[a-f0-9]{64}
+    or p_verification_receipt->>'signatureSha256' is null
+    or p_verification_receipt->>'signatureSha256' !~ '^[a-f0-9]{64}$'
+    or jsonb_typeof(p_verification_receipt->'verified') is distinct from 'boolean'
+    or p_verification_receipt->>'verified' <> 'true' then
+    raise exception 'invalid_verification_receipt' using errcode = '22023';
+  end if;
+  select * into v_auth from ksi_private.ks_p_authorizations a
+  where a.id=p_authorization_row_id and a.tenant_id=p_tenant_id
+  for update;
+  if not found or v_auth.verification_status <> 'pending' then
+    raise exception 'authorization_not_pending' using errcode = '42501';
+  end if;
+  if v_auth.signer_key_fingerprint <> p_signer_key_fingerprint
+    or p_verification_receipt->>'authorizationSha256' is distinct from v_auth.envelope_sha256
+    or p_verification_receipt->>'authorizationId' is distinct from v_auth.authorization_id
+    or p_verification_receipt->>'tenantId' is distinct from p_tenant_id::text
+    or p_verification_receipt->>'caseId' is distinct from v_auth.case_id::text then
+    raise exception 'authorization_verification_binding_mismatch' using errcode = '42501';
+  end if;
+  if v_auth.issued_at > v_now or v_auth.expires_at <= v_now or v_auth.revoked_at is not null then
+    raise exception 'authorization_expired_or_revoked' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenants t
+    join ksi_private.ks_p_trusted_signer_keys k on k.tenant_id=t.id
+    where t.id=p_tenant_id and t.status='active'
+      and k.key_fingerprint=p_signer_key_fingerprint and k.status='active'
+      and k.valid_from <= v_now and (k.valid_until is null or k.valid_until > v_now)
+  ) then raise exception 'trusted_signer_key_not_active' using errcode = '42501'; end if;
+
+  v_signature_sha := encode(extensions.digest(convert_to(v_auth.signature,'UTF8'),'sha256'),'hex');
+  if v_signature_sha <> p_verification_receipt->>'signatureSha256' then
+    raise exception 'verification_receipt_signature_mismatch' using errcode = '42501';
+  end if;
+
+  update ksi_private.ks_p_authorizations
+  set verification_status='verified', verified_at=v_now,
+      verification_receipt=p_verification_receipt
+  where id=v_auth.id and tenant_id=p_tenant_id and verification_status='pending';
+  return jsonb_build_object('id',v_auth.id,'tenantId',p_tenant_id,
+    'verificationStatus','verified','verifiedAt',v_now);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) from public, anon;
+revoke all on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) to authenticated;
+grant execute on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) to service_role;
+
+revoke all on function ksi_api.ks_p_create_tenant(text,text) from public, anon;
+revoke all on function ksi_api.ks_p_register_trusted_signer_key(uuid,jsonb) from public, anon;
+revoke all on function ksi_api.ks_p_create_case(uuid,text,text) from public, anon;
+revoke all on function ksi_api.ks_p_register_authorization(uuid,uuid,jsonb,text,text,text) from public, anon;
+revoke all on function ksi_api.ks_p_append_evidence_event(uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_get_case_bundle(uuid,uuid) from public, anon;
+grant execute on function ksi_api.ks_p_create_tenant(text,text) to authenticated;
+grant execute on function ksi_api.ks_p_register_trusted_signer_key(uuid,jsonb) to authenticated;
+grant execute on function ksi_api.ks_p_create_case(uuid,text,text) to authenticated;
+grant execute on function ksi_api.ks_p_register_authorization(uuid,uuid,jsonb,text,text,text) to authenticated;
+grant execute on function ksi_api.ks_p_append_evidence_event(uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_get_case_bundle(uuid,uuid) to authenticated;
+
+-- Security-definer review checklist:
+-- * Migration owner must be postgres; verify every function owner after creation.
+-- * auth.uid()/auth.jwt() must reflect the caller's verified PostgREST JWT.
+-- * Do not expose ksi_api until function owner, grants, schema list and tests pass.
+-- * Authorization status remains pending until a separate ECDSA verifier is implemented.
+-- * Database JSONB-text hashing is a server-side chain format, distinct from the
+--   in-memory KS-P canonical JSON chain. Do not compare the roots as if identical.
+-- * Add pgTAP coverage for tenant isolation, role checks, replay, concurrency,
+--   membership revocation, append-only behavior and malformed envelopes.
+
+
+-- A case bundle and a worker must check verification_status = 'verified'.
+-- There is intentionally no client-callable function that changes this value.
+-- The ECDSA verifier must be a separately reviewed trusted server component.
+
     or p_verification_receipt->>'signatureSha256' is null
     or p_verification_receipt->>'signatureSha256' !~ '^[a-f0-9]{64}$'
     or jsonb_typeof(p_verification_receipt->'verified') is distinct from 'boolean'
@@ -553,25 +601,6 @@ grant execute on function ksi_api.ks_p_get_case_bundle(uuid,uuid) to authenticat
 -- * Add pgTAP coverage for tenant isolation, role checks, replay, concurrency,
 --   membership revocation, append-only behavior and malformed envelopes.
 
-
--- Additional composite tenant constraints. These close cross-tenant references
--- even when a caller guesses a valid UUID belonging to another workspace.
-alter table ksi_private.ks_p_trusted_signer_keys
-  add constraint ks_p_signer_tenant_fk
-    foreign key (tenant_id) references ksi_private.ks_p_tenants(id),
-  add constraint ks_p_signer_id_tenant_unique unique (id, tenant_id);
-
-alter table ksi_private.ks_p_authorizations
-  add constraint ks_p_authorization_signer_fk
-    foreign key (tenant_id, signer_key_fingerprint)
-    references ksi_private.ks_p_trusted_signer_keys(tenant_id, key_fingerprint),
-  add constraint ks_p_authorization_id_tenant_unique unique (id, tenant_id);
-
-alter table ksi_private.ks_p_lab_runs
-  drop constraint if exists ks_p_lab_runs_authorization_id_fkey,
-  add constraint ks_p_lab_runs_authorization_tenant_fk
-    foreign key (authorization_id, tenant_id)
-    references ksi_private.ks_p_authorizations(id, tenant_id);
 
 -- A case bundle and a worker must check verification_status = 'verified'.
 -- There is intentionally no client-callable function that changes this value.
