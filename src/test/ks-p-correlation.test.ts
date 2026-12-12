@@ -20,6 +20,7 @@ describe("KS-P detection correlation", () => {
     const api = result.incidents.find((incident) => incident.assetId === "asset-api-001");
     expect(api?.eventCount).toBe(2);
     expect(api?.priority).toBe("high");
+    expect(api?.confidence).toBe(0.8);
     expect(api?.causalRelationshipConfirmed).toBe(false);
   });
 
