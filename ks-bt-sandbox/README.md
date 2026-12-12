@@ -1,0 +1,55 @@
+# KS-BT disposable sandbox adapter
+
+This package contains the first server-side execution adapter for KS-BT. It is deliberately separate from the browser bundle and from the STINGER worker. It does not expose a shell endpoint, accept arbitrary commands, or inherit server credentials into the test container.
+
+## Execution sequence
+
+1. A trusted service checks out the requested GitHub repository and exact commit SHA.
+2. `prepareSandboxWorkspace` verifies the checkout HEAD and GitHub origin, requires a clean tracked worktree, reads only Git-indexed regular files, rejects symlinks/submodules and credential-shaped files/content, and copies the files into a private UUID workspace. Untracked and ignored files (including local environment files) are never copied.
+3. The trusted service supplies the resulting workspace path and the signed-off platform command profile to `runSandboxedCommand`.
+4. The adapter validates the trusted workspace manifest, exact repository/SHA, immutable image digest and exact allowlisted commands before invoking Docker without a shell.
+5. Each phase runs in its own disposable container. The workspace is the only writable bind mount; no Docker socket, Git metadata, service credentials or host environment is passed through.
+6. The caller must collect test/build artifacts and upload evidence to a separately controlled store, then call `cleanupSandboxWorkspace`. A TTL janitor must remove abandoned UUID workspaces.
+
+## Container security profile
+
+- Docker image is pinned as `registry/name@sha256:<64 hex>`; mutable tags are rejected.
+- Image pull is disabled at runtime (`--pull=never`). Images and dependency caches must be preloaded by the service operator.
+- Network is disabled (`--network=none`); package installation is offline only.
+- Root filesystem is read-only; only the per-job workspace is writable.
+- Runs as UID/GID 65532, drops all Linux capabilities and disables privilege escalation.
+- 4 GiB memory and swap ceiling, 2 CPU cores, 128 PIDs, 30-minute maximum per phase.
+- `/tmp` is a 256 MiB noexec/nosuid/nodev tmpfs.
+- No secrets or credentials are injected into the container.
+- Standard output/error are bounded and passed through secret-pattern redaction.
+
+The adapter is defense in depth, not a claim that containers are an absolute security boundary. Production deployment should use a dedicated, disposable worker host or VM with a patched Docker/OCI runtime, no sensitive co-tenancy, restricted outbound access at the host layer, and a cleanup/rebuild policy.
+
+## Supported first profiles
+
+- Node: npm with a committed `package-lock.json`; `npm ci --offline --ignore-scripts`, then test and build scripts.
+- Go: test/build with module proxy and checksum network access disabled.
+- Rust: locked offline test/build; requires `Cargo.lock`.
+- Android Gradle: Unix `gradlew` only, offline test and debug assemble.
+- Python: pytest and bytecode compile using packages preloaded in the curated image; no package installation is performed.
+
+pnpm, Yarn, Bun, Windows batch Gradle wrappers and projects requiring live dependency downloads are rejected for now. Missing offline dependencies fail closed rather than enabling network access.
+
+## Server-side configuration
+
+- Set `KS_BT_WORKSPACE_ROOT` to an absolute, private directory owned by the runner service. It must exist before staging.
+- Provide a preloaded, trusted immutable image digest for the selected platform. The image must contain the exact runtime/toolchain and prewarmed offline caches under `/opt/ksi-cache` (npm, Gradle, Go and Cargo as applicable).
+- Images must not contain credentials, Docker sockets, SSH agents or cloud metadata access.
+- Keep source checkout credentials outside the workspace. The staging process copies tracked files only and does not copy `.git`.
+
+## Current integration boundary
+
+The Docker execution adapter and its contract tests are committed, but no Docker worker service, image registry, queue/table, artifact store or KSI UI entry point has been provisioned or connected yet. The adapter is not callable from the browser and is not activated by the STINGER queue. Do not mark KS-BT sandbox execution operational until a dedicated server-side worker, immutable images, job persistence, artifact evidence, cleanup monitoring and end-to-end tests are deployed and validated.
+
+## Local contract tests
+
+```sh
+node --check ks-bt-sandbox/runner.mjs
+node --check ks-bt-sandbox/workspace.mjs
+node --test ks-bt-sandbox/*.test.mjs
+```
