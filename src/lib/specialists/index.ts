@@ -115,6 +115,8 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="evaluate-operation")result=KSP.evaluatePhantomOperation(data as Parameters<typeof KSP.evaluatePhantomOperation>[0]);
         else if(operation==="create-lab-plan")result=KSP.createCyberRangePlan(data as Parameters<typeof KSP.createCyberRangePlan>[0]);
         else if(operation==="validate-isolation-attestation")result=KSP.validateCyberRangeIsolationAttestation(data.attestation);
+        else if(operation==="normalize-finding")result=KSP.normalizePhantomFinding(data as Parameters<typeof KSP.normalizePhantomFinding>[0]);
+        else if(operation==="compare-detections")result=KSP.comparePhantomDetections(data as Parameters<typeof KSP.comparePhantomDetections>[0]);
         else throw new Error("Unsupported KS-P operation."); break;
     }
     return {ok:true,data:result};
