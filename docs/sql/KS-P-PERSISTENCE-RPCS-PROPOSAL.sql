@@ -421,6 +421,113 @@ begin
 end;
 $function$;
 
+create or replace function ksi_api.ks_p_append_detection_event(
+  p_tenant_id uuid, p_case_id uuid, p_authorization_row_id uuid,
+  p_event jsonb, p_idempotency_key text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_auth ksi_private.ks_p_authorizations%rowtype;
+  v_event ksi_private.ks_p_detection_events%rowtype;
+  v_asset_id text;
+  v_digest text;
+  v_confidence numeric;
+  v_detected_at timestamptz;
+  v_inserted integer := 0;
+begin
+  if v_actor is null then
+    raise exception 'authentication_required' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then
+    raise exception 'tenant_membership_required' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_cases c
+    where c.id=p_case_id and c.tenant_id=p_tenant_id
+  ) then
+    raise exception 'case_not_found' using errcode = '42501';
+  end if;
+  if p_event is null or jsonb_typeof(p_event) <> 'object'
+    or (p_event - array['ruleId','ruleVersion','assetId','severity','confidence','detectedAt']) <> '{}'::jsonb
+    or jsonb_typeof(p_event->'confidence') is distinct from 'number'
+    or coalesce(p_event->>'ruleId','') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
+    or coalesce(p_event->>'ruleVersion','') !~ '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
+    or coalesce(p_event->>'assetId','') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_event->>'severity' not in ('critical','high','medium','low','informational')
+    or coalesce(p_event->>'detectedAt','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    or p_idempotency_key is null or p_idempotency_key !~ '^[A-Za-z0-9:_-]{16,128}$' then
+    raise exception 'invalid_detection_event' using errcode = '22023';
+  end if;
+
+  v_asset_id := p_event->>'assetId';
+  v_confidence := (p_event->>'confidence')::numeric;
+  v_detected_at := (p_event->>'detectedAt')::timestamptz;
+  if v_confidence not between 0 and 1 then
+    raise exception 'invalid_detection_confidence' using errcode = '22023';
+  end if;
+
+  select * into v_auth
+  from ksi_private.ks_p_authorizations a
+  where a.id=p_authorization_row_id and a.tenant_id=p_tenant_id
+    and a.case_id=p_case_id and a.verification_status='verified'
+    and a.revoked_at is null and a.issued_at <= clock_timestamp()
+    and a.expires_at > clock_timestamp()
+  for share;
+  if not found
+    or not exists (
+      select 1 from jsonb_array_elements_text(v_auth.envelope->'targetAssetIds') as target(value)
+      where target.value=v_asset_id
+    )
+    or exists (
+      select 1 from jsonb_array_elements_text(v_auth.envelope->'excludedAssetIds') as excluded(value)
+      where excluded.value=v_asset_id
+    ) then
+    raise exception 'active_verified_authorization_required' using errcode = '42501';
+  end if;
+
+  v_digest := encode(extensions.digest(convert_to(p_event::text,'UTF8'),'sha256'),'hex');
+  insert into ksi_private.ks_p_detection_events(
+    tenant_id,case_id,authorization_id,asset_id,rule_id,rule_version,
+    signal_digest,severity,confidence,detected_at,created_by,idempotency_key
+  ) values (
+    p_tenant_id,p_case_id,p_authorization_row_id,v_asset_id,p_event->>'ruleId',
+    p_event->>'ruleVersion',v_digest,p_event->>'severity',v_confidence,
+    v_detected_at,v_actor,p_idempotency_key
+  ) on conflict (tenant_id,idempotency_key) do nothing;
+  get diagnostics v_inserted = row_count;
+
+  select * into v_event from ksi_private.ks_p_detection_events
+  where tenant_id=p_tenant_id and idempotency_key=p_idempotency_key;
+  if v_event.case_id <> p_case_id or v_event.authorization_id <> p_authorization_row_id
+    or v_event.asset_id <> v_asset_id or v_event.rule_id <> p_event->>'ruleId'
+    or v_event.rule_version <> p_event->>'ruleVersion'
+    or v_event.signal_digest <> v_digest or v_event.severity <> p_event->>'severity'
+    or v_event.confidence <> v_confidence or v_event.detected_at <> v_detected_at
+    or v_event.created_by <> v_actor then
+    raise exception 'idempotency_key_reused_with_different_payload' using errcode = '23505';
+  end if;
+
+  return jsonb_build_object(
+    'id',v_event.id,'tenantId',v_event.tenant_id,'caseId',v_event.case_id,
+    'authorizationRowId',v_event.authorization_id,'assetId',v_event.asset_id,
+    'ruleId',v_event.rule_id,'ruleVersion',v_event.rule_version,
+    'signalDigest',v_event.signal_digest,'severity',v_event.severity,
+    'confidence',v_event.confidence,'detectedAt',v_event.detected_at,
+    'duplicate',v_inserted=0
+  );
+end;
+$function$;
+
 create or replace function ksi_api.ks_p_get_case_bundle(p_tenant_id uuid, p_case_id uuid)
 returns jsonb
 language plpgsql
@@ -461,7 +568,15 @@ begin
       'expiresAt',r.expires_at,'createdAt',r.created_at,'decidedAt',r.decided_at)
       order by r.created_at)
       from ksi_private.ks_p_response_approvals r
-      where r.case_id=p_case_id and r.tenant_id=p_tenant_id),'[]'::jsonb)
+      where r.case_id=p_case_id and r.tenant_id=p_tenant_id),'[]'::jsonb),
+    'detectionEvents',coalesce((select jsonb_agg(jsonb_build_object(
+      'id',d.id,'authorizationRowId',d.authorization_id,'assetId',d.asset_id,
+      'ruleId',d.rule_id,'ruleVersion',d.rule_version,'signalDigest',d.signal_digest,
+      'severity',d.severity,'confidence',d.confidence,'detectedAt',d.detected_at,
+      'createdBy',d.created_by,'createdAt',d.created_at)
+      order by d.detected_at)
+      from ksi_private.ks_p_detection_events d
+      where d.case_id=p_case_id and d.tenant_id=p_tenant_id),'[]'::jsonb)
   );
 end;
 $function$;
@@ -703,6 +818,7 @@ $function$;
 
 revoke all on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) from public, anon;
 revoke all on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_append_detection_event(uuid,uuid,uuid,jsonb,text) from public, anon;
 revoke all on function ksi_api.ks_p_expire_response_approvals(uuid,integer) from public, anon, authenticated;
 grant execute on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) to authenticated;
 grant execute on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) to service_role;
@@ -722,6 +838,7 @@ grant execute on function ksi_api.ks_p_create_case(uuid,text,text) to authentica
 grant execute on function ksi_api.ks_p_register_authorization(uuid,uuid,jsonb,text,text,text) to authenticated;
 grant execute on function ksi_api.ks_p_append_evidence_event(uuid,uuid,jsonb,text) to authenticated;
 grant execute on function ksi_api.ks_p_get_case_bundle(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_append_detection_event(uuid,uuid,uuid,jsonb,text) to authenticated;
 grant execute on function ksi_api.ks_p_request_response_approval(uuid,uuid,jsonb,timestamptz,text) to authenticated;
 grant execute on function ksi_api.ks_p_decide_response_approval(uuid,uuid,text) to authenticated;
 
