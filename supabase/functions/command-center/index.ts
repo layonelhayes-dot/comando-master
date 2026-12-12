@@ -1983,6 +1983,46 @@ Deno.serve(async (req) => {
         return json({repository:repo.repository, branch:repo.branch, headSha:repo.headSha,
           files:repo.tree.filter(x => x.type === "blob").map(x => ({path:x.path,sha:x.sha,type:x.type}))});
       }
+      if (action === "github-files") {
+        if (!Array.isArray(body.paths) || body.paths.length < 1 || body.paths.length > 100
+          || typeof body.headSha !== "string" || !/^[a-f0-9]{40}$/.test(body.headSha)) {
+          return json({error:"Lista de arquivos ou SHA de origem inválidos."},400);
+        }
+        if (body.headSha !== repo.headSha) return json({error:"A branch mudou desde a listagem inicial. Atualize a lista antes de gerar o backup."},409);
+        const paths = body.paths as unknown[];
+        const seen = new Set<string>();
+        for (const path of paths) {
+          if (typeof path !== "string" || path.length > 500 || path.startsWith("/") || path.includes("\\")
+            || path.split("/").some(part => !part || part === "." || part === "..")
+            || path.split("").some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+            return json({error:"A lista contém um caminho de arquivo inválido."},400);
+          }
+          const key = path.normalize("NFC").toLowerCase();
+          if (seen.has(key)) return json({error:"A lista contém caminhos duplicados ou que diferem apenas por maiúsculas/minúsculas."},400);
+          seen.add(key);
+        }
+        const treeByPath = new Map(repo.tree.filter(item => item.type === "blob").map(item => [item.path, item]));
+        const selected = paths.map(path => treeByPath.get(path as string));
+        if (selected.some(item => !item)) return json({error:"Um ou mais arquivos não pertencem à revisão consultada."},409);
+        if (selected.some(item => typeof item!.size !== "number" || item!.size! < 0 || item!.size! > 50000)) {
+          return json({error:"Um ou mais arquivos excedem 50 KB ou não possuem tamanho verificável."},413);
+        }
+        const files: Array<{path:string;content:string;truncated:boolean;sha:string}> = [];
+        for (let offset = 0; offset < selected.length; offset += 5) {
+          const batch = selected.slice(offset, offset + 5);
+          const contents = await Promise.all(batch.map(async item => {
+            const blob = await github<{content:string;encoding:string}>(githubToken, "/repos/" + repo.repository + "/git/blobs/" + item!.sha);
+            if (blob.encoding !== "base64") throw new Error("Codificação de blob não suportada.");
+            const binary = atob(blob.content.replaceAll(String.fromCharCode(10), ""));
+            const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+            const content = new TextDecoder("utf-8", {fatal:true}).decode(bytes);
+            if (content.length > 50000 || content.includes(String.fromCharCode(0))) throw new Error("Arquivo não é texto UTF-8 seguro ou excede 50 KB.");
+            return {path:item!.path,content,truncated:false,sha:item!.sha};
+          }));
+          files.push(...contents);
+        }
+        return json({repository:repo.repository,branch:repo.branch,headSha:repo.headSha,files});
+      }
       if (action === "github-file") {
         if (typeof body.path !== "string" || body.path.length > 500 || body.path.startsWith("/") ||
             body.path.split("/").includes("..")) return json({error:"Caminho de arquivo inválido."},400);
