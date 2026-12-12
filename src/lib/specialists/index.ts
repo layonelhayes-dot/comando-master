@@ -32,7 +32,7 @@ function inputRecord(input:unknown):Record<string,unknown>{
   if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("Specialist input must be an object.");
   let serialized:string;
   try { serialized = JSON.stringify(input); } catch { throw new Error("Specialist input must be serializable JSON."); }
-  if(new TextEncoder().encode(serialized).byteLength > MAX_SPECIALIST_INPUT_BYTES) throw new Error("Specialist input exceeds the 10 MiB safety limit.");
+  if(new TextEncoder().encode(serialized).byteLength > MAX_SPECIALIST_INPUT_BYTES) throw new Error("Specialist input exceeds the 16 MiB safety limit.");
   return input as Record<string,unknown>;
 }
 function requiredArray<T>(value:unknown,label:string):T[]{
