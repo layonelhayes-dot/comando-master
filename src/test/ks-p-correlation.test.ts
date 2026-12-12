@@ -33,6 +33,7 @@ describe("KS-P detection correlation", () => {
 
   it("rejects malformed events, unsafe limits and unknown severity", () => {
     expect(() => correlatePhantomDetections({ events: [{ ...events[0], severity: "unknown" } as unknown as PhantomDetectionSignal] })).toThrow();
+    expect(() => correlatePhantomDetections({ events: [{ ...events[0], detectedAt: "2026-02-30T10:00:00.000Z" }] })).toThrow();
     expect(() => correlatePhantomDetections({ events, windowMs: 10 })).toThrow();
     expect(() => correlatePhantomDetections({ events: Array.from({ length: 2_001 }, (_, i) => ({ ...events[0], id: `event-${i}-001` })) })).toThrow();
   });
