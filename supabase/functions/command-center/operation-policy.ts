@@ -26,6 +26,7 @@ const READ_ONLY_ACTIONS = new Set([
   "ks-c-generate-spec",
   "render-services",
   "task-history",
+  "task-status",
   "vercel-projects",
   "web-search",
 ]);
