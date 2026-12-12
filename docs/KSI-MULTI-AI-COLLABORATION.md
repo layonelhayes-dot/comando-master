@@ -52,7 +52,7 @@ A provider failure does not trigger substitution. The session is marked incomple
 
 ## Current implementation checkpoint
 
-The provider-agnostic fixed-roster contract and two-phase collaboration runner are implemented in `supabase/functions/command-center/multi-ai-collaboration.ts`. The authenticated Command Center action `multi-ai-collaborate` now invokes the selected fixed team, performs independent contributions and peer review, and returns participation state. The client exposes `collaborateWithFixedTeam`; Conversar, Planejar, Analisar, Criar and the web-research response path are routed through their respective mode teams.
+The provider-agnostic fixed-roster contract and two-phase collaboration runner are implemented in `supabase/functions/command-center/multi-ai-collaboration.ts`. The authenticated Command Center action `multi-ai-collaborate` now invokes the selected fixed team, performs independent contributions and peer review, and returns participation state. The client exposes `collaborateWithFixedTeam`; Conversar, Planejar, Analisar, Criar and the web-research response path are routed through their respective mode teams. A shared specialist dispatch helper (`invokeSpecialistTaskWithCollaboration`) now runs the deterministic operation-level permission gate first and only then calls the exact component team with the bounded result as advisory context. Development-only components remain blocked before any external provider call.
 
 Claude and DeepSeek now have encrypted-vault credential intake, read-only health probes, server-side API adapters and server secret mappings. Their credentials are explicitly excluded from deployment secrets forwarded to generated application runtimes. Claude model selection is configured through `CLAUDE_MODEL_ID`; DeepSeek model selection is configured through `DEEPSEEK_MODEL_ID`. The backend intentionally fails that provider's attempt when its model ID is missing instead of silently selecting another model.
 
@@ -62,7 +62,8 @@ This is a materially expanded integration checkpoint, not a claim that the full 
 
 ## Remaining implementation work
 
-- Add explicit KS-3D component routing from the 3D workspace and fixed-team dispatch from each specialist runtime.
+- Wire `invokeSpecialistTaskWithCollaboration` into each eligible specialist workspace/task entry point; the shared helper exists, but the current UI/workspace call sites have not all been migrated.
+- Add explicit KS-3D component routing from the 3D workspace.
 - Add a dedicated collaboration transcript and participation/divergence panel in the UI.
 - Persist redacted collaboration events, provider latency, token usage and cost metadata with retention controls.
 - Add configurable provider model IDs and validate configured model availability before enabling a provider.
