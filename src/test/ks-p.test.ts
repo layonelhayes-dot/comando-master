@@ -121,7 +121,7 @@ describe("KS-P Phantom foundation", () => {
   it("prevents a lab plan from outliving the authorization expiry", () => {
     const shortWindow = {
       ...authorization,
-      expiresAt: "2026-12-12T12:10:00.000Z",
+      expiresAt: "2026-12-12T11:20:00.000Z",
       maxDurationSeconds: 1800,
     };
     expect(validatePhantomAuthorization(shortWindow, NOW).valid).toBe(false);
