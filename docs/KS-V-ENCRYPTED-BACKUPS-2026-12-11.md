@@ -16,7 +16,7 @@
 - A interface lista arquivos GitHub elegíveis, permite selecionar até 100 arquivos e lê cada conteúdo a partir da branch consultada.
 - Cada blob lido precisa manter o mesmo SHA informado na listagem inicial; se a branch mudar durante a leitura, o backup é abortado.
 - Arquivos binários, `.env`, chaves privadas e caminhos de credenciais são excluídos. Conteúdo que acione padrões de segredo do KS-S também bloqueia o arquivo selecionado.
-- O painel gera um envelope JSON com o pacote AES-GCM criptografado e metadados de origem (repositório, branch, SHA e data). Os metadados de origem ficam fora do ciphertext; o conteúdo dos arquivos e o manifesto permanecem criptografados.
+- O painel gera um pacote JSON AES-GCM. Metadados de origem (repositório, branch, SHA e data) são armazenados dentro do plaintext autenticado e criptografado; alterar a proveniência sem a senha invalida a autenticação GCM.
 - A importação do envelope descriptografa e verifica o manifesto e mostra os caminhos. Não grava arquivos nem altera o repositório.
 
 ## User responsibilities and limits
