@@ -732,7 +732,7 @@ export function KsiApp() {
           prompt: (isPlanningMode
             ? "Elabore um plano técnico executável, com etapas, dependências, riscos e critérios objetivos. Não implemente nem altere arquivos. Solicitação: " + request
             : request) + (diabloActive
-              ? "\\n\\nMODO DIABLO: faça uma revisão crítica rigorosa, procurando falhas, contradições, riscos e pontos cegos, sem substituir a equipe fixa deste modo."
+              ? "\n\nMODO DIABLO: faça uma revisão crítica rigorosa, procurando falhas, contradições, riscos e pontos cegos, sem substituir a equipe fixa deste modo."
               : ""),
           context: collaborationContext,
         });
@@ -746,7 +746,7 @@ export function KsiApp() {
           ? "Participação completa: todos os integrantes da equipe fixa responderam e revisaram."
           : "ATENÇÃO: colaboração incompleta. Confira os provedores ausentes no registro de participação antes de confiar no resultado.";
         const repositoryCoverage = repoSnapshot
-          ? "\\n\\nSnapshot analisado: " + repoSnapshot.repository + " / " + repoSnapshot.branch
+          ? "\n\nSnapshot analisado: " + repoSnapshot.repository + " / " + repoSnapshot.branch
             + " @ " + repoSnapshot.headSha.slice(0, 7) + "; " + repoSnapshot.readCount + " de "
             + repoSnapshot.candidateCount + " arquivos candidatos lidos."
             + (repoSnapshot.truncated ? " Contexto truncado pelo limite seguro; a análise não cobre o repositório inteiro." : "")
@@ -760,7 +760,8 @@ export function KsiApp() {
           agent: isAnalysisMode ? "STINGER — ANÁLISE MULTI-IA" : isPlanningMode ? "STINGER — PLANEJAMENTO MULTI-IA" : "STINGER — CRIAÇÃO MULTI-IA",
           text: result.report + "\n\n" + participationNote
         }]);
-        setPlanReady(!isAnalysisMode && !isPlanningMode);\n        setDiabloActive(false);
+        setPlanReady(!isAnalysisMode && !isPlanningMode);
+        setDiabloActive(false);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha inesperada na análise.";
         setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE. " + message + "\n\nNenhuma alteração foi feita no repositório." }]);
