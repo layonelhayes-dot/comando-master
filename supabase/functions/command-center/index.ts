@@ -770,7 +770,7 @@ async function ensureIntegrationBucket(url: string, serviceKey: string) {
 
 type IntegrationVaultObject = {
   version:number;
-  provider:"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
+  provider:"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
   encrypted_payload:string;
   encryption_iv:string;
   metadata:Record<string,unknown>;
@@ -839,7 +839,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
-  if (provider === "openai" || provider === "gemini" || provider === "nvidia-nemotron" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
+  if (provider === "openai" || provider === "gemini" || provider === "claude" || provider === "deepseek" || provider === "nvidia-nemotron" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
     const input = rawCredentials as Record<string, unknown>;
     const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
     const valid = provider === "nvidia-nemotron"
@@ -848,7 +848,11 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
         ? /^sk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{20,500}$/.test(apiKey)
         : provider === "gemini"
         ? /^AIza[0-9A-Za-z_-]{30,200}$/.test(apiKey)
-        : provider === "github"
+        : provider === "claude"
+          ? /^sk-ant-[A-Za-z0-9_-]{20,512}$/.test(apiKey)
+          : provider === "deepseek"
+            ? /^sk-[A-Za-z0-9_-]{20,512}$/.test(apiKey)
+            : provider === "github"
           ? /^(?:gh[pousr]_[A-Za-z0-9]{20,500}|github_pat_[A-Za-z0-9_]{20,500})$/.test(apiKey)
           : provider === "tavily"
             ? /^tvly-[A-Za-z0-9_-]{20,200}$/.test(apiKey)
@@ -959,7 +963,7 @@ async function testProviderIntegration(
   providerValue: unknown,
   scopeValue: unknown = "project",
 ) {
-  const supported = ["openai", "gemini", "nvidia-nemotron", "github", "vercel", "render"] as const;
+  const supported = ["openai", "gemini", "claude", "deepseek", "nvidia-nemotron", "github", "vercel", "render"] as const;
   if (typeof providerValue !== "string" || !supported.includes(providerValue as TestableApiProvider)) {
     throw new Error("Provedor inválido ou sem endpoint de verificação somente leitura.");
   }
@@ -1237,7 +1241,7 @@ async function configureExternalPlatformIntegration(
 async function listIntegrations(userId: string, projectValue: unknown, scopeValue: unknown = "project") {
   const project = await resolveIntegrationScope(scopeValue, projectValue);
   const scope = project.scope;
-  const providers:Array<"supabase" | "openai" | "gemini" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","nvidia-nemotron","github","tavily","vercel","render","browserless"];
+  const providers:Array<"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","claude","deepseek","nvidia-nemotron","github","tavily","vercel","render","browserless"];
   const items = await Promise.all(providers.map(async provider => {
     if (scope === "ksi" && provider === "supabase") return null;
     return readIntegrationVaultObject(userId, project.key, provider);
@@ -1245,6 +1249,8 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
   const serverProviders = new Set<string>([
     ...(scope === "ksi" && Deno.env.get("OPENAI_API_KEY") ? ["openai"] : []),
     ...(scope === "ksi" && Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
+    ...(scope === "ksi" && Deno.env.get("ANTHROPIC_API_KEY") ? ["claude"] : []),
+    ...(scope === "ksi" && Deno.env.get("DEEPSEEK_API_KEY") ? ["deepseek"] : []),
     ...(scope === "ksi" && Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
     ...(scope === "ksi" && (Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN")) ? ["github"] : []),
     ...(scope === "ksi" && Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
