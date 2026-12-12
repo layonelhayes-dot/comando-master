@@ -71,31 +71,17 @@ export function createIsolatedRunnerPlan(input: {
         { phase: "test", executable: "npm", args: ["test"] },
         { phase: "build", executable: "npm", args: ["run", "build", "--if-present"] },
       ];
-    } else if (paths.has("pnpm-lock.yaml")) {
-      commands = [
-        { phase: "install", executable: "pnpm", args: ["install", "--frozen-lockfile", "--ignore-scripts", "--offline"] },
-        { phase: "test", executable: "pnpm", args: ["test"] },
-        { phase: "build", executable: "pnpm", args: ["run", "build", "--if-present"] },
-      ];
-    } else if (paths.has("yarn.lock")) {
-      commands = [
-        { phase: "install", executable: "yarn", args: ["install", "--immutable", "--mode=skip-builds", "--offline"] },
-        { phase: "test", executable: "yarn", args: ["test"] },
-        { phase: "build", executable: "yarn", args: ["run", "build"] },
-      ];
-    } else if (paths.has("bun.lock") || paths.has("bun.lockb")) {
-      commands = [
-        { phase: "install", executable: "bun", args: ["install", "--frozen-lockfile", "--ignore-scripts", "--offline"] },
-        { phase: "test", executable: "bun", args: ["test"] },
-        { phase: "build", executable: "bun", args: ["run", "build"] },
-      ];
+    } else if (paths.has("pnpm-lock.yaml") || paths.has("yarn.lock") || paths.has("bun.lock") || paths.has("bun.lockb")) {
+      errors.push("The first KS-BT sandbox image currently supports npm lockfiles only; other package managers are deferred until their immutable offline images are validated.");
+      return { errors };
     } else {
       errors.push("Node runner requires a committed package-manager lockfile.");
       return { errors };
     }
   } else if (paths.has("gradlew") || paths.has("gradlew.bat")) {
     platform = "android-gradle";
-    const executable = paths.has("gradlew") ? "./gradlew" : "gradlew.bat";
+    if (!paths.has("gradlew")) { errors.push("The Linux sandbox requires the Unix gradlew wrapper; gradlew.bat is not supported."); return { errors }; }
+    const executable = "./gradlew";
     commands = [
       { phase: "test", executable, args: ["test", "--offline"] },
       { phase: "build", executable, args: ["assembleDebug", "--offline"] },
@@ -119,7 +105,7 @@ export function createIsolatedRunnerPlan(input: {
   } else if (paths.has("pyproject.toml") || paths.has("requirements.txt")) {
     platform = "python";
     commands = [
-      { phase: "test", executable: "python", args: ["-m", "pytest"] },
+      { phase: "test", executable: "python", args: ["-m", "pytest", "-p", "no:cacheprovider"] },
       { phase: "build", executable: "python", args: ["-m", "compileall", "-q", "."] },
     ];
   } else {
