@@ -134,7 +134,9 @@ export function finalizeKsBtJob(job: KsBtJob, leaseToken: string, now: string, r
   errors.push(...validateIsolatedRunnerResult(result, { repository: job.repository, headSha: job.headSha }));
   if (errors.length) return { job: null, errors: [...new Set(errors)] };
   const cancelled = job.cancelRequestedAt !== undefined;
-  const finalState: KsBtJobState = cancelled || result.status === "cancelled" ? "cancelled" : "completed";
+  const finalState: KsBtJobState = cancelled || result.status === "cancelled"
+    ? "cancelled"
+    : result.status === "failed" ? "failed" : "completed";
   return {
     job: cloneJob(job, {
       state: finalState,
