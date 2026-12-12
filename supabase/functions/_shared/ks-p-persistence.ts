@@ -1,10 +1,12 @@
 /**
- * Server-only KS-P persistence adapter.
+ * KS-P persistence contract for trusted, authenticated server runtimes.
  *
- * Import this module only from trusted Edge Functions or backend workers.
- * Never construct the client with a service-role key in a browser or mobile app.
+ * Use a Supabase client carrying the verified user's access JWT (publishable/anon
+ * key plus Authorization bearer token). Do not use a browser/mobile client and
+ * never pass a service-role key here. ksi_api exposes narrow RPCs only; tables
+ * remain in the non-exposed ksi_private schema.
  */
-import type { PhantomEvidenceInput, PhantomEvidenceChain } from "../../../src/lib/specialists/ks-p-evidence.ts";
+import type { PhantomEvidenceInput } from "../../../src/lib/specialists/ks-p-evidence.ts";
 import type { PhantomAuthorization } from "../../../src/lib/specialists/ks-p.ts";
 
 export type PhantomCaseStatus = "open" | "investigating" | "contained" | "recovering" | "closed" | "archived";
@@ -28,8 +30,9 @@ export type PhantomPersistedAuthorization = Readonly<{
   revokedAt: string | null;
 }>;
 export type PhantomEvidenceAppend = Readonly<{
+  tenantId: string;
   caseId: string;
-  event: PhantomEvidenceInput;
+  event: Omit<PhantomEvidenceInput, "actorId">;
   idempotencyKey: string;
 }>;
 export type PhantomEvidenceAppendResult = Readonly<{
@@ -44,6 +47,7 @@ type PhantomRpcClient = Readonly<{
   }>;
 }>;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/;
 const IDEMPOTENCY = /^[A-Za-z0-9:_-]{16,128}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -52,8 +56,8 @@ function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Resposta de persistência inválida.");
   return value as Record<string, unknown>;
 }
-function safeId(value: unknown, label: string): string {
-  if (typeof value !== "string" || !SAFE_ID.test(value)) throw new Error(`${label} inválido.`);
+function uuid(value: unknown, label: string): string {
+  if (typeof value !== "string" || !UUID.test(value)) throw new Error(`${label} inválido.`);
   return value;
 }
 function unwrap<T>(data: unknown, error: { message?: string } | null, label: string): T {
@@ -61,51 +65,61 @@ function unwrap<T>(data: unknown, error: { message?: string } | null, label: str
   if (data === null || data === undefined) throw new Error(`${label}: nenhuma resposta do banco.`);
   return data as T;
 }
+function idempotency(value: unknown): string {
+  if (typeof value !== "string" || !IDEMPOTENCY.test(value)) throw new Error("Chave de idempotência inválida.");
+  return value;
+}
 
-/** Requires a service-role client created inside a trusted server runtime only. */
+/** Client must carry a verified user JWT; the database derives actor identity from auth.uid(). */
 export class PhantomPersistence {
   constructor(private readonly client: PhantomRpcClient) {}
 
-  async createCase(input: { actorId: string; title: string; idempotencyKey: string }): Promise<PhantomCase> {
-    const actorId = safeId(input.actorId, "Ator");
+  async createCase(input: { tenantId: string; title: string; idempotencyKey: string }): Promise<PhantomCase> {
+    const tenantId = uuid(input.tenantId, "Tenant");
     if (typeof input.title !== "string" || input.title.trim().length < 3 || input.title.length > 180) {
       throw new Error("Título do caso deve conter entre 3 e 180 caracteres.");
     }
-    if (!IDEMPOTENCY.test(input.idempotencyKey)) throw new Error("Chave de idempotência inválida.");
-    const { data, error } = await this.client.schema("ksi_private").rpc("ks_p_create_case", {
-      p_actor_id: actorId, p_title: input.title.trim(), p_idempotency_key: input.idempotencyKey,
+    const key = idempotency(input.idempotencyKey);
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_create_case", {
+      p_tenant_id: tenantId, p_title: input.title.trim(), p_idempotency_key: key,
     });
-    const value = record(unwrap<unknown>(data, error, "Não foi possível criar o caso"));
-    return value as unknown as PhantomCase;
+    return record(unwrap<unknown>(data, error, "Não foi possível criar o caso")) as unknown as PhantomCase;
   }
 
   async registerAuthorization(input: {
-    actorId: string; caseId: string; envelope: PhantomAuthorization;
+    tenantId: string; caseId: string; envelope: PhantomAuthorization;
     signerKeyFingerprint: string; signature: string; idempotencyKey: string;
   }): Promise<PhantomPersistedAuthorization> {
-    const actorId = safeId(input.actorId, "Ator");
-    const caseId = safeId(input.caseId, "Caso");
+    const tenantId = uuid(input.tenantId, "Tenant");
+    const caseId = uuid(input.caseId, "Caso");
     if (!SHA256.test(input.signerKeyFingerprint)) throw new Error("Fingerprint da chave do signatário inválido.");
     if (typeof input.signature !== "string" || input.signature.length < 32 || input.signature.length > 2048) {
       throw new Error("Assinatura da autorização inválida.");
     }
-    if (!IDEMPOTENCY.test(input.idempotencyKey)) throw new Error("Chave de idempotência inválida.");
-    const { data, error } = await this.client.schema("ksi_private").rpc("ks_p_register_authorization", {
-      p_actor_id: actorId, p_case_id: caseId, p_envelope: input.envelope,
+    const key = idempotency(input.idempotencyKey);
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_register_authorization", {
+      p_tenant_id: tenantId, p_case_id: caseId, p_envelope: input.envelope,
       p_signer_key_fingerprint: input.signerKeyFingerprint, p_signature: input.signature,
-      p_idempotency_key: input.idempotencyKey,
+      p_idempotency_key: key,
     });
     return record(unwrap<unknown>(data, error, "Não foi possível registrar a autorização")) as unknown as PhantomPersistedAuthorization;
   }
 
   async appendEvidence(input: PhantomEvidenceAppend): Promise<PhantomEvidenceAppendResult> {
-    safeId(input.caseId, "Caso");
-    safeId(input.event.eventId, "Evento");
-    safeId(input.event.actorId, "Ator");
+    const tenantId = uuid(input.tenantId, "Tenant");
+    const caseId = uuid(input.caseId, "Caso");
+    if (!SAFE_ID.test(input.event.eventId)) throw new Error("Evento inválido.");
+    if (!["collected", "hashed", "transferred", "analyzed", "exported", "sealed", "accessed"].includes(input.event.action)) {
+      throw new Error("Ação de evidência inválida.");
+    }
+    if (typeof input.event.evidenceRef !== "string" || input.event.evidenceRef.length < 10 || input.event.evidenceRef.length > 240) {
+      throw new Error("Referência de evidência inválida.");
+    }
     if (!SHA256.test(input.event.evidenceSha256)) throw new Error("Hash de evidência inválido.");
-    if (!IDEMPOTENCY.test(input.idempotencyKey)) throw new Error("Chave de idempotência inválida.");
-    const { data, error } = await this.client.schema("ksi_private").rpc("ks_p_append_evidence_event", {
-      p_case_id: input.caseId, p_event: input.event, p_idempotency_key: input.idempotencyKey,
+    if (!Number.isFinite(Date.parse(input.event.recordedAt))) throw new Error("Data do evento inválida.");
+    const key = idempotency(input.idempotencyKey);
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_append_evidence_event", {
+      p_tenant_id: tenantId, p_case_id: caseId, p_event: input.event, p_idempotency_key: key,
     });
     const value = record(unwrap<unknown>(data, error, "Não foi possível anexar evidência"));
     if (!Number.isSafeInteger(value.sequence) || typeof value.event_hash !== "string" || !SHA256.test(value.event_hash)) {
@@ -114,11 +128,11 @@ export class PhantomPersistence {
     return { sequence: value.sequence as number, eventHash: value.event_hash, duplicate: value.duplicate === true };
   }
 
-  async getCaseBundle(input: { actorId: string; caseId: string }): Promise<unknown> {
-    const actorId = safeId(input.actorId, "Ator");
-    const caseId = safeId(input.caseId, "Caso");
-    const { data, error } = await this.client.schema("ksi_private").rpc("ks_p_get_case_bundle", {
-      p_actor_id: actorId, p_case_id: caseId,
+  async getCaseBundle(input: { tenantId: string; caseId: string }): Promise<unknown> {
+    const tenantId = uuid(input.tenantId, "Tenant");
+    const caseId = uuid(input.caseId, "Caso");
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_get_case_bundle", {
+      p_tenant_id: tenantId, p_case_id: caseId,
     });
     return unwrap<unknown>(data, error, "Não foi possível carregar o caso");
   }
