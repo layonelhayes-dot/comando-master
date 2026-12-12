@@ -5,7 +5,7 @@ import {
   resolveCollaborationTeam,
   runFixedTeamCollaboration,
   validateCollaborationRequest,
-} from "../supabase/functions/command-center/multi-ai-collaboration";
+} from "../../supabase/functions/command-center/multi-ai-collaboration";
 
 describe("Multi-IA fixed collaboration teams", () => {
   it("preserves the exact mode rosters", () => {
