@@ -136,7 +136,7 @@ export async function runFixedTeamCollaboration(
   const attempts: ProviderAttempt[] = [];
   const contributions: Record<string, string> = {};
   independentSettled.forEach((settled, index) => {
-    const provider = team[index];
+    const provider = team[index]!;
     if (settled.status === "fulfilled" && typeof settled.value === "string" && settled.value.trim()) {
       const response = settled.value.slice(0, MAX_RESPONSE_CHARS);
       contributions[provider] = response;
@@ -152,8 +152,13 @@ export async function runFixedTeamCollaboration(
     "CONTRIBUIÇÃO " + provider.toUpperCase() + ":\n" + contributions[provider]
   ).join("\n\n");
 
-  const reviewSettled = await Promise.allSettled(successfulProviders.map(provider =>
-    invoke({
+  const reviewSettled = await Promise.allSettled(successfulProviders.map(provider => {
+    const peerContextForProvider = successfulProviders
+      .filter(peer => peer !== provider)
+      .map(peer => "CONTRIBUIÇÃO " + peer.toUpperCase() + ":\\n" + contributions[peer])
+      .join("\\n\\n")
+      .slice(0, MAX_PEER_CONTEXT_PER_PROVIDER);
+    return invoke({
       provider,
       system,
       taskId: request.taskId,
@@ -162,15 +167,15 @@ export async function runFixedTeamCollaboration(
         "Revise criticamente as contribuições da equipe para a tarefa abaixo.",
         "Identifique concordâncias, erros, lacunas, riscos e divergências. Corrija sua própria posição quando necessário.",
         "Não presuma que a maioria está correta. Não fabrique consenso.",
-        "\nTAREFA:\n" + request.prompt,
-        request.context ? "\nCONTEXTO:\n" + request.context : "",
-        "\nCONTRIBUIÇÕES DA EQUIPE:\n" + peerContext,
-        "\nEntregue sua revisão e sua conclusão atualizada.",
-      ].join("\n"),
-    })
-  ));
+        "\\nTAREFA:\\n" + request.prompt,
+        request.context ? "\\nCONTEXTO:\\n" + request.context : "",
+        "\\nCONTRIBUIÇÕES DOS OUTROS MEMBROS:\\n" + peerContextForProvider,
+        "\\nEntregue sua revisão e sua conclusão atualizada.",
+      ].join("\\n"),
+    });
+  }));
   reviewSettled.forEach((settled, index) => {
-    const provider = successfulProviders[index];
+    const provider = successfulProviders[index]!;
     if (settled.status === "fulfilled" && typeof settled.value === "string" && settled.value.trim()) {
       const response = settled.value.slice(0, MAX_RESPONSE_CHARS);
       reviews[provider] = response;
