@@ -364,7 +364,7 @@ export async function runPhantomStaticAssessment(input: {
   if (!input.authorization.allowedTechniques.includes("vulnerability-assessment")) {
     throw new Error("Vulnerability assessment is not explicitly authorized.");
   }
-  if (!SAFE_ID.test(input.scanId)) throw new Error("A valid static assessment id is required.");
+  if (!SAFE_ID.test(input.scanId) || input.scanId.length > 110) throw new Error("A valid static assessment id of at most 110 characters is required.");
   const scan = scanSecuritySources(input.files);
   const severityMap: Record<"critical" | "high" | "medium" | "low" | "info", PhantomFindingSeverity> = {
     critical: "critical", high: "high", medium: "medium", low: "low", info: "informational",
@@ -377,8 +377,9 @@ export async function runPhantomStaticAssessment(input: {
     const marker = `:${ruleId}:`;
     const markerIndex = finding.id.lastIndexOf(marker);
     const lineNumber = Number(finding.id.slice(finding.id.lastIndexOf(":") + 1));
-    const sourcePath = markerIndex >= 0 ? finding.id.slice(0, markerIndex) : "unknown-source";
-    if (!Number.isSafeInteger(lineNumber) || lineNumber < 1 || sourcePath === "unknown-source") {
+    const sourceCandidates = input.files.filter(file => finding.id.startsWith(`${file.path.slice(0, 80)}${marker}`));
+    const sourcePath = sourceCandidates.length === 1 ? sourceCandidates[0]!.path : "unknown-source";
+    if (markerIndex < 0 || !Number.isSafeInteger(lineNumber) || lineNumber < 1 || sourcePath === "unknown-source") {
       throw new Error("Sentinel returned a finding with invalid source provenance.");
     }
     const redactedSnippet = finding.evidence ?? finding.message;
