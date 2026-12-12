@@ -333,8 +333,11 @@ begin
   v_observed_at := (p_event->>'recordedAt')::timestamptz;
   if v_event_id is null or v_event_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
     or v_action is null or v_action not in ('collected','hashed','transferred','analyzed','exported','sealed','accessed')
-    or v_evidence_ref is null or char_length(v_evidence_ref) not between 10 and 240
+    or v_evidence_ref is null
+    or v_evidence_ref !~ '^(evidence|vault)://(?!\\.\\.?(/|$))(?!.*(/)\\.\\.?(/|$))[A-Za-z0-9._:/-]{3,240}$'
     or v_evidence_sha is null or v_evidence_sha !~ '^[a-f0-9]{64}$'
+    or p_event->>'recordedAt' is null
+    or p_event->>'recordedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or v_observed_at is null then
     raise exception 'invalid_evidence_event' using errcode = '22023';
   end if;
@@ -347,8 +350,10 @@ begin
   where tenant_id=p_tenant_id and idempotency_key=p_idempotency_key;
   if found then
     if v_existing.case_id <> p_case_id or v_existing.event_id <> v_event_id
+      or v_existing.actor_id <> v_actor
       or v_existing.action <> v_action or v_existing.evidence_ref <> v_evidence_ref
-      or v_existing.evidence_sha256 <> v_evidence_sha then
+      or v_existing.evidence_sha256 <> v_evidence_sha
+      or v_existing.observed_at <> v_observed_at then
       raise exception 'idempotency_key_reused_with_different_payload' using errcode = '23505';
     end if;
     return jsonb_build_object('sequence',v_existing.sequence,'event_hash',v_existing.event_hash,'duplicate',true);
