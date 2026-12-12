@@ -84,16 +84,34 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
     { provider: "browserless", label: /(?:BROWSERLESS[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*BROWSERLESS)\s*[:=]\s*([A-Za-z0-9_-]{20,512})/i, token: /\bBROWSERLESS_TOKEN_[A-Za-z0-9_-]{20,}\b/ },
   ];
 
+  // Explicit provider labels take precedence over generic token shapes.
+  // This prevents sk-ant-* (Claude) and sk-* (DeepSeek) keys from being
+  // misclassified as OpenAI merely because their prefixes overlap.
+  const labeledCandidate = providers
+    .map(candidate => ({ candidate, labeled: capture(message, [candidate.label]) }))
+    .find(item => item.labeled !== null);
+
+  if (labeledCandidate?.labeled) {
+    const value = labeledCandidate.labeled.value;
+    return {
+      provider: labeledCandidate.candidate.provider,
+      credentials: { apiKey: value },
+      sanitizedMessage: message.replaceAll(value, "[CHAVE DE API OCULTADA]"),
+      missingFields: [],
+    };
+  }
+
+  // Unlabeled key pastes are accepted only where a provider-specific token
+  // format is unambiguous. DeepSeek remains label-required because its sk-*
+  // prefix overlaps with OpenAI's key family.
   for (const candidate of providers) {
-    const labeled = capture(message, [candidate.label]);
     const detected = message.match(candidate.token);
-    const value = labeled?.value ?? detected?.[0] ?? "";
+    const value = detected?.[0] ?? "";
     if (!value) continue;
-    const sanitizedMessage = message.replaceAll(value, "[CHAVE DE API OCULTADA]");
     return {
       provider: candidate.provider,
       credentials: { apiKey: value },
-      sanitizedMessage,
+      sanitizedMessage: message.replaceAll(value, "[CHAVE DE API OCULTADA]"),
       missingFields: [],
     };
   }
