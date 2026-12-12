@@ -7,7 +7,7 @@ create table if not exists public.ksi_multi_ai_collaboration_events (
   target_type text not null check (target_type in ('mode','component')),
   target_id text not null check (target_id in (
     'conversar','planejar','analisar','criar','ks-3d',
-    'stinger','ks-c','ks-bt','ks-t','ks-s','ks-v','ks-i','ks-n','ks-ts','ks-m','ks-p','ks-f','ks-db'
+    'stinger','ks-c','ks-bt','ks-t','ks-s','ks-v','ks-i','ks-n','ks-ts','ks-p','ks-f','ks-db'
   )),
   provider text not null check (provider in ('chatgpt','gemini','claude','nemotron','deepseek')),
   phase text not null check (phase in ('independent','peer-review')),
