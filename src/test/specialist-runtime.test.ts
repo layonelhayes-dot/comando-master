@@ -22,6 +22,7 @@ const baseRequest = {
 
 describe("central specialist runtime", () => {
   it("exposes only the deterministic operations registered for each specialist", () => {
+    expect(listSpecialistRuntimeOperations("ks-c").map(item => item.operation)).toEqual(expect.arrayContaining(["validate-build-request", "validate-app-manifest", "create-source-project-plan"]));
     expect(listSpecialistRuntimeOperations("ks-3d").map(item => item.operation)).toContain("create-box");
     expect(listSpecialistRuntimeOperations("ks-t").map(item => item.operation)).toEqual(expect.arrayContaining(["evaluate", "rank", "report"]));
     expect(listSpecialistRuntimeOperations("ks-n").map(item => item.operation)).toContain("validate-pinned-target");
