@@ -94,6 +94,10 @@ function boundedInteger(value: unknown, min: number, max: number): boolean {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
+function hasOnlyKeys(value: unknown, allowed: readonly string[]): boolean {
+  return isRecord(value) && Object.keys(value).every(key => allowed.includes(key));
+}
+
 /**
  * Validates a declarative lab request. It never enqueues or starts a worker.
  * Only generated-lab assets and verified, active authorizations are accepted.
@@ -115,7 +119,9 @@ export function preparePhantomLabJob(input: {
   const errors: string[] = [];
   const blockers = ["trusted-isolated-runner-not-integrated"];
 
-  if (!isRecord(request)) errors.push("Lab request must be an object.");
+  if (!hasOnlyKeys(request, ["jobId","tenantId","caseId","authorizationRowId","assetId","profile","imageDigest","resources","network"])) {
+    errors.push("Lab request contains unknown or invalid fields.");
+  }
   if (!request || !UUID.test(request.jobId) || !UUID.test(request.tenantId)
     || !UUID.test(request.caseId) || !UUID.test(request.authorizationRowId)) {
     errors.push("Job, tenant, case and authorization row IDs must be UUIDs.");
@@ -124,6 +130,9 @@ export function preparePhantomLabJob(input: {
   if (!request || !Object.hasOwn(PROFILE_TECHNIQUES, request.profile)) errors.push("Unsupported lab profile.");
   if (!request || !IMAGE_DIGEST.test(request.imageDigest)) errors.push("Lab image must be pinned by an immutable SHA-256 digest.");
 
+  if (!hasOnlyKeys(authorization, ["id","ownerId","purpose","targetKind","targetAssetIds","excludedAssetIds","allowedTechniques","authorizationEvidenceRef","ownerApprovalId","issuedAt","expiresAt","maxDurationSeconds","rowId","tenantId","caseId","verificationStatus","revokedAt"])) {
+    errors.push("Persisted authorization contains unknown or invalid fields.");
+  }
   if (!authorization || authorization.verificationStatus !== "verified" || authorization.revokedAt !== null) {
     errors.push("A verified, non-revoked authorization is required.");
   } else {
@@ -147,7 +156,7 @@ export function preparePhantomLabJob(input: {
     }
   }
 
-  if (!request || !isRecord(request.resources)
+  if (!request || !hasOnlyKeys(request.resources, ["cpuMillicores","memoryMiB","diskMiB","timeoutSeconds","maxAttempts"])
     || !boundedInteger(request.resources.cpuMillicores, 100, 4000)
     || !boundedInteger(request.resources.memoryMiB, 128, 8192)
     || !boundedInteger(request.resources.diskMiB, 128, 16384)
@@ -156,7 +165,7 @@ export function preparePhantomLabJob(input: {
     errors.push("Resource limits are missing or exceed the bounded lab profile.");
   }
 
-  if (!request || !isRecord(request.network)
+  if (!request || !hasOnlyKeys(request.network, ["egress","internetAccess","publicDns","hostNetwork","allowedDestinations"])
     || request.network.egress !== "deny-all"
     || request.network.internetAccess !== false
     || request.network.publicDns !== false
