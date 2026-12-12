@@ -252,3 +252,24 @@ Nenhuma migration remota, deploy, criação de serviço, alteração Auth, merge
 - Não declarar os novos testes KS-S/KS-V aprovados até o workflow do HEAD mais recente concluir.
 
 Nenhum merge, deploy, migration remota, alteração Auth ou ativação de infraestrutura foi realizado.
+
+
+## Revalidação aprovada — KS-S, KS-V e dispatcher — 2026-12-12
+
+**HEAD:** `acb04e266219e401e702d511a1cf7c1a3db550ac`
+
+- KSI pull request validation — run [48906893464](https://github.com/layonelhayes-dot/comando-master/actions/runs/48906893464): **success**.
+  - 56 arquivos de teste Vitest aprovados; **393 testes aprovados, zero falhas**.
+  - Type-check dos módulos especialistas aprovado.
+  - Lint STINGER aprovado.
+  - 3 testes de contrato do worker Node aprovados.
+  - 17 testes nativos KS-C aprovados.
+  - Build web de produção aprovado.
+  - Type-check da Edge Function STINGER e testes Deno de helpers/auth aprovados.
+- KSI Security Scan — run [48906887872](https://github.com/layonelhayes-dot/comando-master/actions/runs/48906887872): **success**, com checkout do histórico completo e Gitleaks aprovado.
+- Testes KS-V: 13 aprovados, incluindo criptografia/descriptografia AES-256-GCM, round-trip, integridade, passphrase incorreta, ciphertext alterado e parâmetros inválidos.
+- Testes KS-S: 10 aprovados, incluindo novas famílias de tokens e redação de bloco PEM completo.
+- O job de APK Android ainda estava em execução na última consulta; não declarar APK/AAB gerado até concluir.
+- Nenhum merge, deploy, migration remota, alteração Auth ou operação destrutiva foi executada.
+
+Ajustes descobertos pela própria CI foram corrigidos antes desta aprovação: dispatcher KS-V que caía indevidamente no ramo de operação desconhecida, mensagem do limite de entrada e regex multiline para redação integral de chaves PEM.
