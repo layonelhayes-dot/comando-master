@@ -467,11 +467,13 @@ begin
   where id=v_second_run_id;
   execute 'set local role service_role';
   v_recovery := ksi_api.ks_p_recover_expired_lab_leases(10);
+  execute 'reset role';
   if (v_recovery->>'quarantinedCount')::integer<>1
     or (select status from ksi_private.ks_p_lab_runs where id=v_second_run_id)<>'quarantined'
     or (select lease_owner from ksi_private.ks_p_lab_runs where id=v_second_run_id) is not null then
     raise exception 'expired lease was not quarantined safely';
   end if;
+  execute 'set local role service_role';
   v_claim := ksi_api.ks_p_claim_lab_run('phantom-worker-03',30);
   if v_claim->>'claimed'<>'false' then
     raise exception 'quarantined job was automatically requeued';
