@@ -744,8 +744,11 @@ export function KsiApp() {
     try {
       const result = diabloActive
         ? await converseWithChatGPT({ data: { message: request, context: conversationContext + "\n\nMODO DIABLO: atue como agente especializado de análise crítica, procure falhas, contradições, riscos e pontos cegos. Seja rigoroso e objetivo.", project } })
-        : await converseWithStinger({ data: { message: request, context: conversationContext, project } });
-      setMessages((m) => [...m, { role: "assistant", agent: diabloActive ? "DIABLO — ANÁLISE CRÍTICA" : "STINGER", text: result.reply }]);
+        : await collaborateWithFixedTeam({ mode: "conversar", prompt: request, context: conversationContext }).then((collaboration) => ({
+            reply: (collaboration.reviews.gemini || collaboration.contributions.gemini || "Gemini não retornou conteúdo.")
+              + (collaboration.complete ? "" : "\n\nATENÇÃO: a participação de Gemini ficou incompleta. Confira o registro da colaboração."),
+          }));
+      setMessages((m) => [...m, { role: "assistant", agent: diabloActive ? "DIABLO — ANÁLISE CRÍTICA" : "GEMINI — CONVERSAR", text: result.reply }]);
       setDiabloActive(false);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha inesperada na conversa.";
