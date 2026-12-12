@@ -201,6 +201,27 @@ describe("KS-P Phantom foundation", () => {
     })).toThrow(/unique, safe, and bounded/i);
   });
 
+  it("routes finding and detection analysis through operation-level security grants", async () => {
+    const findingDenied = await invokeSpecialistThroughRuntime({
+      requestId: "phantom-finding-denied", component: "ks-p", operation: "normalize-finding",
+      input: {
+        authorization, now: NOW, id: "finding-004", assetId: "lab-app-001",
+        title: "Test finding", description: "Test description.",
+        severity: "low", confidence: 75, evidenceRefs: ["evidence://findings/finding-004"],
+      },
+      grantedPermissions: ["security:inspect"],
+    });
+    expect(findingDenied.ok).toBe(false);
+
+    const metricsAllowed = await invokeSpecialistThroughRuntime({
+      requestId: "phantom-metrics-allowed", component: "ks-p", operation: "compare-detections",
+      input: { expectedSignalIds: ["signal-001"], detectedSignalIds: ["signal-001"] },
+      grantedPermissions: ["security:inspect"],
+    });
+    expect(metricsAllowed.ok).toBe(true);
+    if (metricsAllowed.ok) expect(metricsAllowed.data).toMatchObject({ truePositive: 1, falsePositive: 0, falseNegative: 0, f1: 1 });
+  });
+
   it("routes planning through the central runtime and enforces dedicated grants", async () => {
     const denied = await invokeSpecialistThroughRuntime({
       requestId: "phantom-plan-denied",
