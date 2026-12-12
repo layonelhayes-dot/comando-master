@@ -165,8 +165,8 @@ export async function runFixedTeamCollaboration(
   > => {
     const startedAt = performance.now();
     try {
-      const providerSystem = system + "\\n\\nPERSPECTIVA ESPECIALIZADA:\\n" + PROVIDER_LENSES[provider]
-        + "\\nEsta perspectiva orienta o foco, mas não limita sua análise nem presume superioridade sobre os demais membros.";
+      const providerSystem = system + "\n\nPERSPECTIVA ESPECIALIZADA:\n" + PROVIDER_LENSES[provider]
+        + "\nEsta perspectiva orienta o foco, mas não limita sua análise nem presume superioridade sobre os demais membros.";
       const raw = await invoke({ provider, system: providerSystem, prompt, taskId: request.taskId, phase });
       const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
       const response = typeof raw === "string" ? raw : raw?.text;
