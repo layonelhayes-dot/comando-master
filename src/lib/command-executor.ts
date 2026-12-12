@@ -229,6 +229,24 @@ export async function collaborateWithFixedTeam(input: {
   });
 }
 
+export type MultiAiHistoryEvent = {
+  taskId: string;
+  component: string;
+  provider: string;
+  phase: "independent" | "peer-review";
+  status: "succeeded" | "failed";
+  durationMs: number;
+  errorCode: string | null;
+  occurredAt: string;
+};
+
+export async function listMultiAiHistory(component: MultiAiComponent, limit = 30): Promise<{
+  events: MultiAiHistoryEvent[];
+  persistenceStatus: "saved" | "unavailable";
+}> {
+  return invokeCommandCenter({ action: "multi-ai-history", component, limit });
+}
+
 /** Reads a bounded, immutable repository snapshot for a fixed-team analysis. */
 export async function getRepositoryContext(input: {
   project: string;
