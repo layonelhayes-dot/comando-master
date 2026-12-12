@@ -454,7 +454,14 @@ begin
       'evidenceRef',e.evidence_ref,'evidenceSha256',e.evidence_sha256,'observedAt',e.observed_at,
       'recordedAt',e.recorded_at,'previousEventHash',e.previous_event_hash,'eventHash',e.event_hash)
       order by e.sequence)
-      from ksi_private.ks_p_evidence_events e where e.case_id=p_case_id and e.tenant_id=p_tenant_id),'[]'::jsonb)
+      from ksi_private.ks_p_evidence_events e where e.case_id=p_case_id and e.tenant_id=p_tenant_id),'[]'::jsonb),
+    'responseApprovals',coalesce((select jsonb_agg(jsonb_build_object(
+      'id',r.id,'actionDigest',r.action_digest,'decision',r.decision,
+      'scopeSnapshot',r.scope_snapshot,'requestedBy',r.requested_by,'decidedBy',r.decided_by,
+      'expiresAt',r.expires_at,'createdAt',r.created_at,'decidedAt',r.decided_at)
+      order by r.created_at)
+      from ksi_private.ks_p_response_approvals r
+      where r.case_id=p_case_id and r.tenant_id=p_tenant_id),'[]'::jsonb)
   );
 end;
 $function$;
