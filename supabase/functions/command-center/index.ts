@@ -1854,6 +1854,7 @@ Deno.serve(async (req) => {
       return json({ imageDataUrl: "data:image/png;base64," + image, model: "gpt-image-2.5-flare" });
     }
     if (action === "multi-ai-collaborate") {
+      if (body.confirmedCritical !== true) return json({ error: "A colaboração Multi-IA exige confirmação explícita de consumo de APIs externas." }, 403);
       const mode = typeof body.mode === "string" ? body.mode as CollaborationMode : undefined;
       const component = typeof body.component === "string" ? body.component as CollaborationComponent : undefined;
       if (typeof body.prompt !== "string" || body.prompt.trim().length < 1 || body.prompt.length > 30000) {
