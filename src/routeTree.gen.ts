@@ -10,6 +10,13 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as KS3DRouteImport } from './routes/ks-3d'
+
+const KS3DRoute = KS3DRouteImport.update({
+  id: '/ks-3d',
+  path: '/ks-3d',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -19,24 +26,28 @@ const IndexRoute = IndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ks-3d': typeof KS3DRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/ks-3d': typeof KS3DRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/ks-3d': typeof KS3DRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/ks-3d'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/ks-3d'
+  id: '__root__' | '/' | '/ks-3d'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  KS3DRoute: typeof KS3DRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +59,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ks-3d': {
+      id: '/ks-3d'
+      path: '/ks-3d'
+      fullPath: '/ks-3d'
+      preLoaderRoute: typeof KS3DRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  KS3DRoute: KS3DRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
