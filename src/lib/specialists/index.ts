@@ -10,6 +10,7 @@ import * as KSI from "./ks-i";
 import * as KSN from "./ks-n";
 import * as KSTs from "./ks-ts";
 import * as KSP from "./ks-p";
+import * as KPSim from "./ks-p-simulation";
 export { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 export { validateSpecialistDescriptor } from "./contracts";
 export type { SpecialistDescriptor, SpecialistId, SpecialistPermission, SpecialistResult } from "./contracts";
@@ -26,6 +27,7 @@ export * from "./ks-ts";
 export * from "./ks-p";
 export * from "./ks-p-authorization";
 export * from "./ks-p-evidence";
+export * from "./ks-p-simulation";
 export * from "./ks-db";
 export * from "./ks-f";
 export function listStingerSpecialists(){return SPECIALIST_CATALOG;}
@@ -121,6 +123,8 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="compare-detections")result=KSP.comparePhantomDetections(data as Parameters<typeof KSP.comparePhantomDetections>[0]);
         else if(operation==="assess-risk")result=KSP.assessPhantomRisk(data as Parameters<typeof KSP.assessPhantomRisk>[0]);
         else if(operation==="run-static-assessment")result=await KSP.runPhantomStaticAssessment(data as Parameters<typeof KSP.runPhantomStaticAssessment>[0]);
+        else if(operation==="run-synthetic-scenario")result=KPSim.runPhantomSyntheticScenario(data as Parameters<typeof KPSim.runPhantomSyntheticScenario>[0]);
+        else if(operation==="list-synthetic-scenarios")result=KPSim.listPhantomSyntheticScenarios();
         else throw new Error("Unsupported KS-P operation."); break;
     }
     return {ok:true,data:result};
