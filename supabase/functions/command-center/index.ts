@@ -129,7 +129,7 @@ function addConfiguredProviderCost(provider: AiProviderId, usage: ProviderTokenU
   const inputRate = Deno.env.get(prefix[provider] + "_INPUT_USD_PER_MILLION");
   const outputRate = Deno.env.get(prefix[provider] + "_OUTPUT_USD_PER_MILLION");
   const validRate = (value: string | undefined) => value !== undefined
-    && /^(?:0|[1-9]\\d*)(?:\\.\\d{1,8})?$/.test(value)
+    && /^(?:0|[1-9]\d*)(?:\.\d{1,8})?$/.test(value)
     && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 100_000;
   if (!validRate(inputRate) || !validRate(outputRate)) {
     return { ...usage, estimatedCostUsdMicros: null, costStatus: "unconfigured" };
