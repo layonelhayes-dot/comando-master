@@ -101,6 +101,7 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "run-static-assessment": ["security:inspect", "security:authorize"],
     "run-synthetic-scenario": ["security:inspect", "security:authorize"],
     "list-synthetic-scenarios": ["security:inspect"],
+    "create-response-plan": ["security:inspect"],
   },
 };
 
