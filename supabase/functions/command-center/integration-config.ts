@@ -38,6 +38,8 @@ export function buildDeploymentSecretEntries(
   // These credentials belong to KSI's control plane, never to an app runtime.
   // Nemotron is a KSI control-plane model, not an application runtime dependency.
   delete runtimeCredentials["nvidia-nemotron"];
+  delete runtimeCredentials.claude;
+  delete runtimeCredentials.deepseek;
   delete runtimeCredentials.github;
   delete runtimeCredentials.vercel;
   delete runtimeCredentials.render;
