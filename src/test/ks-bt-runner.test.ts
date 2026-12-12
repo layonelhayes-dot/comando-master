@@ -15,9 +15,9 @@ describe("KS-BT isolated runner planning", () => {
       repository: "owner/project",
       headSha: sha,
       platform: "node",
-      sandbox: { required: true, checkout: "disposable", credentials: "none", network: "restricted" },
+      sandbox: { required: true, checkout: "disposable", credentials: "none", network: "none" },
       commands: [
-        { phase: "install", executable: "npm", args: ["ci", "--ignore-scripts", "--no-audit", "--no-fund"] },
+        { phase: "install", executable: "npm", args: ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"] },
         { phase: "test", executable: "npm", args: ["test"] },
         { phase: "build", executable: "npm", args: ["run", "build", "--if-present"] },
       ],
@@ -38,7 +38,7 @@ describe("KS-BT isolated runner planning", () => {
 
   it("supports Android, Go, Rust and Python allowlisted command profiles", () => {
     expect(createIsolatedRunnerPlan({ repository: "owner/android", headSha: sha, paths: ["gradlew"] }).plan?.platform).toBe("android-gradle");
-    expect(createIsolatedRunnerPlan({ repository: "owner/go", headSha: sha, paths: ["go.mod"] }).plan?.commands[0]?.args).toEqual(["test", "./..."]);
+    expect(createIsolatedRunnerPlan({ repository: "owner/go", headSha: sha, paths: ["go.mod"] }).plan?.commands[0]?.args).toEqual(["test", "-mod=readonly", "./..."]);
     expect(createIsolatedRunnerPlan({ repository: "owner/rust", headSha: sha, paths: ["Cargo.toml", "Cargo.lock"] }).plan?.platform).toBe("rust");
     expect(createIsolatedRunnerPlan({ repository: "owner/python", headSha: sha, paths: ["pyproject.toml"] }).plan?.platform).toBe("python");
     expect(createIsolatedRunnerPlan({ repository: "owner/rust", headSha: sha, paths: ["Cargo.toml"] }).errors.join(" ")).toContain("Cargo.lock");
