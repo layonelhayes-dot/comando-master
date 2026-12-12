@@ -1,6 +1,6 @@
 import { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 import type { SpecialistId } from "./contracts";
-import * as KSC from "../ks-c";
+import { validateKsiBuildRequest } from "../ks-c/builds";
 import { validateKsiAppManifest } from "../ks-c/app-manifest";
 import { createKsiSourceProjectPlan } from "../ks-c/intake";
 import * as KSBt from "./ks-bt";
@@ -59,7 +59,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
     const data=inputRecord(input); let result:unknown;
     switch(id){
       case "ks-c":
-        if(operation==="validate-build-request")result=KSC.validateKsiBuildRequest(data.request as KSC.KsiBuildRequest);
+        if(operation==="validate-build-request")result=validateKsiBuildRequest(data.request as Parameters<typeof validateKsiBuildRequest>[0]);
         else if(operation==="validate-app-manifest")result={valid:validateKsiAppManifest(data.manifest)};
         else if(operation==="create-source-project-plan")result=createKsiSourceProjectPlan(data.request as Parameters<typeof createKsiSourceProjectPlan>[0],requiredArray<string>(data.sourcePaths,"sourcePaths"));
         else throw new Error("Unsupported KS-C operation."); break;
