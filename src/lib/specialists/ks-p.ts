@@ -226,6 +226,103 @@ export function comparePhantomDetections(input: {
   });
 }
 
+export type PhantomRiskBand = "critical" | "high" | "medium" | "low";
+export type PhantomRiskContext = Readonly<{
+  exploitability: number;
+  exposure: "internet" | "internal" | "isolated-lab";
+  assetCriticality: "critical" | "high" | "medium" | "low";
+  dataSensitivity: "restricted" | "confidential" | "internal" | "public";
+  activeExploitation: boolean;
+  compensatingControls: "none" | "partial" | "strong";
+}>;
+
+export type PhantomRiskAssessment = Readonly<{
+  findingId: string;
+  model: "KS-P-EXPLAINABLE-RISK-v1";
+  isCvss: false;
+  score: number;
+  band: PhantomRiskBand;
+  confidence: number;
+  requiresHumanReview: boolean;
+  factors: readonly Readonly<{ key: string; input: string | number; weight: number; contribution: number }>[];
+  modifiers: readonly Readonly<{ key: string; points: number; reason: string }>[];
+  recommendedAction: string;
+}>;
+
+/**
+ * Transparent triage heuristic for prioritization, not a CVSS calculator or
+ * proof of exploitability. It never executes tests or applies remediation.
+ */
+export function assessPhantomRisk(input: {
+  finding: Pick<PhantomFinding, "id" | "severity" | "confidence" | "evidenceRefs">;
+  context: PhantomRiskContext;
+}): PhantomRiskAssessment {
+  const finding = input?.finding;
+  const context = input?.context;
+  const severityValues: Record<PhantomFindingSeverity, number> = {
+    critical: 100, high: 85, medium: 65, low: 40, informational: 15,
+  };
+  const exposureValues = { internet: 100, internal: 55, "isolated-lab": 15 } as const;
+  const criticalityValues = { critical: 100, high: 80, medium: 55, low: 25 } as const;
+  const sensitivityValues = { restricted: 100, confidential: 80, internal: 50, public: 20 } as const;
+  if (!finding || !SAFE_ID.test(finding.id) || !Object.prototype.hasOwnProperty.call(severityValues, finding.severity)
+    || !Number.isInteger(finding.confidence) || finding.confidence < 0 || finding.confidence > 100
+    || !Array.isArray(finding.evidenceRefs) || finding.evidenceRefs.length < 1 || finding.evidenceRefs.length > 20
+    || !finding.evidenceRefs.every((ref) => typeof ref === "string" && EVIDENCE_REF.test(ref))
+    || new Set(finding.evidenceRefs).size !== finding.evidenceRefs.length) {
+    throw new Error("Risk assessment requires a valid finding with bounded evidence references.");
+  }
+  if (!context || !Number.isInteger(context.exploitability) || context.exploitability < 0 || context.exploitability > 100
+    || !Object.prototype.hasOwnProperty.call(exposureValues, context.exposure)
+    || !Object.prototype.hasOwnProperty.call(criticalityValues, context.assetCriticality)
+    || !Object.prototype.hasOwnProperty.call(sensitivityValues, context.dataSensitivity)
+    || typeof context.activeExploitation !== "boolean"
+    || !["none", "partial", "strong"].includes(context.compensatingControls)) {
+    throw new Error("Risk context contains unsupported values or is outside its bounds.");
+  }
+  const factors = [
+    { key: "severity", input: finding.severity, value: severityValues[finding.severity], weight: 0.35 },
+    { key: "exploitability", input: context.exploitability, value: context.exploitability, weight: 0.20 },
+    { key: "exposure", input: context.exposure, value: exposureValues[context.exposure], weight: 0.15 },
+    { key: "assetCriticality", input: context.assetCriticality, value: criticalityValues[context.assetCriticality], weight: 0.15 },
+    { key: "dataSensitivity", input: context.dataSensitivity, value: sensitivityValues[context.dataSensitivity], weight: 0.15 },
+  ].map((factor) => ({
+    key: factor.key,
+    input: factor.input,
+    weight: factor.weight,
+    contribution: Number((factor.value * factor.weight).toFixed(2)),
+  }));
+  const baseScore = factors.reduce((total, factor) => total + factor.contribution, 0);
+  const activeBonus = context.activeExploitation ? 12 : 0;
+  const controlReduction = context.compensatingControls === "strong" ? 12
+    : context.compensatingControls === "partial" ? 6 : 0;
+  const score = Math.max(0, Math.min(100, Math.round(baseScore + activeBonus - controlReduction)));
+  const band: PhantomRiskBand = score >= 85 ? "critical" : score >= 70 ? "high" : score >= 45 ? "medium" : "low";
+  const modifiers = [
+    ...(activeBonus ? [{ key: "active-exploitation", points: activeBonus, reason: "Exploração ativa declarada aumenta a urgência." }] : []),
+    ...(controlReduction ? [{ key: "compensating-controls", points: -controlReduction, reason: "Controles compensatórios reduzem parcialmente a exposição estimada." }] : []),
+  ];
+  const recommendedAction = band === "critical"
+    ? "Escalonar para revisão humana imediata e preparar mitigação autorizada."
+    : band === "high"
+      ? "Priorizar validação técnica e plano de mitigação com aprovação."
+      : band === "medium"
+        ? "Programar correção e validar a eficácia dos controles compensatórios."
+        : "Registrar e acompanhar no ciclo normal de revisão.";
+  return Object.freeze({
+    findingId: finding.id,
+    model: "KS-P-EXPLAINABLE-RISK-v1",
+    isCvss: false,
+    score,
+    band,
+    confidence: finding.confidence,
+    requiresHumanReview: band === "critical" || band === "high",
+    factors: Object.freeze(factors.map((factor) => Object.freeze(factor))),
+    modifiers: Object.freeze(modifiers.map((modifier) => Object.freeze(modifier))),
+    recommendedAction,
+  });
+}
+
 export type CyberRangePlan = Readonly<{
   id: string;
   ownerId: string;
