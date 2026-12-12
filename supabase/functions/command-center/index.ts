@@ -1853,6 +1853,37 @@ Deno.serve(async (req) => {
       if (typeof image !== "string" || image.length < 100 || image.length > 15_000_000) throw new Error("O provedor não retornou uma imagem editada válida.");
       return json({ imageDataUrl: "data:image/png;base64," + image, model: "gpt-image-2.5-flare" });
     }
+    if (action === "multi-ai-collaborate") {
+      const mode = typeof body.mode === "string" ? body.mode as CollaborationMode : undefined;
+      const component = typeof body.component === "string" ? body.component as CollaborationComponent : undefined;
+      if (typeof body.prompt !== "string" || body.prompt.trim().length < 1 || body.prompt.length > 30000) {
+        return json({ error: "Prompt inválido para colaboração Multi-IA." }, 400);
+      }
+      if (body.context != null && (typeof body.context !== "string" || body.context.length > 30000)) {
+        return json({ error: "Contexto inválido para colaboração Multi-IA." }, 400);
+      }
+      const taskId = typeof body.taskId === "string" ? body.taskId : "";
+      const keys: Record<AiProviderId, string> = {
+        chatgpt: await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "",
+        gemini: await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "",
+        claude: await readKsiProviderApiKey(user.id, "claude") || Deno.env.get("ANTHROPIC_API_KEY") || "",
+        deepseek: await readKsiProviderApiKey(user.id, "deepseek") || Deno.env.get("DEEPSEEK_API_KEY") || "",
+        nemotron: await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "",
+      };
+      const result = await runFixedTeamCollaboration({
+        taskId, prompt: body.prompt.trim(), context: typeof body.context === "string" ? body.context : "",
+        ...(mode ? { mode } : {}), ...(component ? { component } : {}),
+      }, async ({ provider, system, prompt }) => {
+        const key = keys[provider];
+        if (!key) throw new Error("provider_unavailable: credencial " + provider + " não configurada");
+        if (provider === "chatgpt") return askOpenAI(key, system, prompt, 3500);
+        if (provider === "gemini") return askGeminiModel(key, system, prompt, 3500);
+        if (provider === "claude") return askClaudeModel(key, system, prompt, 3500);
+        if (provider === "deepseek") return askDeepSeekModel(key, system, prompt, 3500);
+        return runNemotron(key, system, prompt, 3500);
+      });
+      return json(result);
+    }
     if (action === "chat-openai") {
       if (typeof body.message !== "string" || body.message.trim().length < 1 || body.message.length > 8000) {
         return json({error: "Mensagem inválida."}, 400);
