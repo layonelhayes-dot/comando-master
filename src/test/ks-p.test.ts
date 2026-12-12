@@ -76,6 +76,7 @@ describe("KS-P Phantom foundation", () => {
 
   it("creates a bounded deny-egress plan without provisioning or enabling execution", () => {
     const plan = createCyberRangePlan({
+      authorization, now: NOW,
       id: "plan-001", ownerId: "owner-001", objective: "Validate defensive detections.",
       labAssetIds: ["lab-app-001"], scenarioIds: ["scenario-001"],
       maxDurationSeconds: 900,
@@ -85,11 +86,40 @@ describe("KS-P Phantom foundation", () => {
     expect(plan.provisioningStatus).toBe("not-provisioned");
     expect(plan.executionEnabled).toBe(false);
     expect(() => createCyberRangePlan({
+      authorization, now: NOW,
       id: "plan-002", ownerId: "owner-001", objective: "bad",
       labAssetIds: ["lab-app-001"], scenarioIds: ["scenario-001"],
       maxDurationSeconds: 900,
       resourceLimits: { cpuCores: 100, memoryMiB: 1024, storageMiB: 2048 },
     })).toThrow(/resource limits/i);
+  });
+
+  it("denies unknown impact levels instead of treating them as low risk", () => {
+    const result = evaluatePhantomOperation({
+      authorization, assetId: "lab-app-001", impact: "unknown" as never,
+      technique: "configuration-review", now: NOW,
+    });
+    expect(result.decision).toBe("denied");
+    expect(result.executionPermitted).toBe(false);
+  });
+
+  it("binds Cyber Range plans to the active authorization owner, assets and duration", () => {
+    const base = {
+      authorization, now: NOW,
+      id: "plan-bound-001", ownerId: "owner-001",
+      objective: "Validate detections.", labAssetIds: ["lab-app-001"],
+      scenarioIds: ["scenario-001"], maxDurationSeconds: 900,
+      resourceLimits: { cpuCores: 1, memoryMiB: 512, storageMiB: 512 },
+    };
+    expect(() => createCyberRangePlan({ ...base, labAssetIds: ["lab-db-excluded"] })).toThrow(/explicitly included/i);
+    expect(() => createCyberRangePlan({ ...base, ownerId: "other-owner" })).toThrow(/belong to this owner/i);
+    expect(() => createCyberRangePlan({ ...base, maxDurationSeconds: 1801 })).toThrow(/authorization maximum/i);
+  });
+
+  it("requires timezone-qualified ISO timestamps for authorizations", () => {
+    expect(validatePhantomAuthorization({
+      ...authorization, issuedAt: "2026-12-12 11:00:00", expiresAt: "2026-12-12 13:00:00",
+    }, NOW).valid).toBe(false);
   });
 
   it("never trusts caller-supplied isolation booleans without a trusted verifier", () => {
