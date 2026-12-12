@@ -89,6 +89,9 @@ Implementado nesta branch:
 - registro no catálogo com descrição explicitamente limitada;
 - validação estrutural de autorização, timestamps ISO com fuso, técnicas, ativos incluídos/excluídos, referências de evidência sem segmentos de traversal e escopo exato;
 - avaliação de política que nunca autoriza execução;
+- normalização de achados com escopo exato, evidências referenciadas, severidade, confiança e prioridade explicável;
+- métricas Purple Team determinísticas (true positives, false positives, false negatives, precision, recall e F1) a partir de sinais esperados e observados;
+- roteamento central dessas análises com grants de permissão separados (`security:authorize` e `security:inspect`);
 - planejamento de Cyber Range vinculado à autorização ativa, proprietário, ativos explicitamente incluídos e duração autorizada, com deny-egress, limites de recursos e execução desativada;
 - pré-validação de atestação de isolamento que permanece não confiável sem verificador integrado;
 - roteamento das operações locais pelo runtime central com grants por operação;
@@ -110,7 +113,7 @@ Ainda não implementado:
 - provisionamento e isolamento real de laboratório;
 - executor de avaliação ofensiva ou simulação adversária;
 - telemetria defensiva e integração operacional com Sentinel;
-- evidências com cadeia de custódia;
+- evidências com cadeia de custódia e verificação de autenticidade;
 - isolamento multi-tenant;
 - portal de cliente, contratos, GRC e relatórios operacionais;
 - framework de extensões executável.
