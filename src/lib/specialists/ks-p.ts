@@ -70,7 +70,7 @@ export function validatePhantomAuthorization(
     || value.allowedTechniques.length > MAX_TECHNIQUES
     || !value.allowedTechniques.every((item) => TECHNIQUES.has(item as PhantomTechnique))
     || new Set(value.allowedTechniques).size !== value.allowedTechniques.length) errors.push("Allowed techniques must be a non-empty list of supported techniques.");
-  if (typeof value.authorizationEvidenceRef !== "string" || !EVIDENCE_REF.test(value.authorizationEvidenceRef)) errors.push("A verifiable evidence reference is required.");
+  if (typeof value.authorizationEvidenceRef !== "string" || !EVIDENCE_REF.test(value.authorizationEvidenceRef)) errors.push("A well-formed evidence reference is required; authenticity is not verified here.");
   if (typeof value.ownerApprovalId !== "string" || !SAFE_ID.test(value.ownerApprovalId)) errors.push("An owner approval id is required.");
   const issuedAt = parseStrictTimestamp(value.issuedAt);
   const expiresAt = parseStrictTimestamp(value.expiresAt);
@@ -88,6 +88,7 @@ export function isPhantomAssetInScope(
   authorization: PhantomAuthorization,
   assetId: string,
 ): boolean {
+  if (!authorization || !Array.isArray(authorization.targetAssetIds) || !Array.isArray(authorization.excludedAssetIds)) return false;
   if (typeof assetId !== "string" || !SAFE_ID.test(assetId)) return false;
   if (authorization.excludedAssetIds.includes(assetId)) return false;
   return authorization.targetAssetIds.includes(assetId);
