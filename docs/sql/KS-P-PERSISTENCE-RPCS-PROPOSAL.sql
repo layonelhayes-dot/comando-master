@@ -1011,7 +1011,13 @@ begin
   if coalesce(auth.jwt()->>'role','')<>'service_role' then
     raise exception 'trusted_worker_role_required' using errcode='42501';
   end if;
-  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
+  from ksi_private.ks_p_lab_runs r
   join ksi_private.ks_p_authorizations a
     on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
   where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
@@ -1030,6 +1036,7 @@ begin
       attempts=attempts+1,updated_at=clock_timestamp()
   where id=v_run.id
   returning * into v_run;
+
   insert into ksi_private.ks_p_lab_run_events(
     tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
   ) values (
@@ -1091,7 +1098,11 @@ begin
   if coalesce(auth.jwt()->>'role','')<>'service_role' then
     raise exception 'trusted_worker_role_required' using errcode='42501';
   end if;
-  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+
   select * into v_run from ksi_private.ks_p_lab_runs
   where id=p_run_id and lease_owner=p_worker_id
     and status in ('leased','running','cancel_requested','cleanup_pending')
@@ -1105,7 +1116,9 @@ begin
     or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
     or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
     or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
-  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+  ) then
+    raise exception 'lab_run_transition_not_allowed' using errcode='22023';
+  end if;
 
   if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
     raise exception 'cleanup_attestation_required' using errcode='42501';
@@ -1126,6 +1139,7 @@ begin
       updated_at=v_now
   where id=v_run.id
   returning * into v_run;
+
   insert into ksi_private.ks_p_lab_run_events(
     tenant_id,case_id,lab_run_id,actor_kind,event_type,from_status,to_status,details
   ) values (
