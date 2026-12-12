@@ -12,11 +12,11 @@ const MAX_FILES = 20_000;
 const MAX_BYTES = 250 * 1024 * 1024;
 const BLOCKED_SEGMENTS = new Set([".ssh", ".aws", ".azure", ".gnupg", ".netrc", ".npmrc", ".pypirc"]);
 const SECRET_PATTERNS = [
-  /-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\\s\\S]*?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/,
-  /\\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\\b/,
-  /\\b(?:npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,})\\b/,
-  /\\b(?:sk_live_|sk_test_|rk_live_|rk_test_)[A-Za-z0-9]{12,}\\b/,
-  /\\bAKIA[0-9A-Z]{16}\\b/,
+  /-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/,
+  /\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\b/,
+  /\b(?:npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,})\b/,
+  /\b(?:sk_live_|sk_test_|rk_live_|rk_test_)[A-Za-z0-9]{12,}\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
 ];
 
 function assertSafeTrackedPath(path) {
