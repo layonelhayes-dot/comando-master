@@ -446,13 +446,76 @@ declare
   v_now timestamptz := clock_timestamp();
   v_signature_sha text;
 begin
-  -- This RPC is callable only by the trusted server verifier (service_role).
+  -- Only the trusted server-side ECDSA verifier may call this RPC.
   if p_verification_receipt is null or jsonb_typeof(p_verification_receipt) <> 'object'
     or p_verification_receipt->>'verifierVersion' is distinct from 'ks-p-edge-v1'
     or p_verification_receipt->>'algorithm' is distinct from 'ECDSA-P256-SHA256'
     or p_verification_receipt->>'keyFingerprint' is distinct from p_signer_key_fingerprint
     or p_verification_receipt->>'authorizationSha256' is null
-    or p_verification_receipt->>'authorizationSha256' !~ '^[a-f0-9]{64}
+    or p_verification_receipt->>'authorizationSha256' !~ '^[a-f0-9]{64}$'
+    or p_verification_receipt->>'signatureSha256' is null
+    or p_verification_receipt->>'signatureSha256' !~ '^[a-f0-9]{64}$'
+    or jsonb_typeof(p_verification_receipt->'verified') is distinct from 'boolean'
+    or p_verification_receipt->>'verified' <> 'true' then
+    raise exception 'invalid_verification_receipt' using errcode = '22023';
+  end if;
+
+  select * into v_auth from ksi_private.ks_p_authorizations a
+  where a.id=p_authorization_row_id and a.tenant_id=p_tenant_id
+  for update;
+  if not found or v_auth.verification_status <> 'pending' then
+    raise exception 'authorization_not_pending' using errcode = '42501';
+  end if;
+  if v_auth.signer_key_fingerprint <> p_signer_key_fingerprint
+    or p_verification_receipt->>'authorizationSha256' is distinct from v_auth.envelope_sha256
+    or p_verification_receipt->>'authorizationId' is distinct from v_auth.authorization_id
+    or p_verification_receipt->>'tenantId' is distinct from p_tenant_id::text
+    or p_verification_receipt->>'caseId' is distinct from v_auth.case_id::text then
+    raise exception 'authorization_verification_binding_mismatch' using errcode = '42501';
+  end if;
+  if v_auth.issued_at > v_now or v_auth.expires_at <= v_now or v_auth.revoked_at is not null then
+    raise exception 'authorization_expired_or_revoked' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenants t
+    join ksi_private.ks_p_trusted_signer_keys k on k.tenant_id=t.id
+    where t.id=p_tenant_id and t.status='active'
+      and k.key_fingerprint=p_signer_key_fingerprint and k.status='active'
+      and k.valid_from <= v_now and (k.valid_until is null or k.valid_until > v_now)
+  ) then raise exception 'trusted_signer_key_not_active' using errcode = '42501'; end if;
+
+  v_signature_sha := encode(extensions.digest(convert_to(v_auth.signature,'UTF8'),'sha256'),'hex');
+  if v_signature_sha <> p_verification_receipt->>'signatureSha256' then
+    raise exception 'verification_receipt_signature_mismatch' using errcode = '42501';
+  end if;
+
+  update ksi_private.ks_p_authorizations
+  set verification_status='verified', verified_at=v_now,
+      verification_receipt=p_verification_receipt
+  where id=v_auth.id and tenant_id=p_tenant_id and verification_status='pending';
+  return jsonb_build_object('id',v_auth.id,'tenantId',p_tenant_id,
+    'verificationStatus','verified','verifiedAt',v_now);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) from public, anon;
+revoke all on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_get_trusted_signer_key(uuid,text) to authenticated;
+grant execute on function ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb) to service_role;
+
+revoke all on function ksi_api.ks_p_create_tenant(text,text) from public, anon;
+revoke all on function ksi_api.ks_p_register_trusted_signer_key(uuid,jsonb) from public, anon;
+revoke all on function ksi_api.ks_p_create_case(uuid,text,text) from public, anon;
+revoke all on function ksi_api.ks_p_register_authorization(uuid,uuid,jsonb,text,text,text) from public, anon;
+revoke all on function ksi_api.ks_p_append_evidence_event(uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_get_case_bundle(uuid,uuid) from public, anon;
+grant execute on function ksi_api.ks_p_create_tenant(text,text) to authenticated;
+grant execute on function ksi_api.ks_p_register_trusted_signer_key(uuid,jsonb) to authenticated;
+grant execute on function ksi_api.ks_p_create_case(uuid,text,text) to authenticated;
+grant execute on function ksi_api.ks_p_register_authorization(uuid,uuid,jsonb,text,text,text) to authenticated;
+grant execute on function ksi_api.ks_p_append_evidence_event(uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_get_case_bundle(uuid,uuid) to authenticated;
+
 -- Security-definer review checklist:
 -- * Migration owner must be postgres; verify every function owner after creation.
 -- * auth.uid()/auth.jwt() must reflect the caller's verified PostgREST JWT.
