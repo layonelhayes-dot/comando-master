@@ -19,7 +19,7 @@ This package contains the first server-side execution adapter for KS-BT. It is d
 - Root filesystem is read-only; only the per-job workspace is writable.
 - Runs as UID/GID 65532, drops all Linux capabilities and disables privilege escalation.
 - 4 GiB memory and swap ceiling, 2 CPU cores, 128 PIDs, 30-minute maximum per phase.
-- `/tmp` is a 2 GiB noexec/nosuid/nodev tmpfs. The image dependency cache is copied into this per-job tmpfs before execution so tools can write cache metadata without mutating the immutable image.
+- `/tmp` is a 2 GiB noexec/nosuid/nodev tmpfs. A fixed image-owned shell bootstrap copies `/opt/ksi-cache` into this per-job tmpfs before executing the allowlisted command, so tools can write cache metadata without mutating the immutable image. Images must contain `/bin/sh`, `cp`, `mkdir` and their prewarmed offline caches.
 - No secrets or credentials are injected into the container.
 - Standard output/error are bounded and passed through secret-pattern redaction.
 
