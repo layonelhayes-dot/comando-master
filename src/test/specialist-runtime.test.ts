@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, beforeAll } from "vitest";
+import { webcrypto } from "node:crypto";
+beforeAll(() => { Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true }); });
 import { invokeSpecialistThroughRuntime } from "../lib/specialists/runtime";
 
 const baseRequest = {
