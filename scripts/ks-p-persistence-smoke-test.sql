@@ -331,6 +331,7 @@ declare
   v_transition jsonb;
   v_cancel jsonb;
   v_recovery jsonb;
+  v_bundle jsonb;
   v_run_id uuid;
   v_second_run_id uuid;
 begin
