@@ -20,7 +20,6 @@ const LABELS: Record<MultiAiComponent, string> = {
   "ks-ts": "KS-Ts Treasury",
   "ks-f": "KS-F Forge",
   "ks-db": "KS-DB Database",
-  "ks-m": "KS-M Morse",
   "ks-p": "KS-P Phantom",
 };
 
