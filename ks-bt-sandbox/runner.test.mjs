@@ -123,3 +123,20 @@ test("sandbox rejects Git metadata and workspaces outside its private root", asy
     await assert.rejects(runSandboxedCommand(validInput(tmpdir()), { env: envFor(f.root), spawnImpl: fakeSpawn() }));
   } finally { await f.cleanup(); }
 });
+
+test("sandbox attaches parsed test counts only when a recognized report is present", async () => {
+  const f = await fixture();
+  try {
+    const parsed = await runSandboxedCommand(validInput(f.workspace), {
+      env: envFor(f.root), spawnImpl: fakeSpawn({ stdout: "Tests  2 passed (2)" }), id: () => "job-report",
+    });
+    assert.deepEqual(parsed.steps[1].testSummary, {
+      source: "vitest-summary", total: 2, passed: 2, failed: 0, skipped: 0, status: "passed",
+    });
+
+    const unknown = await runSandboxedCommand(validInput(f.workspace), {
+      env: envFor(f.root), spawnImpl: fakeSpawn({ stdout: "BUILD SUCCESSFUL" }), id: () => "job-no-report",
+    });
+    assert.equal(unknown.steps[1].testSummary, null);
+  } finally { await f.cleanup(); }
+});
