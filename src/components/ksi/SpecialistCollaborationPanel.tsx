@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { buildKsiIntelligenceReportWithCollaboration, collaborateWithFixedTeam, listMultiAiHistory, type MultiAiComponent, type MultiAiHistoryEvent, type MultiAiResult } from "@/lib/command-executor";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
+import { invokeSpecialistTaskWithCollaboration } from "@/lib/specialists/collaboration";
+import { listSpecialistRuntimeOperations } from "@/lib/specialists/runtime";
+import type { SpecialistId, SpecialistPermission } from "@/lib/specialists/contracts";
 
 type Props = { component: MultiAiComponent; onClose: () => void; initialPrompt?: string; initialContext?: string };
 
@@ -21,6 +24,17 @@ const LABELS: Record<MultiAiComponent, string> = {
   "ks-p": "KS-P Phantom",
 };
 
+const RUNTIME_COMPONENTS: Partial<Record<MultiAiComponent, SpecialistId>> = {
+  "ks-bt": "ks-bt",
+  "ks-t": "ks-t",
+  "ks-3d": "ks-3d",
+  "ks-s": "ks-s",
+  "ks-v": "ks-v",
+  "ks-n": "ks-n",
+  "ks-ts": "ks-ts",
+  "ks-p": "ks-p",
+};
+
 export function SpecialistCollaborationPanel({ component, onClose }: Props) {
   const [prompt, setPrompt] = useState("");
   const [context, setContext] = useState("");
@@ -30,6 +44,26 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
   const [deterministicSummary, setDeterministicSummary] = useState("");
   const [history, setHistory] = useState<MultiAiHistoryEvent[]>([]);
   const [historyStatus, setHistoryStatus] = useState<"loading" | "saved" | "unavailable">("loading");
+  const [runtimeOperation, setRuntimeOperation] = useState("");
+  const [runtimeInput, setRuntimeInput] = useState("{}");
+  const [grantedPermissions, setGrantedPermissions] = useState<SpecialistPermission[]>([]);
+  const [runtimeBusy, setRuntimeBusy] = useState(false);
+  const runtimeComponent = RUNTIME_COMPONENTS[component];
+  const runtimeOperations = useMemo(
+    () => runtimeComponent ? listSpecialistRuntimeOperations(runtimeComponent) : [],
+    [runtimeComponent],
+  );
+  const selectedRuntimeOperation = runtimeOperations.find(item => item.operation === runtimeOperation);
+
+  useEffect(() => {
+    setRuntimeOperation(runtimeOperations[0]?.operation ?? "");
+    setRuntimeInput("{}");
+    setGrantedPermissions([]);
+  }, [component, runtimeOperations]);
+
+  useEffect(() => {
+    setGrantedPermissions([]);
+  }, [runtimeOperation]);
 
   useEffect(() => {
     if (initialPrompt !== undefined) setPrompt(initialPrompt);
@@ -51,6 +85,54 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
   const label = LABELS[component];
   const successful = useMemo(() => result?.attempts.filter(item => item.status === "succeeded").length ?? 0, [result]);
   const total = result?.team.length ?? 0;
+
+  async function runDeterministicTaskWithTeam() {
+    if (!runtimeComponent || !selectedRuntimeOperation) {
+      setError("Este componente não possui uma operação local registrada no runtime.");
+      return;
+    }
+    if (!prompt.trim()) {
+      setError("Descreva o objetivo da revisão Multi-IA.");
+      return;
+    }
+    const missing = selectedRuntimeOperation.requiredPermissions.filter(permission => !grantedPermissions.includes(permission));
+    if (missing.length) {
+      setError("Autorize explicitamente as permissões desta execução: " + missing.join(", "));
+      return;
+    }
+    let parsedInput: unknown;
+    try {
+      parsedInput = JSON.parse(runtimeInput);
+    } catch {
+      setError("A entrada da operação precisa ser um JSON válido.");
+      return;
+    }
+    setRuntimeBusy(true);
+    setError("");
+    setResult(null);
+    setDeterministicSummary("");
+    try {
+      const task = await invokeSpecialistTaskWithCollaboration({
+        runtimeRequest: {
+          requestId: "ksi-" + Date.now() + "-" + Math.random().toString(36).slice(2, 12),
+          component: runtimeComponent,
+          operation: runtimeOperation,
+          input: parsedInput,
+          grantedPermissions,
+        },
+        prompt: redactSensitiveValues(prompt),
+        ...(context.trim() ? { context: redactSensitiveValues(context) } : {}),
+      });
+      if (!task.specialist.ok) throw new Error(task.specialist.error);
+      setDeterministicSummary(JSON.stringify(task.specialist.data, null, 2).slice(0, 12_000));
+      if (!task.collaboration) throw new Error(task.collaborationSkippedReason ?? "A equipe fixa não foi convocada.");
+      setResult(task.collaboration);
+    } catch (reason) {
+      setError(reason instanceof Error ? redactSensitiveValues(reason.message) : "A operação local ou a colaboração Multi-IA falhou.");
+    } finally {
+      setRuntimeBusy(false);
+    }
+  }
 
   async function runCollaboration() {
     if (!prompt.trim()) { setError("Descreva a tarefa que a equipe deve analisar."); return; }
@@ -113,6 +195,43 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
               placeholder="Inclua apenas o contexto necessário, sem credenciais ou segredos."
               className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm" />
           </label>
+          {runtimeOperations.length > 0 && runtimeComponent && (
+            <section className="space-y-3 rounded-lg border border-border p-3">
+              <div>
+                <h3 className="text-sm font-semibold">Operação determinística + revisão Multi-IA</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Executa primeiro uma operação local registrada no runtime. Só se ela for aprovada, convoca a equipe fixa deste componente para revisar o resultado. Nenhuma resposta externa autoriza efeitos colaterais.</p>
+              </div>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Operação local</span>
+                <select value={runtimeOperation} onChange={event => setRuntimeOperation(event.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                  {runtimeOperations.map(item => <option key={item.operation} value={item.operation}>{item.operation}</option>)}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Entrada JSON da operação</span>
+                <textarea value={runtimeInput} onChange={event => setRuntimeInput(event.target.value)} rows={5} maxLength={30000}
+                  spellCheck={false} className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-xs" />
+              </label>
+              {selectedRuntimeOperation?.requiredPermissions.length ? (
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">Autorizações explícitas para esta execução</legend>
+                  {selectedRuntimeOperation.requiredPermissions.map(permission => (
+                    <label key={permission} className="flex items-center gap-2 text-xs">
+                      <input type="checkbox" checked={grantedPermissions.includes(permission)}
+                        onChange={event => setGrantedPermissions(current => event.target.checked
+                          ? [...new Set([...current, permission])]
+                          : current.filter(item => item !== permission))} />
+                      {permission}
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
+              <button type="button" onClick={runDeterministicTaskWithTeam} disabled={runtimeBusy || busy || !prompt.trim()}
+                className="rounded-md border border-primary px-4 py-2 text-sm font-semibold hover:bg-accent disabled:opacity-50">
+                {runtimeBusy ? "Executando operação local e convocando equipe..." : "Executar operação local + revisão da equipe"}
+              </button>
+            </section>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={runCollaboration} disabled={busy || !prompt.trim()}
               className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">
