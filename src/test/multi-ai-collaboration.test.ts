@@ -104,6 +104,39 @@ describe("Multi-IA fixed collaboration teams", () => {
     expect(prompts.claude).not.toContain("CLAUDE_UNIQUE_CONTRIBUTION");
   });
 
+  it("preserves provider-reported token usage and only carries configured cost estimates", async () => {
+    const result = await runFixedTeamCollaboration(
+      { taskId: "task-usage-0001", prompt: "Count this request.", mode: "conversar" },
+      async () => ({
+        text: "Usage captured.",
+        usage: {
+          inputTokens: 12,
+          outputTokens: 4,
+          totalTokens: 16,
+          estimatedCostUsdMicros: 23,
+          costStatus: "estimated" as const,
+        },
+      }),
+    );
+    expect(result.attempts[0]).toMatchObject({
+      provider: "gemini",
+      status: "succeeded",
+      usage: { inputTokens: 12, outputTokens: 4, totalTokens: 16, estimatedCostUsdMicros: 23, costStatus: "estimated" },
+    });
+  });
+
+  it("ignores malformed provider token usage instead of persisting invalid telemetry", async () => {
+    const result = await runFixedTeamCollaboration(
+      { taskId: "task-usage-0002", prompt: "Count this request.", mode: "conversar" },
+      async () => ({
+        text: "Usage absent.",
+        usage: { inputTokens: -1, outputTokens: 4, totalTokens: 3 },
+      }),
+    );
+    expect(result.attempts[0]?.status).toBe("succeeded");
+    expect(result.attempts[0]?.usage).toBeUndefined();
+  });
+
   it("never silently replaces an unavailable provider and marks collaboration incomplete", async () => {
     const invoke = vi.fn(async ({ provider }: { provider: string }) => {
       if (provider === "claude") throw new Error("provider timeout");
