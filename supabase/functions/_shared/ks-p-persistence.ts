@@ -88,9 +88,19 @@ export class PhantomPersistence {
 
   async registerTrustedSignerKey(input: { tenantId: string; publicJwk: Record<string, unknown> }): Promise<unknown> {
     const tenantId = uuid(input.tenantId, "Tenant");
-    if (!input.publicJwk || typeof input.publicJwk !== "object" || Array.isArray(input.publicJwk)
-      || ["d", "p", "q", "dp", "dq", "qi", "oth", "k"].some((field) => field in input.publicJwk)) {
-      throw new Error("Informe somente uma chave pública JWK.");
+    const jwk = input.publicJwk;
+    const allowedFields = new Set(["kty", "crv", "x", "y", "alg", "use", "ext", "key_ops"]);
+    if (!jwk || typeof jwk !== "object" || Array.isArray(jwk)
+      || Object.keys(jwk).some((field) => !allowedFields.has(field))
+      || jwk.kty !== "EC" || jwk.crv !== "P-256"
+      || typeof jwk.x !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jwk.x)
+      || typeof jwk.y !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jwk.y)
+      || (jwk.alg !== undefined && jwk.alg !== "ES256")
+      || (jwk.use !== undefined && jwk.use !== "sig")
+      || (jwk.ext !== undefined && jwk.ext !== true)
+      || (jwk.key_ops !== undefined && (!Array.isArray(jwk.key_ops)
+        || jwk.key_ops.length !== 1 || jwk.key_ops[0] !== "verify"))) {
+      throw new Error("Informe uma chave pública ECDSA P-256 JWK válida, sem material privado.");
     }
     const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_register_trusted_signer_key", {
       p_tenant_id: tenantId, p_public_jwk: input.publicJwk,
@@ -117,8 +127,8 @@ export class PhantomPersistence {
     const tenantId = uuid(input.tenantId, "Tenant");
     const caseId = uuid(input.caseId, "Caso");
     if (!SHA256.test(input.signerKeyFingerprint)) throw new Error("Fingerprint da chave do signatário inválido.");
-    if (typeof input.signature !== "string" || input.signature.length < 32 || input.signature.length > 2048) {
-      throw new Error("Assinatura da autorização inválida.");
+    if (typeof input.signature !== "string" || !/^[A-Za-z0-9+/]{86}==$/.test(input.signature)) {
+      throw new Error("Assinatura ECDSA P-256 deve ser Base64 de exatamente 64 bytes.");
     }
     const key = idempotency(input.idempotencyKey);
     const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_register_authorization", {
