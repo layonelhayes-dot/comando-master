@@ -31,6 +31,33 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function defaultKeyFromJsonEnv(name: string): string {
+  const raw = Deno.env.get(name) ?? "";
+  if (!raw) return "";
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
+    const value = (parsed as Record<string, unknown>).default;
+    return typeof value === "string" ? value : "";
+  } catch {
+    return "";
+  }
+}
+
+function getPublishableKey(): string {
+  return defaultKeyFromJsonEnv("SUPABASE_PUBLISHABLE_KEYS")
+    || Deno.env.get("SUPABASE_ANON_KEY")
+    || Deno.env.get("SUPABASE_PUBLISHABLE_KEY")
+    || "";
+}
+
+function getServerSecret(): { key: string; legacy: boolean } {
+  const secret = defaultKeyFromJsonEnv("SUPABASE_SECRET_KEYS");
+  if (secret) return { key: secret, legacy: false };
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  return { key: legacy, legacy: !!legacy };
+}
+
 async function readBody(req: Request): Promise<Record<string, unknown>> {
   const contentType = req.headers.get("Content-Type") ?? "";
   if (!contentType.toLowerCase().startsWith("application/json")) throw new Error("invalid_content_type");
@@ -76,7 +103,7 @@ Deno.serve(async (req: Request) => {
   if (!token) return json({ error: "Sessão obrigatória." }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-  const publishableKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
+  const publishableKey = getPublishableKey();
   if (!supabaseUrl || !publishableKey) return json({ error: "A API Phantom não está configurada no servidor." }, 503);
 
   const authClient = createClient(supabaseUrl, publishableKey, {
@@ -138,8 +165,8 @@ Deno.serve(async (req: Request) => {
           return json({ error: "Metadados da assinatura não correspondem à chave informada." }, 400);
         }
 
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-        if (!serviceRoleKey) {
+        const serverSecret = getServerSecret();
+        if (!serverSecret.key) {
           return json({ error: "Verificador Phantom não configurado no servidor; autorização não registrada." }, 503);
         }
 
@@ -188,17 +215,47 @@ Deno.serve(async (req: Request) => {
         // This privileged client is server-only and is used only to finalize a
         // signature that this Edge Function has just verified against the
         // separately stored trusted public key. Never expose this key to clients.
-        const verifierClient = createClient(supabaseUrl, serviceRoleKey, {
-          auth: { persistSession: false, autoRefreshToken: false },
-        });
-        const { data: verificationResult, error: verificationError } = await verifierClient
-          .schema("ksi_api")
-          .rpc("ks_p_mark_authorization_verified", {
-            p_tenant_id: tenantId,
-            p_authorization_row_id: stored.id,
-            p_signer_key_fingerprint: signerKeyFingerprint,
-            p_verification_receipt: verificationReceipt,
+        const rpcArgs = {
+          p_tenant_id: tenantId,
+          p_authorization_row_id: stored.id,
+          p_signer_key_fingerprint: signerKeyFingerprint,
+          p_verification_receipt: verificationReceipt,
+        };
+        let verificationResult: unknown = null;
+        let verificationError: string | null = null;
+
+        if (serverSecret.legacy) {
+          const verifierClient = createClient(supabaseUrl, serverSecret.key, {
+            auth: { persistSession: false, autoRefreshToken: false },
           });
+          const result = await verifierClient.schema("ksi_api").rpc("ks_p_mark_authorization_verified", rpcArgs);
+          verificationResult = result.data;
+          verificationError = result.error?.message ?? null;
+        } else {
+          // New Supabase secret keys are API keys, not JWTs. Send them only
+          // through apikey; do not place them in Authorization: Bearer.
+          const response = await fetch(
+            `${supabaseUrl.replace(/\\/$/, "")}/rest/v1/rpc/ks_p_mark_authorization_verified`,
+            {
+              method: "POST",
+              headers: {
+                apikey: serverSecret.key,
+                "Content-Type": "application/json",
+                "Content-Profile": "ksi_api",
+                "Accept-Profile": "ksi_api",
+              },
+              body: JSON.stringify(rpcArgs),
+            },
+          );
+          const responseText = await response.text();
+          if (response.ok) {
+            try { verificationResult = responseText ? JSON.parse(responseText) : null; }
+            catch { verificationError = "invalid_verifier_response"; }
+          } else {
+            verificationError = `verifier_http_${response.status}`;
+          }
+        }
+
         if (verificationError || !verificationResult) {
           console.error("[ks-p-api] verified authorization could not be finalized", action);
           return json({
