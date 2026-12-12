@@ -17,8 +17,8 @@
 - `ks_p_lab_runs` binds immutable image digests and lifecycle leases to a tenant-local authorization.
 - `ks_p_response_approvals` separates requester and approver.
 - `ks_p_detection_events` retains normalized signals and rule versions.
-- Proposed user-scoped RPCs: `ks_p_create_tenant`, `ks_p_register_trusted_signer_key`, `ks_p_get_trusted_signer_key`, `ks_p_create_case`, `ks_p_register_authorization`, `ks_p_append_evidence_event`, and `ks_p_get_case_bundle`.
-- Proposed privileged finalization RPC: `ks_p_mark_authorization_verified`, callable only by the server-side verifier after signature verification.
+- User-scoped RPCs: `ks_p_create_tenant`, `ks_p_register_trusted_signer_key`, `ks_p_get_trusted_signer_key`, `ks_p_create_case`, `ks_p_register_authorization`, `ks_p_append_evidence_event`, `ks_p_append_detection_event`, `ks_p_get_case_bundle`, `ks_p_request_response_approval` and `ks_p_decide_response_approval`.
+- Privileged RPCs: `ks_p_mark_authorization_verified` (server-side verifier only) and `ks_p_expire_response_approvals` (service-role expiry worker only).
 
 ## Security requirements before operational use
 1. Generate a real migration with the Supabase CLI; the SQL under `docs/sql` is a review proposal, not migration history.
@@ -31,10 +31,15 @@
 8. Do not add `ksi_api` to exposed schemas until the API functions have passed review and staging tests. Keep `ksi_private` unexposed.
 
 ## Current status
-The SQL proposal defines the private table schema and grants only; it intentionally contains no RPC function bodies. The RPC names and security contracts are documented separately, and the TypeScript adapter/API expose matching call contracts. These remain source-level designs: no migration file was generated with the CLI, no RPC or table exists in production, and no API schema was exposed. The current Supabase project was only inspected read-only. No Storage bucket, secret, worker, deployment or paid service was changed.
+The private schema and 12 narrow RPC function bodies are now present as SQL proposals. They have been executed in an ephemeral PostgreSQL 16 CI database, including smoke tests for tenant isolation, evidence/detection replay, authorization verification receipts, response approval separation-of-duties and expiry. The TypeScript adapter/API expose matching call contracts. These remain non-production artifacts: no migration file was generated with the Supabase CLI, no KS-P table/RPC exists in the connected production project, and `ksi_api` has not been exposed. The connected Supabase project was only inspected read-only. No Storage bucket, secret, production worker, deployment or paid service was changed.
 
 ## Evidence object storage proposal
 A separate private-bucket proposal now defines an immutable object path, server-issued short-lived upload/download URLs, server-side SHA-256 verification, bounded size/type metadata, cross-tenant case binding and audited retention. No Storage bucket or Storage policy has been created. The client receives no service-role credential and has no direct bucket access.
 
 ## Authenticated Edge Function adapter
 A `ks-p-api` Edge Function now exposes an allow-listed request surface for tenant, signer-key, case, authorization, evidence and case-bundle operations. It verifies the bearer token with Supabase Auth, then calls normal RPCs using the same user JWT and publishable/anon key. For authorization verification only, it uses a server-only secret/service-role credential to invoke the restricted finalization RPC after checking the signature against the separately stored trusted public key. This credential is not exposed to clients and is not used by the persistence adapter. The function requires JWT verification at the gateway and caps JSON request bodies at 64 KiB. It remains undeployed and cannot operate until the reviewed SQL migration, RPCs and `ksi_api` exposure are available.
+
+
+## Verified source-level milestone
+
+The CI contract is now 9 private tables and 12 RPCs. All RPCs are checked for `SECURITY DEFINER`, migration-role ownership, fixed empty `search_path` and no `anon` execution. Detection ingestion and response approval are bound to an active verified authorization and exact asset scope. These controls are validated only in a disposable CI database; they are not yet active in the user's Supabase project.
