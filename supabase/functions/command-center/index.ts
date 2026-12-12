@@ -1376,7 +1376,7 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
     ...(scope === "ksi" && Deno.env.get("GEMINI_API_KEY") ? ["gemini"] : []),
     ...(scope === "ksi" && Deno.env.get("ANTHROPIC_API_KEY") ? ["claude"] : []),
     ...(scope === "ksi" && Deno.env.get("DEEPSEEK_API_KEY") ? ["deepseek"] : []),
-    ...(scope === "ksi" && Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
+    ...(scope === "ksi" && Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") ? ["nvidia-nemotron"] : []),
     ...(scope === "ksi" && (Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN")) ? ["github"] : []),
     ...(scope === "ksi" && Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
     ...(scope === "ksi" && Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
@@ -1449,7 +1449,7 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
     Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
   const openai = await readKsiProviderApiKey(task.user_id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
   const gemini = await readKsiProviderApiKey(task.user_id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-  const nemotron = await readKsiProviderApiKey(task.user_id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+  const nemotron = await readKsiProviderApiKey(task.user_id, "nvidia-nemotron") || Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
   if (!githubToken || (!openai && !gemini && !nemotron)) {
     return json({ error: "Credenciais de execução do STINGER não estão disponíveis no cofre ou no servidor." }, 503);
   }
@@ -1987,21 +1987,23 @@ Deno.serve(async (req) => {
       const requiredTeam = resolveCollaborationTeam(collaborationRequest);
       const loadCollaborationKey = async (
         provider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron",
-        environmentName: string,
+        environmentNames: string | readonly string[],
       ): Promise<string> => {
         try {
-          return await readKsiProviderApiKey(user.id, provider) || Deno.env.get(environmentName) || "";
+          const names = typeof environmentNames === "string" ? [environmentNames] : environmentNames;
+          return await readKsiProviderApiKey(user.id, provider) ||
+            names.map(name => Deno.env.get(name) || "").find(Boolean) || "";
         } catch {
           // A vault failure is isolated to this provider; the collaboration runner records its missing participation.
           return "";
         }
       };
-      const providerConfig: Record<AiProviderId, { vaultProvider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron"; environmentName: string }> = {
-        chatgpt: { vaultProvider: "openai", environmentName: "OPENAI_API_KEY" },
-        gemini: { vaultProvider: "gemini", environmentName: "GEMINI_API_KEY" },
-        claude: { vaultProvider: "claude", environmentName: "ANTHROPIC_API_KEY" },
-        deepseek: { vaultProvider: "deepseek", environmentName: "DEEPSEEK_API_KEY" },
-        nemotron: { vaultProvider: "nvidia-nemotron", environmentName: "NVIDIA_NEMOTRON_API_KEY" },
+      const providerConfig: Record<AiProviderId, { vaultProvider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron"; environmentNames: string | readonly string[] }> = {
+        chatgpt: { vaultProvider: "openai", environmentNames: "OPENAI_API_KEY" },
+        gemini: { vaultProvider: "gemini", environmentNames: "GEMINI_API_KEY" },
+        claude: { vaultProvider: "claude", environmentNames: "ANTHROPIC_API_KEY" },
+        deepseek: { vaultProvider: "deepseek", environmentNames: "DEEPSEEK_API_KEY" },
+        nemotron: { vaultProvider: "nvidia-nemotron", environmentNames: ["KSI_NEMOTRON_API_KEY", "NVIDIA_NEMOTRON_API_KEY"] },
       };
       const keys: Partial<Record<AiProviderId, string>> = {};
       await Promise.all(requiredTeam.map(async provider => {
@@ -2108,7 +2110,7 @@ Deno.serve(async (req) => {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
       const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
       if (body.context != null && (typeof body.context !== "string" || body.context.length > 24000)) return json({error: "Contexto inválido."}, 400);
       return json({reply: await runStingerChat(openai, gemini, nemotron, body.message, typeof body.context === "string" ? body.context : "", projectValue)});
     }
@@ -2356,7 +2358,7 @@ Deno.serve(async (req) => {
       }
       const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+      const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
       if (!openai && !gemini && !nemotron) throw new Error("Configure ao menos um provedor de IA: OpenAI, Gemini ou NVIDIA Nemotron.");
       return json(await repairPullRequest(body.project,body.pullRequestNumber,{github:githubToken,openai,gemini,nemotron}));
     }
@@ -2374,7 +2376,7 @@ Deno.serve(async (req) => {
     }
     const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
     const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-    const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+    const nemotron = await readKsiProviderApiKey(user.id, "nvidia-nemotron") || Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
     if (!openai && !gemini && !nemotron) {
       throw new Error("Configure ao menos um provedor de IA: OpenAI, Gemini ou NVIDIA Nemotron.");
     }
