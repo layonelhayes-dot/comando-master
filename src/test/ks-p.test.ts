@@ -125,7 +125,7 @@ describe("KS-P Phantom foundation", () => {
       maxDurationSeconds: 1800,
     };
     expect(validatePhantomAuthorization(shortWindow, NOW).valid).toBe(false);
-    const activeShortWindow = { ...authorization, expiresAt: "2026-12-12T12:10:00.000Z", maxDurationSeconds: 600 };
+    const activeShortWindow = { ...authorization, expiresAt: "2026-12-12T12:10:00.000Z", maxDurationSeconds: 1800 };
     expect(() => createCyberRangePlan({
       authorization: activeShortWindow, now: NOW,
       id: "plan-expiry-001", ownerId: "owner-001", objective: "Must stop before expiry.",
