@@ -102,9 +102,12 @@ async function inspectWorkspace(workspacePath, workspaceRoot, repository, headSh
   return { workspace, fileCount: files, workspaceBytes: bytes };
 }
 
-function dockerArgs({ workspace, image, command, timeoutMs }) {
+function dockerArgs({ workspace, image, command, timeoutMs, containerName, jobId }) {
   return [
     "run", "--rm",
+    "--name", containerName,
+    "--label", "ksi.ksbt.managed=true",
+    "--label", "ksi.ksbt.job=" + jobId,
     "--network=none",
     "--read-only",
     "--memory=4g", "--memory-swap=4g",
@@ -151,16 +154,21 @@ export async function runSandboxedCommand(input, {
     request.workspacePath, request.workspaceRoot, request.repository, request.headSha,
   );
   const startedAt = now();
+  const jobId = id();
   const steps = [];
   for (const command of request.commands) {
     const started = now();
-    const args = dockerArgs({ workspace: workspace.workspace, image: request.image, command, timeoutMs });
+    const containerName = "ksi-ksbt-" + String(jobId).replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 24) + "-" + steps.length;
+    const args = dockerArgs({ workspace: workspace.workspace, image: request.image, command, timeoutMs, containerName, jobId });
     const result = await new Promise((resolveResult, reject) => {
       let stdout = "";
       let stderr = "";
       let timedOut = false;
       let settled = false;
-      const child = spawnImpl("docker", args, { stdio: ["ignore", "pipe", "pipe"], shell: false, windowsHide: true });
+      const child = spawnImpl("docker", args, {
+        stdio: ["ignore", "pipe", "pipe"], shell: false, windowsHide: true, cwd: "/",
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: "/nonexistent" },
+      });
       const finish = (error, code, signal) => {
         if (settled) return;
         settled = true;
@@ -179,7 +187,18 @@ export async function runSandboxedCommand(input, {
       child.once("close", (code, signal) => finish(null, code, signal));
       const timer = setTimeout(() => {
         timedOut = true;
-        child.kill("SIGKILL");
+        try {
+          const stopChild = spawnImpl("docker", ["stop", "--time", "1", containerName], {
+            stdio: "ignore", shell: false, windowsHide: true, cwd: "/",
+            env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: "/nonexistent" },
+          });
+          stopChild.once("error", () => child.kill("SIGKILL"));
+          stopChild.once("close", () => child.kill("SIGKILL"));
+        } catch {
+          child.kill("SIGKILL");
+        }
+        const forceTimer = setTimeout(() => child.kill("SIGKILL"), 10_000);
+        forceTimer.unref?.();
       }, timeoutMs);
       timer.unref?.();
     });
@@ -196,7 +215,7 @@ export async function runSandboxedCommand(input, {
     steps.push(step);
     if (result.timedOut || result.code !== 0) {
       return {
-        id: id(),
+        id: jobId,
         repository: request.repository,
         headSha: request.headSha,
         platform: request.platform,
