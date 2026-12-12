@@ -31,6 +31,26 @@ describe("KS-P server persistence adapter", () => {
     }));
   });
 
+  it("creates a tenant through the narrow RPC without accepting an actor id", async () => {
+    const { client, rpc, schema } = mockClient({ id: "tenant-1", status: "active" });
+    const store = new PhantomPersistence(client);
+    const result = await store.createTenant({ name: "Phantom Operations", idempotencyKey: "ks-p-tenant-key-0001" });
+    expect(result).toEqual({ id: "tenant-1", status: "active" });
+    expect(schema).toHaveBeenCalledWith("ksi_api");
+    expect(rpc).toHaveBeenCalledWith("ks_p_create_tenant", {
+      p_name: "Phantom Operations", p_idempotency_key: "ks-p-tenant-key-0001",
+    });
+  });
+
+  it("rejects private material in a trusted signer JWK before database access", async () => {
+    const { client, rpc } = mockClient();
+    const store = new PhantomPersistence(client);
+    await expect(store.registerTrustedSignerKey({
+      tenantId, publicJwk: { kty: "EC", crv: "P-256", x: "x", y: "y", d: "private" },
+    })).rejects.toThrow(/somente uma chave pública/);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed identifiers and idempotency keys before database access", async () => {
     const { client, rpc } = mockClient();
     const store = new PhantomPersistence(client);
