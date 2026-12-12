@@ -9,7 +9,7 @@ This package contains the first server-side execution adapter for KS-BT. It is d
 3. The trusted service supplies the resulting workspace path and the signed-off platform command profile to `runSandboxedCommand`.
 4. The adapter validates the trusted workspace manifest, exact repository/SHA, immutable image digest and exact allowlisted commands before invoking Docker without a shell.
 5. Each phase runs in its own disposable container. The workspace is the only writable bind mount; no Docker socket, Git metadata, service credentials or host environment is passed through.
-6. The runner parses recognized test output (JUnit XML, TAP, Go JSON, pytest, Cargo, Gradle, Vitest and Jest summaries) into normalized counts. Unknown or inconsistent output yields `testSummary: null`; a zero exit code alone is not sufficient evidence of executed tests.
+6. The runner parses recognized console output (JUnit XML, TAP, Go JSON, pytest, Cargo, Gradle, Vitest and Jest summaries) into normalized counts marked `attested: false`. Repository-controlled test code can print forged summaries, so these counts are diagnostic only and must never satisfy the delivery gate by themselves. Unknown or inconsistent output yields `testSummary: null`; a zero exit code alone is not sufficient evidence of executed tests.
 7. The caller must collect test/build artifacts and upload evidence to a separately controlled store, then call `cleanupSandboxWorkspace`. A TTL janitor must remove abandoned UUID workspaces.
 
 ## Container security profile
@@ -58,4 +58,4 @@ node --test ks-bt-sandbox/*.test.mjs
 
 ## Test report normalization
 
-`reports.mjs` accepts bounded reports only (maximum 1 MiB), rejects XML external entity declarations, counts individual JUnit testcases rather than trusting suite totals, deduplicates Go terminal events by test identity, and refuses inconsistent or empty summaries. Supported formats are JUnit XML, TAP, Go `go test -json`, pytest text summaries, Cargo summaries, Gradle summaries, Vitest summaries and Jest summaries. Unrecognized output is deliberately not converted into invented test counts; the delivery gate must remain blocked until trustworthy test evidence is available.
+`reports.mjs` accepts bounded reports only (maximum 1 MiB), rejects XML external entity declarations, counts individual JUnit testcases rather than trusting suite totals, deduplicates Go terminal events by test identity, and refuses inconsistent or empty summaries. Supported formats are JUnit XML, TAP, Go `go test -json`, pytest text summaries, Cargo summaries, Gradle summaries, Vitest summaries and Jest summaries. Unrecognized output is deliberately not converted into invented test counts. Console-derived summaries are explicitly untrusted and cannot satisfy the delivery gate; trustworthy, separately collected and integrity-protected framework reports are still required.
