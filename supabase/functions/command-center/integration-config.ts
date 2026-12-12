@@ -5,7 +5,7 @@ export const INTEGRATION_PROVIDER_ENV: Record<ApiProvider, string> = {
   gemini: "GEMINI_API_KEY",
   claude: "ANTHROPIC_API_KEY",
   deepseek: "DEEPSEEK_API_KEY",
-  "nvidia-nemotron": "NVIDIA_NEMOTRON_API_KEY",
+  "nvidia-nemotron": "KSI_NEMOTRON_API_KEY",
   github: "COMMAND_CENTER_GITHUB_TOKEN",
   tavily: "TAVILY_API_KEY",
   vercel: "VERCEL_TOKEN",
