@@ -346,7 +346,7 @@ begin
   perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
   perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',true);
 
-  v_signature := replace(encode(decode(repeat('aa',64),'hex'),'base64'), E'\\n', '');
+  v_signature := replace(encode(decode(repeat('aa',64),'hex'),'base64'), E'\n', '');
   v_envelope := jsonb_build_object(
     'id','authz-queue-smoke-001','ownerId','owner-001',
     'purpose','Persistent queue contract validation','targetKind','generated-lab',
