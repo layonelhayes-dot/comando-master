@@ -135,6 +135,60 @@ describe("KS-P server persistence adapter", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("requests a persisted response approval with a bounded, immutable scope snapshot", async () => {
+    const approvalId = "33333333-3333-4333-8333-333333333333";
+    const actionDigest = "d".repeat(64);
+    const { client, rpc, schema } = mockClient({
+      id: approvalId, tenantId, caseId, actionDigest, decision: "pending",
+      scopeSnapshot: { operation: "revoke-session", assetId: "lab-app-001", authorizationId: "authz-lab-001" },
+    });
+    const store = new PhantomPersistence(client);
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const result = await store.requestResponseApproval({
+      tenantId, caseId,
+      scopeSnapshot: { operation: "revoke-session", assetId: "lab-app-001", authorizationId: "authz-lab-001" },
+      expiresAt, idempotencyKey: "ks-p-approval-key-0001",
+    });
+    expect(result).toMatchObject({ id: approvalId, tenantId, caseId, decision: "pending", actionDigest });
+    expect(schema).toHaveBeenCalledWith("ksi_api");
+    expect(rpc).toHaveBeenCalledWith("ks_p_request_response_approval", expect.objectContaining({
+      p_tenant_id: tenantId, p_case_id: caseId, p_idempotency_key: "ks-p-approval-key-0001",
+    }));
+  });
+
+  it("rejects oversized or incomplete approval snapshots before database access", async () => {
+    const { client, rpc } = mockClient();
+    const store = new PhantomPersistence(client);
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    await expect(store.requestResponseApproval({
+      tenantId, caseId, scopeSnapshot: { operation: "revoke-session", assetId: "lab-app-001" },
+      expiresAt, idempotencyKey: "ks-p-approval-key-0001",
+    })).rejects.toThrow(/escopo da aprovação/i);
+    await expect(store.requestResponseApproval({
+      tenantId, caseId,
+      scopeSnapshot: {
+        operation: "revoke-session", assetId: "lab-app-001", authorizationId: "authz-lab-001",
+        detail: "x".repeat(9000),
+      },
+      expiresAt, idempotencyKey: "ks-p-approval-key-0001",
+    })).rejects.toThrow(/8 KiB/i);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("persists a second-person approval or rejection through the narrow RPC", async () => {
+    const approvalId = "33333333-3333-4333-8333-333333333333";
+    const { client, rpc, schema } = mockClient({
+      id: approvalId, tenantId, decision: "approved", decidedBy: "44444444-4444-4444-8444-444444444444",
+    });
+    const store = new PhantomPersistence(client);
+    const result = await store.decideResponseApproval({ tenantId, approvalId, decision: "approved" });
+    expect(result).toMatchObject({ id: approvalId, tenantId, decision: "approved" });
+    expect(schema).toHaveBeenCalledWith("ksi_api");
+    expect(rpc).toHaveBeenCalledWith("ks_p_decide_response_approval", {
+      p_tenant_id: tenantId, p_approval_id: approvalId, p_decision: "approved",
+    });
+  });
+
   it("fails closed when database response is malformed", async () => {
     const { client } = mockClient({ sequence: 1, event_hash: "bad" });
     const store = new PhantomPersistence(client);
