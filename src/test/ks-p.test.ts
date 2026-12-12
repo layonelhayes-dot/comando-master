@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   createCyberRangePlan,
+  comparePhantomDetections,
   evaluatePhantomOperation,
+  normalizePhantomFinding,
   isPhantomAssetInScope,
   validateCyberRangeIsolationAttestation,
   validatePhantomAuthorization,
@@ -163,6 +165,40 @@ describe("KS-P Phantom foundation", () => {
     expect(attestation.structurallyValid).toBe(true);
     expect(attestation.trusted).toBe(false);
     expect(attestation.canStartExercise).toBe(false);
+  });
+
+  it("normalizes evidence-backed findings only for authorized lab assets", () => {
+    const finding = normalizePhantomFinding({
+      authorization, now: NOW, id: "finding-001", assetId: "lab-app-001",
+      title: "Weak security header", description: "A required header is absent in the generated lab.",
+      severity: "medium", confidence: 80,
+      evidenceRefs: ["evidence://findings/finding-001"],
+    });
+    expect(finding.priorityScore).toBe(44);
+    expect(finding.evidenceRefs).toEqual(["evidence://findings/finding-001"]);
+    expect(() => normalizePhantomFinding({
+      authorization, now: NOW, id: "finding-002", assetId: "lab-db-excluded",
+      title: "Out of scope", description: "Must be rejected.",
+      severity: "high", confidence: 90, evidenceRefs: ["evidence://findings/finding-002"],
+    })).toThrow(/outside the exact authorized scope/i);
+    expect(() => normalizePhantomFinding({
+      authorization, now: NOW, id: "finding-003", assetId: "lab-app-001",
+      title: "No evidence", description: "Must have traceable evidence.",
+      severity: "high", confidence: 90, evidenceRefs: ["https://unverified.invalid/evidence"],
+    })).toThrow(/evidence references/i);
+  });
+
+  it("computes Purple Team precision, recall and F1 from explicit ground truth", () => {
+    expect(comparePhantomDetections({
+      expectedSignalIds: ["signal-001", "signal-002", "signal-003"],
+      detectedSignalIds: ["signal-001", "signal-003", "signal-false"],
+    })).toEqual({
+      truePositive: 2, falsePositive: 1, falseNegative: 1,
+      precision: 0.6667, recall: 0.6667, f1: 0.6667,
+    });
+    expect(() => comparePhantomDetections({
+      expectedSignalIds: ["*"], detectedSignalIds: [],
+    })).toThrow(/unique, safe, and bounded/i);
   });
 
   it("routes planning through the central runtime and enforces dedicated grants", async () => {
