@@ -853,3 +853,330 @@ grant execute on function ksi_api.ks_p_decide_response_approval(uuid,uuid,text) 
 --   membership revocation, append-only behavior and malformed envelopes.
 -- * Expired approval requests may be closed by a trusted system process; approvals
 --   and rejections require a different active approver from the requester.
+
+
+-- Persistent Cyber Range queue RPCs.
+-- Queue state is persisted here; these functions do not start containers or execute
+-- lab payloads. Only a separately trusted service-role worker may claim or mutate leases.
+
+create or replace function ksi_api.ks_p_enqueue_lab_run(
+  p_tenant_id uuid, p_case_id uuid, p_authorization_row_id uuid,
+  p_job jsonb, p_idempotency_key text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_auth ksi_private.ks_p_authorizations%rowtype;
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_profile text;
+  v_asset text;
+  v_image text;
+  v_resources jsonb;
+  v_network jsonb;
+  v_technique text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  if p_job is null or jsonb_typeof(p_job)<>'object'
+    or (p_job - array['profile','assetId','imageDigest','resourceLimits','networkPolicy']) <> '{}'::jsonb
+    or p_idempotency_key is null or p_idempotency_key !~ '^[A-Za-z0-9:_-]{16,128}$' then
+    raise exception 'invalid_lab_job_request' using errcode='22023';
+  end if;
+
+  v_profile := p_job->>'profile';
+  v_asset := p_job->>'assetId';
+  v_image := p_job->>'imageDigest';
+  v_resources := p_job->'resourceLimits';
+  v_network := p_job->'networkPolicy';
+  if v_profile not in ('static-analysis','web-app-lab','api-lab','mobile-app-lab','network-lab')
+    or coalesce(v_asset,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or coalesce(v_image,'') !~ '^sha256:[a-f0-9]{64}$'
+    or v_resources is null or jsonb_typeof(v_resources)<>'object'
+    or (v_resources - array['cpuMillicores','memoryMiB','diskMiB','timeoutSeconds','maxAttempts']) <> '{}'::jsonb
+    or jsonb_object_length(v_resources)<>5
+    or jsonb_typeof(v_resources->'cpuMillicores') is distinct from 'number'
+    or jsonb_typeof(v_resources->'memoryMiB') is distinct from 'number'
+    or jsonb_typeof(v_resources->'diskMiB') is distinct from 'number'
+    or jsonb_typeof(v_resources->'timeoutSeconds') is distinct from 'number'
+    or jsonb_typeof(v_resources->'maxAttempts') is distinct from 'number'
+    or (v_resources->>'cpuMillicores')::numeric not between 100 and 4000
+    or (v_resources->>'memoryMiB')::numeric not between 128 and 8192
+    or (v_resources->>'diskMiB')::numeric not between 128 and 16384
+    or (v_resources->>'timeoutSeconds')::numeric not between 1 and 3600
+    or (v_resources->>'maxAttempts')::numeric not between 1 and 3
+    or (v_resources->>'cpuMillicores')::numeric <> trunc((v_resources->>'cpuMillicores')::numeric)
+    or (v_resources->>'memoryMiB')::numeric <> trunc((v_resources->>'memoryMiB')::numeric)
+    or (v_resources->>'diskMiB')::numeric <> trunc((v_resources->>'diskMiB')::numeric)
+    or (v_resources->>'timeoutSeconds')::numeric <> trunc((v_resources->>'timeoutSeconds')::numeric)
+    or (v_resources->>'maxAttempts')::numeric <> trunc((v_resources->>'maxAttempts')::numeric)
+    or v_network is null or jsonb_typeof(v_network)<>'object'
+    or (v_network - array['egress','internetAccess','publicDns','hostNetwork','allowedDestinations']) <> '{}'::jsonb
+    or jsonb_object_length(v_network)<>5
+    or v_network->>'egress'<>'deny-all'
+    or v_network->>'internetAccess'<>'false'
+    or v_network->>'publicDns'<>'false'
+    or v_network->>'hostNetwork'<>'false'
+    or jsonb_typeof(v_network->'allowedDestinations')<>'array'
+    or jsonb_array_length(v_network->'allowedDestinations')<>0 then
+    raise exception 'invalid_lab_job_profile_or_limits' using errcode='22023';
+  end if;
+
+  v_technique := case v_profile
+    when 'static-analysis' then 'vulnerability-assessment'
+    when 'web-app-lab' then 'web-security-review'
+    when 'api-lab' then 'api-security-review'
+    when 'mobile-app-lab' then 'mobile-security-review'
+    when 'network-lab' then 'network-security-review'
+  end;
+  select * into v_auth from ksi_private.ks_p_authorizations a
+  where a.id=p_authorization_row_id and a.tenant_id=p_tenant_id and a.case_id=p_case_id
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+  for share;
+  if not found
+    or v_auth.envelope->>'targetKind'<>'generated-lab'
+    or not coalesce(v_auth.envelope->'targetAssetIds' ? v_asset,false)
+    or coalesce(v_auth.envelope->'excludedAssetIds' ? v_asset,false)
+    or not coalesce(v_auth.envelope->'allowedTechniques' ? v_technique,false)
+    or (v_resources->>'timeoutSeconds')::integer > (v_auth.envelope->>'maxDurationSeconds')::integer then
+    raise exception 'active_verified_lab_authorization_required' using errcode='42501';
+  end if;
+
+  insert into ksi_private.ks_p_lab_runs(
+    tenant_id,case_id,authorization_id,requested_by,profile,asset_id,image_digest,
+    network_policy,resource_limits,max_attempts,idempotency_key
+  ) values (
+    p_tenant_id,p_case_id,p_authorization_row_id,v_actor,v_profile,v_asset,v_image,
+    v_network,v_resources,(v_resources->>'maxAttempts')::integer,p_idempotency_key
+  ) on conflict (tenant_id,idempotency_key) do nothing;
+
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where tenant_id=p_tenant_id and idempotency_key=p_idempotency_key for update;
+  if v_run.case_id<>p_case_id or v_run.authorization_id<>p_authorization_row_id
+    or v_run.requested_by<>v_actor or v_run.profile<>v_profile
+    or v_run.asset_id<>v_asset or v_run.image_digest<>v_image
+    or v_run.network_policy<>v_network or v_run.resource_limits<>v_resources then
+    raise exception 'idempotency_key_reused_with_different_payload' using errcode='23505';
+  end if;
+  return jsonb_build_object('job',to_jsonb(v_run),'duplicate',v_run.created_at < clock_timestamp()-interval '1 millisecond');
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_claim_lab_run(
+  p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+
+  select r.* into v_run
+  from ksi_private.ks_p_lab_runs r
+  join ksi_private.ks_p_authorizations a
+    on a.id=r.authorization_id and a.tenant_id=r.tenant_id and a.case_id=r.case_id
+  where r.status in ('queued','retry_wait') and r.attempts<r.max_attempts
+    and a.verification_status='verified' and a.revoked_at is null
+    and a.issued_at<=clock_timestamp() and a.expires_at>clock_timestamp()
+    and r.created_at + make_interval(secs => (r.resource_limits->>'timeoutSeconds')::integer) > clock_timestamp()
+  order by r.created_at,r.id
+  for update of r skip locked
+  limit 1;
+  if not found then return jsonb_build_object('claimed',false); end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status='leased',lease_owner=p_worker_id,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      attempts=attempts+1,updated_at=clock_timestamp()
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('claimed',true,'job',to_jsonb(v_run));
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_heartbeat_lab_run(
+  p_run_id uuid, p_worker_id text, p_lease_seconds integer default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
+    raise exception 'invalid_worker_lease_request' using errcode='22023';
+  end if;
+  update ksi_private.ks_p_lab_runs
+  set lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>clock_timestamp()
+  returning * into v_run;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,'leaseUntil',v_run.lease_until);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_transition_lab_run(
+  p_run_id uuid, p_worker_id text, p_next_status text,
+  p_cleanup_verified boolean default false, p_isolation_verified boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_now timestamptz := clock_timestamp();
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if coalesce(p_worker_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
+    or p_next_status not in ('running','cleanup_pending','completed','retry_wait','failed','cancelled','quarantined') then
+    raise exception 'invalid_lab_run_transition' using errcode='22023';
+  end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and lease_owner=p_worker_id
+    and status in ('leased','running','cancel_requested','cleanup_pending')
+    and lease_until>v_now
+  for update;
+  if not found then raise exception 'active_worker_lease_not_owned' using errcode='42501'; end if;
+
+  if not (
+    (v_run.status='leased' and p_next_status in ('running','cleanup_pending','quarantined'))
+    or (v_run.status='running' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cancel_requested' and p_next_status in ('cleanup_pending','quarantined'))
+    or (v_run.status='cleanup_pending' and p_next_status in ('completed','retry_wait','failed','cancelled','quarantined'))
+  ) then raise exception 'lab_run_transition_not_allowed' using errcode='22023'; end if;
+
+  if p_next_status in ('completed','retry_wait','failed','cancelled') and p_cleanup_verified is not true then
+    raise exception 'cleanup_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='completed' and p_isolation_verified is not true then
+    raise exception 'isolation_attestation_required' using errcode='42501';
+  end if;
+  if p_next_status='retry_wait' and v_run.attempts>=v_run.max_attempts then
+    raise exception 'lab_run_retry_budget_exhausted' using errcode='42501';
+  end if;
+
+  update ksi_private.ks_p_lab_runs
+  set status=p_next_status,
+      cleanup_verified_at=case when p_cleanup_verified then v_now else cleanup_verified_at end,
+      isolation_verified_at=case when p_isolation_verified then v_now else isolation_verified_at end,
+      lease_owner=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_owner end,
+      lease_until=case when p_next_status in ('completed','retry_wait','failed','cancelled','quarantined') then null else lease_until end,
+      updated_at=v_now
+  where id=v_run.id
+  returning * into v_run;
+  return jsonb_build_object('id',v_run.id,'status',v_run.status,
+    'cleanupVerifiedAt',v_run.cleanup_verified_at,'isolationVerifiedAt',v_run.isolation_verified_at);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_cancel_lab_run(
+  p_tenant_id uuid, p_run_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_run ksi_private.ks_p_lab_runs%rowtype;
+  v_next text;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode='42501'; end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_tenant_members m
+    join ksi_private.ks_p_tenants t on t.id=m.tenant_id
+    where m.tenant_id=p_tenant_id and m.user_id=v_actor
+      and m.status='active' and m.role in ('owner','admin','analyst')
+      and t.status='active'
+  ) then raise exception 'tenant_membership_required' using errcode='42501'; end if;
+  select * into v_run from ksi_private.ks_p_lab_runs
+  where id=p_run_id and tenant_id=p_tenant_id for update;
+  if not found then raise exception 'lab_run_not_found' using errcode='42501'; end if;
+  if v_run.status in ('queued','retry_wait') then
+    v_next := 'cancelled';
+  elsif v_run.status in ('leased','running') then
+    v_next := 'cancel_requested';
+  elsif v_run.status in ('cancel_requested','cleanup_pending','cancelled') then
+    v_next := v_run.status;
+  else
+    raise exception 'lab_run_not_cancellable' using errcode='42501';
+  end if;
+  update ksi_private.ks_p_lab_runs set status=v_next,updated_at=clock_timestamp()
+  where id=v_run.id;
+  return jsonb_build_object('id',v_run.id,'status',v_next);
+end;
+$function$;
+
+create or replace function ksi_api.ks_p_recover_expired_lab_leases(
+  p_limit integer default 100
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_count integer := 0;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'trusted_worker_role_required' using errcode='42501';
+  end if;
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_batch_limit' using errcode='22023';
+  end if;
+  with expired as (
+    select id from ksi_private.ks_p_lab_runs
+    where status in ('leased','running','cancel_requested','cleanup_pending')
+      and lease_until<=clock_timestamp()
+    order by lease_until
+    limit p_limit
+    for update skip locked
+  )
+  update ksi_private.ks_p_lab_runs r
+  set status='quarantined',lease_owner=null,lease_until=null,updated_at=clock_timestamp()
+  from expired e where r.id=e.id;
+  get diagnostics v_count=row_count;
+  return jsonb_build_object('quarantinedCount',v_count);
+end;
+$function$;
+
+revoke all on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) from public, anon;
+revoke all on function ksi_api.ks_p_claim_lab_run(text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) from public, anon, authenticated;
+revoke all on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) from public, anon;
+revoke all on function ksi_api.ks_p_recover_expired_lab_leases(integer) from public, anon, authenticated;
+grant execute on function ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function ksi_api.ks_p_claim_lab_run(text,integer) to service_role;
+grant execute on function ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer) to service_role;
+grant execute on function ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean) to service_role;
+grant execute on function ksi_api.ks_p_cancel_lab_run(uuid,uuid) to authenticated;
+grant execute on function ksi_api.ks_p_recover_expired_lab_leases(integer) to service_role;
