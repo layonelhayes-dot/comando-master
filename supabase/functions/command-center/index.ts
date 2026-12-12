@@ -1335,6 +1335,23 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
   }, 60_000);
 
   const startedAt = Date.now();
+  let latestCheckpoint = checkpoint;
+  const persistProgress = async (stage: StingerProgressStage, progress: number) => {
+    const nextCheckpoint = buildStingerProgressCheckpoint(latestCheckpoint, stage, progress, new Date().toISOString());
+    const { data: renewedUntil, error: checkpointError } = await service.rpc("ksi_checkpoint_stinger_task", {
+      p_task_id: task.id,
+      p_user_id: task.user_id,
+      p_lease_token: leaseToken,
+      p_step: stage,
+      p_checkpoint: nextCheckpoint,
+      p_lease_seconds: 300,
+    });
+    if (checkpointError || !renewedUntil) {
+      leaseLost = true;
+      throw new Error("Não foi possível persistir o progresso seguro da tarefa STINGER.");
+    }
+    latestCheckpoint = nextCheckpoint;
+  };
   try {
     const result = await execute(
       task.project,
@@ -1343,6 +1360,7 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
       task.context,
       branch,
       headSha,
+      persistProgress,
     );
     if (leaseLost) return json({ error: "A lease foi perdida durante a execução. O resultado exige reconciliação antes de qualquer nova tentativa." }, 409);
     const completedAt = new Date().toISOString();
