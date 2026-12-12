@@ -48,6 +48,18 @@ describe("central specialist runtime", () => {
   });
 
 
+  it("routes encrypted KS-V backup creation through read-scoped runtime permissions", async () => {
+    const result = await invokeSpecialistThroughRuntime({
+      requestId: "ksi-runtime-vault",
+      component: "ks-v",
+      operation: "encrypt-backup",
+      input: { files: [{ path: "src/a.ts", content: "export const a = 1;" }], passphrase: "vault-passphrase-long-enough" },
+      grantedPermissions: ["project:read"],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data).toMatchObject({ version: 1, cipher: "AES-256-GCM" });
+  });
+
   it("routes runner planning and pinned connector validation through operation-level grants", async () => {
     const runner = await invokeSpecialistThroughRuntime({
       requestId: "ksi-runtime-runner",
