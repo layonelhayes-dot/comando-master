@@ -209,7 +209,11 @@ export type MultiAiResult = {
   team: string[];
   complete: boolean;
   persistenceStatus: "saved" | "unavailable";
-  attempts: Array<{ provider: string; phase: "independent" | "peer-review"; status: "succeeded" | "failed"; errorCode?: string; durationMs: number }>;
+  attempts: Array<{
+    provider: string; phase: "independent" | "peer-review"; status: "succeeded" | "failed";
+    errorCode?: string; durationMs: number;
+    usage?: { inputTokens: number; outputTokens: number; totalTokens: number; estimatedCostUsdMicros?: number | null; costStatus?: "estimated" | "unconfigured" };
+  }>;
   contributions: Record<string, string>;
   reviews: Record<string, string>;
   synthesisInput: string;
@@ -236,6 +240,11 @@ export type MultiAiHistoryEvent = {
   phase: "independent" | "peer-review";
   status: "succeeded" | "failed";
   durationMs: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
+  estimatedCostUsdMicros: number | null;
+  costStatus: "estimated" | "unconfigured" | "unavailable";
   errorCode: string | null;
   occurredAt: string;
 };
