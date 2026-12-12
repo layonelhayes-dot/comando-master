@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { lstat, readFile, realpath, readdir } from "node:fs/promises";
-import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 
 const SHA = /^[a-f0-9]{40}$/;
@@ -108,6 +108,7 @@ function dockerArgs({ workspace, image, command, timeoutMs }) {
     "--network=none",
     "--read-only",
     "--memory=4g", "--memory-swap=4g",
+    "--pull=never",
     "--cpus=2", "--pids-limit=128",
     "--cap-drop=ALL",
     "--security-opt=no-new-privileges",
@@ -123,9 +124,14 @@ function dockerArgs({ workspace, image, command, timeoutMs }) {
     "--env", "CARGO_NET_OFFLINE=true",
     "--env", "PIP_NO_INDEX=1",
     "--env", "npm_config_offline=true",
+    "--env", "npm_config_cache=/opt/ksi-cache/npm",
+    "--env", "GRADLE_USER_HOME=/opt/ksi-cache/gradle",
+    "--env", "GOMODCACHE=/opt/ksi-cache/go/pkg/mod",
+    "--env", "GOCACHE=/opt/ksi-cache/go/build",
+    "--env", "CARGO_HOME=/opt/ksi-cache/cargo",
     "--stop-timeout", String(Math.max(1, Math.ceil(timeoutMs / 1000))),
+    "--entrypoint", command.executable,
     image,
-    command.executable,
     ...command.args,
   ];
 }
