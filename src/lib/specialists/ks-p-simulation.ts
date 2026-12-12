@@ -68,6 +68,7 @@ export type PhantomSyntheticSimulationResult = Readonly<{
   status: "detected" | "missed";
   expectedSignalIds: readonly string[];
   detectedSignalIds: readonly string[];
+  falsePositiveSignalIds: readonly string[];
   detectionId: string;
   event: Readonly<{
     eventId: string;
@@ -96,6 +97,7 @@ export function runPhantomSyntheticScenario(input: {
   assetId: string;
   scenarioId: PhantomSyntheticScenarioId;
   enabledDetections: readonly string[];
+  additionalDetectedSignalIds?: readonly string[];
   now?: number;
 }): PhantomSyntheticSimulationResult {
   if (!input || typeof input !== "object") throw new Error("A simulation input is required.");
@@ -118,11 +120,18 @@ export function runPhantomSyntheticScenario(input: {
     || new Set(input.enabledDetections).size !== input.enabledDetections.length) {
     throw new Error("Enabled detection identifiers must be unique, safe, and bounded.");
   }
+  const extraSignals = input.additionalDetectedSignalIds ?? [];
+  if (!Array.isArray(extraSignals) || extraSignals.length > 50
+    || !extraSignals.every((id) => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/.test(id))
+    || new Set(extraSignals).size !== extraSignals.length) {
+    throw new Error("Additional synthetic detection signals must be unique, safe, and bounded.");
+  }
   const scenario = SCENARIOS.find((item) => item.id === input.scenarioId);
   if (!scenario) throw new Error("Unsupported synthetic scenario.");
   const detected = input.enabledDetections.includes(scenario.detectionId);
   const expectedSignalIds = Object.freeze([scenario.signalId]);
-  const detectedSignalIds = Object.freeze(detected ? [scenario.signalId] : []);
+  if (extraSignals.includes(scenario.signalId)) throw new Error("An expected signal cannot also be supplied as an additional false-positive signal.");
+  const detectedSignalIds = Object.freeze([...(detected ? [scenario.signalId] : []), ...extraSignals]);
   const metrics = comparePhantomDetections({ expectedSignalIds, detectedSignalIds });
   return Object.freeze({
     scenarioId: scenario.id,
@@ -132,6 +141,7 @@ export function runPhantomSyntheticScenario(input: {
     status: detected ? "detected" : "missed",
     expectedSignalIds,
     detectedSignalIds,
+    falsePositiveSignalIds: Object.freeze([...extraSignals]),
     detectionId: scenario.detectionId,
     event: Object.freeze({
       eventId: `synthetic-${scenario.id}`,
