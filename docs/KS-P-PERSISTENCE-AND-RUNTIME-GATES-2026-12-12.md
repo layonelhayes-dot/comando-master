@@ -66,3 +66,14 @@ Use separate server-only tables and RPCs for:
 ## Explicit non-goals of this change
 
 No migration was applied, no production schema was modified, no worker was provisioned, no cloud service was purchased, no external scan was run, and no containment or recovery action was executed. The design does not claim forensic-grade chain of custody or 95% completion.
+
+
+## Follow-up architecture refinement — API and tenant isolation
+
+A code/schema review found that a non-exposed `ksi_private` schema cannot be called directly through the Supabase PostgREST client. The adapter now targets a separate `ksi_api` schema intended for narrow RPCs only; the data tables remain in `ksi_private`. The API schema must not be exposed until RPC security review is complete.
+
+The persistence proposal now includes explicit `ks_p_tenants` and `ks_p_tenant_members` tables. Each RPC must derive the actor from `auth.uid()`, verify active membership and role, and bind resource relationships with composite tenant foreign keys. The adapter no longer accepts caller-supplied actor IDs; evidence actor identity is derived by the future database RPC.
+
+Evidence rows are append-only at the database privilege layer. The proposal revokes UPDATE and DELETE from the service role for that table. Cross-tenant relationships are constrained for cases, signer keys, authorizations and lab runs.
+
+These are design and contract improvements only. RPC implementations, migration execution and production API schema configuration remain pending.
