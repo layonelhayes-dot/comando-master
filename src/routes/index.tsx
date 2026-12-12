@@ -1,17 +1,36 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts } from "@/lib/command-executor";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
-  Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
-  Mic, Paperclip, Plus, Send, Settings, ShieldCheck, Sparkles, Terminal,
-  X, BarChart3, Zap, Bot, LockKeyhole
-} from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
+import { AlertsPanel } from "@/components/ksi/AlertsPanel";
+import { ChatHistory } from "@/components/ksi/ChatHistory";
+import { Composer } from "@/components/ksi/Composer";
+import { KsiHeader } from "@/components/ksi/KsiHeader";
+import { KsiDrawer, KsiSidebar } from "@/components/ksi/KsiNav";
+import { ModuleNetwork } from "@/components/ksi/ModuleNetwork";
+import { ModulePanel } from "@/components/ksi/ModulePanel";
+import { ProjectSelector } from "@/components/ksi/ProjectSelector";
+import { SettingsDialog } from "@/components/ksi/SettingsDialog";
+import { KSI_MODULES } from "@/components/ksi/modules";
+import type { AuditAlert, Message, Mode, SystemStatus, View } from "@/components/ksi/types";
+import { useViewportHeight } from "@/components/ksi/use-viewport-height";
+import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/")({ component: Index });
+const DESCRIPTION = "Central de comando da KSI para conversar, analisar, aprovar e executar alterações em repositórios.";
 
-type Mode = "Criar" | "Conversar" | "Analisar";
-type Message = { role: "user" | "assistant"; text: string; agent?: string };
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "KSI — Kinetic Solutions Interface" },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: "KSI — Kinetic Solutions Interface" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: Index,
+});
 
 const projects = [
   "comando-master", "Controle", "molde-master", "pdv-loja-paqueta",
@@ -19,15 +38,24 @@ const projects = [
 type Project = (typeof projects)[number];
 
 function Index() {
+  const shellRef = useRef<HTMLDivElement>(null);
+  useViewportHeight(shellRef);
+
   const [mode, setMode] = useState<Mode>("Criar");
-  const [modeOpen, setModeOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
   const [project, setProject] = useState<Project>("comando-master");
   const [chatVisible, setChatVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
-  const [auditAlerts, setAuditAlerts] = useState<Array<{ number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; state: "open" | "closed" }>>([]);
+  const [auditAlerts, setAuditAlerts] = useState<AuditAlert[]>([]);
   const [alertsError, setAlertsError] = useState("");
+  const [alertsLoaded, setAlertsLoaded] = useState(false);
+
+  // Interface-only state
+  const [view, setView] = useState<View>("command");
+  const [railExpanded, setRailExpanded] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [online, setOnline] = useState(true);
 
   useEffect(() => {
     let mounted = true;
@@ -37,6 +65,7 @@ function Index() {
         if (mounted) {
           setAuditAlerts(result.alerts);
           setAlertsError("");
+          setAlertsLoaded(true);
         }
       } catch (error) {
         if (mounted) setAlertsError(error instanceof Error ? error.message : "Não foi possível carregar os alertas.");
@@ -49,6 +78,18 @@ function Index() {
       window.clearInterval(timer);
     };
   }, []);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", agent: "CHATGPT", text: "Command Center iniciado. Selecione um projeto e descreva o que deseja construir. Vou organizar o plano antes de qualquer alteração." },
@@ -56,7 +97,7 @@ function Index() {
   const [planReady, setPlanReady] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
-  const modeAgents = mode === "Conversar" ? ["GEMINI"] : mode === "Analisar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
+  const modeAgents = mode === "Planejar" ? [] : mode === "Conversar" ? ["GEMINI"] : mode === "Analisar" ? ["CHATGPT"] : ["GEMINI", "CHATGPT"];
   const nodesIds = ["GEMINI", "LOVABLE", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
   const [approved, setApproved] = useState(false);
@@ -65,6 +106,8 @@ function Index() {
   const [pendingRequest, setPendingRequest] = useState("");
 
   const send = async () => {
+    // Planejar has no flow yet: the composer disables sending and nothing is dispatched.
+    if (mode === "Planejar") return;
     const value = draft.trim();
     if (!value && !attachments.length) return;
     const request = value || "Anexos enviados: " + attachments.join(", ");
@@ -95,7 +138,7 @@ function Index() {
         setPlanReady(!isAnalysisMode);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha inesperada na análise.";
-        setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE. " + message + "\n\nNenhuma alteração foi feita no repositório." }]);
+        setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", tone: "error", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE. " + message + "\n\nNenhuma alteração foi feita no repositório." }]);
       } finally {
         setIsThinking(false);
       }
@@ -112,226 +155,138 @@ function Index() {
     }, 650);
   };
 
-  const nodes = [
-    { id: "GEMINI", x: 500, y: 105, label: "GEMINI" },
-    { id: "LOVABLE", x: 190, y: 310, label: "LOVABLE" },
-    { id: "CHATGPT", x: 810, y: 310, label: "CHATGPT" },
-    { id: "SUPABASE", x: 300, y: 690, label: "SUPABASE" },
-    { id: "GITHUB", x: 700, y: 690, label: "GITHUB" },
-  ];
-  const lines = useMemo(() => {
-    const pairs: Array<[number, number]> = [[0,1],[0,2],[0,3],[0,4],[1,2],[1,3],[1,4],[2,3],[2,4],[3,4]];
-    return pairs.map(([a,b], i) => ({ a: nodes[a]!, b: nodes[b]!, i }));
-  }, []);
-
-  const brandLogos: Record<string, { src: string; alt: string; className?: string }> = {
-    GEMINI: { src: "https://cdn.simpleicons.org/googlegemini/8AB4F8", alt: "Google Gemini", className: "logo-gemini" },
-    LOVABLE: { src: "https://lovable.dev/favicon.svg", alt: "Lovable", className: "logo-lovable" },
-    CHATGPT: { src: "https://upload.wikimedia.org/wikipedia/commons/0/04/ChatGPT_logo.svg", alt: "OpenAI / ChatGPT", className: "logo-chatgpt" },
-    SUPABASE: { src: "https://cdn.simpleicons.org/supabase/3ECF8E", alt: "Supabase", className: "logo-supabase" },
-    GITHUB: { src: "https://cdn.simpleicons.org/github/FFFFFF", alt: "GitHub", className: "logo-github" },
-  };
-
-  const nodeIcon = (id: string) => {
-    if (id === "CHATGPT") {
-      return (
-        <svg className="brand-logo" width="42" height="42" viewBox="0 0 24 24" role="img" aria-label="ChatGPT" xmlns="http://www.w3.org/2000/svg">
-          <path fill="#FFFFFF" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.499 4.499 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7662.7662 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813z"/>
-        </svg>
-      );
+  const approveAndExecute = async () => {
+    if (!pendingRequest.trim()) return;
+    setApproved(false);
+    setPlanReady(false);
+    setIsExecuting(true);
+    setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. Gemini está analisando, ChatGPT está preparando as alterações e o GitHub aplicará um commit no repositório " + project + "..." }]);
+    try {
+      const result = await executeProjectChanges({ data: { project, request: pendingRequest, accessKey: executionKey } });
+      setApproved(true);
+      setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "EXECUÇÃO CONCLUÍDA. " + result.summary + "\n\nArquivos atualizados:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nCommit: " + result.commitSha + "\n" + result.note + "\n" + result.commitUrl }]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Falha inesperada na execução.";
+      setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", tone: "error", text: "NÃO FOI POSSÍVEL APLICAR AS ALTERAÇÕES. " + message }]);
+    } finally {
+      setIsExecuting(false);
     }
-    const logo = brandLogos[id];
-    if (!logo) return null;
-    return <img className={`brand-logo ${logo.className || ""}`} src={logo.src} alt={logo.alt} loading="eager" style={{ width: 42, height: 42, maxWidth: "42px", maxHeight: "42px", minWidth: "42px", minHeight: "42px", objectFit: "contain", objectPosition: "center", display: "block", flex: "0 0 42px", margin: "0 auto", filter: id === "SUPABASE" ? "invert(69%) sepia(72%) saturate(527%) hue-rotate(91deg) brightness(94%) contrast(93%)" : id === "GITHUB" ? "brightness(0) invert(1)" : "none" }} />;
   };
+
+  const openAlerts = auditAlerts.filter((alert) => alert.state === "open").length;
+  const status: SystemStatus = !online
+    ? { tone: "error", label: "Sem rede" }
+    : isExecuting
+      ? { tone: "busy", label: "Executando" }
+      : isThinking
+        ? { tone: "busy", label: "Processando" }
+        : alertsError
+          ? { tone: "error", label: "Erro nos alertas" }
+          : !alertsLoaded
+            ? { tone: "idle", label: "Verificando" }
+            : openAlerts > 0
+              ? { tone: "warn", label: `${openAlerts} alerta${openAlerts > 1 ? "s" : ""}` }
+              : { tone: "idle", label: "Em espera" };
+
+  const toggleNav = () => {
+    if (window.matchMedia("(min-width: 1024px)").matches) setRailExpanded((value) => !value);
+    else setDrawerOpen(true);
+  };
+  const navProps = {
+    view,
+    onSelect: setView,
+    onOpenAlerts: () => setAlertsOpen(true),
+    onOpenSettings: () => setSettingsOpen(true),
+    openAlerts,
+  };
+  const activeModule = KSI_MODULES.find((module) => module.id === view);
+  const tabClass = (selected: boolean) =>
+    cn(
+      "min-h-11 flex-1 border-b-2 px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+      selected ? "border-signal text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+    );
 
   return (
-    <main className="command-shell relative h-[100dvh] min-h-[620px] w-full overflow-hidden text-white">
-      <div className="circuit circuit-a"/><div className="circuit circuit-b"/>
-      <div className="scanline"/>
-      <svg className="network absolute inset-0 h-full w-full" viewBox="0 0 1000 820" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <defs>
-          <filter id="neon"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-          <radialGradient id="nodeFill"><stop offset="0%" stopColor="#06190d"/><stop offset="100%" stopColor="#020604"/></radialGradient>
-        </defs>
-        <g filter="url(#neon)" className="network-lines">
-          {lines.map(({a,b,i}) => <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={(activeAgents.includes(a.id) || activeAgents.includes(b.id)) ? "link active" : "link"}/>)}
-          {activeAgents.length > 0 && lines.filter(({a,b}) => activeAgents.includes(a.id) || activeAgents.includes(b.id)).map(({a,b,i}) => <circle key={i} r="4" className="energy"><animateMotion dur="1.7s" repeatCount="indefinite" path={`M${a.x} ${a.y} L500 410`}/></circle>)}
-        </g>
-        {nodes.map((n) => <g key={n.id} className={activeAgents.includes(n.id) ? "svg-node active" : "svg-node"}>
-          <circle cx={n.x} cy={n.y} r="91" fill="url(#nodeFill)" stroke="#00ff66" strokeWidth="2.5"/>
-          <circle cx={n.x} cy={n.y} r="97" className="node-halo"/>
-          <text x={n.x} y={n.y+55} textAnchor="middle" className="node-label">{n.label}</text>
-        </g>)}
-      </svg>
+    <div
+      ref={shellRef}
+      className="fixed inset-x-0 top-[var(--ksi-top,0px)] flex h-[var(--ksi-vh,100dvh)] flex-col overflow-hidden bg-background text-foreground"
+    >
+      <KsiHeader
+        status={status}
+        openAlerts={openAlerts}
+        navExpanded={railExpanded}
+        onToggleNav={toggleNav}
+        onOpenAlerts={() => setAlertsOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      >
+        <ProjectSelector projects={projects} project={project} onChange={setProject} open={projectOpen} onOpenChange={setProjectOpen} />
+      </KsiHeader>
 
-      <header className="topbar">
-        <div className="online"><span className="online-dot"/><span>SISTEMA ONLINE</span></div>
-        <div className="flex items-center gap-2">
-          <button className="icon-button alert-bell" onClick={() => setAlertsOpen(!alertsOpen)} title="Alertas da auditoria automática" aria-label="Alertas da auditoria automática">
-            <Bell />
-            {auditAlerts.filter(alert => alert.state === "open").length > 0 && <span className="alert-count">{auditAlerts.filter(alert => alert.state === "open").length}</span>}
-          </button>
-          <button className="icon-button" onClick={() => setChatVisible(!chatVisible)} title="Ocultar chat / Ver estrela">{chatVisible ? <EyeOff/> : <Eye/>}</button>
-          <button className="icon-button" onClick={() => setSettingsOpen(true)} title="Configurações"><Settings/></button>
-        </div>
-      </header>
+      <div className="flex min-h-0 flex-1">
+        <KsiSidebar {...navProps} expanded={railExpanded} />
 
-      {alertsOpen && <section className="audit-alert-panel">
-        <div className="audit-alert-heading">
-          <div><Bell size={16} /> ALERTAS DE ERROS</div>
-          <button onClick={() => setAlertsOpen(false)} aria-label="Fechar alertas"><X size={17} /></button>
-        </div>
-        <p className="audit-alert-subtitle">Alertas ativos e histórico · verificação diária às 00:00 (Brasília)</p>
-        {alertsError && <p className="audit-alert-empty">{alertsError}</p>}
-        {!alertsError && auditAlerts.length === 0 && <p className="audit-alert-empty">Nenhum erro registrado até agora.</p>}
-        {auditAlerts.map(alert => <a key={alert.number} className="audit-alert-item" href={alert.url} target="_blank" rel="noreferrer">
-          <strong>{alert.state === "open" ? "● PENDENTE · " : "✓ RESOLVIDO · "}{alert.title}</strong>
-          <span>{alert.body.split("\n").filter(Boolean).slice(0, 3).join(" · ").slice(0, 220)}</span>
-          <small>#{alert.number} · {new Date(alert.updatedAt).toLocaleString("pt-BR")}</small>
-        </a>)}
-        <p className="audit-alert-footer">Os detalhes completos e o histórico ficam no GitHub.</p>
-      </section>}
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {activeModule ? (
+            <ModulePanel module={activeModule} onBack={() => setView("command")} />
+          ) : (
+            <>
+              <div role="group" aria-label="Área exibida" className="flex shrink-0 border-b border-border bg-panel lg:hidden">
+                <button type="button" aria-pressed={chatVisible} onClick={() => setChatVisible(true)} className={tabClass(chatVisible)}>Chat</button>
+                <button type="button" aria-pressed={!chatVisible} onClick={() => setChatVisible(false)} className={tabClass(!chatVisible)}>Rede de módulos</button>
+              </div>
 
+              <div className={cn("grid min-h-0 flex-1 grid-cols-1", chatVisible && "lg:grid-cols-[minmax(20rem,2fr)_3fr]")}>
+                <section
+                  aria-label="Command Center: rede de módulos"
+                  className={cn("min-h-0 min-w-0 flex-col overflow-y-auto lg:border-r lg:border-border", chatVisible ? "hidden lg:flex" : "flex")}
+                >
+                  <div className="hidden shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2 lg:flex">
+                    <h2 className="ksi-label text-muted-foreground">Command Center · rede de módulos</h2>
+                    <button
+                      type="button"
+                      onClick={() => setChatVisible(!chatVisible)}
+                      className="inline-flex min-h-9 items-center gap-2 rounded-sm border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:border-steel hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      {chatVisible ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                      {chatVisible ? "Ocultar chat" : "Mostrar chat"}
+                    </button>
+                  </div>
+                  <ModuleNetwork activeAgents={activeAgents} isExecuting={isExecuting} planReady={planReady} approved={approved} onApprove={() => void approveAndExecute()} />
+                </section>
 
-      <section className="agent-layer" aria-label="Rede de agentes">
-        {nodes.map((n) => <button key={n.id} className={`agent-hit agent-${n.id.toLowerCase()} ${activeAgents.includes(n.id) ? "is-active" : ""}`} aria-label={n.label}>{nodeIcon(n.id)}</button>)}
-        <button className={`confirm-button ${planReady ? "ready" : ""} ${approved ? "approved" : ""}`} disabled={!planReady || isExecuting} onClick={async () => {
-          if (!pendingRequest.trim()) return;
-          setApproved(false);
-          setPlanReady(false);
-          setIsExecuting(true);
-          setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "CONFIRMAÇÃO RECEBIDA. Gemini está analisando, ChatGPT está preparando as alterações e o GitHub aplicará um commit no repositório " + project + "..." }]);
-          try {
-            const result = await executeProjectChanges({ data: { project, request: pendingRequest, accessKey: executionKey } });
-            setApproved(true);
-            setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "EXECUÇÃO CONCLUÍDA. " + result.summary + "\n\nArquivos atualizados:\n" + result.changedFiles.map((path) => "• " + path).join("\n") + "\n\nCommit: " + result.commitSha + "\n" + result.note + "\n" + result.commitUrl }]);
-          } catch (error) {
-            const message = error instanceof Error ? error.message : "Falha inesperada na execução.";
-            setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL APLICAR AS ALTERAÇÕES. " + message }]);
-          } finally {
-            setIsExecuting(false);
-          }
-        }}>
-          <ShieldCheck size={46}/>
-        </button>
-      </section>
+                {chatVisible && (
+                  <section aria-label="Chat" className="flex min-h-0 min-w-0 flex-col">
+                    <ChatHistory
+                      messages={messages}
+                      thinkingLabel={isThinking ? (mode === "Criar" ? "GEMINI + CHATGPT ANALISANDO..." : modeAgents.join(" + ") + " PROCESSANDO...") : null}
+                      executingLabel={isExecuting ? "TODOS OS MÓDULOS EM EXECUÇÃO..." : null}
+                      planReady={planReady}
+                      isExecuting={isExecuting}
+                      project={project}
+                      onApprove={() => void approveAndExecute()}
+                    />
+                  </section>
+                )}
+              </div>
+            </>
+          )}
 
-      {chatVisible && <section className="chat-layer">
-        <div className="message-stack">
-          {messages.map((m, i) => <article key={i} className={`message ${m.role === "user" ? "message-user" : "message-ai"}`}>
-            {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "CHATGPT"}</div>}
-            <p>{m.text}</p>
-          </article>)}
-          {isThinking && <div className="thinking"><span className="online-dot"/> {mode === "Criar" ? "GEMINI + CHATGPT ANALISANDO..." : modeAgents.join(" + ") + " PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
-        </div>
-      </section>}
+          <Composer
+            mode={mode}
+            onModeChange={setMode}
+            draft={draft}
+            onDraftChange={setDraft}
+            attachments={attachments}
+            onAttach={setAttachments}
+            onSend={() => { setView("command"); setChatVisible(true); void send(); }}
+            onMic={() => { setView("command"); setChatVisible(true); setMessages((m) => [...m, { role: "assistant", agent: "CHATGPT", text: "A entrada por voz ainda precisa de integração com o serviço de reconhecimento de fala." }]); }}
+          />
+        </main>
+      </div>
 
-      <section className="command-dock">
-        <div className="dock-top">
-          <div className="relative">
-            <button className="project-pill" onClick={() => setProjectOpen(!projectOpen)}>
-              <Folder size={21}/><span>{project === "comando-master" ? "Selecionar projeto" : project}</span><ChevronRight size={21}/>
-            </button>
-            {projectOpen && <div className="floating-menu project-menu">
-              <div className="menu-heading">REPOSITÓRIOS CONECTADOS</div>
-              {projects.map((p) => <button key={p} onClick={() => { setProject(p); setProjectOpen(false); }}><Github size={16}/><span>{p}</span>{project === p && <Check size={16}/>}</button>)}
-              <p className="menu-note">Lista demonstrativa. A busca real de repositórios requer autenticação GitHub no servidor.</p>
-            </div>}
-          </div>
-          <div className="relative">
-            <button className="mode-pill is-selected" onClick={() => setModeOpen(!modeOpen)}><Sparkles size={20}/>{mode}<ChevronDown size={17}/></button>
-            {modeOpen && <div className="floating-menu mode-menu">
-              {(["Criar","Conversar","Analisar"] as Mode[]).map((m) => <button key={m} onClick={() => { setMode(m); setModeOpen(false); }}>{m === "Criar" ? <Sparkles/> : m === "Conversar" ? <MessageCircle/> : <BarChart3/>}<span>{m}</span>{mode === m && <Check size={16}/>}</button>)}
-            </div>}
-          </div>
-        </div>
-        <div className="composer">
-          <label className="attach-button" title="Anexar arquivos"><Plus size={34}/><input type="file" multiple accept=".json,.sql,.ts,.tsx,.js,.jsx,.png,.jpg,.jpeg,.webp,.pdf" onChange={(e) => setAttachments(Array.from(e.target.files || []).map(f => f.name))}/></label>
-          <textarea value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Escrever..." rows={1}/>
-          {attachments.length > 0 && <span className="attachment-count"><Paperclip size={13}/>{attachments.length}</span>}
-          <button className="mic-button" title="Entrada por voz (em breve)" onClick={() => setMessages(m => [...m, {role:"assistant",agent:"CHATGPT",text:"A entrada por voz ainda precisa de integração com o serviço de reconhecimento de fala."}])}><Mic size={25}/></button>
-          <button className="send-button" onClick={send} aria-label="Enviar"><Send size={21}/></button>
-        </div>
-        <div className="dock-caption"><span><LockKeyhole size={11}/> PROJETO: {project}</span><span><Activity size={11}/> AMBIENTE DE ORQUESTRAÇÃO</span></div>
-      </section>
-
-      {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
-        <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
-          <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
-          <p className="settings-copy">O executor roda no servidor. Configure COMMAND_CENTER_EXECUTION_KEY, GITHUB_TOKEN, GEMINI_API_KEY e OPENAI_API_KEY nas variáveis de ambiente do deploy. A chave abaixo funciona como autorização adicional; os tokens das integrações nunca devem ser colados aqui.</p>
-          <label>CHAVE DE AUTORIZAÇÃO<input type="password" value={executionKey} onChange={(e) => setExecutionKey(e.target.value)} placeholder="Chave COMMAND_CENTER_EXECUTION_KEY"/></label>
-          <div className="connection-row"><span><span className="online-dot"/> GitHub</span><span className="connection-status">Requer GITHUB_TOKEN no servidor</span></div>
-          <div className="connection-row"><span><span className="online-dot"/> Gemini</span><span className="connection-status">Requer GEMINI_API_KEY no servidor</span></div>
-          <div className="connection-row"><span><span className="online-dot"/> ChatGPT</span><span className="connection-status">Requer OPENAI_API_KEY no servidor</span></div>
-          <button className="save-settings" onClick={() => setSettingsOpen(false)}>FECHAR</button>
-        </div>
-      </div>}
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap');
-        *{box-sizing:border-box} .command-shell{background:#050a07;font-family:Inter,system-ui,sans-serif;color:#f2fff6}
-        .command-shell:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,rgba(0,255,102,.075),transparent 47%),linear-gradient(135deg,#050a07,#020503 70%);pointer-events:none}
-        .circuit{position:absolute;width:190px;height:190px;opacity:.48;pointer-events:none;border-color:#00ff66}
-        .circuit-a{top:-65px;left:-55px;border-top:3px solid;border-left:3px solid;clip-path:polygon(0 0,100% 0,100% 18%,28% 18%,28% 75%,0 75%);filter:drop-shadow(0 0 8px #00ff66)}
-        .circuit-b{right:-60px;bottom:80px;border-right:3px solid;border-bottom:3px solid;clip-path:polygon(72% 0,100% 0,100% 100%,0 100%,0 78%,72% 78%);filter:drop-shadow(0 0 8px #00ff66)}
-        .scanline{position:absolute;inset:0;opacity:.09;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 4px,rgba(0,255,102,.12) 5px)}
-        .network{z-index:1;opacity:.9}.link{stroke:#00ff66;stroke-width:2;opacity:.62;filter:drop-shadow(0 0 5px #00ff66)}.link.active{stroke-width:3.8;opacity:1}.energy{fill:#d6ffe4;filter:drop-shadow(0 0 7px #00ff66)}
-        .svg-node circle:first-child{stroke:#00ff66;filter:drop-shadow(0 0 10px rgba(0,255,102,.7))}.node-halo{fill:none;stroke:#00ff66;stroke-width:1;opacity:.35}.svg-node.active circle{stroke-width:4;filter:drop-shadow(0 0 18px #00ff66)}.node-label{fill:white;font:600 20px Rajdhani,sans-serif;letter-spacing:1px}
-        .topbar{position:absolute;z-index:30;top:18px;left:22px;right:22px;display:flex;align-items:center;justify-content:space-between}.online{display:flex;align-items:center;gap:9px;color:#9bffbd;font:600 11px Rajdhani;letter-spacing:1.8px}.online-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#00ff66;box-shadow:0 0 10px #00ff66;animation:blink 1.8s infinite}.icon-button{display:grid;place-items:center;width:38px;height:38px;border:1px solid #00ff6655;border-radius:12px;background:#06100bd9;color:#baffd0}.icon-button svg{width:18px}
-        .alert-bell{position:relative}.alert-count{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#e04444;color:white;font:700 10px Inter;display:grid;place-items:center;border:1px solid #050a07}
-        .audit-alert-panel{position:absolute;z-index:70;top:64px;right:22px;width:min(390px,calc(100vw - 28px));max-height:min(65vh,560px);overflow-y:auto;padding:14px;border:1px solid #00ff6680;border-radius:16px;background:rgba(3,13,7,.98);box-shadow:0 0 28px #00ff6630;backdrop-filter:blur(16px)}
-        .audit-alert-heading{display:flex;align-items:center;justify-content:space-between;color:#aaffc0;font:700 13px Rajdhani;letter-spacing:1.3px}.audit-alert-heading div{display:flex;align-items:center;gap:8px}.audit-alert-heading button{border:0;background:transparent;color:#baffd0}
-        .audit-alert-subtitle,.audit-alert-footer{color:#789382;font-size:10px;line-height:1.5}.audit-alert-empty{padding:16px 8px;color:#c5d8ca;font-size:12px;text-align:center}
-        .audit-alert-item{display:flex;flex-direction:column;gap:6px;padding:12px 9px;border-top:1px solid #00ff6625;text-decoration:none;color:#eaffef}.audit-alert-item strong{font-size:12px;line-height:1.4}.audit-alert-item span{font-size:10px;color:#a5b9aa;line-height:1.5}.audit-alert-item small{font-size:9px;color:#79a487}
-        .agent-layer{position:absolute;inset:0;z-index:4;pointer-events:none}.agent-hit{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;flex-direction:column;width:100px;height:100px;border-radius:50%;background:transparent;color:white;border:0;transform:translate(-50%,-50%);transition:filter .2s}.agent-hit:hover,.agent-hit.is-active{filter:drop-shadow(0 0 14px #00ff66)}.brand-logo{transform:translateY(-8px)!important;width:42px!important;height:42px!important;max-width:42px!important;max-height:42px!important;min-width:42px!important;min-height:42px!important;object-fit:contain!important;object-position:center!important;display:block!important;flex:0 0 42px!important;margin:0 auto!important}.agent-gemini{left:50%;top:calc(50% - min(30.5vw, 37.195vh))}.agent-lovable{left:19%;top:calc(50% - min(10vw, 12.195vh))}.agent-chatgpt{left:81%;top:calc(50% - min(10vw, 12.195vh))}.agent-supabase{left:30%;top:calc(50% + min(28vw, 34.146vh))}.agent-github{left:70%;top:calc(50% + min(28vw, 34.146vh))}
-        .confirm-button{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:170px;height:150px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:linear-gradient(145deg,#00ff6650,#04130a);border:0;outline:1px solid #00ff66;color:#00ff66;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;font:700 18px Rajdhani;filter:drop-shadow(0 0 10px #00ff66);pointer-events:auto;z-index:5}.confirm-button:disabled{opacity:.65;filter:drop-shadow(0 0 4px #00ff6655);cursor:not-allowed}.confirm-button.ready{opacity:1;animation:pulse 1.4s infinite;cursor:pointer;background:#063018}.confirm-button.approved{color:#c7ffda}
-        .chat-layer{position:absolute;z-index:10;inset:75px 22px 190px;overflow-y:auto;pointer-events:none;display:flex;justify-content:center}.message-stack{width:min(680px,72%);display:flex;flex-direction:column;gap:12px;padding:12px 0 24px}.message{pointer-events:auto;max-width:88%;padding:13px 16px;border:1px solid #00ff6645;border-radius:15px;background:rgba(5,10,7,.10);backdrop-filter:blur(4px);box-shadow:0 0 15px rgba(0,255,102,.08);font-size:13px;line-height:1.65;white-space:pre-wrap}.message p{margin:0}.message-user{align-self:flex-end;border-color:#00ff6680}.message-ai{align-self:flex-start}.message-agent{font:700 10px Rajdhani;letter-spacing:1.8px;color:#78ffa6;margin-bottom:6px;display:flex;align-items:center;gap:7px}.agent-dot{width:6px;height:6px;background:#00ff66;border-radius:50%;box-shadow:0 0 7px #00ff66}.thinking{color:#7dffa4;font:600 11px Rajdhani;letter-spacing:1px}
-        .command-dock{position:absolute;z-index:30;bottom:20px;left:4.5%;right:4.5%;display:flex;flex-direction:column;gap:8px}.dock-top{display:flex;align-items:center;justify-content:space-between;padding:0 5px}.project-pill,.mode-pill{height:43px;border:1.5px solid #00ff66;border-radius:30px;background:rgba(2,12,6,.94);box-shadow:0 0 10px #00ff6640;color:#eaffef;display:flex;align-items:center;gap:12px;padding:0 17px;font:600 15px Rajdhani;letter-spacing:.3px}.project-pill{min-width:210px;justify-content:space-between}.mode-pill{min-width:145px;justify-content:center}.project-pill svg,.mode-pill svg{color:#a6ffbf}.composer{height:68px;border:2px solid #00ff66;border-radius:38px;background:rgba(2,10,6,.96);box-shadow:0 0 17px #00ff6645,inset 0 0 14px #00ff6610;display:flex;align-items:center;padding:0 12px;gap:12px}.attach-button{width:48px;height:48px;display:grid;place-items:center;color:white;cursor:pointer;position:relative;flex:none}.attach-button input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.composer textarea{resize:none;flex:1;min-width:0;background:transparent;border:0;outline:0;color:#f1fff5;font:16px Inter;max-height:90px;padding:12px 0}.composer textarea::placeholder{color:#8c9990}.mic-button,.send-button{width:44px;height:44px;display:grid;place-items:center;border:0;border-left:1px solid #00ff6655;background:transparent;color:#eaffef;flex:none}.send-button{width:42px;height:42px;border:1px solid #00ff66;border-radius:50%;background:#063817;color:#aaffc1}.attachment-count{font-size:10px;color:#9dffb8;display:flex;gap:3px;align-items:center}.dock-caption{display:flex;justify-content:space-between;padding:0 16px;color:#6d9b7b;font:600 9px Rajdhani;letter-spacing:1.2px}.dock-caption span{display:flex;gap:5px;align-items:center}
-        .floating-menu{position:absolute;bottom:52px;min-width:230px;padding:8px;border:1px solid #00ff6680;border-radius:16px;background:rgba(3,13,7,.98);box-shadow:0 0 25px #00ff6630;backdrop-filter:blur(14px);z-index:50}.project-menu{left:0}.mode-menu{right:0;min-width:175px}.floating-menu button{width:100%;display:flex;align-items:center;gap:10px;padding:11px 10px;border:0;border-radius:9px;background:transparent;color:#e8fff0;text-align:left;font:500 13px Inter}.floating-menu button:hover{background:#00ff6618}.floating-menu button svg{width:16px;color:#8dffad}.floating-menu button span{flex:1}.menu-heading{padding:8px 10px;color:#6bff9b;font:700 10px Rajdhani;letter-spacing:1.4px}.menu-note{padding:7px 10px;color:#76927e;font-size:10px;line-height:1.5;margin:0}
-        .modal-backdrop{position:absolute;inset:0;z-index:80;background:#000b;display:grid;place-items:center;padding:18px;backdrop-filter:blur(8px)}.settings-modal{width:min(440px,100%);border:1px solid #00ff6680;border-radius:20px;padding:22px;background:#06100b;box-shadow:0 0 35px #00ff6630}.modal-title{display:flex;align-items:center;justify-content:space-between;color:#9dffb8;font:700 16px Rajdhani;letter-spacing:1.4px}.modal-title div{display:flex;align-items:center;gap:9px}.modal-title button{background:transparent;border:0;color:#b8ffd0}.settings-copy{color:#9bad9f;font-size:12px;line-height:1.6}.settings-modal label{display:flex;flex-direction:column;gap:8px;color:#82ffa7;font:700 10px Rajdhani;letter-spacing:1px;margin:18px 0}.settings-modal input{background:#020704;border:1px solid #00ff6655;border-radius:9px;padding:12px;color:white;outline:0}.connection-row{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #00ff6620;font-size:12px}.connection-row>span:first-child{display:flex;align-items:center;gap:8px}.connection-status{color:#789382}.save-settings{margin-top:18px;width:100%;padding:12px;border-radius:10px;border:1px solid #00ff66;background:#063817;color:#caffd7;font:700 12px Rajdhani;letter-spacing:1px}
-        @keyframes blink{50%{opacity:.35}}@keyframes pulse{50%{filter:drop-shadow(0 0 19px #00ff66);transform:translate(-50%,-50%) scale(1.035)}}
-        @media(max-width:700px){.network{width:100%;left:0;opacity:.8;transform:scale(1.15);transform-origin:50% 50%}.agent-layer{transform:scale(1.15);transform-origin:50% 50%}.agent-hit{transform:translate(-50%,-50%) scale(.92)}.agent-gemini{left:50%;top:calc(50% - min(30.5vw, 37.195vh))}.agent-lovable{left:19%;top:calc(50% - min(10vw, 12.195vh))}.agent-chatgpt{left:81%;top:calc(50% - min(10vw, 12.195vh))}.agent-supabase{left:30%;top:calc(50% + min(28vw, 34.146vh))}.agent-github{left:70%;top:calc(50% + min(28vw, 34.146vh))}.confirm-button{top:48%;width:132px;height:118px;font-size:14px}.confirm-button svg{width:29px}.chat-layer{inset:78px 12px 180px}.message-stack{width:90%}.message{font-size:12px;max-width:94%}.command-dock{left:3%;right:3%;bottom:12px}.project-pill{min-width:0;height:39px;padding:0 12px;font-size:13px}.mode-pill{height:39px;min-width:118px;padding:0 11px;font-size:13px}.composer{height:60px;gap:5px;padding:0 7px}.attach-button{width:38px}.attach-button svg{width:29px}.composer textarea{font-size:14px}.mic-button{width:36px}.send-button{width:36px;height:36px}.dock-caption{font-size:8px;padding:0 8px}.topbar{left:12px;right:12px;top:12px}.icon-button{width:34px;height:34px}}
-        @media(max-height:700px) and (min-width:701px){.agent-hit{transform:translate(-50%,-50%) scale(.7)}.agent-gemini{top:15%}.agent-supabase,.agent-github{top:77%}.confirm-button{top:49%;transform:translate(-50%,-50%) scale(.8)}.command-dock{bottom:10px}.chat-layer{bottom:160px}}
-        /* Floating chat text: no message cards or speech bubbles */
-        .chat-layer{inset:75px 18px 190px;align-items:center;justify-content:center;overflow-y:auto}
-        .message-stack{width:min(820px,88%);align-items:center;gap:22px;padding:18px 0 28px}
-        .message{max-width:100%;width:auto;padding:0;border:0!important;border-radius:0!important;background:transparent!important;backdrop-filter:none!important;box-shadow:none!important;text-shadow:0 0 10px rgba(0,255,102,.35),0 2px 8px rgba(0,0,0,.9);font-size:14px;line-height:1.7}
-        .message-user,.message-ai{align-self:center;text-align:center}
-        .message-agent{justify-content:center;margin-bottom:4px;text-shadow:0 0 10px rgba(0,255,102,.6)}
-        .thinking{text-align:center;text-shadow:0 0 10px rgba(0,255,102,.65)}
-        .network{transform:scale(1.22);transform-origin:50% 50%}
-        .agent-layer{transform:scale(1.22);transform-origin:50% 50%}
-        .agent-hit.is-active{filter:drop-shadow(0 0 10px #00ff66) drop-shadow(0 0 22px rgba(16,185,129,.85));}
-        .agent-hit.is-active::before{content:"";position:absolute;inset:12px;border-radius:50%;background:radial-gradient(circle,rgba(0,255,102,.38) 0%,rgba(16,185,129,.20) 42%,rgba(0,255,102,0) 74%);filter:blur(9px);z-index:-1;pointer-events:none;}
-        .svg-node.active circle:first-child{fill:rgba(0,255,102,.20);filter:drop-shadow(0 0 16px #00ff66) drop-shadow(0 0 30px rgba(16,185,129,.85));}
-        .svg-node.active .node-halo{opacity:1;stroke-width:3;filter:drop-shadow(0 0 14px #00ff66);}
-        .mode-pill.is-selected{border-color:#00ff66;background:radial-gradient(ellipse at center,rgba(0,255,102,.28),rgba(2,12,6,.96) 72%);box-shadow:0 0 12px #00ff66,0 0 28px rgba(16,185,129,.55),inset 0 0 12px rgba(0,255,102,.2);}
-        .confirm-button.approved{filter:drop-shadow(0 0 16px #00ff66) drop-shadow(0 0 30px rgba(16,185,129,.9));}
-        .execution-status{color:#baffd0;}
-        /* Botão de confirmação: somente o ícone, sem forma ou fundo */
-        .confirm-button{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:64px;background:transparent;border:0;clip-path:none;color:#baffd0;display:flex;align-items:center;justify-content:center;padding:0;font:700 19px Rajdhani;filter:drop-shadow(0 0 9px #00ff66);pointer-events:auto;z-index:5;cursor:pointer}
-        .confirm-button:disabled{opacity:.65;filter:drop-shadow(0 0 4px #00ff6655);cursor:not-allowed}
-        .confirm-button.ready{opacity:1;animation:pulse 1.4s infinite;cursor:pointer;color:#00ff66}
-        .confirm-button.approved{color:#e4ffeb;filter:drop-shadow(0 0 16px #00ff66) drop-shadow(0 0 30px rgba(16,185,129,.9))}
-        /* Chat em balões laterais, no padrão de mensageiro */
-        .chat-layer{align-items:flex-start;justify-content:flex-start}
-        .message-stack{width:min(900px,100%);align-items:stretch;gap:12px;padding:12px 0 24px}
-        .message{width:fit-content;max-width:min(76%,680px);padding:11px 15px;border:1px solid #00ff6645!important;border-radius:17px!important;background:rgba(3,15,8,.84)!important;backdrop-filter:blur(8px)!important;box-shadow:0 3px 14px rgba(0,0,0,.28),0 0 12px rgba(0,255,102,.08)!important;text-shadow:none;font-size:13px;line-height:1.6}
-        .message-user{align-self:flex-end;text-align:left;border-color:#00ff6680!important;background:rgba(0,75,35,.88)!important;border-bottom-right-radius:5px!important}
-        .message-ai{align-self:flex-start;text-align:left;border-bottom-left-radius:5px!important}
-        /* Balões sem preenchimento: somente o texto permanece visível */
-        .message,.message-user,.message-ai{background:transparent!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important}
-        .message{ text-shadow:0 0 8px rgba(0,0,0,.95),0 0 5px rgba(0,255,102,.25)}
-        .message-agent{justify-content:flex-start;margin-bottom:6px}
-        .thinking{text-align:left;align-self:flex-start}
-        /* Remove qualquer contorno/forma do botão: fica apenas o ícone */
-        .confirm-button{background:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;clip-path:none!important;border-radius:0!important}
-        .confirm-button:focus,.confirm-button:focus-visible{outline:0!important;box-shadow:none!important}
-        @media(max-width:700px){
-          .confirm-button{top:48%;width:58px;height:58px}
-          .message{max-width:86%;font-size:12px;padding:10px 12px}
-        }
-      `}</style>
-    </main>
+      <KsiDrawer {...navProps} open={drawerOpen} onOpenChange={setDrawerOpen} />
+      <AlertsPanel open={alertsOpen} onOpenChange={setAlertsOpen} alerts={auditAlerts} error={alertsError} />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} executionKey={executionKey} onExecutionKeyChange={setExecutionKey} />
+    </div>
   );
 }
