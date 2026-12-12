@@ -57,6 +57,17 @@ describe("KS-S", () => {
     for (const value of values) expect(JSON.stringify(report)).not.toContain(value);
   });
 
+  it("redacts complete PEM private-key blocks, not only their headers", () => {
+    const pem = [
+      "-----BEGIN PRIVATE KEY-----",
+      "synthetic-private-key-material-that-must-not-leak",
+      "-----END PRIVATE KEY-----",
+    ].join("\\n");
+    const redacted = redactSecurityText(pem);
+    expect(redacted).toContain("[REDACTED PRIVATE KEY BLOCK]");
+    expect(redacted).not.toContain("synthetic-private-key-material-that-must-not-leak");
+  });
+
   it("normalizes findings without exposing matched secret values", () => {
     const secret = ["ghp_", "12345678901234567890"].join("");
     const result = normalizeSecurityFindings([{
