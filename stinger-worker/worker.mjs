@@ -1,4 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const DEFAULT_POLL_MS = 5000;
 const DEFAULT_LEASE_SECONDS = 300;
@@ -113,7 +115,7 @@ async function main() {
   console.log("STINGER worker stopped.");
 }
 
-if (process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch(error => {
     console.error(error instanceof Error ? error.message : "STINGER worker failed to start.");
     process.exitCode = 1;
