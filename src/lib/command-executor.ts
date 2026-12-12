@@ -106,7 +106,8 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
 }
 
 export type GitHubRepository = { name:string; fullName:string; private:boolean; description:string; defaultBranch:string; updatedAt:string; url:string };
-export type GitHubFile = { path:string; sha:string; type:string };
+export type GitHubFile = { path:string; sha:string; type:string; size?:number };
+export type GitHubFileContent = { path:string; content:string; truncated:boolean; sha:string };
 
 export async function createGitHubRepository(input: {
   name: string;
@@ -125,8 +126,13 @@ export async function listGitHubRepositories(): Promise<{repositories:GitHubRepo
 export async function listGitHubTree(project:string, branch?:string): Promise<{repository:string;branch:string;headSha:string;files:GitHubFile[]}> {
   return invokeCommandCenter({action:"github-tree",project,...(branch ? {branch} : {})});
 }
-export async function readGitHubFile(project:string,path:string,branch?:string): Promise<{path:string;content:string;truncated:boolean;sha:string}> {
+export async function readGitHubFile(project:string,path:string,branch?:string): Promise<GitHubFileContent> {
   return invokeCommandCenter({action:"github-file",project,path,...(branch ? {branch} : {})});
+}
+export async function readGitHubFiles(project:string,paths:string[],branch:string,headSha:string): Promise<{
+  repository:string;branch:string;headSha:string;files:GitHubFileContent[];
+}> {
+  return invokeCommandCenter({action:"github-files",project,paths,branch,headSha});
 }
 export async function listGitHubWorkflows(project:string): Promise<{workflows:Array<{id:number;name:string;path:string;state:string;html_url:string}>}> {
   return invokeCommandCenter({action:"github-workflows",project});
