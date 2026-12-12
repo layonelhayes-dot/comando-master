@@ -32,11 +32,11 @@ Deno.test("Nemotron response parser extracts assistant content safely", () => {
 
 Deno.test("Nemotron stream collects answer deltas and token usage without exposing reasoning deltas", async () => {
   const chunks = [
-    'data: {"choices":[{"delta":{"reasoning_content":"pensamento privado"}}]}\\n\\n',
-    'data: {"choices":[{"delta":{"content":"Olá "}}]}\\n\\n',
-    'data: {"choices":[{"delta":{"content":"KSI"}}]}\\n\\n',
-    'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}\\n\\n',
-    'data: [DONE]\\n\\n',
+    'data: {"choices":[{"delta":{"reasoning_content":"pensamento privado"}}]}\n\n',
+    'data: {"choices":[{"delta":{"content":"Olá "}}]}\n\n',
+    'data: {"choices":[{"delta":{"content":"KSI"}}]}\n\n',
+    'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}\n\n',
+    'data: [DONE]\n\n',
   ];
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
