@@ -235,7 +235,7 @@ Deno.serve(async (req: Request) => {
           // New Supabase secret keys are API keys, not JWTs. Send them only
           // through apikey; do not place them in Authorization: Bearer.
           const response = await fetch(
-            `${supabaseUrl.replace(/\\/$/, "")}/rest/v1/rpc/ks_p_mark_authorization_verified`,
+            `${supabaseUrl.endsWith("/") ? supabaseUrl.slice(0, -1) : supabaseUrl}/rest/v1/rpc/ks_p_mark_authorization_verified`,
             {
               method: "POST",
               headers: {
