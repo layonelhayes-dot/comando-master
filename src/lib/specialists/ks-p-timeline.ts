@@ -103,7 +103,7 @@ export function buildPhantomCaseTimeline(input: {
     if (!validTimestamp(row.recordedAt)) throw new Error("Evidence timeline has an invalid recordedAt timestamp.");
     const action = safeText(row.action, 32);
     const evidenceRef = safeText(row.evidenceRef, 240);
-    if (!/^(?:evidence|vault):\\/\\/[A-Za-z0-9._:/-]{3,240}$/.test(evidenceRef)
+    if (!/^(?:evidence|vault):\/\/[A-Za-z0-9._:/-]{3,240}$/.test(evidenceRef)
       || typeof row.evidenceSha256 !== "string" || !/^[a-f0-9]{64}$/.test(row.evidenceSha256)) throw new Error("Evidence timeline has invalid reference or digest.");
     push({
       id, source: "evidence", eventType: `evidence-${action}`,
