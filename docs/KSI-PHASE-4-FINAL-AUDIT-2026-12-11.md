@@ -117,7 +117,7 @@ Os percentuais abaixo são as estimativas de implementação registradas na Part
 |---|---|
 | 0 — Diagnóstico e planejamento | Concluída documentalmente |
 | 1 — Correções estruturais | Parcial; CI atual verde, divergência de backend/configuração ainda pendente |
-| 2 — KSI/STINGER | Parcial; runtime e aprovação SHA implementados, worker real pendente |
+| 2 — KSI/STINGER | Parcial; runtime, aprovação SHA e código-fonte do worker implementados; serviço externo e migrations ainda não ativados |
 | 3 — KS-C | Parcial; build Android debug no CI, assinatura/hardware pendentes |
 | 4 — KS-BT | Parcial; contrato de runner, sem executor sandbox real |
 | 5 — KS-S/KS-V | Parcial; controles e assinatura de manifestos, sem monitoramento/backup real |
@@ -144,7 +144,7 @@ Nenhuma dessas ações impede continuar o desenvolvimento local em branches e a 
 
 1. Rever e fechar gaps do runtime e dos grants dos especialistas.
 2. Implementar testes adicionais de contrato para aprovação SHA e migrações sem aplicá-las em produção.
-3. Criar worker executável apenas em ambiente isolado de desenvolvimento, sem provisionar serviço pago.
+3. Código do worker implementado; falta executar testes de recuperação e provisionar um ambiente isolado somente depois da autorização do proprietário.
 4. Implementar adapter KS-N com socket pinning apenas se o runtime suportar controle de conexão e redirect seguro; até lá, manter o bloqueio.
 5. Completar a validação de regressões e manter CI verde em cada atualização.
 6. Atualizar matriz de percentuais apenas quando novas evidências funcionais justificarem.
@@ -206,7 +206,7 @@ Este checkpoint acrescenta evidência de CI e scan de histórico, mas não alter
 
 - Worker Node implementado em `stinger-worker/worker.mjs`, sem dependências externas de runtime.
 - Polling da fila persistente via PostgREST com service-role; claim atômico via `ksi_claim_stinger_task`.
-- Endpoint interno `worker-process` com dupla autenticação (JWT Supabase + segredo interno), validação de lease/token e verificação da aprovação consumida vinculada a projeto/branch/SHA/digest.
+- Endpoint interno `worker-process` exige a credencial service-role exata em `Authorization: Bearer` e `apikey`, além do segredo independente `STINGER_WORKER_SECRET`; valida lease/token e aprovação consumida vinculada a projeto/branch/SHA/digest.
 - Heartbeat de lease e finalização protegida por token.
 - Cliente KSI acompanha o resultado via `task-status`; fila assíncrona é opt-in e permanece desligada por padrão.
 - Bloqueio de payload de solicitação/contexto que contenha credenciais detectáveis antes do consumo da aprovação.
@@ -218,3 +218,12 @@ Este checkpoint acrescenta evidência de CI e scan de histórico, mas não alter
 **Ações reservadas ao proprietário:** aplicar migrations 001–003, implantar a Edge Function atualizada, cadastrar o mesmo segredo forte na Edge Function e no Render, provisionar o Background Worker e habilitar `STINGER_ASYNC_WORKER_ENABLED=true` somente depois do teste de saúde. O serviço Render pode gerar custo recorrente.
 
 Nenhuma migration remota, deploy, criação de serviço, alteração Auth, merge ou release assinado foi realizada nesta fase.
+
+
+## Checkpoint de hardening de autenticação do worker — 2026-12-11
+
+- Revisão identificou que o handler interno verificava o segredo próprio do worker, mas não comparava a credencial service-role recebida nos cabeçalhos.
+- Corrigido para exigir `Authorization: Bearer` e `apikey` iguais à service-role key configurada no servidor, além de `x-stinger-worker-secret` independente. As três comparações usam igualdade de tempo constante para valores de mesmo comprimento; ambos os segredos permanecem exclusivamente server-side.
+- Adicionado `worker-auth.ts` e teste Deno cobrindo credenciais válidas, bearer inválido, apikey inválida, segredo inválido e segredo ausente.
+- O workflow de validação passou a executar esse teste Deno. A verificação de tipos da Edge Function no primeiro checkpoint pós-alteração passou; a validação integral, Android e security scan do HEAD mais recente ainda precisam concluir.
+- O README do worker e este contrato foram corrigidos para refletir o mecanismo real, sem alegar autenticação JWT de usuário na rota interna.
