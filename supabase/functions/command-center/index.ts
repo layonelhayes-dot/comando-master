@@ -1316,14 +1316,14 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
 
   let leaseLost = false;
   const heartbeat = setInterval(() => {
-    void service.rpc("ksi_heartbeat_stinger_task", {
+    void Promise.resolve(service.rpc("ksi_heartbeat_stinger_task", {
       p_task_id: task.id,
       p_user_id: task.user_id,
       p_lease_token: leaseToken,
       p_lease_seconds: 300,
     }).then(({ error }) => {
       if (error) leaseLost = true;
-    }).catch(() => { leaseLost = true; });
+    })).catch(() => { leaseLost = true; });
   }, 60_000);
 
   const startedAt = Date.now();
