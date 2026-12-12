@@ -229,8 +229,10 @@ jobs:
               raise exception 'client role has direct access to private KS-P tables';
             end if;
             if has_table_privilege('service_role','ksi_private.ks_p_evidence_events','update')
-              or has_table_privilege('service_role','ksi_private.ks_p_evidence_events','delete') then
-              raise exception 'evidence ledger is mutable by ordinary service role';
+              or has_table_privilege('service_role','ksi_private.ks_p_evidence_events','delete')
+              or has_table_privilege('service_role','ksi_private.ks_p_detection_events','update')
+              or has_table_privilege('service_role','ksi_private.ks_p_detection_events','delete') then
+              raise exception 'append-only ledger is mutable by ordinary service role';
             end if;
           end $$;
           SQL
