@@ -203,7 +203,7 @@ export async function converseWithStinger({ data }: { data: { message: string; c
 }
 
 export type MultiAiMode = "conversar" | "planejar" | "analisar" | "criar" | "ks-3d";
-export type MultiAiComponent = "stinger" | "ks-c" | "ks-bt" | "ks-3d" | "ks-t" | "ks-s" | "ks-v" | "ks-i" | "ks-n" | "ks-ts" | "ks-f" | "ks-db" | "ks-m" | "ks-p";
+export type MultiAiComponent = "stinger" | "ks-c" | "ks-bt" | "ks-3d" | "ks-t" | "ks-s" | "ks-v" | "ks-i" | "ks-n" | "ks-ts" | "ks-f" | "ks-db" | "ks-p";
 export type MultiAiResult = {
   taskId: string;
   team: string[];
