@@ -26,13 +26,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 async function readBody(req: Request): Promise<Record<string, unknown>> {
-  const raw = await req.text();
-  if (new TextEncoder().encode(raw).byteLength > 64 * 1024) {
-    throw new Error("request_too_large");
+  const contentType = req.headers.get("Content-Type") ?? "";
+  if (!contentType.toLowerCase().startsWith("application/json")) throw new Error("invalid_content_type");
+  if (!req.body) throw new Error("invalid_request_body");
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > 64 * 1024) {
+      await reader.cancel();
+      throw new Error("request_too_large");
+    }
+    chunks.push(value);
   }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     throw new Error("invalid_json");
   }
