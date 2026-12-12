@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { generateVaultSigningKeyPair } from "../lib/specialists/ks-v";
 import {
   buildPhantomEvidenceChain,
   verifyPhantomEvidenceChain,
