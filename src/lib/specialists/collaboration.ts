@@ -23,7 +23,7 @@ export type SpecialistCollaborationInput = Readonly<{
 
 const COMPONENT_IDS: ReadonlySet<string> = new Set([
   "stinger", "ks-c", "ks-bt", "ks-3d", "ks-t", "ks-s", "ks-v",
-  "ks-i", "ks-n", "ks-ts", "ks-f", "ks-db", "ks-m", "ks-p",
+  "ks-i", "ks-n", "ks-ts", "ks-f", "ks-db", "ks-p",
 ]);
 
 export function validateSpecialistCollaborationInput(
