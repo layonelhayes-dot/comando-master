@@ -43,13 +43,26 @@ export type CollaborationRequest = Readonly<{
   mode?: CollaborationMode;
 }>;
 
+export type ProviderTokenUsage = Readonly<{
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  estimatedCostUsdMicros?: number | null;
+  costStatus?: "estimated" | "unconfigured";
+}>;
+
+export type ProviderResponse = Readonly<{
+  text: string;
+  usage?: ProviderTokenUsage;
+}>;
+
 export type ProviderInvocation = (input: Readonly<{
   provider: AiProviderId;
   system: string;
   prompt: string;
   taskId: string;
   phase: "independent" | "peer-review";
-}>) => Promise<string>;
+}>) => Promise<string | ProviderResponse>;
 
 export type ProviderAttempt = Readonly<{
   provider: AiProviderId;
@@ -58,6 +71,7 @@ export type ProviderAttempt = Readonly<{
   response?: string;
   errorCode?: string;
   durationMs: number;
+  usage?: ProviderTokenUsage;
 }>;
 
 export type CollaborationResult = Readonly<{
@@ -144,12 +158,25 @@ export async function runFixedTeamCollaboration(
   > => {
     const startedAt = performance.now();
     try {
-      const response = await invoke({ provider, system, prompt, taskId: request.taskId, phase });
+      const raw = await invoke({ provider, system, prompt, taskId: request.taskId, phase });
       const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
+      const response = typeof raw === "string" ? raw : raw?.text;
       if (typeof response !== "string" || !response.trim()) {
         return { ok: false, errorCode: "empty_response", durationMs };
       }
-      return { ok: true, response: response.slice(0, MAX_RESPONSE_CHARS), durationMs };
+      const rawUsage = typeof raw === "string" ? undefined : raw.usage;
+      const validCount = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+      const usage = rawUsage && validCount(rawUsage.inputTokens) && validCount(rawUsage.outputTokens)
+        && validCount(rawUsage.totalTokens)
+        ? Object.freeze({
+            inputTokens: rawUsage.inputTokens,
+            outputTokens: rawUsage.outputTokens,
+            totalTokens: rawUsage.totalTokens,
+            ...(rawUsage.estimatedCostUsdMicros === undefined ? {} : { estimatedCostUsdMicros: rawUsage.estimatedCostUsdMicros }),
+            ...(rawUsage.costStatus ? { costStatus: rawUsage.costStatus } : {}),
+          })
+        : undefined;
+      return { ok: true, response: response.slice(0, MAX_RESPONSE_CHARS), durationMs, ...(usage ? { usage } : {}) };
     } catch (error) {
       return {
         ok: false,
@@ -168,7 +195,7 @@ export async function runFixedTeamCollaboration(
     const provider = team[index]!;
     if (result.ok) {
       contributions[provider] = result.response;
-      attempts.push({ provider, phase: "independent", status: "succeeded", response: result.response, durationMs: result.durationMs });
+      attempts.push({ provider, phase: "independent", status: "succeeded", response: result.response, durationMs: result.durationMs, ...(result.usage ? { usage: result.usage } : {}) });
     } else {
       attempts.push({ provider, phase: "independent", status: "failed", errorCode: result.errorCode, durationMs: result.durationMs });
     }
@@ -200,7 +227,7 @@ export async function runFixedTeamCollaboration(
     const provider = successfulProviders[index]!;
     if (result.ok) {
       reviews[provider] = result.response;
-      attempts.push({ provider, phase: "peer-review", status: "succeeded", response: result.response, durationMs: result.durationMs });
+      attempts.push({ provider, phase: "peer-review", status: "succeeded", response: result.response, durationMs: result.durationMs, ...(result.usage ? { usage: result.usage } : {}) });
     } else {
       attempts.push({ provider, phase: "peer-review", status: "failed", errorCode: result.errorCode, durationMs: result.durationMs });
     }
