@@ -117,6 +117,53 @@ export function buildStingerTaskTransition(current: StingerTaskState, next: Stin
 }
 
 
+
+export const STINGER_PROGRESS_STAGES = [
+  "repository-loaded",
+  "ci-context-loaded",
+  "supplemental-analysis-complete",
+  "files-selected",
+  "files-read",
+  "patch-generated",
+  "patch-validated",
+  "git-blobs-created",
+  "commit-created",
+  "branch-created",
+  "pull-request-created",
+] as const;
+export type StingerProgressStage = typeof STINGER_PROGRESS_STAGES[number];
+
+/** Builds a bounded, credential-free progress checkpoint while preserving approval scope. */
+export function buildStingerProgressCheckpoint(
+  base: unknown,
+  stage: StingerProgressStage,
+  progress: number,
+  updatedAt = new Date().toISOString(),
+): Record<string, unknown> {
+  if (!base || typeof base !== "object" || Array.isArray(base)) {
+    throw new Error("STINGER progress checkpoint requires the original approval envelope.");
+  }
+  const current = base as Record<string, unknown>;
+  if (typeof current.approvalId !== "string" || !/^[0-9a-f-]{36}$/i.test(current.approvalId)
+    || typeof current.requestDigest !== "string" || !/^[0-9a-f]{64}$/i.test(current.requestDigest)
+    || typeof current.branch !== "string" || !current.branch.trim() || current.branch.length > 255
+    || typeof current.headSha !== "string" || !/^[0-9a-f]{40}$/i.test(current.headSha)) {
+    throw new Error("STINGER progress checkpoint is missing its immutable approval scope.");
+  }
+  if (!(STINGER_PROGRESS_STAGES as readonly string[]).includes(stage)
+    || !Number.isInteger(progress) || progress < 0 || progress > 100
+    || typeof updatedAt !== "string" || !Number.isFinite(Date.parse(updatedAt))) {
+    throw new Error("STINGER progress stage, percentage or timestamp is invalid.");
+  }
+  return validateStingerCheckpoint({
+    ...current,
+    stage,
+    progress,
+    progressUpdatedAt: updatedAt,
+    resumeSafe: false,
+  });
+}
+
 /** Pure lease inspection for history/read paths; it never changes task state. */
 export function isStingerTaskLeaseExpired(leaseUntil: unknown, now: string | number | Date = Date.now()): boolean {
   if (typeof leaseUntil !== "string" || !leaseUntil.trim()) return false;
