@@ -27,6 +27,8 @@ describe("KS-BT durable job lifecycle contracts", () => {
     expect(validateKsBtJob(baseJob())).toEqual([]);
     expect(validateKsBtJob({ ...baseJob(), headSha: "main" })).toContain("KS-BT job requires an immutable commit SHA.");
     expect(validateKsBtJob({ ...baseJob(), planDigest: "bad" })).toContain("KS-BT job plan digest must be SHA-256.");
+    expect(validateKsBtJob({ ...baseJob(), repository: "../project" })).toContain("KS-BT job repository is invalid.");
+    expect(validateKsBtJob({ ...baseJob(), updatedAt: "2026-12-12T01:59:59.000Z" })).toContain("KS-BT job updatedAt cannot precede createdAt.");
     expect(validateKsBtJob({ ...baseJob(), maxAttempts: 6 })).toContain("KS-BT maxAttempts must be between 1 and 5.");
   });
 
