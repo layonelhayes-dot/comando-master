@@ -44,7 +44,7 @@ export function validateKsBtJob(value: unknown): string[] {
   const errors: string[] = [];
   if (typeof job.id !== "string" || !UUID.test(job.id)) errors.push("KS-BT job id must be a UUID.");
   if (typeof job.userId !== "string" || !UUID.test(job.userId)) errors.push("KS-BT job owner id must be a UUID.");
-  if (typeof job.repository !== "string" || !REPOSITORY.test(job.repository)) errors.push("KS-BT job repository is invalid.");
+  if (typeof job.repository !== "string" || !REPOSITORY.test(job.repository) || job.repository.split("/").some(part => part === "." || part === "..")) errors.push("KS-BT job repository is invalid.");
   if (typeof job.headSha !== "string" || !SHA.test(job.headSha)) errors.push("KS-BT job requires an immutable commit SHA.");
   if (typeof job.planDigest !== "string" || !DIGEST.test(job.planDigest)) errors.push("KS-BT job plan digest must be SHA-256.");
   if (typeof job.state !== "string" || !STATES.has(job.state as KsBtJobState)) errors.push("KS-BT job state is invalid.");
@@ -54,9 +54,13 @@ export function validateKsBtJob(value: unknown): string[] {
   for (const field of ["availableAt", "createdAt", "updatedAt"] as const) {
     if (!validTime(job[field])) errors.push(`KS-BT job ${field} must be a UTC ISO timestamp.`);
   }
+  if (validTime(job.createdAt) && validTime(job.updatedAt) && Date.parse(job.updatedAt) < Date.parse(job.createdAt)) {
+    errors.push("KS-BT job updatedAt cannot precede createdAt.");
+  }
   if (job.state === "running") {
     if (typeof job.leaseToken !== "string" || !UUID.test(job.leaseToken)) errors.push("Running KS-BT job requires a UUID lease token.");
     if (!validTime(job.leaseUntil)) errors.push("Running KS-BT job requires a valid lease expiry.");
+    else if (validTime(job.updatedAt) && Date.parse(job.leaseUntil) <= Date.parse(job.updatedAt)) errors.push("Running KS-BT job lease must expire after updatedAt.");
   } else if (job.leaseToken !== undefined || job.leaseUntil !== undefined) {
     errors.push("Non-running KS-BT jobs cannot retain a lease.");
   }
