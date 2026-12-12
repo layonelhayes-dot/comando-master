@@ -13,6 +13,7 @@ import { buildNemotronPayload, extractNemotronContent, NEMOTRON_CHAT_COMPLETIONS
 import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runStingerProviderChain, runWithProviderFallback } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
+import { isAuthorizedStingerWorkerRequest } from "./worker-auth.ts";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { isStingerTaskLeaseExpired } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
@@ -1247,14 +1248,7 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
 }
 
 
-function stingerWorkerSecretMatches(provided: string, expected: string): boolean {
-  const left = new TextEncoder().encode(provided);
-  const right = new TextEncoder().encode(expected);
-  if (left.length !== right.length || left.length < 32) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index++) difference |= left[index] ^ right[index];
-  return difference === 0;
-}
+
 
 async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown): Promise<Response> {
   const taskId = typeof taskIdValue === "string" ? taskIdValue : "";
@@ -1416,7 +1410,8 @@ Deno.serve(async (req) => {
     const workerHeader = req.headers.get("x-stinger-worker-secret");
     if (workerHeader !== null) {
       const expectedWorkerSecret = Deno.env.get("STINGER_WORKER_SECRET") ?? "";
-      if (!expectedWorkerSecret || !stingerWorkerSecretMatches(workerHeader, expectedWorkerSecret)) {
+      const expectedServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
+      if (!isAuthorizedStingerWorkerRequest(req.headers, expectedServiceKey, expectedWorkerSecret)) {
         return json({ error: "Acesso interno do worker não autorizado." }, 401);
       }
       const workerBody = await parseJsonRequest(req, 16 * 1024);
