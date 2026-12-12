@@ -118,6 +118,23 @@ describe("KS-P Phantom foundation", () => {
     expect(() => createCyberRangePlan({ ...base, maxDurationSeconds: 1801 })).toThrow(/authorization maximum/i);
   });
 
+  it("prevents a lab plan from outliving the authorization expiry", () => {
+    const shortWindow = {
+      ...authorization,
+      expiresAt: "2026-12-12T12:10:00.000Z",
+      maxDurationSeconds: 1800,
+    };
+    expect(validatePhantomAuthorization(shortWindow, NOW).valid).toBe(false);
+    const activeShortWindow = { ...authorization, expiresAt: "2026-12-12T12:10:00.000Z", maxDurationSeconds: 600 };
+    expect(() => createCyberRangePlan({
+      authorization: activeShortWindow, now: NOW,
+      id: "plan-expiry-001", ownerId: "owner-001", objective: "Must stop before expiry.",
+      labAssetIds: ["lab-app-001"], scenarioIds: ["scenario-001"],
+      maxDurationSeconds: 601,
+      resourceLimits: { cpuCores: 1, memoryMiB: 512, storageMiB: 512 },
+    })).toThrow(/beyond the authorization expiry/i);
+  });
+
   it("rejects traversal-like evidence references", () => {
     expect(validatePhantomAuthorization({
       ...authorization, authorizationEvidenceRef: "evidence://../outside",
