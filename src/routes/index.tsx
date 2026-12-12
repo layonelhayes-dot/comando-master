@@ -3,7 +3,7 @@ import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts } from 
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
-  Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
+  Box, Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
   Mic, Paperclip, Plus, Send, Settings, ShieldCheck, Sparkles, Terminal,
   X, BarChart3, Zap, Bot, LockKeyhole
 } from "lucide-react";
