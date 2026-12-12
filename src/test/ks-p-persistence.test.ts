@@ -31,6 +31,23 @@ describe("KS-P server persistence adapter", () => {
     }));
   });
 
+  it("loads a trusted signer key only through the authenticated narrow RPC", async () => {
+    const publicJwk = {
+      kty: "EC", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43),
+      key_ops: ["verify"], ext: true,
+    };
+    const { client, rpc, schema } = mockClient({
+      tenantId, keyFingerprint: "c".repeat(64), publicJwk, status: "active",
+    });
+    const store = new PhantomPersistence(client);
+    const result = await store.getTrustedSignerKey({ tenantId, keyFingerprint: "c".repeat(64) });
+    expect(result).toEqual({ publicJwk, keyFingerprint: "c".repeat(64) });
+    expect(schema).toHaveBeenCalledWith("ksi_api");
+    expect(rpc).toHaveBeenCalledWith("ks_p_get_trusted_signer_key", {
+      p_tenant_id: tenantId, p_key_fingerprint: "c".repeat(64),
+    });
+  });
+
   it("creates a tenant through the narrow RPC without accepting an actor id", async () => {
     const { client, rpc, schema } = mockClient({ id: "tenant-1", status: "active" });
     const store = new PhantomPersistence(client);
