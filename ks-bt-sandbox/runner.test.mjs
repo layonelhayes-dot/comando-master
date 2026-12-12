@@ -131,7 +131,7 @@ test("sandbox attaches parsed test counts only when a recognized report is prese
       env: envFor(f.root), spawnImpl: fakeSpawn({ stdout: "Tests  2 passed (2)" }), id: () => "job-report",
     });
     assert.deepEqual(parsed.steps[1].testSummary, {
-      source: "vitest-summary", total: 2, passed: 2, failed: 0, skipped: 0, status: "passed",
+      source: "vitest-summary", total: 2, passed: 2, failed: 0, skipped: 0, status: "passed", attested: false,
     });
 
     const unknown = await runSandboxedCommand(validInput(f.workspace), {
