@@ -206,12 +206,10 @@ Deno.serve(async (req: Request) => {
           authorizationId: verification.authorization.id,
           tenantId,
           caseId,
-          authorizationSha256: await sha256Hex(JSON.stringify({
-            domain: "KSI-KS-P-PHANTOM-AUTHORIZATION-v1",
-            version: 1,
-            authorization: verification.authorization,
-          })),
-          signatureSha256: await sha256Hex(signature.value),
+          // Bind the verifier receipt to the exact envelope and signature digests
+          // returned by the database after the user-scoped insert.
+          authorizationSha256: stored.envelopeSha256,
+          signatureSha256: stored.signatureSha256,
           verified: true,
         };
 
