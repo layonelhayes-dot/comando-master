@@ -15,6 +15,48 @@ describe("KS-S", () => {
     for (const secret of secrets) expect(output).not.toContain(secret);
   });
 
+  it("redacts additional provider tokens, JWTs and private-key markers", () => {
+    const secrets = [
+      "github_pat_" + "A".repeat(30),
+      "npm_" + "B".repeat(36),
+      "pypi-" + "C".repeat(50),
+      "sk_live_" + "D".repeat(24),
+      "rk_test_" + "E".repeat(24),
+      "SG." + "F".repeat(20) + "." + "G".repeat(30),
+      "eyJ" + "H".repeat(20) + "." + "I".repeat(20) + "." + "J".repeat(20),
+      "-----BEGIN PRIVATE KEY-----",
+    ];
+    const output = redactSecurityText(secrets.join("\\n"));
+    for (const secret of secrets) expect(output).not.toContain(secret);
+  });
+
+  it("detects additional token families without returning their literal values", () => {
+    const values = [
+      "github_pat_" + "A".repeat(30),
+      "npm_" + "B".repeat(36),
+      "pypi-" + "C".repeat(50),
+      "sk_live_" + "D".repeat(24),
+      "SG." + "F".repeat(20) + "." + "G".repeat(30),
+      "eyJ" + "H".repeat(20) + "." + "I".repeat(20) + "." + "J".repeat(20),
+    ];
+    const report = scanSecuritySources([{
+      path: "src/secrets.ts",
+      content: values.map((value, index) => `const credential_${index} = "${value}";`).join("\\n")
+        + "\\n-----BEGIN PRIVATE KEY-----",
+    }]);
+    const ids = report.findings.map(item => item.id);
+    expect(ids).toEqual(expect.arrayContaining([
+      expect.stringContaining("github-fine-grained-token"),
+      expect.stringContaining("npm-token"),
+      expect.stringContaining("pypi-token"),
+      expect.stringContaining("stripe-secret-key"),
+      expect.stringContaining("sendgrid-api-key"),
+      expect.stringContaining("jwt-literal"),
+      expect.stringContaining("private-key-header"),
+    ]));
+    for (const value of values) expect(JSON.stringify(report)).not.toContain(value);
+  });
+
   it("normalizes findings without exposing matched secret values", () => {
     const secret = ["ghp_", "12345678901234567890"].join("");
     const result = normalizeSecurityFindings([{
