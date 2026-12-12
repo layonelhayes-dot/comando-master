@@ -15,6 +15,10 @@ declare
   v_auth jsonb;
   v_receipt jsonb;
   v_verified jsonb;
+  v_approval jsonb;
+  v_expiring_approval jsonb;
+  v_decision jsonb;
+  v_expiry_result jsonb;
   v_second_user uuid := '00000000-0000-4000-8000-000000000002';
 begin
   insert into auth.users(id) values
@@ -132,6 +136,44 @@ begin
     raise exception 'authenticated client can call privileged authorization finalizer';
   end if;
 
+  v_approval := ksi_api.ks_p_request_response_approval(
+    v_tenant,v_case,
+    jsonb_build_object(
+      'operation','revoke-session',
+      'assetId','lab-app-001',
+      'authorizationId','authz-smoke-001'
+    ),
+    clock_timestamp()+interval '30 minutes',
+    'smoke-approval-key-0001'
+  );
+  if v_approval->>'decision' <> 'pending'
+    or v_approval->>'actionDigest' !~ '^[a-f0-9]{64}$' then
+    raise exception 'response approval request was not persisted correctly';
+  end if;
+
+  begin
+    perform ksi_api.ks_p_decide_response_approval(
+      v_tenant,(v_approval->>'id')::uuid,'approved'
+    );
+    raise exception 'requester unexpectedly approved their own response action';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  v_expiring_approval := ksi_api.ks_p_request_response_approval(
+    v_tenant,v_case,
+    jsonb_build_object(
+      'operation','rotate-credential',
+      'assetId','lab-app-001',
+      'authorizationId','authz-smoke-001'
+    ),
+    clock_timestamp()+interval '30 minutes',
+    'smoke-expire-key-000001'
+  );
+  update ksi_private.ks_p_response_approvals
+  set expires_at=clock_timestamp()-interval '1 minute'
+  where id=(v_expiring_approval->>'id')::uuid;
+
   perform set_config('request.jwt.claim.sub',v_second_user::text,true);
   perform set_config('request.jwt.claims','{"aal":"aal1"}',true);
 
@@ -148,5 +190,37 @@ begin
   exception when insufficient_privilege then
     null;
   end;
+  insert into ksi_private.ks_p_tenant_members(tenant_id,user_id,role,status)
+  values (v_tenant,v_second_user,'approver','active')
+  on conflict (tenant_id,user_id) do update set role='approver',status='active';
+
+  v_decision := ksi_api.ks_p_decide_response_approval(
+    v_tenant,(v_approval->>'id')::uuid,'approved'
+  );
+  if v_decision->>'decision' <> 'approved'
+    or v_decision->>'decidedBy' is distinct from v_second_user::text then
+    raise exception 'second-person approval was not recorded correctly';
+  end if;
+
+  execute 'set local role service_role';
+  v_expiry_result := ksi_api.ks_p_expire_response_approvals(v_tenant,50);
+  execute 'reset role';
+  if (v_expiry_result->>'expiredCount')::integer <> 1
+    or (select decision from ksi_private.ks_p_response_approvals
+        where id=(v_expiring_approval->>'id')::uuid) <> 'expired' then
+    raise exception 'service-role expiry worker did not expire pending approval';
+  end if;
+  if has_function_privilege(
+    'authenticated','ksi_api.ks_p_expire_response_approvals(uuid,integer)','execute'
+  ) then
+    raise exception 'authenticated client can invoke privileged approval expiry worker';
+  end if;
+  if not has_function_privilege(
+    'authenticated','ksi_api.ks_p_request_response_approval(uuid,uuid,jsonb,timestamptz,text)','execute'
+  ) or not has_function_privilege(
+    'authenticated','ksi_api.ks_p_decide_response_approval(uuid,uuid,text)','execute'
+  ) then
+    raise exception 'authenticated approval workflow RPC grants are missing';
+  end if;
 end;
 $test$;
