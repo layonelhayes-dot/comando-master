@@ -70,6 +70,18 @@ describe("Multi-IA fixed collaboration teams", () => {
     ]));
   });
 
+  it("does not waste a self-review call for a single-provider mode", async () => {
+    const invoke = vi.fn(async () => "Gemini response.");
+    const result = await runFixedTeamCollaboration(
+      { taskId: "task-single-0001", prompt: "Answer the user.", mode: "conversar" },
+      invoke,
+    );
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(result.complete).toBe(true);
+    expect(result.attempts).toHaveLength(1);
+    expect(result.attempts[0].phase).toBe("independent");
+  });
+
   it("sends each reviewer only peer contributions and bounds the review context", async () => {
     const prompts: Record<string, string> = {};
     const invoke = vi.fn(async ({ provider, phase, prompt }: { provider: string; phase: string; prompt: string }) => {
