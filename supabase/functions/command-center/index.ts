@@ -356,11 +356,11 @@ async function readBlob(token: string, repository: string, sha: string) {
 
 async function buildRepositoryContext(token: string, project: string, request: string, requestedBranch?: string) {
   const repo = await getRepository(token, project, requestedBranch);
-  const ext = /\\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
-  const excluded = /(^|\\/)(node_modules|dist|build|coverage|\\.git|\\.next|vendor|target)(\\/|$)|(^|\\/)([^/]*\\.lock|[^/]*\\.min\\.[^/]+)$/i;
+  const ext = /\.(tsx?|jsx?|mjs|cjs|json|css|scss|html|md|ya?ml|toml|sql|prisma|sh|py|go|rs|java|kt|swift|vue|svelte)$/i;
+  const excluded = /(^|\/)(node_modules|dist|build|coverage|\.git|\.next|vendor|target)(\/|$)|(^|\/)([^/]*\.lock|[^/]*\.min\.[^/]+)$/i;
   const candidates = repo.tree.filter(item => item.type === "blob" &&
     (item.path.startsWith("src/") || item.path.startsWith("supabase/") ||
-      /^(package\\.json|README\\.md|vite\\.config\\.[^/]+|tsconfig[^/]*\\.json|\\.github\\/workflows\\/[^/]+)$/i.test(item.path)) &&
+      /^(package\.json|README\.md|vite\.config\.[^/]+|tsconfig[^/]*\.json|\.github\/workflows\/[^/]+)$/i.test(item.path)) &&
     ext.test(item.path) && !excluded.test(item.path) && (item.size ?? 0) <= 100_000);
   const terms = request.toLowerCase().match(/[a-z0-9_-]{3,}/g) ?? [];
   const ranked = candidates.map(item => ({
@@ -380,7 +380,7 @@ async function buildRepositoryContext(token: string, project: string, request: s
       const remaining = maxChars - used;
       const excerpt = redactSensitiveValues(content.slice(0, Math.min(remaining, 8_000)));
       if (!excerpt) continue;
-      const block = "===== " + item.path + " =====\\n" + excerpt;
+      const block = "===== " + item.path + " =====\n" + excerpt;
       parts.push(block);
       used += block.length;
       readCount += 1;
@@ -404,9 +404,9 @@ async function buildRepositoryContext(token: string, project: string, request: s
       "COMMIT: " + repo.headSha,
       "ARQUIVOS LIDOS: " + readCount + " de " + candidates.length + " candidatos.",
       "ARQUIVOS INACESSÍVEIS: " + (unreadable.join(", ") || "nenhum"),
-      "CI RECENTE:\\n" + ci,
-      "CONTEÚDO DOS ARQUIVOS:\\n" + parts.join("\\n\\n"),
-     ].join("\\n\\n").slice(0, 30_000)),
+      "CI RECENTE:\n" + ci,
+      "CONTEÚDO DOS ARQUIVOS:\n" + parts.join("\n\n"),
+     ].join("\n\n").slice(0, 30_000)),
   };
 }
 
