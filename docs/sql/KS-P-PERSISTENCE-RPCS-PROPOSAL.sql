@@ -386,3 +386,27 @@ grant execute on function ksi_api.ks_p_get_case_bundle(uuid,uuid) to authenticat
 --   in-memory KS-P canonical JSON chain. Do not compare the roots as if identical.
 -- * Add pgTAP coverage for tenant isolation, role checks, replay, concurrency,
 --   membership revocation, append-only behavior and malformed envelopes.
+
+
+-- Additional composite tenant constraints. These close cross-tenant references
+-- even when a caller guesses a valid UUID belonging to another workspace.
+alter table ksi_private.ks_p_trusted_signer_keys
+  add constraint ks_p_signer_tenant_fk
+    foreign key (tenant_id) references ksi_private.ks_p_tenants(id),
+  add constraint ks_p_signer_id_tenant_unique unique (id, tenant_id);
+
+alter table ksi_private.ks_p_authorizations
+  add constraint ks_p_authorization_signer_fk
+    foreign key (tenant_id, signer_key_fingerprint)
+    references ksi_private.ks_p_trusted_signer_keys(tenant_id, key_fingerprint),
+  add constraint ks_p_authorization_id_tenant_unique unique (id, tenant_id);
+
+alter table ksi_private.ks_p_lab_runs
+  drop constraint if exists ks_p_lab_runs_authorization_id_fkey,
+  add constraint ks_p_lab_runs_authorization_tenant_fk
+    foreign key (authorization_id, tenant_id)
+    references ksi_private.ks_p_authorizations(id, tenant_id);
+
+-- A case bundle and a worker must check verification_status = 'verified'.
+-- There is intentionally no client-callable function that changes this value.
+-- The ECDSA verifier must be a separately reviewed trusted server component.
