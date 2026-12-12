@@ -120,10 +120,23 @@ Foi adicionada uma cadeia de eventos de evidência encadeada por SHA-256:
 
 Limites: o módulo trabalha com metadados e hashes fornecidos pelo chamador; não lê nem autentica o conteúdo original, não comprova a identidade do ator, não fornece carimbo de tempo confiável e não persiste a cadeia. Sem um hash-raiz guardado em fonte independente, uma cadeia inteira pode ser substituída. Não equivale ainda a uma cadeia de custódia forense operacional.
 
-## 10. Hardening adicional deste ciclo
+## 10. Motor explicável de priorização de risco
+
+Foi adicionado `assessPhantomRisk`, uma heurística determinística com score de 0 a 100 e fatores explicitamente apresentados:
+- severidade (35%);
+- explorabilidade informada (20%);
+- exposição do ativo (15%);
+- criticidade do ativo (15%);
+- sensibilidade dos dados (15%);
+- modificador separado para exploração ativa e redução limitada para controles compensatórios.
+
+A confiança do achado é exibida separadamente e não reduz artificialmente a pontuação. O resultado identifica banda de risco, necessidade de revisão humana e ação recomendada. O modelo é próprio do KS-P e **não é CVSS**, não prova explorabilidade e não executa validação ou remediação.
+
+## 11. Hardening adicional deste ciclo
 
 - A criação de plano não aceita apenas IDs arbitrários: exige autorização estruturalmente válida e ativa, do mesmo proprietário, para laboratório gerado.
 - Cada ativo do plano precisa estar explicitamente no escopo e não pode estar na lista de exclusão.
+- A duração máxima não pode superar o limite total concedido nem o tempo restante até a expiração da autorização.
 - A duração do plano não pode exceder o limite da autorização.
 - Impactos desconhecidos são negados por padrão.
 - Referências de evidência rejeitam segmentos de caminho `.` e `..`; timestamps exigem data/hora ISO com fuso explícito.
