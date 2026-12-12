@@ -15,6 +15,9 @@ const authorizationRowId = "33333333-3333-4333-8333-333333333333";
 
 const authorization: PhantomLabAuthorizationRecord = {
   id: "auth-lab-001",
+  rowId: authorizationRowId,
+  tenantId,
+  caseId,
   ownerId: "owner-001",
   purpose: "Avaliação de um laboratório gerado e isolado.",
   targetKind: "generated-lab",
@@ -79,6 +82,21 @@ describe("KS-P Cyber Range queue policy", () => {
     }).valid).toBe(false);
     expect(preparePhantomLabJob({
       request, authorization: { ...authorization, targetKind: "client-asset" }, now: NOW,
+    }).valid).toBe(false);
+  });
+
+  it("rejects a request bound to a different persisted tenant, case or authorization row", () => {
+    expect(preparePhantomLabJob({
+      request: { ...request, tenantId: "99999999-9999-4999-8999-999999999999" },
+      authorization, now: NOW,
+    }).errors).toContain("The lab request must bind to the exact persisted tenant, case and authorization row.");
+    expect(preparePhantomLabJob({
+      request: { ...request, caseId: "99999999-9999-4999-8999-999999999999" },
+      authorization, now: NOW,
+    }).valid).toBe(false);
+    expect(preparePhantomLabJob({
+      request: { ...request, authorizationRowId: "99999999-9999-4999-8999-999999999999" },
+      authorization, now: NOW,
     }).valid).toBe(false);
   });
 
