@@ -71,6 +71,36 @@ test("staging refuses credential files and submodule or symlink entries", async 
   } finally { await f.cleanup(); }
 });
 
+test("staging refuses cloud credential stores, private-key filenames and credential JSON", async () => {
+  const sensitivePaths = [
+    ".config/gcloud/application_default_credentials.json",
+    ".docker/config.json",
+    ".kube/config",
+    "keys/id_rsa",
+    "certs/client.p12",
+    "infra/terraform.tfstate",
+  ];
+  for (const path of sensitivePaths) {
+    const f = await gitFixture({ [path]: "synthetic credential material" });
+    try {
+      await assert.rejects(prepareSandboxWorkspace({
+        sourcePath: f.source, workspaceRoot: f.workspaceRoot,
+        repository: "owner/project", headSha: f.headSha,
+      }));
+    } finally { await f.cleanup(); }
+  }
+
+  const f = await gitFixture({
+    "src/provider.json": JSON.stringify({ client_secret: "synthetic-secret-value-123" }),
+  });
+  try {
+    await assert.rejects(prepareSandboxWorkspace({
+      sourcePath: f.source, workspaceRoot: f.workspaceRoot,
+      repository: "owner/project", headSha: f.headSha,
+    }), /secret-shaped material/);
+  } finally { await f.cleanup(); }
+});
+
 test("cleanup refuses paths outside the private workspace root", async () => {
   const f = await gitFixture();
   try {
