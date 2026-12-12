@@ -10,6 +10,14 @@ const MAX_ITEMS = 500;
 const MAX_TEXT = 4_000;
 const SEVERITIES = new Set<SecuritySeverity>(["critical", "high", "medium", "low", "info"]);
 const SECRET_PATTERNS: readonly RegExp[] = [
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g,
+  /github_pat_[A-Za-z0-9_]{20,}/g,
+  /npm_[A-Za-z0-9]{30,}/g,
+  /pypi-[A-Za-z0-9_-]{30,}/g,
+  /sk_(?:live|test)_[A-Za-z0-9]{16,}/g,
+  /rk_(?:live|test)_[A-Za-z0-9]{16,}/g,
+  /SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g,
+  /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
   /gh[pousr]_[A-Za-z0-9]{12,}/g,
   /glpat-[A-Za-z0-9_-]{12,}/g,
   /nvapi-[A-Za-z0-9_-]{12,}/g,
@@ -104,6 +112,13 @@ const MAX_SCAN_FINDINGS = 500;
 const STATIC_RULES: readonly {
   id: string; severity: SecuritySeverity; pattern: RegExp; message: string;
 }[] = [
+  { id: "private-key-header", severity: "critical", pattern: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/i, message: "Bloco de chave privada encontrado; o conteúdo não deve ser versionado." },
+  { id: "github-fine-grained-token", severity: "critical", pattern: /github_pat_[A-Za-z0-9_]{20,}/, message: "Possível token GitHub fine-grained fixo no código; valor ocultado." },
+  { id: "npm-token", severity: "critical", pattern: /npm_[A-Za-z0-9]{30,}/, message: "Possível token npm fixo no código; valor ocultado." },
+  { id: "pypi-token", severity: "critical", pattern: /pypi-[A-Za-z0-9_-]{30,}/, message: "Possível token PyPI fixo no código; valor ocultado." },
+  { id: "stripe-secret-key", severity: "critical", pattern: /(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/, message: "Possível chave secreta Stripe fixa no código; valor ocultado." },
+  { id: "sendgrid-api-key", severity: "critical", pattern: /SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/, message: "Possível chave SendGrid fixa no código; valor ocultado." },
+  { id: "jwt-literal", severity: "high", pattern: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, message: "Possível token JWT literal no código; valor ocultado." },
   { id: "hardcoded-credential", severity: "critical", pattern: /(?:api[_-]?key|secret|password|access[_-]?token|private[_-]?key)\s*[:=]\s*["']?[A-Za-z0-9._~+/-]{8,}/i, message: "Possível credencial fixa no código; valor ocultado." },
   { id: "dynamic-eval", severity: "high", pattern: /\beval\s*\(/i, message: "Execução dinâmica com eval pode permitir execução de código não confiável." },
   { id: "dynamic-function", severity: "high", pattern: /\bnew\s+Function\s*\(/i, message: "Construtor Function cria código executável dinamicamente." },
