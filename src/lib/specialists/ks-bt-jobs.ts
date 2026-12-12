@@ -26,8 +26,9 @@ const DIGEST = /^[a-f0-9]{64}$/;
 const STATES = new Set<KsBtJobState>(["queued", "running", "completed", "failed", "cancelled", "needs_review"]);
 
 function validTime(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) return false;
-  return Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === new Date(Date.parse(value)).toISOString();
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
 }
 
 function cloneJob(job: KsBtJob, patch: Partial<KsBtJob>): KsBtJob {
@@ -126,7 +127,7 @@ export function finalizeKsBtJob(job: KsBtJob, leaseToken: string, now: string, r
   errors.push(...validateIsolatedRunnerResult(result, { repository: job.repository, headSha: job.headSha }));
   if (errors.length) return { job: null, errors: [...new Set(errors)] };
   const cancelled = job.cancelRequestedAt !== undefined;
-  const finalState: KsBtJobState = cancelled ? "cancelled" : "completed";
+  const finalState: KsBtJobState = cancelled || result.status === "cancelled" ? "cancelled" : "completed";
   return {
     job: cloneJob(job, {
       state: finalState,
