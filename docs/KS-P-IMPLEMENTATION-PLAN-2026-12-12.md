@@ -3,7 +3,7 @@
 **Meta oficial:** 95%  
 **Branch de implementação:** `ksi/ks-p-phantom-foundation-2026-12-12`  
 **Base:** `3bf3591aff956635a04f1f9a0fd9aa7897939216` (branch da PR #51; não mesclada)  
-**Estado deste checkpoint:** fundação local de política e planejamento implementada; sem executor ofensivo/defensivo, provisionador ou persistência operacional.
+**Estado deste checkpoint:** núcleo local de governança e planejamento implementado; sem executor ofensivo/defensivo, provisionador ou persistência operacional. O catálogo marca KS-P como `core-implemented`, não como componente operacionalmente completo.
 
 ## 1. Limites arquiteturais
 
@@ -87,14 +87,14 @@ Implementado nesta branch:
 - identidade KS-P no tipo central de especialistas;
 - permissões específicas `security:authorize` e `security:lab-plan`;
 - registro no catálogo com descrição explicitamente limitada;
-- validação de autorização, datas, técnicas, ativos incluídos/excluídos e escopo exato;
+- validação estrutural de autorização, timestamps ISO com fuso, técnicas, ativos incluídos/excluídos, referências de evidência sem segmentos de traversal e escopo exato;
 - avaliação de política que nunca autoriza execução;
-- planejamento de Cyber Range com deny-egress, limites de recursos e execução desativada;
+- planejamento de Cyber Range vinculado à autorização ativa, proprietário, ativos explicitamente incluídos e duração autorizada, com deny-egress, limites de recursos e execução desativada;
 - pré-validação de atestação de isolamento que permanece não confiável sem verificador integrado;
 - roteamento das operações locais pelo runtime central com grants por operação;
-- testes unitários e de runtime para esses comportamentos.
+- avaliação de impacto com negação por padrão para valores desconhecidos;\n- testes unitários e de runtime para esses comportamentos, incluindo limites de autorização e referências de evidência malformadas.
 
-Ainda não implementado:
+## 8. Hardening adicional deste ciclo\n\n- A criação de plano não aceita apenas IDs arbitrários: exige autorização estruturalmente válida e ativa, do mesmo proprietário, para laboratório gerado.\n- Cada ativo do plano precisa estar explicitamente no escopo e não pode estar na lista de exclusão.\n- A duração do plano não pode exceder o limite da autorização.\n- Impactos desconhecidos são negados por padrão.\n- Referências de evidência rejeitam segmentos de caminho `.` e `..`; timestamps exigem data/hora ISO com fuso explícito.\n- O runtime central continua exigindo grants específicos por operação; não existe executor paralelo no KS-P.\n\nAinda não implementado:
 - verificação criptográfica/autoritativa de autorização de clientes;
 - persistência e ledger de aprovações;
 - provisionamento e isolamento real de laboratório;
