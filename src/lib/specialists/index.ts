@@ -26,7 +26,7 @@ export * from "./ks-f";
 export function listStingerSpecialists(){return SPECIALIST_CATALOG;}
 export function getStingerSpecialist(id:SpecialistId){return getSpecialist(id);}
 type LocalOperationResult = Readonly<{ok:true;data:unknown}|{ok:false;error:string}>;
-const MAX_SPECIALIST_INPUT_BYTES = 10 * 1024 * 1024;
+const MAX_SPECIALIST_INPUT_BYTES = 16 * 1024 * 1024;
 const MAX_SPECIALIST_ARRAY_ITEMS = 1_000;
 function inputRecord(input:unknown):Record<string,unknown>{
   if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("Specialist input must be an object.");
@@ -80,6 +80,8 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="report")result=KSS.buildSecurityReport(KSS.inspectSecurityEvidence(requiredArray<KSS.SecurityEvidence>(data.evidence,"evidence")),requiredArray<KSS.SecurityFinding>(data.findings??[],"findings"));
         else throw new Error("Unsupported KS-S operation."); break;
       case "ks-v":
+        if(operation==="encrypt-backup")result=await KSV.encryptVaultBackup(requiredArray<KSV.VaultFile>(data.files,"files"),String(data.passphrase??""));
+        else if(operation==="decrypt-backup")result=await KSV.decryptVaultBackup(data.backup as KSV.EncryptedVaultBackup,String(data.passphrase??""));
         if(operation==="create-manifest")result=await KSV.createIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"));
         else if(operation==="verify-manifest")result=await KSV.verifyIntegrityManifest(requiredArray<KSV.VaultFile>(data.files,"files"),data.manifest as KSV.IntegrityManifest);
         else if(operation==="restore-preflight")result=KSV.validateRestorePlan(requiredArray<{sourcePath:string;targetPath:string;expectedHash:string;actualHash:string}>(data.items,"items"));
