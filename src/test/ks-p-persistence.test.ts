@@ -42,12 +42,44 @@ describe("KS-P server persistence adapter", () => {
     });
   });
 
-  it("rejects private material in a trusted signer JWK before database access", async () => {
+  it("accepts only public P-256 JWKs with WebCrypto-compatible coordinates", async () => {
+    const { client, rpc } = mockClient({ id: "signer-1", status: "active" });
+    const store = new PhantomPersistence(client);
+    await store.registerTrustedSignerKey({
+      tenantId,
+      publicJwk: {
+        kty: "EC", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43),
+        key_ops: ["verify"], ext: true,
+      },
+    });
+    expect(rpc).toHaveBeenCalledWith("ks_p_register_trusted_signer_key", expect.objectContaining({
+      p_tenant_id: tenantId,
+      p_public_jwk: expect.objectContaining({ kty: "EC", crv: "P-256" }),
+    }));
+  });
+
+  it("rejects private or non-P-256 signer JWKs before database access", async () => {
     const { client, rpc } = mockClient();
     const store = new PhantomPersistence(client);
     await expect(store.registerTrustedSignerKey({
-      tenantId, publicJwk: { kty: "EC", crv: "P-256", x: "x", y: "y", d: "private" },
-    })).rejects.toThrow(/somente uma chave pública/);
+      tenantId, publicJwk: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43), d: "private" },
+    })).rejects.toThrow(/chave pública ECDSA P-256/);
+    await expect(store.registerTrustedSignerKey({
+      tenantId, publicJwk: { kty: "RSA", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43) },
+    })).rejects.toThrow(/chave pública ECDSA P-256/);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed ECDSA signature encoding before database access", async () => {
+    const { client, rpc } = mockClient();
+    const store = new PhantomPersistence(client);
+    await expect(store.registerAuthorization({
+      tenantId, caseId,
+      envelope: {} as never,
+      signerKeyFingerprint: "a".repeat(64),
+      signature: "not-a-signature",
+      idempotencyKey: "ks-p-auth-key-0000001",
+    })).rejects.toThrow(/Base64 de exatamente 64 bytes/);
     expect(rpc).not.toHaveBeenCalled();
   });
 
