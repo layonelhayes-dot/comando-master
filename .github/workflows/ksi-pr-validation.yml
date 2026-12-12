@@ -26,6 +26,7 @@ on:
       - "supabase/**"
       - "android-wrapper/**"
       - "ks-c/**"
+      - "ks-bt-sandbox/**"
       - "package.json"
       - "package-lock.json"
       - "vite.config.*"
