@@ -44,7 +44,7 @@ KSI intentionally does not appear in the component table.
 2. Convocate every provider in the fixed roster. Never shrink or silently replace the roster.
 3. Run independent first-round contributions concurrently.
 4. Share successful first-round contributions with every responding participant.
-5. Run a peer-review round in which each responding participant critiques only the other successful members' contributions and updates its conclusion. The review context is capped per provider.
+5. When at least two members respond, run a peer-review round in which each responding participant critiques only the other successful members' contributions and updates its conclusion. The review context is capped per provider. A one-member team such as Conversar/Gemini skips self-review and completes after its single independent response.
 6. Return a synthesis package to STINGER, including all contributions, reviews and participation status.
 7. STINGER consolidates the output and preserves material disagreements.
 
