@@ -57,6 +57,25 @@ describe("Multi-IA fixed collaboration teams", () => {
     ]));
   });
 
+  it("sends each reviewer only peer contributions and bounds the review context", async () => {
+    const prompts: Record<string, string> = {};
+    const invoke = vi.fn(async ({ provider, phase, prompt }: { provider: string; phase: string; prompt: string }) => {
+      if (phase === "independent") return provider.toUpperCase() + "_UNIQUE_CONTRIBUTION";
+      prompts[provider] = prompt;
+      return provider + " reviewed";
+    });
+    const result = await runFixedTeamCollaboration(
+      { taskId: "task-123456", prompt: "Review the team.", mode: "planejar" },
+      invoke,
+    );
+    expect(result.complete).toBe(true);
+    expect(prompts.chatgpt).toContain("GEMINI_UNIQUE_CONTRIBUTION");
+    expect(prompts.chatgpt).toContain("CLAUDE_UNIQUE_CONTRIBUTION");
+    expect(prompts.chatgpt).not.toContain("CHATGPT_UNIQUE_CONTRIBUTION");
+    expect(prompts.gemini).not.toContain("GEMINI_UNIQUE_CONTRIBUTION");
+    expect(prompts.claude).not.toContain("CLAUDE_UNIQUE_CONTRIBUTION");
+  });
+
   it("never silently replaces an unavailable provider and marks collaboration incomplete", async () => {
     const invoke = vi.fn(async ({ provider }: { provider: string }) => {
       if (provider === "claude") throw new Error("provider timeout");
