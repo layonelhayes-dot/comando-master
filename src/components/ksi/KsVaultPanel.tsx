@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { listGitHubTree, readGitHubFile } from "@/lib/command-executor";
+import { listGitHubTree, readGitHubFiles } from "@/lib/command-executor";
 import {
   decryptVaultBackup, encryptVaultBackup, type VaultFile,
 } from "@/lib/specialists/ks-v";
 import { redactSecurityText } from "@/lib/specialists/ks-s";
 
-type TreeFile = { path: string; sha: string; type: string };
+type TreeFile = { path: string; sha: string; type: string; size?: number };
 type Props = { project: string; onClose: () => void };
 
 const MAX_VISIBLE_FILES = 250;
 const MAX_SELECTED_FILES = 100;
 const MAX_FILE_CHARS = 50_000;
+const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
 const BINARY_EXTENSIONS = new Set([
   "7z", "a", "apk", "avi", "bin", "bmp", "class", "db", "dmg", "doc", "docx",
   "eot", "exe", "gif", "gz", "heic", "ico", "jar", "jpeg", "jpg", "keystore",
@@ -84,8 +85,11 @@ export function KsVaultPanel({ project, onClose }: Props) {
       setBranch(result.branch);
       setHeadSha(result.headSha);
       setSelected(candidates.slice(0, Math.min(MAX_SELECTED_FILES, MAX_VISIBLE_FILES)).map(file => file.path));
+      const omitted = pathCandidates.length - candidates.length;
       if (candidates.length > MAX_VISIBLE_FILES) {
-        setMessage("O repositório possui " + candidates.length + " arquivos elegíveis. A lista mostra os primeiros " + MAX_VISIBLE_FILES + "; selecione até " + MAX_SELECTED_FILES + " por backup.");
+        setMessage("O repositório possui " + candidates.length + " arquivos de texto elegíveis. A lista mostra os primeiros " + MAX_VISIBLE_FILES + "; selecione até " + MAX_SELECTED_FILES + " por backup." + (omitted ? " " + omitted + " arquivos grandes ou sem tamanho verificável foram omitidos." : ""));
+      } else if (omitted > 0) {
+        setMessage(omitted + " arquivos grandes ou sem tamanho verificável foram omitidos da seleção.");
       }
     }).catch(reason => {
       if (active) setError(reason instanceof Error ? reason.message : "Não foi possível carregar os arquivos do projeto.");
@@ -114,14 +118,20 @@ export function KsVaultPanel({ project, onClose }: Props) {
     setVerifiedFiles([]);
     try {
       const byPath = new Map(treeFiles.map(file => [file.path, file]));
+      for (const path of selected) if (!byPath.has(path)) throw new Error("Arquivo fora da listagem original: " + path);
+      const batch = await readGitHubFiles(project, selected, branch, headSha);
+      if (batch.headSha !== headSha || batch.branch !== branch || batch.files.length !== selected.length) {
+        throw new Error("A revisão do repositório mudou durante a leitura. Reinicie o backup para manter uma origem consistente.");
+      }
       const files: VaultFile[] = [];
-      for (const path of selected) {
-        const expected = byPath.get(path);
-        if (!expected) throw new Error("Arquivo fora da listagem original: " + path);
-        const item = await readGitHubFile(project, path, branch);
-        if (item.truncated || item.content.length > MAX_FILE_CHARS) throw new Error("Arquivo excede o limite de leitura segura: " + path);
-        if (item.sha !== expected.sha) throw new Error("O repositório mudou durante a leitura. Reinicie o backup para manter uma revisão consistente.");
-        if (redactSecurityText(item.content) !== item.content) throw new Error("Foi detectado conteúdo com formato de segredo em " + path + ". Remova esse arquivo da seleção antes de continuar.");
+      let totalBytes = 0;
+      for (const item of batch.files) {
+        const expected = byPath.get(item.path);
+        if (!expected || item.sha !== expected.sha) throw new Error("O SHA de um arquivo não corresponde à listagem inicial: " + item.path);
+        if (item.truncated || item.content.length > MAX_FILE_CHARS) throw new Error("Arquivo excede o limite de leitura segura: " + item.path);
+        if (redactSecurityText(item.content) !== item.content) throw new Error("Foi detectado conteúdo com formato de segredo em " + item.path + ". Remova esse arquivo da seleção antes de continuar.");
+        totalBytes += new TextEncoder().encode(item.content).byteLength;
+        if (totalBytes > MAX_TOTAL_BYTES) throw new Error("A seleção excede o limite total de 10 MiB.");
         files.push({ path: item.path, content: item.content });
       }
       const createdAt = new Date().toISOString();
