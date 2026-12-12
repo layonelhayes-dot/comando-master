@@ -353,12 +353,13 @@ export class PhantomPersistence {
       p_job: job, p_idempotency_key: key,
     });
     const value = record(unwrap<unknown>(data, error, "Não foi possível enfileirar o laboratório"));
-    if (!isRecord(value.job) || value.job.tenant_id !== tenantId || value.job.case_id !== caseId
-      || value.job.authorization_id !== authorizationRowId || value.job.status !== "queued"
+    const jobRecord = record(value.job);
+    if (jobRecord.tenant_id !== tenantId || jobRecord.case_id !== caseId
+      || jobRecord.authorization_id !== authorizationRowId || jobRecord.status !== "queued"
       || typeof value.duplicate !== "boolean") {
       throw new Error("O banco retornou um trabalho de laboratório inconsistente.");
     }
-    uuid(value.job.id, "Identificador do trabalho");
+    uuid(jobRecord.id, "Identificador do trabalho");
     return value;
   }
 
