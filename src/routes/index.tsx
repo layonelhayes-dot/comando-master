@@ -916,7 +916,6 @@ export function KsiApp() {
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-t"); }}><Sparkles/><span><strong>KS-T · Transformium</strong><small>Pesquisa tecnológica</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-p"); }}><ShieldCheck/><span><strong>KS-P · Phantom</strong><small>Segurança cibernética interna</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-c"); }}><Code2/><span><strong>KS-C</strong><small>Empacotamento e construção de apps</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-m"); }}><Bot/><span><strong>KS-M · Morse</strong><small>Prospecção e análise comercial</small></span></button>
         </nav>
       </aside>
 
