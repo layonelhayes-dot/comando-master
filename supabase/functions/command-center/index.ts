@@ -2073,6 +2073,14 @@ Deno.serve(async (req) => {
       if (consumeError) return json({ error: "Não foi possível consumir a aprovação de execução." }, 503);
       if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
 
+      const credentialAssignment = /(?:api[_-]?key|secret|password|token|authorization|credential)\s*[:=]\s*[^\s,;]+/i;
+      const privateKeyMaterial = /-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
+      if (redactLogSecrets(request) !== request || redactLogSecrets(context) !== context ||
+          credentialAssignment.test(request) || credentialAssignment.test(context) ||
+          privateKeyMaterial.test(request) || privateKeyMaterial.test(context)) {
+        return json({ error: "Remova credenciais e chaves privadas da solicitação/contexto. Cadastre-as no cofre de integrações da KSI e solicite uma nova aprovação." }, 400);
+      }
+
       const asyncWorkerRequested = Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") === "true";
       if (asyncWorkerRequested && !(Deno.env.get("STINGER_WORKER_SECRET") ?? "")) {
         return json({ error: "Execução assíncrona solicitada, mas STINGER_WORKER_SECRET não está configurado. Nenhuma tarefa foi enfileirada." }, 503);
@@ -2080,12 +2088,7 @@ Deno.serve(async (req) => {
       const taskStartedAt = new Date().toISOString();
       const taskStartedClock = Date.now();
       const taskTitle = normalizeStingerTaskTitle(request);
-      const persistedContext = asyncWorkerRequested
-        ? redactLogSecrets(context)
-            .replace(/((?:api[_-]?key|secret|password|token|authorization|credential)\\s*[:=]\\s*)[^\\s,;]+/gi, "$1[REDACTED]")
-            .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]")
-            .slice(0, 24_000)
-        : context;
+      const persistedContext = context;
       const { data: task, error: taskInsertError } = await membershipClient
         .from("stinger_tasks")
         .insert({
