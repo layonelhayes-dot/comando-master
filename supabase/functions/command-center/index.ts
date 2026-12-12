@@ -1947,7 +1947,7 @@ Deno.serve(async (req) => {
         nemotron: await loadCollaborationKey("nvidia-nemotron", "NVIDIA_NEMOTRON_API_KEY"),
       };
       const result = await runFixedTeamCollaboration({
-        taskId, prompt: body.prompt.trim(), context: typeof body.context === "string" ? body.context : "",
+        taskId, prompt: redactSensitiveValues(body.prompt.trim()), context: typeof body.context === "string" ? redactSensitiveValues(body.context) : "",
         ...(mode ? { mode } : {}), ...(component ? { component } : {}),
       }, async ({ provider, system, prompt }) => {
         const key = keys[provider];
