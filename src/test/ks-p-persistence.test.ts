@@ -135,6 +135,44 @@ describe("KS-P server persistence adapter", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("persists detection events only with a verified authorization binding", async () => {
+    const authorizationRowId = "55555555-5555-4555-8555-555555555555";
+    const eventId = "66666666-6666-4666-8666-666666666666";
+    const { client, rpc, schema } = mockClient({
+      id: eventId, tenantId, caseId, authorizationRowId,
+      signalDigest: "e".repeat(64), duplicate: false,
+    });
+    const store = new PhantomPersistence(client);
+    const result = await store.appendDetectionEvent({
+      tenantId, caseId, authorizationRowId,
+      event: {
+        ruleId: "sim-auth-anomaly", ruleVersion: "1.0.0",
+        assetId: "lab-app-001", severity: "high", confidence: 0.98,
+        detectedAt: "2026-12-12T12:00:00.000Z",
+      },
+      idempotencyKey: "ks-p-detection-key-001",
+    });
+    expect(result).toMatchObject({ id: eventId, tenantId, caseId, signalDigest: "e".repeat(64), duplicate: false });
+    expect(schema).toHaveBeenCalledWith("ksi_api");
+    expect(rpc).toHaveBeenCalledWith("ks_p_append_detection_event", expect.objectContaining({
+      p_tenant_id: tenantId, p_case_id: caseId, p_authorization_row_id: authorizationRowId,
+    }));
+  });
+
+  it("rejects invalid detection confidence and identifiers before database access", async () => {
+    const { client, rpc } = mockClient();
+    const store = new PhantomPersistence(client);
+    await expect(store.appendDetectionEvent({
+      tenantId, caseId, authorizationRowId: "55555555-5555-4555-8555-555555555555",
+      event: {
+        ruleId: "sim-auth-anomaly", ruleVersion: "1.0.0", assetId: "lab-app-001",
+        severity: "high", confidence: 1.2, detectedAt: "2026-12-12T12:00:00.000Z",
+      },
+      idempotencyKey: "ks-p-detection-key-001",
+    })).rejects.toThrow(/Evento de detecção inválido/);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("requests a persisted response approval with a bounded, immutable scope snapshot", async () => {
     const approvalId = "33333333-3333-4333-8333-333333333333";
     const actionDigest = "d".repeat(64);
