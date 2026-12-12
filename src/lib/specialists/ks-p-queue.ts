@@ -247,14 +247,14 @@ export function recoverExpiredPhantomLabLease(input: {
   const expiry = validIsoTime(input.leaseExpiresAt);
   const now = input.now ?? Date.now();
   const active = input.status === "leased" || input.status === "running" || input.status === "cancel-requested";
-  const expired = active && Number.isFinite(expiry) && expiry <= now;
+  const expired = active && (!Number.isFinite(expiry) || expiry <= now);
   return {
     expired,
     nextStatus: expired ? "quarantined" : input.status,
     requeueAutomatically: false,
     cleanupRequired: expired,
     reason: expired
-      ? "Worker lease expired; isolate and verify cleanup before any retry."
+      ? "Worker lease expired or is malformed; isolate and verify cleanup before any retry."
       : "No expired active lease was detected.",
   };
 }
