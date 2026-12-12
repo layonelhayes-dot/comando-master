@@ -111,6 +111,23 @@ describe("KS-N", () => {
     });
   });
 
+  it("canonicalizes equivalent IPv6 answers and binds IP-literal endpoints to their exact address", () => {
+    expect(validateResolvedIntegrationAddresses([
+      "2606:4700:4700::1111",
+      "2606:4700:4700:0:0:0:0:1111",
+    ])).toMatchObject({ valid: true, addresses: ["2606:4700:4700:0:0:0:1111"] });
+    expect(validatePinnedIntegrationTarget({
+      url: "https://8.8.8.8",
+      resolvedAddresses: ["1.1.1.1"],
+      connectedAddress: "1.1.1.1",
+    }).valid).toBe(false);
+    expect(validatePinnedIntegrationTarget({
+      url: "https://[2606:4700:4700::1111]",
+      resolvedAddresses: ["2606:4700:4700:0:0:0:0:1111"],
+      connectedAddress: "2606:4700:4700::1111",
+    }).valid).toBe(true);
+  });
+
   it("rejects socket address mismatch, private DNS answers and malformed input", () => {
     expect(validatePinnedIntegrationTarget({
       url: "https://api.example.com",
