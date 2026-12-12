@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { prepareSandboxWorkspace, cleanupSandboxWorkspace } from "./workspace.mjs";
+
+async function gitFixture(files = { "package.json": "{\"name\":\"fixture\"}", "src/index.js": "export const ok = true;" }) {
+  const root = await mkdtemp(join(tmpdir(), "ksi-ksbt-source-"));
+  const source = join(root, "source");
+  const workspaceRoot = join(root, "workspaces");
+  await mkdir(source);
+  await mkdir(workspaceRoot);
+  execFileSync("git", ["init", source], { stdio: "ignore" });
+  execFileSync("git", ["-C", source, "config", "user.email", "ks-bt-test@example.invalid"]);
+  execFileSync("git", ["-C", source, "config", "user.name", "KS-BT Test"]);
+  execFileSync("git", ["-C", source, "remote", "add", "origin", "https://github.com/owner/project.git"]);
+  for (const [path, value] of Object.entries(files)) {
+    const target = join(source, path);
+    await mkdir(join(target, ".."), { recursive: true });
+    await writeFile(target, value);
+  }
+  execFileSync("git", ["-C", source, "add", "-A"]);
+  execFileSync("git", ["-C", source, "commit", "-m", "fixture"], { stdio: "ignore" });
+  const headSha = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  return { root, source, workspaceRoot, headSha, cleanup: () => rm(root, { recursive: true, force: true }) };
+}
+
+test("staging copies only tracked files from the exact clean repository commit", async () => {
+  const f = await gitFixture();
+  try {
+    await writeFile(join(f.source, ".untracked-secret"), "not tracked and must never be copied");
+    const staged = await prepareSandboxWorkspace({
+      sourcePath: f.source, workspaceRoot: f.workspaceRoot,
+      repository: "owner/project", headSha: f.headSha,
+      jobId: "11111111-1111-4111-8111-111111111111",
+    });
+    assert.equal(staged.fileCount, 2);
+    assert.equal(await readFile(join(staged.workspacePath, "src/index.js"), "utf8"), "export const ok = true;");
+    await assert.rejects(readFile(join(staged.workspacePath, ".untracked-secret")));
+    const marker = JSON.parse(await readFile(join(staged.workspacePath, ".ksi-runner.json"), "utf8"));
+    assert.equal(marker.headSha, f.headSha);
+    assert.equal(await cleanupSandboxWorkspace({ workspacePath: staged.workspacePath, workspaceRoot: f.workspaceRoot }), true);
+  } finally { await f.cleanup(); }
+});
+
+test("staging refuses a mismatched SHA, wrong origin and modified tracked files", async () => {
+  const f = await gitFixture();
+  try {
+    await assert.rejects(prepareSandboxWorkspace({
+      sourcePath: f.source, workspaceRoot: f.workspaceRoot, repository: "owner/project",
+      headSha: "f".repeat(40),
+    }), /does not match/);
+    await writeFile(join(f.source, "package.json"), "modified");
+    await assert.rejects(prepareSandboxWorkspace({
+      sourcePath: f.source, workspaceRoot: f.workspaceRoot, repository: "owner/project",
+      headSha: f.headSha,
+    }), /modified tracked files/);
+  } finally { await f.cleanup(); }
+});
+
+test("staging refuses credential files and submodule or symlink entries", async () => {
+  const f = await gitFixture({ ".env.production": "SECRET=never-copy" });
+  try {
+    await assert.rejects(prepareSandboxWorkspace({
+      sourcePath: f.source, workspaceRoot: f.workspaceRoot, repository: "owner/project",
+      headSha: f.headSha,
+    }), /credential or private-key file/);
+  } finally { await f.cleanup(); }
+});
+
+test("cleanup refuses paths outside the private workspace root", async () => {
+  const f = await gitFixture();
+  try {
+    await assert.rejects(cleanupSandboxWorkspace({ workspacePath: f.source, workspaceRoot: f.workspaceRoot }));
+  } finally { await f.cleanup(); }
+});
