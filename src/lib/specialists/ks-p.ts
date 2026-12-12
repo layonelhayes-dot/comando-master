@@ -28,7 +28,8 @@ const TECHNIQUES = new Set<PhantomTechnique>([
   "network-security-review", "detection-validation", "incident-tabletop",
 ]);
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/;
-const EVIDENCE_REF = /^(?:evidence|vault):\/\/[A-Za-z0-9._:/-]{3,240}$/;
+const EVIDENCE_REF = /^(?:evidence|vault):\/\/(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._:/-]{3,240}$/;
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -60,8 +61,8 @@ export function validatePhantomAuthorization(
     || new Set(value.allowedTechniques).size !== value.allowedTechniques.length) errors.push("Allowed techniques must be a non-empty list of supported techniques.");
   if (typeof value.authorizationEvidenceRef !== "string" || !EVIDENCE_REF.test(value.authorizationEvidenceRef)) errors.push("A verifiable evidence reference is required.");
   if (typeof value.ownerApprovalId !== "string" || !SAFE_ID.test(value.ownerApprovalId)) errors.push("An owner approval id is required.");
-  const issuedAt = typeof value.issuedAt === "string" ? Date.parse(value.issuedAt) : Number.NaN;
-  const expiresAt = typeof value.expiresAt === "string" ? Date.parse(value.expiresAt) : Number.NaN;
+  const issuedAt = typeof value.issuedAt === "string" && ISO_TIMESTAMP.test(value.issuedAt) ? Date.parse(value.issuedAt) : Number.NaN;
+  const expiresAt = typeof value.expiresAt === "string" && ISO_TIMESTAMP.test(value.expiresAt) ? Date.parse(value.expiresAt) : Number.NaN;
   if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) || expiresAt <= issuedAt) errors.push("Authorization timestamps are invalid.");
   if (typeof value.maxDurationSeconds !== "number" || !Number.isInteger(value.maxDurationSeconds)
     || value.maxDurationSeconds < 1 || value.maxDurationSeconds > 86_400) errors.push("Maximum duration must be between 1 and 86,400 seconds.");
@@ -109,7 +110,10 @@ export function evaluatePhantomOperation(input: {
   if (!TECHNIQUES.has(input.technique) || !input.authorization.allowedTechniques.includes(input.technique)) {
     return { decision: "denied", executionPermitted: false, reason: "Technique is not explicitly authorized." };
   }
-  if (!["observe", "analyze", "lab-exercise", "reversible-response", "high-impact"].includes(input.impact)) {\n    return { decision: "denied", executionPermitted: false, reason: "Unknown operation impact; deny by default." };\n  }\n  if (input.impact === "high-impact" || input.impact === "reversible-response") {
+  if (!["observe", "analyze", "lab-exercise", "reversible-response", "high-impact"].includes(input.impact)) {
+    return { decision: "denied", executionPermitted: false, reason: "Unknown operation impact; deny by default." };
+  }
+  if (input.impact === "high-impact" || input.impact === "reversible-response") {
     return { decision: "approval-required", executionPermitted: false, reason: "Response and high-impact operations require a separate, operation-specific approval." };
   }
   if (input.impact === "lab-exercise") {
@@ -142,13 +146,18 @@ export function createCyberRangePlan(input: {
   maxDurationSeconds: number;
   resourceLimits: { cpuCores: number; memoryMiB: number; storageMiB: number };
 }): CyberRangePlan {
-  if (!SAFE_ID.test(input.id) || !SAFE_ID.test(input.ownerId)) throw new Error("A valid plan id and owner id are required.");\n  const authorizationCheck = validatePhantomAuthorization(input.authorization, input.now);\n  if (!authorizationCheck.valid || !authorizationCheck.active) throw new Error("An active, structurally valid authorization is required to plan a Cyber Range exercise.");\n  if (input.authorization.targetKind !== "generated-lab" || input.authorization.ownerId !== input.ownerId) throw new Error("The authorization must belong to this owner and target a generated lab.");
+  if (!SAFE_ID.test(input.id) || !SAFE_ID.test(input.ownerId)) throw new Error("A valid plan id and owner id are required.");
+  const authorizationCheck = validatePhantomAuthorization(input.authorization, input.now);
+  if (!authorizationCheck.valid || !authorizationCheck.active) throw new Error("An active, structurally valid authorization is required to plan a Cyber Range exercise.");
+  if (input.authorization.targetKind !== "generated-lab" || input.authorization.ownerId !== input.ownerId) throw new Error("The authorization must belong to this owner and target a generated lab.");
   if (typeof input.objective !== "string" || !input.objective.trim() || input.objective.length > 500) throw new Error("A bounded exercise objective is required.");
-  if (!uniqueSafeIds(input.labAssetIds)) throw new Error("Lab assets must be a non-empty, unique list of safe identifiers.");\n  if (input.labAssetIds.some((assetId) => !isPhantomAssetInScope(input.authorization, assetId))) throw new Error("Every lab asset must be explicitly included in the authorization and not excluded.");
+  if (!uniqueSafeIds(input.labAssetIds)) throw new Error("Lab assets must be a non-empty, unique list of safe identifiers.");
+  if (input.labAssetIds.some((assetId) => !isPhantomAssetInScope(input.authorization, assetId))) throw new Error("Every lab asset must be explicitly included in the authorization and not excluded.");
   if (!Array.isArray(input.scenarioIds) || input.scenarioIds.length < 1 || input.scenarioIds.length > 50
     || !input.scenarioIds.every((id) => typeof id === "string" && SAFE_ID.test(id))
     || new Set(input.scenarioIds).size !== input.scenarioIds.length) throw new Error("Scenario ids must be a bounded, unique list.");
-  if (!Number.isInteger(input.maxDurationSeconds) || input.maxDurationSeconds < 1 || input.maxDurationSeconds > 3_600) throw new Error("Lab duration must be between 1 and 3,600 seconds.");\n  if (input.maxDurationSeconds > input.authorization.maxDurationSeconds) throw new Error("Lab duration exceeds the authorization maximum.");
+  if (!Number.isInteger(input.maxDurationSeconds) || input.maxDurationSeconds < 1 || input.maxDurationSeconds > 3_600) throw new Error("Lab duration must be between 1 and 3,600 seconds.");
+  if (input.maxDurationSeconds > input.authorization.maxDurationSeconds) throw new Error("Lab duration exceeds the authorization maximum.");
   const limits = input.resourceLimits;
   if (!limits || !Number.isInteger(limits.cpuCores) || limits.cpuCores < 1 || limits.cpuCores > 8
     || !Number.isInteger(limits.memoryMiB) || limits.memoryMiB < 256 || limits.memoryMiB > 16_384
