@@ -12,6 +12,7 @@ import * as KSTs from "./ks-ts";
 import * as KSP from "./ks-p";
 import * as KPSim from "./ks-p-simulation";
 import * as KSPResponse from "./ks-p-response";
+import * as KSPQueue from "./ks-p-queue";
 export { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 export { validateSpecialistDescriptor } from "./contracts";
 export type { SpecialistDescriptor, SpecialistId, SpecialistPermission, SpecialistResult } from "./contracts";
@@ -30,6 +31,7 @@ export * from "./ks-p-authorization";
 export * from "./ks-p-evidence";
 export * from "./ks-p-simulation";
 export * from "./ks-p-response";
+export * from "./ks-p-queue";
 export * from "./ks-db";
 export * from "./ks-f";
 export function listStingerSpecialists(){return SPECIALIST_CATALOG;}
@@ -128,6 +130,9 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="run-synthetic-scenario")result=KPSim.runPhantomSyntheticScenario(data as Parameters<typeof KPSim.runPhantomSyntheticScenario>[0]);
         else if(operation==="list-synthetic-scenarios")result=KPSim.listPhantomSyntheticScenarios();
         else if(operation==="create-response-plan")result=KSPResponse.createPhantomResponsePlan(data as Parameters<typeof KSPResponse.createPhantomResponsePlan>[0]);
+        else if(operation==="prepare-lab-job")result=KSPQueue.preparePhantomLabJob(data as Parameters<typeof KSPQueue.preparePhantomLabJob>[0]);
+        else if(operation==="evaluate-lab-run-transition")result=KSPQueue.evaluatePhantomLabRunTransition(data as Parameters<typeof KSPQueue.evaluatePhantomLabRunTransition>[0]);
+        else if(operation==="recover-expired-lab-lease")result=KSPQueue.recoverExpiredPhantomLabLease(data as Parameters<typeof KSPQueue.recoverExpiredPhantomLabLease>[0]);
         else throw new Error("Unsupported KS-P operation."); break;
     }
     return {ok:true,data:result};
