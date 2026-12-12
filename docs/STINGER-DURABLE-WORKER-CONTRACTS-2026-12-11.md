@@ -27,7 +27,7 @@ The lease API refuses to renew or finalize an expired lease. A task with uncerta
 ## Background worker implementation — source completed, activation gated
 
 - Added `stinger-worker/worker.mjs`: a Node poller that reads eligible queue owners with the service-role key, claims tasks through `ksi_claim_stinger_task`, and calls the authenticated internal worker route. It contains no provider or GitHub credentials.
-- Added a private `worker-process` route to `command-center`. It requires both Supabase Edge Function JWT verification and a constant-time comparison of the `x-stinger-worker-secret` header.
+- Added a private `worker-process` route to `command-center`. It requires the exact Supabase service-role credential in both `Authorization: Bearer` and `apikey`, plus a separate `STINGER_WORKER_SECRET` header. Each credential is compared in constant time; the worker secret alone is insufficient.
 - The route verifies the active task lease/token, the consumed one-time approval, project, branch, request digest and exact head SHA before invoking the existing STINGER executor.
 - A 60-second heartbeat renews a 300-second lease. Finalization is lease-fenced through `ksi_finalize_stinger_task`; uncertain execution is marked for review and is never replayed automatically.
 - Added an opt-in async enqueue path gated by `STINGER_ASYNC_WORKER_ENABLED=true`. The default remains synchronous/off until the owner provisions the worker and applies the migrations.
@@ -51,3 +51,8 @@ The worker service is not provisioned or deployed by this branch. The async flag
 - STINGER execution is still performed inside the authenticated Edge Function request initiated by the worker; the poller provides durable dispatch, leases and recovery classification, not an unlimited execution runtime.
 - The current executor is monolithic: it does not emit intermediate progress checkpoints during repository analysis/code generation. A timed-out or lease-lost execution is classified as uncertain and requires owner review.
 - Cancellation of an in-flight external operation and automatic safe replay are intentionally not enabled.
+
+
+## Internal worker authentication hardening
+
+The private route now validates both server-side credentials before parsing or processing the task: the Supabase service-role key and the independently generated worker secret. Missing or mismatched values are rejected. A Deno contract test covers valid credentials and missing/incorrect bearer, API-key and worker-secret values; the PR validation workflow runs this test and type-checks the imported module. This does not make the service-role key safe to expose: it remains restricted to the worker and Supabase server environments.
