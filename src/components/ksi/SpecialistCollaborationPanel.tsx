@@ -96,10 +96,12 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
                   <span className="text-xs">{result.complete ? "Colaboração completa" : "Colaboração incompleta"}</span>
                 </div>
                 <p className="mt-2 break-words text-xs text-muted-foreground">Equipe convocada: {result.team.join(", ")}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{result.persistenceStatus === "saved" ? "Participação e latência registradas no histórico privado da KSI." : "Histórico de participação indisponível: a colaboração foi concluída, mas os metadados não foram persistidos. Verifique a migration da KSI."}</p>
                 <div className="mt-2 space-y-1">
                   {result.attempts.map((attempt, index) => (
                     <div key={attempt.provider + attempt.phase + index} className="flex items-center justify-between gap-2 text-xs">
                       <span>{attempt.provider.toUpperCase()} · {attempt.phase === "independent" ? "contribuição" : "revisão cruzada"}</span>
+                      <span className="text-xs text-muted-foreground">{attempt.durationMs} ms</span>
                       <span className={attempt.status === "succeeded" ? "text-emerald-500" : "text-destructive"}>{attempt.status === "succeeded" ? "Concluído" : "Falhou"}</span>
                     </div>
                   ))}
