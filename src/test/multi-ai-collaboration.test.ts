@@ -82,6 +82,7 @@ describe("Multi-IA fixed collaboration teams", () => {
       invoke,
     );
     expect(result.complete).toBe(true);
+    expect(result.attempts.every(attempt => Number.isFinite(attempt.durationMs) && attempt.durationMs >= 0)).toBe(true);
     expect(prompts.chatgpt).toContain("GEMINI_UNIQUE_CONTRIBUTION");
     expect(prompts.chatgpt).toContain("\nCONTRIBUIÇÕES DOS OUTROS MEMBROS:");
     expect(prompts.chatgpt).not.toContain("\\nCONTRIBUIÇÕES DOS OUTROS MEMBROS:");
