@@ -280,6 +280,17 @@ Deno.serve(async (req: Request) => {
           caseId: String(body.caseId ?? ""),
         }));
 
+      case "append-detection-event": {
+        if (!isRecord(body.event)) return json({ error: "Evento de detecção inválido." }, 400);
+        return json(await persistence.appendDetectionEvent({
+          tenantId: String(body.tenantId ?? ""),
+          caseId: String(body.caseId ?? ""),
+          authorizationRowId: String(body.authorizationRowId ?? ""),
+          event: body.event as unknown as Parameters<typeof persistence.appendDetectionEvent>[0]["event"],
+          idempotencyKey: String(body.idempotencyKey ?? ""),
+        }));
+      }
+
       case "request-response-approval": {
         if (!isRecord(body.scopeSnapshot)) return json({ error: "Escopo da aprovação inválido." }, 400);
         return json(await persistence.requestResponseApproval({
