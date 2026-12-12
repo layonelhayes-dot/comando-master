@@ -8,6 +8,7 @@ import { validateStingerGeneratedFiles, validateStingerTestPreservation } from "
 import { githubActionsRunsPath, githubBranchRefPath } from "./github-ref.ts";
 import { strFromU8, unzipSync } from "npm:fflate@0.8.2";
 import { parseJsonRequest, redactLogSecrets, RequestValidationError } from "./http-guards.ts";
+import { redactSensitiveValues } from "../../../src/lib/secret-redaction.ts";
 import { fetchModelWithTimeout, fetchWithTimeout } from "./provider-http.ts";
 import { buildNemotronPayload, extractNemotronContent, NEMOTRON_CHAT_COMPLETIONS_URL } from "./nemotron-provider.ts";
 import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
@@ -378,7 +379,7 @@ async function buildRepositoryContext(token: string, project: string, request: s
     try {
       const content = await readBlob(token, repo.repository, item.sha);
       const remaining = maxChars - used;
-      const excerpt = redactLogSecrets(content.slice(0, Math.min(remaining, 8_000)));
+      const excerpt = redactSensitiveValues(content.slice(0, Math.min(remaining, 8_000)));
       if (!excerpt) continue;
       const block = "===== " + item.path + " =====\n" + excerpt;
       parts.push(block);
@@ -398,7 +399,7 @@ async function buildRepositoryContext(token: string, project: string, request: s
     readCount,
     truncated: used >= maxChars || ranked.length > 50,
     unreadable,
-    context: redactLogSecrets([
+    context: redactSensitiveValues([
       "REPOSITÓRIO: " + repo.repository,
       "BRANCH: " + repo.branch,
       "COMMIT: " + repo.headSha,
@@ -1950,7 +1951,7 @@ Deno.serve(async (req) => {
         nemotron: await loadCollaborationKey("nvidia-nemotron", "NVIDIA_NEMOTRON_API_KEY"),
       };
       const result = await runFixedTeamCollaboration({
-        taskId, prompt: redactLogSecrets(body.prompt.trim()), context: typeof body.context === "string" ? redactLogSecrets(body.context) : "",
+        taskId, prompt: redactSensitiveValues(body.prompt.trim()), context: typeof body.context === "string" ? redactSensitiveValues(body.context) : "",
         ...(mode ? { mode } : {}), ...(component ? { component } : {}),
       }, async ({ provider, system, prompt }) => {
         const key = keys[provider];
