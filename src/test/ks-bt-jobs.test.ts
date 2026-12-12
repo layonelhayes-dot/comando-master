@@ -65,6 +65,21 @@ describe("KS-BT durable job lifecycle contracts", () => {
       .toContain("Runner result commit SHA does not match the requested immutable revision.");
   });
 
+  it("keeps failed runner outcomes failed instead of marking them completed", () => {
+    const claimed = claimKsBtJob(baseJob(), token, now).job!;
+    const failedResult = {
+      ...passingResult(),
+      status: "failed" as const,
+      testCount: 2,
+      passed: 1,
+      failed: 1,
+      evidenceRefs: ["artifact://tests/failure-report.xml"],
+    };
+    const result = finalizeKsBtJob(claimed, token, "2026-12-12T02:01:00.000Z", failedResult);
+    expect(result.errors).toEqual([]);
+    expect(result.job).toMatchObject({ state: "failed", result: failedResult });
+  });
+
   it("never auto-replays expired leases and requires owner approval for known failures", () => {
     const claimed = claimKsBtJob(baseJob(), token, now).job!;
     const expired = expireKsBtJobLease(claimed, "2026-12-12T02:06:00.000Z");
