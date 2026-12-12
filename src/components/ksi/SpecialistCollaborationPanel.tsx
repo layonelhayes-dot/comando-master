@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { collaborateWithFixedTeam, type MultiAiComponent, type MultiAiResult } from "@/lib/command-executor";
+import { useEffect, useMemo, useState } from "react";
+import { collaborateWithFixedTeam, listMultiAiHistory, type MultiAiComponent, type MultiAiHistoryEvent, type MultiAiResult } from "@/lib/command-executor";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 
 type Props = { component: MultiAiComponent; onClose: () => void };
@@ -27,6 +27,21 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<MultiAiResult | null>(null);
+  const [history, setHistory] = useState<MultiAiHistoryEvent[]>([]);
+  const [historyStatus, setHistoryStatus] = useState<"loading" | "saved" | "unavailable">("loading");
+
+  useEffect(() => {
+    let active = true;
+    setHistoryStatus("loading");
+    void listMultiAiHistory(component, 20).then(response => {
+      if (!active) return;
+      setHistory(response.events);
+      setHistoryStatus(response.persistenceStatus);
+    }).catch(() => {
+      if (active) setHistoryStatus("unavailable");
+    });
+    return () => { active = false; };
+  }, [component]);
   const label = LABELS[component];
   const successful = useMemo(() => result?.attempts.filter(item => item.status === "succeeded").length ?? 0, [result]);
   const total = result?.team.length ?? 0;
@@ -88,6 +103,24 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
             {result && <span className="text-xs text-muted-foreground">{successful}/{total} membros responderam na primeira rodada.</span>}
           </div>
           {error && <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+          <section className="rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Histórico privado de participação</h3>
+              <span className="text-xs text-muted-foreground">{historyStatus === "loading" ? "Carregando..." : historyStatus === "saved" ? history.length + " registros" : "Indisponível"}</span>
+            </div>
+            {historyStatus === "unavailable" && <p className="mt-2 text-xs text-muted-foreground">O histórico ficará disponível após a migration de persistência ser aplicada e validada no Supabase.</p>}
+            {historyStatus === "saved" && history.length === 0 && <p className="mt-2 text-xs text-muted-foreground">Nenhuma participação anterior registrada para este componente.</p>}
+            {history.length > 0 && <div className="mt-2 space-y-2">
+              {history.slice(0, 10).map((event, index) => (
+                <div key={event.taskId + event.provider + event.phase + index} className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs">
+                  <span>{event.provider.toUpperCase()} · {event.phase === "independent" ? "contribuição" : "revisão"}</span>
+                  <span>{event.status === "succeeded" ? "Concluído" : "Falhou"} · {event.durationMs} ms</span>
+                  <span className="w-full text-muted-foreground">{new Date(event.occurredAt).toLocaleString("pt-BR")}</span>
+                </div>
+              ))}
+            </div>}
+            <p className="mt-2 text-[11px] text-muted-foreground">Somente metadados de participação e latência; prompts, respostas e credenciais não são armazenados.</p>
+          </section>
           {result && (
             <div className="space-y-4">
               <div className="rounded-lg border border-border p-3">
