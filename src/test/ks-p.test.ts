@@ -167,6 +167,7 @@ describe("KS-P Phantom foundation", () => {
       requestId: "phantom-plan-allowed",
       component: "ks-p", operation: "create-lab-plan",
       input: {
+        authorization, now: NOW,
         id: "plan-001", ownerId: "owner-001", objective: "Validate detections.",
         labAssetIds: ["lab-app-001"], scenarioIds: ["scenario-001"],
         maxDurationSeconds: 300,
