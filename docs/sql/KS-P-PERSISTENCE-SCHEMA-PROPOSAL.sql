@@ -2065,7 +2065,7 @@ alter default privileges in schema ksi_private revoke all on tables from public,
   select * into v_auth from ksi_private.ks_p_authorizations
   where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if v_auth.case_id <> p_case_id or v_auth.envelope <> p_envelope
-    or v_auth.signature <> p_signature then
+    or v_auth.signature <> p_signature or v_auth.signer_key_id <> v_key.id then
     raise exception 'idempotency_key_reused_with_different_payload' using errcode = '23505';
   end if;
 
@@ -2102,6 +2102,7 @@ declare
   v_evidence_ref text;
   v_evidence_sha text;
   v_observed_at timestamptz;
+  v_recorded_at timestamptz;
   v_payload jsonb;
   v_payload_hash text;
   v_event_hash text;
@@ -3403,7 +3404,8 @@ alter default privileges in schema ksi_private revoke all on tables from public,
   where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if found then
     if v_existing.case_id <> p_case_id or v_existing.event_id <> v_event_id
-      or v_existing.evidence_sha256 <> v_evidence_sha then
+      or v_existing.action <> v_action or v_existing.evidence_ref <> v_evidence_ref
+      or v_existing.evidence_sha256 <> v_evidence_sha or v_existing.observed_at <> v_observed_at then
       raise exception 'idempotency_key_reused_with_different_payload' using errcode = '23505';
     end if;
     return jsonb_build_object('sequence', v_existing.sequence, 'event_hash', v_existing.event_hash, 'duplicate', true);
@@ -3415,12 +3417,13 @@ alter default privileges in schema ksi_private revoke all on tables from public,
   from ksi_private.ks_p_evidence_events
   where case_id = p_case_id order by sequence desc limit 1;
 
+  v_recorded_at := clock_timestamp();
   v_payload := jsonb_build_object(
     'version', 1, 'tenantId', p_tenant_id, 'caseId', p_case_id,
     'sequence', v_sequence, 'eventId', v_event_id, 'actorId', v_actor,
     'action', v_action, 'evidenceRef', v_evidence_ref,
     'evidenceSha256', v_evidence_sha, 'observedAt', v_observed_at,
-    'recordedAt', now(), 'previousEventHash', v_previous_hash
+    'recordedAt', v_recorded_at, 'previousEventHash', v_previous_hash
   );
   v_payload_hash := encode(extensions.digest(convert_to(v_payload::text, 'UTF8'), 'sha256'), 'hex');
   v_event_hash := v_payload_hash;
@@ -3431,7 +3434,7 @@ alter default privileges in schema ksi_private revoke all on tables from public,
     previous_event_hash, event_hash, idempotency_key
   ) values (
     p_tenant_id, p_case_id, v_sequence, v_event_id, v_actor, v_action, v_evidence_ref,
-    v_evidence_sha, v_observed_at, now(), v_payload_hash,
+    v_evidence_sha, v_observed_at, v_recorded_at, v_payload_hash,
     v_previous_hash, v_event_hash, p_idempotency_key
   );
 
