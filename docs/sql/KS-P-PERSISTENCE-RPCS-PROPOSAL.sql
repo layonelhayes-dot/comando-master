@@ -265,6 +265,7 @@ begin
     or p_envelope->>'expiresAt' is null
     or p_envelope->>'expiresAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or v_issued is null or v_expires is null or v_expires <= v_issued
+    or v_issued > now() or v_expires <= now()
     or p_envelope->>'maxDurationSeconds' is null or p_envelope->>'maxDurationSeconds' !~ '^[0-9]{1,5}$'
     or (p_envelope->>'maxDurationSeconds')::integer not between 1 and 86400
     or p_signature !~ '^[A-Za-z0-9+/]{86}==$'
@@ -498,6 +499,9 @@ begin
     or p_verification_receipt->>'tenantId' is distinct from p_tenant_id::text
     or p_verification_receipt->>'caseId' is distinct from v_auth.case_id::text then
     raise exception 'authorization_verification_binding_mismatch' using errcode = '42501';
+  end if;
+  if v_auth.issued_at > v_now or v_auth.expires_at <= v_now or v_auth.revoked_at is not null then
+    raise exception 'authorization_expired_or_revoked' using errcode = '42501';
   end if;
   if not exists (
     select 1 from ksi_private.ks_p_tenants t
