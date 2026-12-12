@@ -656,7 +656,16 @@ export function KsiApp() {
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:"Não encontrei resultados confiáveis para essa consulta. Tente especificar o serviço, produto ou página desejada." }]);
         } else {
           const searchContext = search.results.map((item,index) => (index+1) + ". " + item.title + "\nURL: " + item.url + "\nTrecho: " + item.snippet).join("\n\n");
-          const reply = await converseWithStinger({ data:{ message:request, context:(conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000), project } });
+          const selectedMode = mode === "Conversar" ? "conversar" as const : mode === "Planejar" ? "planejar" as const : mode === "Analisar" ? "analisar" as const : "criar" as const;
+          const collaboration = await collaborateWithFixedTeam({
+            mode: selectedMode,
+            prompt: request,
+            context: (conversationContext + "\\n\\nFONTES RECENTES DA PESQUISA:\\n" + searchContext).slice(-24000),
+          });
+          const reply = {
+            reply: Object.entries(collaboration.reviews).map(([provider, review]) => "### " + provider.toUpperCase() + "\\n" + review).join("\\n\\n")
+              + (collaboration.complete ? "" : "\\n\\nATENÇÃO: participação incompleta; consulte os provedores ausentes no registro."),
+          };
           const sources = search.results.map(item => "[" + item.title.replaceAll("[", "").replaceAll("]", "") + "](" + item.url + ")").join("\n");
           setMessages(current => [...current, { role:"assistant", agent:"STINGER — PESQUISA NA WEB", text:reply.reply + "\n\n**Fontes consultadas:**\n" + sources }]);
         }
