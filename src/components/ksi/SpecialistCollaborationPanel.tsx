@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { collaborateWithFixedTeam, listMultiAiHistory, type MultiAiComponent, type MultiAiHistoryEvent, type MultiAiResult } from "@/lib/command-executor";
+import { buildKsiIntelligenceReportWithCollaboration, collaborateWithFixedTeam, listMultiAiHistory, type MultiAiComponent, type MultiAiHistoryEvent, type MultiAiResult } from "@/lib/command-executor";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 
 type Props = { component: MultiAiComponent; onClose: () => void };
@@ -27,6 +27,7 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<MultiAiResult | null>(null);
+  const [deterministicSummary, setDeterministicSummary] = useState("");
   const [history, setHistory] = useState<MultiAiHistoryEvent[]>([]);
   const [historyStatus, setHistoryStatus] = useState<"loading" | "saved" | "unavailable">("loading");
 
@@ -52,13 +53,25 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
     setBusy(true);
     setError("");
     setResult(null);
+    setDeterministicSummary("");
     try {
-      const collaboration = await collaborateWithFixedTeam({
-        component,
-        prompt: redactSensitiveValues(prompt),
-        ...(context.trim() ? { context: redactSensitiveValues(context) } : {}),
-      });
-      setResult(collaboration);
+      if (component === "ks-i") {
+        const report = await buildKsiIntelligenceReportWithCollaboration(
+          500,
+          redactSensitiveValues(prompt),
+        );
+        if (!report.specialist.ok) throw new Error(report.specialist.error);
+        setDeterministicSummary(JSON.stringify(report.specialist.data, null, 2).slice(0, 8_000));
+        if (!report.collaboration) throw new Error(report.collaborationSkippedReason ?? "A colaboração do KS-I foi bloqueada pelo gate local.");
+        setResult(report.collaboration);
+      } else {
+        const collaboration = await collaborateWithFixedTeam({
+          component,
+          prompt: redactSensitiveValues(prompt),
+          ...(context.trim() ? { context: redactSensitiveValues(context) } : {}),
+        });
+        setResult(collaboration);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? redactSensitiveValues(reason.message) : "Falha ao convocar a equipe fixa.");
     } finally {
@@ -121,6 +134,10 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
             </div>}
             <p className="mt-2 text-[11px] text-muted-foreground">Somente metadados de participação e latência; prompts, respostas e credenciais não são armazenados.</p>
           </section>
+          {deterministicSummary && <details className="rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Resultado determinístico local do KS-I</summary>
+            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-xs">{deterministicSummary}</pre>
+          </details>}
           {result && (
             <div className="space-y-4">
               <div className="rounded-lg border border-border p-3">
