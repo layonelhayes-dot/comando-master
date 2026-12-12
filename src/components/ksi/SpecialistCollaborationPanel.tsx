@@ -117,6 +117,11 @@ export function SpecialistCollaborationPanel({ component, onClose }: Props) {
                   <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-sm">{value}</pre>
                 </article>
               ))}
+              <details className="rounded-lg border border-border p-3">
+                <summary className="cursor-pointer text-sm font-semibold">Pacote estruturado para consolidação do STINGER</summary>
+                <p className="mt-2 text-xs text-muted-foreground">Este pacote reúne tarefa, contexto, equipe, contribuições, revisões e participação. Ainda não representa uma síntese final do STINGER.</p>
+                <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words font-sans text-xs">{result.synthesisInput}</pre>
+              </details>
               {!result.complete && <p role="status" className="rounded-md border border-destructive/40 p-3 text-sm">A equipe não concluiu todas as etapas. Não interprete o resultado como consenso nem como revisão completa.</p>}
             </div>
           )}
