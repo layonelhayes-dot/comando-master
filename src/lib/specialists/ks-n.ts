@@ -58,6 +58,11 @@ function parseIpv6(host: string): number[] | null {
   return [...leftValues, ...Array.from({ length: zeros }, () => 0), ...rightValues];
 }
 
+function normalizeIpv6(host: string): string | null {
+  const groups = parseIpv6(host);
+  return groups ? groups.map(group => group.toString(16)).join(":") : null;
+}
+
 function isBlockedIpv6(host: string): boolean {
   const groups = parseIpv6(host);
   if (!groups) return true;
@@ -136,7 +141,9 @@ export function validateResolvedIntegrationAddresses(input: unknown) {
       if (!groups || isBlockedIpv6(raw)) {
         return { valid: false, addresses: [], reason: "DNS returned a private, reserved, malformed or non-global IPv6 address." };
       }
-      normalized.push(raw.toLowerCase());
+      const canonical = normalizeIpv6(raw);
+      if (!canonical) return { valid: false, addresses: [], reason: "DNS returned a malformed IPv6 address." };
+      normalized.push(canonical);
       continue;
     }
     const parts = raw.split(".");
@@ -198,6 +205,14 @@ export function validatePinnedIntegrationTarget(input: {
     return { valid: false, reason: "The socket connected to an address outside the validated DNS answer set." };
   }
   const hostname = new URL(endpoint.normalized).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const literalAddress = hostname.includes(":")
+    ? normalizeIpv6(hostname)
+    : /^\d+(?:\.\d+){3}$/.test(hostname)
+      ? hostname.split(".").map(Number).join(".")
+      : null;
+  if (literalAddress && (!resolved.addresses.includes(literalAddress) || connected.addresses[0] !== literalAddress)) {
+    return { valid: false, reason: "An IP-literal endpoint must connect to that exact validated address." };
+  }
   return {
     valid: true,
     url: endpoint.normalized,
