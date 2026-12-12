@@ -57,6 +57,11 @@ export function validateSandboxRequest(input, env = process.env) {
   if (!Object.hasOwn(COMMANDS, platform)) throw new Error("Sandbox platform is not allowlisted.");
   if (typeof workspacePath !== "string" || !isAbsolute(workspacePath)) throw new Error("Sandbox workspace path must be absolute.");
   if (typeof image !== "string" || !IMAGE.test(image)) throw new Error("Sandbox image must be pinned by immutable sha256 digest.");
+  const imageEnvKey = "KS_BT_" + platform.toUpperCase().replace(/-/g, "_") + "_IMAGE";
+  const configuredImage = typeof env[imageEnvKey] === "string" ? env[imageEnvKey].trim() : "";
+  if (!IMAGE.test(configuredImage) || configuredImage !== image) {
+    throw new Error("Sandbox image must exactly match the server-configured immutable image digest for this platform.");
+  }
   if (!Array.isArray(commands) || commands.length !== COMMANDS[platform].length) throw new Error("Sandbox command profile is invalid.");
   for (let i = 0; i < commands.length; i++) {
     const [executable, args] = COMMANDS[platform][i];
