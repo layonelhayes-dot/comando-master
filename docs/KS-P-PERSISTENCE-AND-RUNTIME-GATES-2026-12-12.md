@@ -77,3 +77,19 @@ The persistence proposal now includes explicit `ks_p_tenants` and `ks_p_tenant_m
 Evidence rows are append-only at the database privilege layer. The proposal revokes UPDATE and DELETE from the service role for that table. Cross-tenant relationships are constrained for cases, signer keys, authorizations and lab runs.
 
 These are design and contract improvements only. RPC implementations, migration execution and production API schema configuration remain pending.
+
+## Narrow RPC source proposal
+
+A separate source proposal now defines the first authenticated RPC surface:
+- create tenant and owner membership;
+- register tenant signer public keys (requires AAL2 and tenant-owner membership);
+- create cases with tenant membership and idempotency checks;
+- register authorization envelopes as `pending`;
+- append evidence with database-derived actor, server timestamp, per-case row locking, SHA-256 chaining and idempotency;
+- retrieve a tenant-authorized case bundle.
+
+Composite tenant foreign keys are included for signer keys, authorizations, cases and lab-run authorization references. The RPC proposal uses fixed empty search paths and explicit `auth.uid()`/membership checks. It remains source-only; no function is deployed or exposed through PostgREST.
+
+Important limitation: the SQL does not verify ECDSA signatures. An authorization remains `pending` until a separate, independently reviewed verifier is implemented. No lab worker may consume pending or rejected authorizations. The database JSONB-text hash format is deliberately distinct from the existing in-memory JavaScript evidence-chain format; do not compare their roots as if they were byte-identical.
+
+The SQL proposals have not been parsed or executed against a development database in this workflow. They are not yet safe to apply. Required next validation includes CLI-generated migration history, development database execution, pgTAP tests for tenant isolation/replay/concurrency/append-only behavior, function-owner and grants review, and independent cryptographic verification.
