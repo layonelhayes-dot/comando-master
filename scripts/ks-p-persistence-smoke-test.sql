@@ -112,6 +112,23 @@ begin
     raise exception 'new authorization must remain pending before trusted verification';
   end if;
 
+  v_detection_event := jsonb_build_object(
+    'ruleId','sim-auth-anomaly',
+    'ruleVersion','1.0.0',
+    'assetId','lab-app-001',
+    'severity','high',
+    'confidence',0.98,
+    'detectedAt',to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+  );
+  begin
+    perform ksi_api.ks_p_append_detection_event(
+      v_tenant,v_case,(v_auth->>'id')::uuid,v_detection_event,'smoke-pending-detection-0001'
+    );
+    raise exception 'pending authorization unexpectedly allowed detection ingestion';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   begin
     perform ksi_api.ks_p_request_response_approval(
       v_tenant,v_case,
