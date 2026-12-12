@@ -224,7 +224,8 @@ jobs:
               or to_regprocedure('ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb)') is null
               or to_regprocedure('ksi_api.ks_p_request_response_approval(uuid,uuid,jsonb,timestamptz,text)') is null
               or to_regprocedure('ksi_api.ks_p_decide_response_approval(uuid,uuid,text)') is null
-              or to_regprocedure('ksi_api.ks_p_expire_response_approvals(uuid,integer)') is null then
+              or to_regprocedure('ksi_api.ks_p_expire_response_approvals(uuid,integer)') is null
+              or to_regprocedure('ksi_api.ks_p_append_detection_event(uuid,uuid,uuid,jsonb,text)') is null then
               raise exception 'KS-P critical RPC missing';
             end if;
             if has_table_privilege('authenticated','ksi_private.ks_p_cases','select')
