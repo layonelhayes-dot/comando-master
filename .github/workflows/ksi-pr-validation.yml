@@ -207,7 +207,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 \\
+          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 \
             -f scripts/ks-p-persistence-smoke-test.sql
       - name: Assert critical tables and RPCs exist
         env:
