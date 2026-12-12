@@ -1,3 +1,5 @@
+import { createSignedIntegrityManifest, verifySignedIntegrityManifest, type SignedIntegrityManifest, type VaultFile } from "./ks-v";
+
 export type PhantomEvidenceAction =
   | "collected" | "hashed" | "transferred" | "analyzed" | "exported" | "sealed" | "accessed";
 
@@ -135,6 +137,85 @@ export async function buildPhantomEvidenceChain(
  * expectedRootHash to detect replacement of the entire chain; without that anchor,
  * this only detects inconsistencies within the supplied package.
  */
+export type SealedPhantomEvidenceChain = Readonly<{
+  version: 1;
+  chain: PhantomEvidenceChain;
+  rootHash: string;
+  evidenceFilePath: string;
+  signedManifest: SignedIntegrityManifest;
+  persistence: "not-persisted";
+}>;
+
+/**
+ * Signs the serialized evidence chain using KS-V's ECDSA integrity-manifest flow.
+ * The resulting package is portable but is not written to persistent storage.
+ */
+export async function sealPhantomEvidenceChain(
+  chain: PhantomEvidenceChain,
+  keyPair: CryptoKeyPair,
+): Promise<SealedPhantomEvidenceChain> {
+  const verified = await verifyPhantomEvidenceChain(chain);
+  if (!verified.valid || !verified.rootHash) throw new Error("Only a valid evidence chain can be sealed.");
+  const evidenceFilePath = `ks-p/evidence/${verified.rootHash}.json`;
+  const file: VaultFile = { path: evidenceFilePath, content: JSON.stringify(chain) };
+  const signedManifest = await createSignedIntegrityManifest([file], keyPair);
+  return Object.freeze({
+    version: 1,
+    chain,
+    rootHash: verified.rootHash,
+    evidenceFilePath,
+    signedManifest,
+    persistence: "not-persisted",
+  });
+}
+
+/**
+ * Verifies both the event chain and its KS-V detached signature.
+ * The trusted public key must be loaded from an independently trusted source.
+ */
+export async function verifySealedPhantomEvidenceChain(
+  value: unknown,
+  trustedPublicKey: JsonWebKey,
+) {
+  try {
+    if (!isRecord(value) || value.version !== 1 || !isRecord(value.chain)
+      || typeof value.rootHash !== "string" || !SHA256.test(value.rootHash)
+      || typeof value.evidenceFilePath !== "string"
+      || !isRecord(value.signedManifest)) {
+      throw new Error("Sealed evidence package is malformed.");
+    }
+    const chain = value.chain as unknown as PhantomEvidenceChain;
+    const chainResult = await verifyPhantomEvidenceChain(chain, value.rootHash);
+    if (!chainResult.valid || !chainResult.rootHash) {
+      throw new Error("Evidence event chain or root anchor is invalid.");
+    }
+    const expectedPath = `ks-p/evidence/${chainResult.rootHash}.json`;
+    if (value.evidenceFilePath !== expectedPath) throw new Error("Sealed evidence path does not match its root hash.");
+    const file: VaultFile = { path: expectedPath, content: JSON.stringify(chain) };
+    const integrity = await verifySignedIntegrityManifest(
+      [file], value.signedManifest as unknown as SignedIntegrityManifest, trustedPublicKey,
+    );
+    if (!integrity.valid || !integrity.signatureValid) throw new Error("KS-V signature or evidence file integrity verification failed.");
+    return {
+      valid: true,
+      signatureValid: true,
+      rootHash: chainResult.rootHash,
+      checkedEvents: chainResult.checked,
+      evidencePersisted: false,
+      errors: [] as string[],
+    };
+  } catch (error) {
+    return {
+      valid: false,
+      signatureValid: false,
+      rootHash: null,
+      checkedEvents: 0,
+      evidencePersisted: false,
+      errors: [error instanceof Error ? error.message : "Sealed evidence could not be verified."],
+    };
+  }
+}
+
 export async function verifyPhantomEvidenceChain(
   value: unknown,
   expectedRootHash?: string,
