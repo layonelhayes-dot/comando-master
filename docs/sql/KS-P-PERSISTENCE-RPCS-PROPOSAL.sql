@@ -188,40 +188,48 @@ declare
   v_signature_sha text;
   v_envelope_sha text;
 begin
-  if v_actor is null then raise exception 'authentication_required' using errcode = '42501'; end if;
+  if v_actor is null then
+    raise exception 'authentication_required' using errcode = '42501';
+  end if;
   if not exists (
     select 1 from ksi_private.ks_p_tenant_members m
     join ksi_private.ks_p_tenants t on t.id = m.tenant_id
     where m.tenant_id = p_tenant_id and m.user_id = v_actor
       and m.status = 'active' and m.role in ('owner','admin','analyst')
       and t.status = 'active'
-  ) then raise exception 'tenant_membership_required' using errcode = '42501'; end if;
-  if not exists (select 1 from ksi_private.ks_p_cases c where c.id=p_case_id and c.tenant_id=p_tenant_id) then
+  ) then
+    raise exception 'tenant_membership_required' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from ksi_private.ks_p_cases c
+    where c.id = p_case_id and c.tenant_id = p_tenant_id
+  ) then
     raise exception 'case_not_found' using errcode = '42501';
   end if;
   if p_envelope is null or jsonb_typeof(p_envelope) <> 'object'
-    or p_signature is null or char_length(p_signature) not between 32 and 2048
+    or p_signature is null or p_signature !~ '^[A-Za-z0-9+/]{86}==$'
+    or octet_length(decode(p_signature,'base64')) <> 64
     or p_idempotency_key is null or p_idempotency_key !~ '^[A-Za-z0-9:_-]{16,128}$'
     or p_signer_key_fingerprint is null or p_signer_key_fingerprint !~ '^[a-f0-9]{64}$' then
     raise exception 'invalid_authorization_request' using errcode = '22023';
   end if;
 
   v_auth_id := p_envelope->>'id';
-  v_issued := (p_envelope->>'issuedAt')::timestamptz;
-  v_expires := (p_envelope->>'expiresAt')::timestamptz;
+  if jsonb_typeof(p_envelope->'targetAssetIds') is distinct from 'array'
+    or jsonb_typeof(p_envelope->'excludedAssetIds') is distinct from 'array'
+    or jsonb_typeof(p_envelope->'allowedTechniques') is distinct from 'array' then
+    raise exception 'invalid_authorization_scope_arrays' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_envelope->'targetAssetIds') not between 1 and 100
+    or jsonb_array_length(p_envelope->'excludedAssetIds') > 100
+    or jsonb_array_length(p_envelope->'allowedTechniques') not between 1 and 30 then
+    raise exception 'invalid_authorization_scope_size' using errcode = '22023';
+  end if;
+
   if v_auth_id is null or v_auth_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
     or p_envelope->>'ownerId' is null or p_envelope->>'ownerId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
     or p_envelope->>'purpose' is null or char_length(btrim(p_envelope->>'purpose')) not between 1 and 500
     or p_envelope->>'targetKind' is null or p_envelope->>'targetKind' not in ('generated-lab','client-asset')
-    or jsonb_typeof(p_envelope->'targetAssetIds') is distinct from 'array'
-    or case when jsonb_typeof(p_envelope->'targetAssetIds')='array'
-      then jsonb_array_length(p_envelope->'targetAssetIds') not between 1 and 100 else true end
-    or jsonb_typeof(p_envelope->'excludedAssetIds') is distinct from 'array'
-    or case when jsonb_typeof(p_envelope->'excludedAssetIds')='array'
-      then jsonb_array_length(p_envelope->'excludedAssetIds') > 100 else true end
-    or jsonb_typeof(p_envelope->'allowedTechniques') is distinct from 'array'
-    or case when jsonb_typeof(p_envelope->'allowedTechniques')='array'
-      then jsonb_array_length(p_envelope->'allowedTechniques') not between 1 and 30 else true end
     or p_envelope->>'authorizationEvidenceRef' is null
     or p_envelope->>'authorizationEvidenceRef' !~ '^(evidence|vault)://(?!\.\.?(/|$))(?!.*(/)\.\.?(/|$))[A-Za-z0-9._:/-]{3,240}$'
     or p_envelope->>'ownerApprovalId' is null or p_envelope->>'ownerApprovalId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
@@ -229,14 +237,19 @@ begin
     or p_envelope->>'issuedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or p_envelope->>'expiresAt' is null
     or p_envelope->>'expiresAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
-    or v_issued is null or v_expires is null or v_expires <= v_issued
-    or v_issued > now() or v_expires <= now()
-    or p_envelope->>'maxDurationSeconds' is null or p_envelope->>'maxDurationSeconds' !~ '^[0-9]{1,5}$'
-    or (p_envelope->>'maxDurationSeconds')::integer not between 1 and 86400
-    or p_signature !~ '^[A-Za-z0-9+/]{86}==$'
-    or octet_length(decode(p_signature,'base64')) <> 64 then
+    or p_envelope->>'maxDurationSeconds' is null
+    or p_envelope->>'maxDurationSeconds' !~ '^[0-9]{1,5}$' then
     raise exception 'invalid_authorization_envelope' using errcode = '22023';
   end if;
+
+  v_issued := (p_envelope->>'issuedAt')::timestamptz;
+  v_expires := (p_envelope->>'expiresAt')::timestamptz;
+  if v_issued is null or v_expires is null or v_expires <= v_issued
+    or v_issued > now() or v_expires <= now()
+    or (p_envelope->>'maxDurationSeconds')::integer not between 1 and 86400 then
+    raise exception 'invalid_authorization_validity' using errcode = '22023';
+  end if;
+
   if exists (
     select 1 from jsonb_array_elements_text(p_envelope->'targetAssetIds') as target(value)
     where target.value !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
@@ -248,7 +261,11 @@ begin
     where technique.value not in ('asset-inventory','configuration-review','vulnerability-assessment',
       'web-security-review','api-security-review','mobile-security-review','network-security-review',
       'detection-validation','incident-tabletop')
-  ) or (
+  ) then
+    raise exception 'invalid_authorization_scope_values' using errcode = '22023';
+  end if;
+
+  if (
     select count(*) from jsonb_array_elements_text(p_envelope->'targetAssetIds')
   ) <> (
     select count(distinct value) from jsonb_array_elements_text(p_envelope->'targetAssetIds')
@@ -261,16 +278,22 @@ begin
   ) <> (
     select count(distinct value) from jsonb_array_elements_text(p_envelope->'allowedTechniques')
   ) or exists (
-    select 1 from jsonb_array_elements_text(p_envelope->'targetAssetIds') as target(value)
+    select 1
+    from jsonb_array_elements_text(p_envelope->'targetAssetIds') as target(value)
     join jsonb_array_elements_text(p_envelope->'excludedAssetIds') as excluded(value)
       on target.value = excluded.value
-  ) then raise exception 'invalid_authorization_scope_values' using errcode = '22023'; end if;
+  ) then
+    raise exception 'invalid_authorization_scope_values' using errcode = '22023';
+  end if;
 
   if not exists (
     select 1 from ksi_private.ks_p_trusted_signer_keys k
     where k.tenant_id=p_tenant_id and k.key_fingerprint=p_signer_key_fingerprint
-      and k.status='active' and k.valid_from <= now() and (k.valid_until is null or k.valid_until > now())
-  ) then raise exception 'trusted_signer_key_not_found' using errcode = '42501'; end if;
+      and k.status='active' and k.valid_from <= now()
+      and (k.valid_until is null or k.valid_until > now())
+  ) then
+    raise exception 'trusted_signer_key_not_found' using errcode = '42501';
+  end if;
 
   v_signature_sha := encode(extensions.digest(convert_to(p_signature,'UTF8'),'sha256'),'hex');
   v_envelope_sha := encode(extensions.digest(convert_to(p_envelope::text,'UTF8'),'sha256'),'hex');
@@ -285,20 +308,23 @@ begin
 
   select * into v_auth from ksi_private.ks_p_authorizations
   where tenant_id=p_tenant_id and idempotency_key=p_idempotency_key;
-  if v_auth.case_id <> p_case_id or v_auth.envelope <> p_envelope or v_auth.signature <> p_signature
+  if v_auth.case_id <> p_case_id or v_auth.envelope <> p_envelope
+    or v_auth.signature <> p_signature
     or v_auth.signer_key_fingerprint <> p_signer_key_fingerprint
     or v_auth.signature_sha256 <> v_signature_sha
     or v_auth.envelope_sha256 <> v_envelope_sha then
     raise exception 'idempotency_key_reused_with_different_payload' using errcode = '23505';
   end if;
 
-  -- ECDSA is intentionally NOT verified by this SQL function. Status stays
-  -- pending until a separately reviewed verifier records a trusted receipt.
-  return jsonb_build_object('id',v_auth.id,'caseId',v_auth.case_id,'tenantId',v_auth.tenant_id,
+  -- ECDSA is verified by the trusted Edge Function, never by this SQL function.
+  -- New records remain pending until the service-role-only receipt RPC finalizes them.
+  return jsonb_build_object(
+    'id',v_auth.id,'caseId',v_auth.case_id,'tenantId',v_auth.tenant_id,
     'envelope',v_auth.envelope,'signerKeyFingerprint',v_auth.signer_key_fingerprint,
     'envelopeSha256',v_auth.envelope_sha256,'signatureSha256',v_auth.signature_sha256,
     'issuedAt',v_auth.issued_at,'expiresAt',v_auth.expires_at,'revokedAt',v_auth.revoked_at,
-    'verificationStatus',v_auth.verification_status);
+    'verificationStatus',v_auth.verification_status
+  );
 end;
 $function$;
 
