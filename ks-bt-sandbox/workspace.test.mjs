@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, chmod, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareSandboxWorkspace, cleanupSandboxWorkspace } from "./workspace.mjs";
@@ -11,7 +11,8 @@ async function gitFixture(files = { "package.json": "{\"name\":\"fixture\"}", "s
   const source = join(root, "source");
   const workspaceRoot = join(root, "workspaces");
   await mkdir(source);
-  await mkdir(workspaceRoot);
+  await mkdir(workspaceRoot, { mode: 0o700 });
+  await chmod(workspaceRoot, 0o700);
   execFileSync("git", ["init", source], { stdio: "ignore" });
   execFileSync("git", ["-C", source, "config", "user.email", "ks-bt-test@example.invalid"]);
   execFileSync("git", ["-C", source, "config", "user.name", "KS-BT Test"]);
