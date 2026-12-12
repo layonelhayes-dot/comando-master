@@ -15,6 +15,9 @@ declare
   v_auth jsonb;
   v_receipt jsonb;
   v_verified jsonb;
+  v_detection_event jsonb;
+  v_detection_first jsonb;
+  v_detection_replay jsonb;
   v_approval jsonb;
   v_expiring_approval jsonb;
   v_decision jsonb;
@@ -152,6 +155,29 @@ begin
     raise exception 'authenticated client can call privileged authorization finalizer';
   end if;
 
+  v_detection_event := jsonb_build_object(
+    'ruleId','sim-auth-anomaly',
+    'ruleVersion','1.0.0',
+    'assetId','lab-app-001',
+    'severity','high',
+    'confidence',0.98,
+    'detectedAt',to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+  );
+  v_detection_first := ksi_api.ks_p_append_detection_event(
+    v_tenant,v_case,(v_auth->>'id')::uuid,v_detection_event,'smoke-detection-key-0001'
+  );
+  if v_detection_first->>'duplicate' <> 'false'
+    or v_detection_first->>'signalDigest' !~ '^[a-f0-9]{64}$' then
+    raise exception 'first detection event was not persisted correctly';
+  end if;
+  v_detection_replay := ksi_api.ks_p_append_detection_event(
+    v_tenant,v_case,(v_auth->>'id')::uuid,v_detection_event,'smoke-detection-key-0001'
+  );
+  if v_detection_replay->>'duplicate' <> 'true'
+    or v_detection_replay->>'signalDigest' is distinct from v_detection_first->>'signalDigest' then
+    raise exception 'detection event idempotency failed';
+  end if;
+
   v_approval := ksi_api.ks_p_request_response_approval(
     v_tenant,v_case,
     jsonb_build_object(
@@ -206,6 +232,15 @@ begin
   exception when insufficient_privilege then
     null;
   end;
+  begin
+    perform ksi_api.ks_p_append_detection_event(
+      v_tenant,v_case,(v_auth->>'id')::uuid,v_detection_event,'smoke-cross-tenant-detection-01'
+    );
+    raise exception 'non-member unexpectedly appended a detection event';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   insert into ksi_private.ks_p_tenant_members(tenant_id,user_id,role,status)
   values (v_tenant,v_second_user,'approver','active')
   on conflict (tenant_id,user_id) do update set role='approver',status='active';
@@ -227,6 +262,13 @@ begin
     raise exception 'service-role expiry worker did not expire pending approval';
   end if;
   v_bundle := ksi_api.ks_p_get_case_bundle(v_tenant,v_case);
+  if jsonb_array_length(v_bundle->'detectionEvents') <> 1
+    or not exists (
+      select 1 from jsonb_array_elements(v_bundle->'detectionEvents') as detection
+      where detection->>'signalDigest'=v_detection_first->>'signalDigest'
+    ) then
+    raise exception 'case bundle did not expose persisted detection event';
+  end if;
   if not exists (
     select 1 from jsonb_array_elements(v_bundle->'responseApprovals') as approval
     where approval->>'id'=v_approval->>'id' and approval->>'decision'='approved'
