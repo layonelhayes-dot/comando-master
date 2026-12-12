@@ -103,6 +103,8 @@ jobs:
         run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts supabase/functions/command-center/supabase-project-url.deno.test.ts supabase/functions/command-center/nemotron-provider.deno.test.ts supabase/functions/command-center/operation-policy.deno.test.ts supabase/functions/command-center/worker-auth.deno.test.ts
       - name: Check Command Center Edge Function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
+      - name: Check KS-P persistence Edge Function
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/ks-p-api/index.ts
 
   native-android:
     name: Compile standalone KS-C Android template
@@ -149,3 +151,4 @@ jobs:
           exit 1
       - name: Verify native APK
         run: test -s ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+
