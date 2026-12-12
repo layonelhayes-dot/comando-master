@@ -56,11 +56,12 @@ function validateInput(value: unknown): value is PhantomEvidenceInput {
 }
 
 function validateEvent(value: unknown): value is PhantomEvidenceEvent {
-  return isRecord(value) && validateInput(value)
-    && typeof value.caseId === "string" && SAFE_ID.test(value.caseId)
-    && Number.isSafeInteger(value.sequence) && (value.sequence as number) >= 1
-    && (value.previousEventHash === null || (typeof value.previousEventHash === "string" && SHA256.test(value.previousEventHash)))
-    && typeof value.eventHash === "string" && SHA256.test(value.eventHash);
+  if (!isRecord(value) || !validateInput(value)) return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.caseId === "string" && SAFE_ID.test(record.caseId)
+    && Number.isSafeInteger(record.sequence) && (record.sequence as number) >= 1
+    && (record.previousEventHash === null || (typeof record.previousEventHash === "string" && SHA256.test(record.previousEventHash)))
+    && typeof record.eventHash === "string" && SHA256.test(record.eventHash);
 }
 
 async function sha256Hex(payload: string): Promise<string> {
