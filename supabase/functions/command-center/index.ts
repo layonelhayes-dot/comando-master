@@ -2064,6 +2064,11 @@ Deno.serve(async (req) => {
         return json({ error: "Remova credenciais e chaves privadas da solicitação/contexto. Cadastre-as no cofre de integrações da KSI e solicite uma nova aprovação." }, 400);
       }
 
+      const asyncWorkerRequested = Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") === "true";
+      if (asyncWorkerRequested && !(Deno.env.get("STINGER_WORKER_SECRET") ?? "")) {
+        return json({ error: "Execução assíncrona solicitada, mas STINGER_WORKER_SECRET não está configurado. Nenhuma tarefa foi enfileirada." }, 503);
+      }
+
       const { data: consumed, error: consumeError } = await membershipClient
         .from("ksi_operation_approvals")
         .update({ consumed_at: now })
@@ -2081,10 +2086,6 @@ Deno.serve(async (req) => {
       if (consumeError) return json({ error: "Não foi possível consumir a aprovação de execução." }, 503);
       if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
 
-      const asyncWorkerRequested = Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") === "true";
-      if (asyncWorkerRequested && !(Deno.env.get("STINGER_WORKER_SECRET") ?? "")) {
-        return json({ error: "Execução assíncrona solicitada, mas STINGER_WORKER_SECRET não está configurado. Nenhuma tarefa foi enfileirada." }, 503);
-      }
       const taskStartedAt = new Date().toISOString();
       const taskStartedClock = Date.now();
       const taskTitle = normalizeStingerTaskTitle(request);
