@@ -9,6 +9,8 @@ Configure these values only in the server-side environments:
 - `SUPABASE_URL`: HTTPS URL of the KSI Supabase project.
 - `SUPABASE_SERVICE_ROLE_KEY`: service-role key. Never expose it to the browser, APK, repository, or logs.
 - `STINGER_WORKER_SECRET`: random shared secret with at least 32 characters. Set the exact same value in the worker and the Supabase Edge Function secrets.
+
+The internal Edge Function route requires **both** the Supabase service-role credential (`Authorization: Bearer` and `apikey`) and the independent `STINGER_WORKER_SECRET` header. The service-role key is not replaced by the worker secret; both remain server-only.
 - `STINGER_ASYNC_WORKER_ENABLED=true` in the Edge Function environment. Keep this disabled until the migration, worker service and secret are all configured.
 
 Optional:
