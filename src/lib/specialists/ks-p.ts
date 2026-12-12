@@ -138,6 +138,8 @@ export type CyberRangePlan = Readonly<{
 
 /** Creates a bounded plan only. Provisioning and exercise execution are intentionally unavailable. */
 export function createCyberRangePlan(input: {
+  authorization: PhantomAuthorization;
+  now?: number;
   id: string;
   ownerId: string;
   objective: string;
