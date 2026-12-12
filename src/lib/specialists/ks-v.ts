@@ -169,6 +169,142 @@ export function validateRestorePlan(items: readonly {
   };
 }
 
+
+export type EncryptedVaultBackup = Readonly<{
+  version: 1;
+  kdf: "PBKDF2-SHA256";
+  iterations: 310_000;
+  cipher: "AES-256-GCM";
+  salt: string;
+  iv: string;
+  ciphertext: string;
+}>;
+
+const BACKUP_ITERATIONS = 310_000;
+const MAX_BACKUP_CIPHERTEXT_BYTES = 15 * 1024 * 1024;
+const BACKUP_AAD = new TextEncoder().encode("KSI-KS-V-BACKUP-v1");
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(value: string, maxBytes: number): Uint8Array<ArrayBuffer> {
+  if (typeof value !== "string" || !value || value.length > Math.ceil(maxBytes * 4 / 3) + 8
+    || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error("Encrypted backup contains invalid base64 data.");
+  }
+  const binary = atob(value);
+  if (binary.length > maxBytes) throw new Error("Encrypted backup exceeds its supported size.");
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+async function deriveBackupKey(passphrase: string, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+  if (typeof passphrase !== "string" || passphrase.length < 16 || passphrase.length > 256) {
+    throw new Error("Backup passphrase must contain between 16 and 256 characters.");
+  }
+  if (!globalThis.crypto?.subtle) throw new Error("Web Crypto backup encryption is unavailable in this runtime.");
+  const material = await globalThis.crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"],
+  );
+  return globalThis.crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: BACKUP_ITERATIONS },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+/**
+ * Creates a portable encrypted backup package. The passphrase is never stored;
+ * the caller is responsible for keeping it separately and securely.
+ */
+export async function encryptVaultBackup(
+  files: readonly VaultFile[],
+  passphrase: string,
+): Promise<EncryptedVaultBackup> {
+  const manifest = await createIntegrityManifest(files);
+  const plaintext = new TextEncoder().encode(JSON.stringify({ version: 1, manifest, files }));
+  if (plaintext.byteLength > MAX_TOTAL_BYTES + MAX_SIGNED_MANIFEST_BYTES) {
+    throw new Error("Vault backup payload exceeds its supported size.");
+  }
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(new ArrayBuffer(16)));
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(new ArrayBuffer(12)));
+  const key = await deriveBackupKey(passphrase, salt);
+  const encrypted = await globalThis.crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: BACKUP_AAD, tagLength: 128 },
+    key,
+    plaintext,
+  );
+  const ciphertext = new Uint8Array(encrypted);
+  if (ciphertext.byteLength > MAX_BACKUP_CIPHERTEXT_BYTES) {
+    throw new Error("Encrypted backup exceeds its supported size.");
+  }
+  return {
+    version: 1,
+    kdf: "PBKDF2-SHA256",
+    iterations: BACKUP_ITERATIONS,
+    cipher: "AES-256-GCM",
+    salt: bytesToBase64(salt),
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(ciphertext),
+  };
+}
+
+/** Decrypts and integrity-checks a portable backup without writing files. */
+export async function decryptVaultBackup(
+  backup: unknown,
+  passphrase: string,
+): Promise<{ files: VaultFile[]; manifest: IntegrityManifest }> {
+  if (!isRecord(backup) || backup.version !== 1 || backup.kdf !== "PBKDF2-SHA256"
+    || backup.iterations !== BACKUP_ITERATIONS || backup.cipher !== "AES-256-GCM"
+    || typeof backup.salt !== "string" || typeof backup.iv !== "string"
+    || typeof backup.ciphertext !== "string") {
+    throw new Error("Encrypted backup format is unsupported or malformed.");
+  }
+  const salt = base64ToBytes(backup.salt, 16);
+  const iv = base64ToBytes(backup.iv, 12);
+  const ciphertext = base64ToBytes(backup.ciphertext, MAX_BACKUP_CIPHERTEXT_BYTES);
+  if (salt.byteLength !== 16 || iv.byteLength !== 12 || ciphertext.byteLength < 17) {
+    throw new Error("Encrypted backup cryptographic parameters are invalid.");
+  }
+  const key = await deriveBackupKey(passphrase, salt);
+  let plaintext: ArrayBuffer;
+  try {
+    plaintext = await globalThis.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv, additionalData: BACKUP_AAD, tagLength: 128 },
+      key,
+      ciphertext,
+    );
+  } catch {
+    throw new Error("Backup authentication failed. Check the passphrase and package integrity.");
+  }
+  if (plaintext.byteLength > MAX_TOTAL_BYTES + MAX_SIGNED_MANIFEST_BYTES) {
+    throw new Error("Decrypted backup exceeds its supported size.");
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
+  } catch {
+    throw new Error("Decrypted backup payload is not valid UTF-8 JSON.");
+  }
+  if (!isRecord(payload) || payload.version !== 1 || !Array.isArray(payload.files)
+    || !isRecord(payload.manifest)) {
+    throw new Error("Decrypted backup payload is malformed.");
+  }
+  const files = payload.files as VaultFile[];
+  const manifest = payload.manifest as IntegrityManifest;
+  const integrity = await verifyIntegrityManifest(files, manifest);
+  if (!integrity.valid) throw new Error("Decrypted backup failed integrity verification: " + integrity.errors.join(" "));
+  return { files, manifest };
+}
+
 export type SignedIntegrityManifest = Readonly<{
   version: 1;
   manifest: IntegrityManifest;
