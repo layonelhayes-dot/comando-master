@@ -4,7 +4,6 @@
  * Import this module only from trusted Edge Functions or backend workers.
  * Never construct the client with a service-role key in a browser or mobile app.
  */
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { PhantomEvidenceInput, PhantomEvidenceChain } from "../../../src/lib/specialists/ks-p-evidence.ts";
 import type { PhantomAuthorization } from "../../../src/lib/specialists/ks-p.ts";
 
@@ -39,6 +38,12 @@ export type PhantomEvidenceAppendResult = Readonly<{
   duplicate: boolean;
 }>;
 
+type PhantomRpcClient = Readonly<{
+  schema: (name: string) => Readonly<{
+    rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>;
+  }>;
+}>;
+
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/;
 const IDEMPOTENCY = /^[A-Za-z0-9:_-]{16,128}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -59,7 +64,7 @@ function unwrap<T>(data: unknown, error: { message?: string } | null, label: str
 
 /** Requires a service-role client created inside a trusted server runtime only. */
 export class PhantomPersistence {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: PhantomRpcClient) {}
 
   async createCase(input: { actorId: string; title: string; idempotencyKey: string }): Promise<PhantomCase> {
     const actorId = safeId(input.actorId, "Ator");
