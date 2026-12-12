@@ -566,6 +566,27 @@ begin
     raise exception 'invalid_response_approval_request' using errcode = '22023';
   end if;
 
+  if not exists (
+    select 1
+    from ksi_private.ks_p_authorizations a
+    where a.tenant_id=p_tenant_id and a.case_id=p_case_id
+      and a.authorization_id=p_scope_snapshot->>'authorizationId'
+      and a.verification_status='verified'
+      and a.revoked_at is null
+      and a.issued_at <= clock_timestamp()
+      and a.expires_at > clock_timestamp()
+      and exists (
+        select 1 from jsonb_array_elements_text(a.envelope->'targetAssetIds') as target(value)
+        where target.value=p_scope_snapshot->>'assetId'
+      )
+      and not exists (
+        select 1 from jsonb_array_elements_text(a.envelope->'excludedAssetIds') as excluded(value)
+        where excluded.value=p_scope_snapshot->>'assetId'
+      )
+  ) then
+    raise exception 'active_verified_authorization_required' using errcode = '42501';
+  end if;
+
   v_digest := encode(extensions.digest(convert_to(p_scope_snapshot::text,'UTF8'),'sha256'),'hex');
   insert into ksi_private.ks_p_response_approvals(
     tenant_id,case_id,action_digest,requested_by,decision,scope_snapshot,
