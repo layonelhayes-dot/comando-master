@@ -206,6 +206,51 @@ export class PhantomPersistence {
     });
     return unwrap<unknown>(data, error, "Não foi possível carregar o caso");
   }
+  async appendDetectionEvent(input: {
+    tenantId: string;
+    caseId: string;
+    authorizationRowId: string;
+    event: {
+      ruleId: string;
+      ruleVersion: string;
+      assetId: string;
+      severity: "critical" | "high" | "medium" | "low" | "informational";
+      confidence: number;
+      detectedAt: string;
+    };
+    idempotencyKey: string;
+  }): Promise<unknown> {
+    const tenantId = uuid(input.tenantId, "Tenant");
+    const caseId = uuid(input.caseId, "Caso");
+    const authorizationRowId = uuid(input.authorizationRowId, "Autorização");
+    const event = input.event;
+    if (!event || !SAFE_ID.test(event.ruleId)
+      || typeof event.ruleVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(event.ruleVersion)
+      || !SAFE_ID.test(event.assetId)
+      || !["critical", "high", "medium", "low", "informational"].includes(event.severity)
+      || !Number.isFinite(event.confidence) || event.confidence < 0 || event.confidence > 1
+      || typeof event.detectedAt !== "string" || !Number.isFinite(Date.parse(event.detectedAt))) {
+      throw new Error("Evento de detecção inválido.");
+    }
+    const key = idempotency(input.idempotencyKey);
+    const { data, error } = await this.client.schema("ksi_api").rpc("ks_p_append_detection_event", {
+      p_tenant_id: tenantId,
+      p_case_id: caseId,
+      p_authorization_row_id: authorizationRowId,
+      p_event: event,
+      p_idempotency_key: key,
+    });
+    const value = record(unwrap<unknown>(data, error, "Não foi possível registrar a detecção"));
+    uuid(value.id, "Identificador da detecção");
+    if (value.tenantId !== tenantId || value.caseId !== caseId
+      || value.authorizationRowId !== authorizationRowId
+      || typeof value.signalDigest !== "string" || !SHA256.test(value.signalDigest)
+      || typeof value.duplicate !== "boolean") {
+      throw new Error("O banco retornou um evento de detecção inconsistente.");
+    }
+    return value;
+  }
+
   async requestResponseApproval(input: {
     tenantId: string;
     caseId: string;
