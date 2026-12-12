@@ -99,6 +99,8 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "compare-detections": ["security:inspect"],
     "assess-risk": ["security:inspect"],
     "run-static-assessment": ["security:inspect", "security:authorize"],
+    "run-synthetic-scenario": ["security:inspect", "security:authorize"],
+    "list-synthetic-scenarios": ["security:inspect"],
   },
 };
 
