@@ -35,12 +35,12 @@ The current Storage Edge Function intentionally requires the legacy service-role
 
 ## Validation and remaining boundary
 
-The pure helper tests cover MIME allow-listing, filename/path validation, cross-case rejection, content-signature checks and SHA-256 known vectors. CI type-checks the new Edge Function.
+The pure helper tests cover MIME allow-listing, filename/path validation, cross-case rejection, content-signature checks and SHA-256 known vectors. CI type-checks the new Edge Function and validates the private bucket configuration in isolated PostgreSQL.
 
 Not yet complete:
 - no bucket exists in the connected Supabase project and no storage policy/configuration was applied;
 - no upload, finalize or download action has been run against a deployed Edge Function;
-- the proposed `ks_p_evidence_objects` metadata table is not populated by this initial path; the evidence event ledger is the current canonical record of object path and SHA-256;
+- the evidence event ledger is the canonical record of object path and SHA-256; no separate object metadata table is used;
 - retention, legal hold, malware scanning/quarantine, orphan-object cleanup, external timestamping and independent object-store audit are not implemented;
 - the 50 MiB bucket cap must be applied when the bucket is created; finalize-time validation is an additional check, not a substitute for that cap.
 
