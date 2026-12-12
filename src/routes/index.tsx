@@ -702,7 +702,7 @@ export function KsiApp() {
       return;
     }
     const isSystemDiagnosisRequest = /diagn[oó]stic[oa]|estado atual (do|da) (sistema|ksi|integra[cç][oõ]es)|quais m[oó]dulos|integra[cç][oõ]es (do|da) ksi|sa[uú]de do sistema|auditoria geral/i.test(request);
-    if (!diabloActive && (mode === "Criar" || mode === "Analisar" || mode === "Planejar" || isSystemDiagnosisRequest)) {
+    if (mode === "Criar" || mode === "Analisar" || mode === "Planejar" || isSystemDiagnosisRequest) {
       // System diagnostics always use the repository-reading path, never a free-form chat answer.
       const isAnalysisMode = mode === "Analisar" || isSystemDiagnosisRequest;
       const isPlanningMode = mode === "Planejar";
@@ -729,9 +729,11 @@ export function KsiApp() {
         ].filter(Boolean).join("\n\n").slice(0, 30_000);
         const collaboration = await collaborateWithFixedTeam({
           mode: collaborationMode,
-          prompt: isPlanningMode
+          prompt: (isPlanningMode
             ? "Elabore um plano técnico executável, com etapas, dependências, riscos e critérios objetivos. Não implemente nem altere arquivos. Solicitação: " + request
-            : request,
+            : request) + (diabloActive
+              ? "\\n\\nMODO DIABLO: faça uma revisão crítica rigorosa, procurando falhas, contradições, riscos e pontos cegos, sem substituir a equipe fixa deste modo."
+              : ""),
           context: collaborationContext,
         });
         const peerReviews = Object.entries(collaboration.reviews)
@@ -758,7 +760,7 @@ export function KsiApp() {
           agent: isAnalysisMode ? "STINGER — ANÁLISE MULTI-IA" : isPlanningMode ? "STINGER — PLANEJAMENTO MULTI-IA" : "STINGER — CRIAÇÃO MULTI-IA",
           text: result.report + "\n\n" + participationNote
         }]);
-        setPlanReady(!isAnalysisMode && !isPlanningMode);
+        setPlanReady(!isAnalysisMode && !isPlanningMode);\n        setDiabloActive(false);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha inesperada na análise.";
         setMessages((m) => [...m, { role: "assistant", agent: "COMMAND CENTER", text: "NÃO FOI POSSÍVEL CONCLUIR A ANÁLISE. " + message + "\n\nNenhuma alteração foi feita no repositório." }]);
