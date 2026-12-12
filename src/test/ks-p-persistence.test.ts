@@ -236,4 +236,82 @@ describe("KS-P server persistence adapter", () => {
       idempotencyKey: "ks-p-evidence-key-0001",
     })).rejects.toThrow(/recibo de evidência inválido/);
   });
+
+  it("enqueues a bounded, deny-egress lab through the authenticated queue RPC", async () => {
+    const runId = "77777777-7777-4777-8777-777777777777";
+    const authorizationRowId = "88888888-8888-4888-8888-888888888888";
+    const job = {
+      profile: "static-analysis" as const,
+      assetId: "lab-app-001",
+      imageDigest: `sha256:${"a".repeat(64)}`,
+      resourceLimits: {
+        cpuMillicores: 500, memoryMiB: 512, diskMiB: 1024,
+        timeoutSeconds: 300, maxAttempts: 2,
+      },
+      networkPolicy: {
+        egress: "deny-all" as const, internetAccess: false as const,
+        publicDns: false as const, hostNetwork: false as const, allowedDestinations: [] as [],
+      },
+    };
+    const { client, rpc, schema } = mockClient({
+      job: {
+        id: runId, tenant_id: tenantId, case_id: caseId,
+        authorization_id: authorizationRowId, status: "queued",
+      },
+      duplicate: false,
+    });
+    const store = new PhantomPersistence(client);
+    const result = await store.enqueueLabRun({
+      tenantId, caseId, authorizationRowId, job,
+      idempotencyKey: "ks-p-queue-enqueue-0001",
+    });
+    expect(result).toMatchObject({ duplicate: false });
+    expect(schema).toHaveBeenCalledWith("ksi_api");
+    expect(rpc).toHaveBeenCalledWith("ks_p_enqueue_lab_run", expect.objectContaining({
+      p_tenant_id: tenantId, p_case_id: caseId,
+      p_authorization_row_id: authorizationRowId,
+      p_idempotency_key: "ks-p-queue-enqueue-0001",
+    }));
+  });
+
+  it("rejects unsafe queue resource or network limits before database access", async () => {
+    const { client, rpc } = mockClient();
+    const store = new PhantomPersistence(client);
+    const job = {
+      profile: "static-analysis" as const,
+      assetId: "lab-app-001",
+      imageDigest: `sha256:${"a".repeat(64)}`,
+      resourceLimits: {
+        cpuMillicores: 500, memoryMiB: 512, diskMiB: 1024,
+        timeoutSeconds: 300, maxAttempts: 2,
+      },
+      networkPolicy: {
+        egress: "deny-all" as const, internetAccess: false as const,
+        publicDns: false as const, hostNetwork: false as const, allowedDestinations: [] as [],
+      },
+    };
+    await expect(store.enqueueLabRun({
+      tenantId, caseId, authorizationRowId: "88888888-8888-4888-8888-888888888888",
+      job: { ...job, networkPolicy: { ...job.networkPolicy, internetAccess: true } as never },
+      idempotencyKey: "ks-p-queue-enqueue-0001",
+    })).rejects.toThrow(/política de rede/);
+    await expect(store.enqueueLabRun({
+      tenantId, caseId, authorizationRowId: "88888888-8888-4888-8888-888888888888",
+      job: { ...job, resourceLimits: { ...job.resourceLimits, memoryMiB: 99999 } },
+      idempotencyKey: "ks-p-queue-enqueue-0001",
+    })).rejects.toThrow(/Limites de recursos/);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("cancels a lab run through the tenant-scoped cancellation RPC", async () => {
+    const runId = "77777777-7777-4777-8777-777777777777";
+    const { client, rpc } = mockClient({ id: runId, status: "cancel_requested" });
+    const store = new PhantomPersistence(client);
+    const result = await store.cancelLabRun({ tenantId, runId });
+    expect(result).toMatchObject({ id: runId, status: "cancel_requested" });
+    expect(rpc).toHaveBeenCalledWith("ks_p_cancel_lab_run", {
+      p_tenant_id: tenantId, p_run_id: runId,
+    });
+  });
+
 });
