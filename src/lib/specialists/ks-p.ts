@@ -1,3 +1,5 @@
+import { scanSecuritySources, type SecuritySourceFile } from "./ks-s";
+
 export type PhantomTechnique =
   | "asset-inventory" | "configuration-review" | "vulnerability-assessment"
   | "web-security-review" | "api-security-review" | "mobile-security-review"
@@ -320,6 +322,92 @@ export function assessPhantomRisk(input: {
     factors: Object.freeze(factors.map((factor) => Object.freeze(factor))),
     modifiers: Object.freeze(modifiers.map((modifier) => Object.freeze(modifier))),
     recommendedAction,
+  });
+}
+
+export type PhantomStaticAssessmentFinding = Readonly<{
+  id: string;
+  assetId: string;
+  title: string;
+  description: string;
+  severity: PhantomFindingSeverity;
+  heuristicConfidence: number;
+  evidence: Readonly<{
+    sourcePath: string;
+    lineNumber: number;
+    redactedSnippet: string;
+    sha256: string;
+    persistence: "session-only";
+  }>;
+}>;
+
+/**
+ * Runs Sentinel's bounded static heuristics against a generated-lab source bundle.
+ * It requires an active, exact-scope authorization and returns redacted, session-only
+ * evidence. It does not inspect client assets, execute code, access the network, or persist files.
+ */
+export async function runPhantomStaticAssessment(input: {
+  authorization: PhantomAuthorization;
+  assetId: string;
+  scanId: string;
+  files: readonly SecuritySourceFile[];
+  now?: number;
+}) {
+  const authorization = validatePhantomAuthorization(input?.authorization, input?.now);
+  if (!authorization.valid || !authorization.active
+    || input.authorization.targetKind !== "generated-lab") {
+    throw new Error("An active generated-lab authorization is required for static assessment.");
+  }
+  if (!isPhantomAssetInScope(input.authorization, input.assetId)) {
+    throw new Error("Static assessment asset is outside the exact authorized scope.");
+  }
+  if (!input.authorization.allowedTechniques.includes("vulnerability-assessment")) {
+    throw new Error("Vulnerability assessment is not explicitly authorized.");
+  }
+  if (!SAFE_ID.test(input.scanId)) throw new Error("A valid static assessment id is required.");
+  const scan = scanSecuritySources(input.files);
+  const severityMap: Record<"critical" | "high" | "medium" | "low" | "info", PhantomFindingSeverity> = {
+    critical: "critical", high: "high", medium: "medium", low: "low", info: "informational",
+  };
+  const confidenceMap = { critical: 85, high: 75, medium: 65, low: 55, info: 45 } as const;
+  const findings: PhantomStaticAssessmentFinding[] = [];
+  for (let index = 0; index < scan.findings.length; index += 1) {
+    const finding = scan.findings[index]!;
+    const ruleId = finding.source.startsWith("ksi-static:") ? finding.source.slice("ksi-static:".length) : "unknown-rule";
+    const marker = `:${ruleId}:`;
+    const markerIndex = finding.id.lastIndexOf(marker);
+    const lineNumber = Number(finding.id.slice(finding.id.lastIndexOf(":") + 1));
+    const sourcePath = markerIndex >= 0 ? finding.id.slice(0, markerIndex) : "unknown-source";
+    if (!SAFE_ID.test(`finding`) || !Number.isSafeInteger(lineNumber) || lineNumber < 1 || sourcePath === "unknown-source") {
+      throw new Error("Sentinel returned a finding with invalid source provenance.");
+    }
+    const redactedSnippet = finding.evidence ?? finding.message;
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(redactedSnippet));
+    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    findings.push(Object.freeze({
+      id: `${input.scanId}:f${String(index + 1).padStart(4, "0")}`,
+      assetId: input.assetId,
+      title: finding.message,
+      description: `Regra ${ruleId} identificada em ${sourcePath}, linha ${lineNumber}. Resultado heurístico; requer validação humana.`,
+      severity: severityMap[finding.severity],
+      heuristicConfidence: confidenceMap[finding.severity],
+      evidence: Object.freeze({
+        sourcePath, lineNumber, redactedSnippet, sha256, persistence: "session-only" as const,
+      }),
+    }));
+  }
+  return Object.freeze({
+    scanId: input.scanId,
+    authorizationId: input.authorization.id,
+    assetId: input.assetId,
+    scanner: scan.scanner,
+    status: scan.status,
+    filesScanned: scan.filesScanned,
+    bytesScanned: scan.bytesScanned,
+    findings: Object.freeze(findings),
+    evidencePersisted: false as const,
+    executionPerformed: false as const,
+    notice: "Avaliação estática heurística local via KS-S Sentinel; evidências redigidas permanecem apenas nesta resposta e precisam ser persistidas/verificadas antes de integrar uma cadeia de custódia.",
   });
 }
 
