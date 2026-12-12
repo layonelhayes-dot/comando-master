@@ -234,9 +234,9 @@ begin
     or p_envelope->>'authorizationEvidenceRef' !~ '^(evidence|vault)://(?!\.\.?(/|$))(?!.*(/)\.\.?(/|$))[A-Za-z0-9._:/-]{3,240}$'
     or p_envelope->>'ownerApprovalId' is null or p_envelope->>'ownerApprovalId' !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
     or p_envelope->>'issuedAt' is null
-    or p_envelope->>'issuedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    or p_envelope->>'issuedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or p_envelope->>'expiresAt' is null
-    or p_envelope->>'expiresAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    or p_envelope->>'expiresAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or p_envelope->>'maxDurationSeconds' is null
     or p_envelope->>'maxDurationSeconds' !~ '^[0-9]{1,5}$' then
     raise exception 'invalid_authorization_envelope' using errcode = '22023';
@@ -373,7 +373,7 @@ begin
     or v_evidence_ref !~ '^(evidence|vault)://(?!\.\.?(/|$))(?!.*(/)\.\.?(/|$))[A-Za-z0-9._:/-]{3,240}$'
     or v_evidence_sha is null or v_evidence_sha !~ '^[a-f0-9]{64}$'
     or p_event->>'recordedAt' is null
-    or p_event->>'recordedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    or p_event->>'recordedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or v_observed_at is null then
     raise exception 'invalid_evidence_event' using errcode = '22023';
   end if;
@@ -463,8 +463,8 @@ begin
     or coalesce(p_event->>'ruleId','') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
     or coalesce(p_event->>'ruleVersion','') !~ '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
     or coalesce(p_event->>'assetId','') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
-    or p_event->>'severity' not in ('critical','high','medium','low','informational')
-    or coalesce(p_event->>'detectedAt','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+    or coalesce(p_event->>'severity','') not in ('critical','high','medium','low','informational')
+    or coalesce(p_event->>'detectedAt','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$'
     or p_idempotency_key is null or p_idempotency_key !~ '^[A-Za-z0-9:_-]{16,128}$' then
     raise exception 'invalid_detection_event' using errcode = '22023';
   end if;
