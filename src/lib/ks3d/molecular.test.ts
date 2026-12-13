@@ -3,6 +3,7 @@ import {
   buildMolecularFilamentSegments,
   fragmentMeshGeometry,
   transformMeshGeometry,
+  subdivideMolecularGeometry,
 } from "./molecular";
 
 describe("fragmentMeshGeometry", () => {
@@ -25,6 +26,22 @@ describe("fragmentMeshGeometry", () => {
     );
     expect(() => fragmentMeshGeometry([0, 1], { progress: 0.5 })).toThrow();
     expect(() => fragmentMeshGeometry(mesh, { progress: 2 })).toThrow();
+  });
+});
+
+
+describe("subdivideMolecularGeometry", () => {
+  it("splits a triangle into four smaller triangles without changing its surface", () => {
+    const source = [0,0,0, 2,0,0, 0,2,0];
+    const subdivided = subdivideMolecularGeometry(source);
+    expect(subdivided).toHaveLength(36);
+    expect(Array.from(subdivided).every(Number.isFinite)).toBe(true);
+    expect(Array.from(subdivided.slice(0, 9))).toEqual([0,0,0, 1,0,0, 0,1,0]);
+    expect(Array.from(subdivideMolecularGeometry(Array.from(subdivided)))).toHaveLength(144);
+  });
+
+  it("rejects malformed source geometry", () => {
+    expect(() => subdivideMolecularGeometry([0, 1, 2])).toThrow();
   });
 });
 
