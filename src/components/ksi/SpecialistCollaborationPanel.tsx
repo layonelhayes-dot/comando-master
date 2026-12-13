@@ -240,7 +240,7 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
 
         <div className="ksi-multi-ai-content space-y-3 overflow-y-auto p-4">
           <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-            Este painel convoca os modelos selecionados para {label}. Cada modelo selecionado é obrigatório; indisponibilidades aparecem como falhas e não são substituídas. A consulta não executa comandos, não altera arquivos, não faz deploy e não autoriza operações. Não envie credenciais ou dados confidenciais desnecessários.
+            Este painel convoca os modelos selecionados para {label}. Cada modelo selecionado é obrigatório; indisponibilidades aparecem como falhas e não são substituídas. A consulta não executa comandos de sistema, não altera arquivos, não faz deploy e não autoriza operações; as operações locais disponíveis são determinísticas e sem efeitos externos. Não envie credenciais ou dados confidenciais desnecessários.
           </div>
           <MultiAiTeamSelector
             team={selectedTeam}
@@ -272,7 +272,7 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
             <section className="space-y-3 rounded-lg border border-border p-3">
               <div>
                 <h3 className="text-sm font-semibold">Operação determinística + revisão Multi-IA</h3>
-                <p className="mt-1 text-xs text-muted-foreground">Executa primeiro uma operação local registrada no runtime. Só se ela for aprovada, convoca a equipe fixa deste componente para revisar o resultado. Nenhuma resposta externa autoriza efeitos colaterais.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Executa primeiro uma operação local registrada no runtime. Só se ela for aprovada, convoca a equipe selecionada deste componente para revisar o resultado. Nenhuma resposta externa autoriza efeitos colaterais.</p>
               </div>
               <label className="block space-y-1">
                 <span className="text-sm font-medium">Operação local</span>
