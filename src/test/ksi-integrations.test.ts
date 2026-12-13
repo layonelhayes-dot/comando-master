@@ -82,6 +82,10 @@ describe("STINGER model API key intake", () => {
     const openRouter = extractIntegrationCredentials("OPENROUTER_API_KEY=" + openRouterKey);
     expect(openRouter?.provider).toBe("openrouter");
     expect(openRouter?.sanitizedMessage).not.toContain(openRouterKey);
+
+    // The credentials UI accepts a raw pasted key and uses the same detector.
+    expect(extractIntegrationCredentials(groqKey)?.provider).toBe("groq");
+    expect(extractIntegrationCredentials(openRouterKey)?.provider).toBe("openrouter");
   });
 
   it("recognizes and redacts a labeled NVIDIA Nemotron API key", () => {
