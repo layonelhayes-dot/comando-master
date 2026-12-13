@@ -19,12 +19,10 @@ export function MolecularConstructionOverlay() {
   }, []);
 
   useEffect(() => {
-    if (reducedMotion) {
-      setActive(false);
-      return;
-    }
+    // Reduced-motion preferences shorten the assembly; they must not disable MCS.
     setActive(true);
-    const timeout = window.setTimeout(() => setActive(false), plan.durationMs + 180);
+    const duration = reducedMotion ? Math.min(plan.durationMs, 180) : plan.durationMs;
+    const timeout = window.setTimeout(() => setActive(false), duration + 180);
     return () => window.clearTimeout(timeout);
   }, [pathname, plan.durationMs, reducedMotion]);
 
