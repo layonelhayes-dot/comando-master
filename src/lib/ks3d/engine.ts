@@ -1,6 +1,7 @@
 export type PrimitiveKind = "cube" | "sphere" | "cylinder" | "cone" | "plane";
 export type Vec3 = { x: number; y: number; z: number };
-export type KS3DMaterial = { metallic: number; roughness: number };\nexport type KS3DObject = { id: string; name: string; kind: PrimitiveKind; position: Vec3; rotation: Vec3; scale: Vec3; color: [number, number, number]; material: KS3DMaterial };
+export type KS3DMaterial = { metallic: number; roughness: number };
+export type KS3DObject = { id: string; name: string; kind: PrimitiveKind; position: Vec3; rotation: Vec3; scale: Vec3; color: [number, number, number]; material: KS3DMaterial };
 
 const vertexShader = `#version 300 es
 in vec3 aPosition;
@@ -94,7 +95,14 @@ export class KS3DEngine {
   private gridBuffer: WebGLBuffer;
   private positionLocation: number;
   private mvpLocation: WebGLUniformLocation | null;
-  private colorLocation: WebGLUniformLocation | null;\n  private modelLocation: WebGLUniformLocation | null;\n  private lightingLocation: WebGLUniformLocation | null;\n  private metallicLocation: WebGLUniformLocation | null;\n  private roughnessLocation: WebGLUniformLocation | null;\n  private lightIntensityLocation: WebGLUniformLocation | null;\n  private normalLocation: number;\n  private lightIntensity=1;
+  private colorLocation: WebGLUniformLocation | null;
+  private modelLocation: WebGLUniformLocation | null;
+  private lightingLocation: WebGLUniformLocation | null;
+  private metallicLocation: WebGLUniformLocation | null;
+  private roughnessLocation: WebGLUniformLocation | null;
+  private lightIntensityLocation: WebGLUniformLocation | null;
+  private normalLocation: number;
+  private lightIntensity=1;
   private frame=0;
   private yaw=0.7; private pitch=0.45; private distance=8;
   private target:Vec3={x:0,y:0,z:0};
@@ -110,7 +118,13 @@ export class KS3DEngine {
     this.program=p;gl.useProgram(p);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
     this.positionLocation=gl.getAttribLocation(p,"aPosition");
     this.mvpLocation=gl.getUniformLocation(p,"uMvp");
-    this.colorLocation=gl.getUniformLocation(p,"uColor");\n    this.modelLocation=gl.getUniformLocation(p,"uModel");\n    this.lightingLocation=gl.getUniformLocation(p,"uLighting");\n    this.metallicLocation=gl.getUniformLocation(p,"uMetallic");\n    this.roughnessLocation=gl.getUniformLocation(p,"uRoughness");\n    this.lightIntensityLocation=gl.getUniformLocation(p,"uLightIntensity");\n    this.normalLocation=gl.getAttribLocation(p,"aNormal");
+    this.colorLocation=gl.getUniformLocation(p,"uColor");
+    this.modelLocation=gl.getUniformLocation(p,"uModel");
+    this.lightingLocation=gl.getUniformLocation(p,"uLighting");
+    this.metallicLocation=gl.getUniformLocation(p,"uMetallic");
+    this.roughnessLocation=gl.getUniformLocation(p,"uRoughness");
+    this.lightIntensityLocation=gl.getUniformLocation(p,"uLightIntensity");
+    this.normalLocation=gl.getAttribLocation(p,"aNormal");
     const grid:number[]=[];for(let i=-20;i<=20;i++)grid.push(-20,0,i,20,0,i,i,0,-20,i,0,20);
     const gridBuffer=gl.createBuffer();if(!gridBuffer)throw new Error("Falha ao criar a grade da cena.");
     this.gridBuffer=gridBuffer;gl.bindBuffer(gl.ARRAY_BUFFER,gridBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(grid),gl.STATIC_DRAW);
@@ -142,7 +156,8 @@ export class KS3DEngine {
     }
     this.setSelectedObject(picked);return picked;
   }
-  setLighting(intensity:number){this.lightIntensity=Math.max(0,Math.min(2,intensity));}\n  setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
+  setLighting(intensity:number){this.lightIntensity=Math.max(0,Math.min(2,intensity));}
+  setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
   zoom(factor:number){this.distance=Math.max(2,Math.min(40,this.distance*factor));}
   pan(x:number,y:number){this.target={...this.target,x:this.target.x+x,y:this.target.y+y};}
   resetCamera(){this.yaw=.7;this.pitch=.45;this.distance=8;this.target={x:0,y:0,z:0};}
@@ -165,7 +180,9 @@ export class KS3DEngine {
       if(!["cube","sphere","cylinder","cone","plane"].includes(String(item.kind)))throw new Error("Tipo de geometria não suportado.");
       if(!vector(item.position)||!vector(item.rotation)||!vector(item.scale))throw new Error("Transformação de objeto inválida.");
       if([item.scale.x,item.scale.y,item.scale.z].some(value=>value<=0||value>10000))throw new Error("Escala de objeto fora do limite permitido.");
-      if(!Array.isArray(item.color)||item.color.length!==3||!item.color.every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1))throw new Error("Cor de objeto inválida.");\n      const rawMaterial=item.material&&typeof item.material==="object"?item.material as Record<string,unknown>:{metallic:0.15,roughness:0.62};\n      if(typeof rawMaterial.metallic!=="number"||!Number.isFinite(rawMaterial.metallic)||rawMaterial.metallic<0||rawMaterial.metallic>1||typeof rawMaterial.roughness!=="number"||!Number.isFinite(rawMaterial.roughness)||rawMaterial.roughness<0.04||rawMaterial.roughness>1)throw new Error("Material inválido.");
+      if(!Array.isArray(item.color)||item.color.length!==3||!item.color.every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1))throw new Error("Cor de objeto inválida.");
+      const rawMaterial=item.material&&typeof item.material==="object"?item.material as Record<string,unknown>:{metallic:0.15,roughness:0.62};
+      if(typeof rawMaterial.metallic!=="number"||!Number.isFinite(rawMaterial.metallic)||rawMaterial.metallic<0||rawMaterial.metallic>1||typeof rawMaterial.roughness!=="number"||!Number.isFinite(rawMaterial.roughness)||rawMaterial.roughness<0.04||rawMaterial.roughness>1)throw new Error("Material inválido.");
       ids.add(item.id);
       next.push({id:item.id,name:item.name,kind:item.kind as PrimitiveKind,position:{...item.position},rotation:{...item.rotation},scale:{...item.scale},color:[item.color[0],item.color[1],item.color[2]],material:{metallic:rawMaterial.metallic,roughness:rawMaterial.roughness}});
     }
