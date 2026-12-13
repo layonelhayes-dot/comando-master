@@ -50,7 +50,7 @@ function KS3DWorkspace() {
     setMessages((current) => [
       ...current,
       { role: "user", text: value },
-      { role: "assistant", text: created ? `Objeto criado no motor KS-3D: ${created.name}. A geometria já está na cena.` : "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." },
+      { role: "assistant", text: !engineRef.current ? "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." : created ? `Objeto criado no motor KS-3D: ${created.name}. A geometria já está na cena.` : "Ainda não reconheço essa forma como primitiva. Por enquanto, posso criar cubo, esfera, cilindro, cone ou plano." },
     ]);
     setObjectCount(engineRef.current?.listObjects().length ?? 0);
     setPrompt("");
