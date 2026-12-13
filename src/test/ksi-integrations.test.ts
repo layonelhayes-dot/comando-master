@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, planSupabaseSecretSync } from "../../supabase/functions/command-center/integration-config";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, planSupabaseSecretSync, INTEGRATION_CATALOG } from "../../supabase/functions/command-center/integration-config";
 import { extractIntegrationCredentials, extractSupabaseCredentials } from "../lib/ksi-integrations";
 import { buildProviderHealthRequest } from "../../supabase/functions/command-center/provider-health";
 
@@ -72,6 +72,18 @@ describe("STINGER model API key intake", () => {
     expect(parsed?.sanitizedMessage).not.toContain(key);
   });
 
+  it("recognizes Groq and OpenRouter keys and redacts them before persistence", () => {
+    const groqKey = "gsk_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const groq = extractIntegrationCredentials("GROQ_API_KEY=" + groqKey);
+    expect(groq?.provider).toBe("groq");
+    expect(groq?.sanitizedMessage).not.toContain(groqKey);
+
+    const openRouterKey = "sk-or-v1-" + "a".repeat(64);
+    const openRouter = extractIntegrationCredentials("OPENROUTER_API_KEY=" + openRouterKey);
+    expect(openRouter?.provider).toBe("openrouter");
+    expect(openRouter?.sanitizedMessage).not.toContain(openRouterKey);
+  });
+
   it("recognizes and redacts a labeled NVIDIA Nemotron API key", () => {
     const key = "nvapi-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
     const parsed = extractIntegrationCredentials("NVIDIA_NEMOTRON_API_KEY=" + key);
@@ -135,6 +147,17 @@ describe("STINGER model API key intake", () => {
     expect(render?.provider).toBe("render");
     expect(render?.sanitizedMessage).not.toContain(renderKey);
   });
+
+describe("universal integration catalog", () => {
+  it("exposes Groq and OpenRouter as credential-ready but not yet runtime-adapted", () => {
+    const groq = INTEGRATION_CATALOG.find(item => item.provider === "groq");
+    const openRouter = INTEGRATION_CATALOG.find(item => item.provider === "openrouter");
+    expect(groq?.activation).toBe("credential-only");
+    expect(openRouter?.activation).toBe("credential-only");
+    expect(groq?.scopes).toEqual(["ksi", "project"]);
+    expect(INTEGRATION_CATALOG.some(item => item.label.includes("Claude"))).toBe(false);
+  });
+});
 
 describe("provider secret provisioning", () => {
   it("maps each supported API credential to its server-side environment name", () => {
