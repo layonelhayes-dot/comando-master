@@ -86,6 +86,22 @@ describe("relaxMolecularFragments", () => {
     expect(Array.from(relaxMolecularFragments(source, scattered, topology, 1))).toEqual(source);
   });
 
+  it("separates coincident non-neighbor fragments with bounded collision avoidance", () => {
+    const source = [
+      0,0,0, 1,0,0, 0,1,0,
+      3,0,0, 4,0,0, 3,1,0,
+    ];
+    const overlapping = [
+      0,0,0, 1,0,0, 0,1,0,
+      0,0,0, 1,0,0, 0,1,0,
+    ];
+    const relaxed = relaxMolecularFragments(source, overlapping, new Uint32Array(), 0, 4);
+    const centerA = [0,1,2].map(axis => (relaxed[axis]! + relaxed[axis+3]! + relaxed[axis+6]!)/3);
+    const centerB = [0,1,2].map(axis => (relaxed[9+axis]! + relaxed[12+axis]! + relaxed[15+axis]!)/3);
+    expect(Math.hypot(centerA[0]!-centerB[0]!, centerA[1]!-centerB[1]!, centerA[2]!-centerB[2]!)).toBeGreaterThan(0.0001);
+    expect(Array.from(relaxed).every(Number.isFinite)).toBe(true);
+  });
+
   it("rejects invalid solver settings and incompatible topology", () => {
     const source = [0,0,0, 1,0,0, 0,1,0];
     expect(() => relaxMolecularFragments(source, source, new Uint32Array([2,0,0,0]), 0.5)).toThrow();
