@@ -201,3 +201,6 @@
 .mcs-region [data-mcs-node][data-mcs-node-active="false"]{animation:none;will-change:auto}
 @keyframes mcs-element-assemble{0%{opacity:0;filter:blur(5px)}42%{opacity:.25;filter:blur(2px)}78%{opacity:.88;filter:blur(.5px)}100%{opacity:1;filter:blur(0)}}
 @media(prefers-reduced-motion:reduce){.mcs-region [data-mcs-node]{animation:none!important;filter:none!important;will-change:auto}}
+
+.mcs-composer-region,.mcs-caption-region{width:100%;min-width:0}
+.mcs-ks3d-viewport-head,.mcs-ks3d-statusbar{flex:0 0 auto;min-width:0}
