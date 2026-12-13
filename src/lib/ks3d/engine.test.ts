@@ -265,7 +265,7 @@ describe("KS-3D custom mesh insertion",()=>{
     const engine=Object.create(KS3DEngine.prototype) as KS3DEngine;
     Object.assign(engine,{objects:[],selectedId:null,undoStack:[],redoStack:[],buffers:new Map()});
     const mesh=engine.addMesh("Imported mesh",[0,0,0,1,0,0,0,1,0]);
-    expect(mesh.kind).toBe("plane");
+    expect(mesh.kind).toBe("mesh");
     expect(mesh.geometry).toEqual([0,0,0,1,0,0,0,1,0]);
     expect(engine.getSelectedObject()?.id).toBe(mesh.id);
     expect(engine.undo()).toBe(true);
@@ -276,5 +276,7 @@ describe("KS-3D custom mesh insertion",()=>{
     Object.assign(engine,{objects:[],selectedId:null,undoStack:[],redoStack:[],buffers:new Map()});
     expect(()=>engine.addMesh("Invalid",[0,1,2])).toThrow(/Geometria/);
     expect(()=>engine.addMesh("Invalid",[0,0,0,1e20,0,0,0,1,0])).toThrow(/Geometria/);
+    const invalidScene=JSON.stringify({format:"ksi-3d-scene",version:1,objects:[{id:"mesh",name:"Mesh",kind:"mesh",position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[1,1,1],material:{metallic:0,roughness:0.5}}]});
+    expect(()=>engine.importScene(invalidScene)).toThrow(/vértices/);
   });
 });
