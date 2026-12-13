@@ -81,6 +81,64 @@ export function fragmentMeshGeometry(
  * from the fragment centroid to one of its vertices. They are a visual
  * scaffold, not physical bonds or a topology-aware molecular simulation.
  */
+/**
+ * Converts each surface triangle into a closed, thin triangular prism.
+ * Each prism has two caps and three side walls, giving every shard actual
+ * thickness instead of rendering a zero-thickness surface triangle.
+ *
+ * The 8x expansion is capped to protect memory on mobile devices.
+ */
+export function buildVolumetricMolecularFragments(
+  geometry: NumericGeometry,
+  thicknessRatio = 0.035,
+): Float32Array {
+  if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 375_000) {
+    throw new Error("A malha excede o limite para fragmentos volumétricos.");
+  }
+  if (!hasOnlyFiniteCoordinates(geometry) || !Number.isFinite(thicknessRatio) ||
+      thicknessRatio <= 0 || thicknessRatio > 0.25) {
+    throw new Error("Parâmetros inválidos para fragmentação volumétrica.");
+  }
+
+  const output = new Float32Array((geometry.length / 9) * 72);
+  let cursor = 0;
+  const emit = (a: number[], b: number[], c: number[]) => {
+    output.set([...a, ...b, ...c], cursor);
+    cursor += 9;
+  };
+
+  for (let offset = 0; offset < geometry.length; offset += 9) {
+    const a = [geometry[offset]!, geometry[offset + 1]!, geometry[offset + 2]!];
+    const b = [geometry[offset + 3]!, geometry[offset + 4]!, geometry[offset + 5]!];
+    const c = [geometry[offset + 6]!, geometry[offset + 7]!, geometry[offset + 8]!];
+    const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+    const ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+    let nx = ab[1]*ac[2]-ab[2]*ac[1];
+    let ny = ab[2]*ac[0]-ab[0]*ac[2];
+    let nz = ab[0]*ac[1]-ab[1]*ac[0];
+    const normalLength = Math.hypot(nx, ny, nz);
+    if (normalLength < 1e-10) {
+      nx = 0; ny = 0; nz = 1;
+    } else {
+      nx /= normalLength; ny /= normalLength; nz /= normalLength;
+    }
+    const edgeA = Math.hypot(...ab);
+    const edgeB = Math.hypot(c[0]-b[0], c[1]-b[1], c[2]-b[2]);
+    const edgeC = Math.hypot(a[0]-c[0], a[1]-c[1], a[2]-c[2]);
+    const half = Math.max(edgeA, edgeB, edgeC, 0.001) * thicknessRatio * 0.5;
+    const front = [a,b,c].map(p => [p[0]+nx*half,p[1]+ny*half,p[2]+nz*half]);
+    const back = [a,b,c].map(p => [p[0]-nx*half,p[1]-ny*half,p[2]-nz*half]);
+    emit(front[0]!, front[1]!, front[2]!);
+    emit(back[2]!, back[1]!, back[0]!);
+    for (let edge = 0; edge < 3; edge++) {
+      const next = (edge + 1) % 3;
+      emit(front[edge]!, back[edge]!, back[next]!);
+      emit(front[edge]!, back[next]!, front[next]!);
+    }
+  }
+  return output;
+}
+
 export function buildMolecularFilamentSegments(
   fragmentedGeometry: NumericGeometry,
 ): Float32Array {
