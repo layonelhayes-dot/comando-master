@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMolecularFilamentSegments,
-  buildMolecularBondSegments,
+  buildMolecularBondSegments,\n  buildMolecularBondTopology,\n  buildMolecularBondSegmentsFromTopology,
   fragmentMeshGeometry,
   transformMeshGeometry,
   subdivideMolecularGeometry,
@@ -61,6 +61,15 @@ describe("buildMolecularBondSegments", () => {
     expect(bonds).toHaveLength(18);
     expect(Array.from(bonds).every(Number.isFinite)).toBe(true);
     expect(Array.from(bonds)).not.toEqual(Array.from(buildMolecularBondSegments(square)));
+  });
+
+  it("reuses adjacency topology while updating only fragment positions", () => {
+    const topology = buildMolecularBondTopology(square);
+    expect(topology).toHaveLength(4);
+    const scattered = fragmentMeshGeometry(square, { progress: 0, spread: 2 });
+    const bonds = buildMolecularBondSegmentsFromTopology(scattered, topology);
+    expect(bonds).toHaveLength(18);
+    expect(Array.from(bonds).every(Number.isFinite)).toBe(true);
   });
 
   it("rejects mismatched source and fragment geometry", () => {
