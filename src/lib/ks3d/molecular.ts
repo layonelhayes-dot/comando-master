@@ -123,75 +123,97 @@ export function buildMolecularFilamentSegments(
  * between neighboring fragment centroids through the shared-edge midpoint.
  * This is a deterministic mesh-adjacency scaffold, not a force simulation.
  */
-export function buildMolecularBondSegments(
-  sourceGeometry: NumericGeometry,
-  fragmentedGeometry: NumericGeometry = sourceGeometry,
-): Float32Array {
-  if (sourceGeometry.length < 9 || sourceGeometry.length % 9 !== 0 ||
-      sourceGeometry.length > 3_000_000 || fragmentedGeometry.length !== sourceGeometry.length) {
-    throw new Error("A geometria das conexões precisa conter triângulos correspondentes.");
+export function buildMolecularBondTopology(sourceGeometry: NumericGeometry): Uint32Array {
+  if (sourceGeometry.length < 9 || sourceGeometry.length % 9 !== 0 || sourceGeometry.length > 3_000_000) {
+    throw new Error("A malha precisa conter triângulos válidos para gerar conexões.");
   }
-  if (!hasOnlyFiniteCoordinates(sourceGeometry) || !hasOnlyFiniteCoordinates(fragmentedGeometry)) {
-    throw new Error("A geometria das conexões contém coordenadas inválidas.");
+  if (!hasOnlyFiniteCoordinates(sourceGeometry)) {
+    throw new Error("A malha contém coordenadas inválidas para gerar conexões.");
   }
 
-  type EdgeOwner = { center: [number, number, number]; midpoint: [number, number, number] };
+  type EdgeOwner = { triangle: number; edge: number };
   const edges = new Map<string, EdgeOwner>();
-  const bonds: number[] = [];
+  const pairs: number[] = [];
   const quantize = (value: number) => Math.round(value * 100_000);
   const pointKey = (x: number, y: number, z: number) => `${quantize(x)},${quantize(y)},${quantize(z)}`;
   const maxBonds = 120_000;
 
-  for (let offset = 0; offset < sourceGeometry.length && bonds.length < maxBonds * 18; offset += 9) {
+  for (let offset = 0, triangle = 0; offset < sourceGeometry.length && pairs.length < maxBonds * 4; offset += 9, triangle++) {
     const points: [number, number, number][] = [
       [sourceGeometry[offset]!, sourceGeometry[offset + 1]!, sourceGeometry[offset + 2]!],
       [sourceGeometry[offset + 3]!, sourceGeometry[offset + 4]!, sourceGeometry[offset + 5]!],
       [sourceGeometry[offset + 6]!, sourceGeometry[offset + 7]!, sourceGeometry[offset + 8]!],
     ];
-    const moved: [number, number, number][] = [
-      [fragmentedGeometry[offset]!, fragmentedGeometry[offset + 1]!, fragmentedGeometry[offset + 2]!],
-      [fragmentedGeometry[offset + 3]!, fragmentedGeometry[offset + 4]!, fragmentedGeometry[offset + 5]!],
-      [fragmentedGeometry[offset + 6]!, fragmentedGeometry[offset + 7]!, fragmentedGeometry[offset + 8]!],
-    ];
-    const center: [number, number, number] = [
-      (moved[0][0] + moved[1][0] + moved[2][0]) / 3,
-      (moved[0][1] + moved[1][1] + moved[2][1]) / 3,
-      (moved[0][2] + moved[1][2] + moved[2][2]) / 3,
-    ];
-
-    for (let edgeIndex = 0; edgeIndex < 3; edgeIndex++) {
-      const a = points[edgeIndex]!;
-      const b = points[(edgeIndex + 1) % 3]!;
+    for (let edge = 0; edge < 3; edge++) {
+      const a = points[edge]!;
+      const b = points[(edge + 1) % 3]!;
       const aKey = pointKey(a[0], a[1], a[2]);
       const bKey = pointKey(b[0], b[1], b[2]);
       const key = aKey < bKey ? `${aKey}|${bKey}` : `${bKey}|${aKey}`;
-      const movedA = moved[edgeIndex]!;
-      const movedB = moved[(edgeIndex + 1) % 3]!;
-      const midpoint: [number, number, number] = [
-        (movedA[0] + movedB[0]) / 2,
-        (movedA[1] + movedB[1]) / 2,
-        (movedA[2] + movedB[2]) / 2,
-      ];
       const owner = edges.get(key);
       if (owner) {
-        const joint: [number, number, number] = [
-          (owner.midpoint[0] + midpoint[0]) / 2,
-          (owner.midpoint[1] + midpoint[1]) / 2,
-          (owner.midpoint[2] + midpoint[2]) / 2,
-        ];
-        bonds.push(
-          owner.center[0], owner.center[1], owner.center[2],
-          joint[0], joint[1], joint[2],
-          joint[0], joint[1], joint[2],
-          center[0], center[1], center[2],
-        );
+        pairs.push(owner.triangle, owner.edge, triangle, edge);
         edges.delete(key);
       } else {
-        edges.set(key, { center, midpoint });
+        edges.set(key, { triangle, edge });
       }
     }
   }
-  return new Float32Array(bonds);
+  return new Uint32Array(pairs);
+}
+
+export function buildMolecularBondSegmentsFromTopology(
+  fragmentedGeometry: NumericGeometry,
+  topology: Uint32Array,
+): Float32Array {
+  if (fragmentedGeometry.length < 9 || fragmentedGeometry.length % 9 !== 0 ||
+      !hasOnlyFiniteCoordinates(fragmentedGeometry) || topology.length % 4 !== 0) {
+    throw new Error("Dados inválidos para atualizar as conexões moleculares.");
+  }
+  const triangleCount = fragmentedGeometry.length / 9;
+  const bonds = new Float32Array((topology.length / 4) * 18);
+  let cursor = 0;
+
+  const point = (triangle: number, vertex: number): [number, number, number] => {
+    const offset = triangle * 9 + vertex * 3;
+    return [fragmentedGeometry[offset]!, fragmentedGeometry[offset + 1]!, fragmentedGeometry[offset + 2]!];
+  };
+  const center = (triangle: number): [number, number, number] => {
+    const a = point(triangle, 0), b = point(triangle, 1), c = point(triangle, 2);
+    return [(a[0]+b[0]+c[0])/3, (a[1]+b[1]+c[1])/3, (a[2]+b[2]+c[2])/3];
+  };
+
+  for (let index = 0; index < topology.length; index += 4) {
+    const triangleA = topology[index]!, edgeA = topology[index + 1]!;
+    const triangleB = topology[index + 2]!, edgeB = topology[index + 3]!;
+    if (triangleA >= triangleCount || triangleB >= triangleCount || edgeA > 2 || edgeB > 2) {
+      throw new Error("Topologia molecular incompatível com a malha fragmentada.");
+    }
+    const a0 = point(triangleA, edgeA), a1 = point(triangleA, (edgeA + 1) % 3);
+    const b0 = point(triangleB, edgeB), b1 = point(triangleB, (edgeB + 1) % 3);
+    const ca = center(triangleA), cb = center(triangleB);
+    const joint: [number, number, number] = [
+      (a0[0]+a1[0]+b0[0]+b1[0])/4,
+      (a0[1]+a1[1]+b0[1]+b1[1])/4,
+      (a0[2]+a1[2]+b0[2]+b1[2])/4,
+    ];
+    bonds.set([...ca, ...joint, ...joint, ...cb], cursor);
+    cursor += 18;
+  }
+  return bonds;
+}
+
+export function buildMolecularBondSegments(
+  sourceGeometry: NumericGeometry,
+  fragmentedGeometry: NumericGeometry = sourceGeometry,
+): Float32Array {
+  if (sourceGeometry.length !== fragmentedGeometry.length) {
+    throw new Error("A geometria das conexões precisa conter triângulos correspondentes.");
+  }
+  return buildMolecularBondSegmentsFromTopology(
+    fragmentedGeometry,
+    buildMolecularBondTopology(sourceGeometry),
+  );
 }
 
 export function subdivideMolecularGeometry(geometry: NumericGeometry): Float32Array {
