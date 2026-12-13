@@ -1,4 +1,4 @@
-import { buildPrimitiveGeometry, type KS3DObject, type Vec3 } from "./engine";
+import { getObjectGeometry, type KS3DObject, type Vec3 } from "./engine";
 
 function transformPoint(object: KS3DObject, point: Vec3): Vec3 {
   const cx=Math.cos(object.rotation.x),sx=Math.sin(object.rotation.x);
@@ -23,7 +23,7 @@ export function exportSceneOBJ(objects:KS3DObject[]):string {
   const lines=["# KSI KS-3D Wavefront OBJ export"];
   let vertexOffset=1;
   for(const object of objects){
-    const vertices=buildPrimitiveGeometry(object.kind);
+    const vertices=getObjectGeometry(object);
     lines.push(`o ${object.name.replace(/[\r\n]/g, " ").replace(/\s+/g, "_")}`);
     for(let i=0;i<vertices.length;i+=3){
       const p=transformPoint(object,{x:vertices[i]!,y:vertices[i+1]!,z:vertices[i+2]!});
