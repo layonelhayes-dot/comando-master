@@ -12,6 +12,8 @@ import {
   fragmentMeshGeometry,
   transformMeshGeometry,
   subdivideMolecularGeometry,
+  createMolecularDynamicsState,
+  stepMolecularFragmentDynamics,
 } from "./molecular";
 
 describe("fragmentMeshGeometry", () => {
@@ -215,10 +217,7 @@ describe("mass-aware molecular fragment dynamics", () => {
   ];
 
   it("creates finite positive fragment masses and persistent velocity state", async () => {
-    const {
-      createMolecularDynamicsState,
-      buildMolecularBondTopology,
-    } = await import("./molecular");
+    const { buildMolecularBondTopology } = await import("./molecular");
     const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
     const state = createMolecularDynamicsState(source, initial, buildMolecularBondTopology(source));
     expect(state.positions).toHaveLength(6);
@@ -227,11 +226,7 @@ describe("mass-aware molecular fragment dynamics", () => {
   });
 
   it("advances fragments with bounded inertial motion and restores the exact source at consolidation", async () => {
-    const {
-      createMolecularDynamicsState,
-      stepMolecularFragmentDynamics,
-      buildMolecularBondTopology,
-    } = await import("./molecular");
+    const { buildMolecularBondTopology } = await import("./molecular");
     const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
     const state = createMolecularDynamicsState(source, initial, buildMolecularBondTopology(source));
     const before = Array.from(state.positions);
@@ -245,10 +240,6 @@ describe("mass-aware molecular fragment dynamics", () => {
   });
 
   it("rejects invalid state and time-step inputs", async () => {
-    const {
-      createMolecularDynamicsState,
-      stepMolecularFragmentDynamics,
-    } = await import("./molecular");
     expect(() => createMolecularDynamicsState(source, source, new Uint32Array([9, 0, 0, 0]))).toThrow();
     const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
     const state = createMolecularDynamicsState(source, initial, new Uint32Array());
