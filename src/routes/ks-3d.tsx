@@ -5,7 +5,7 @@ import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
 import { KS3DMeshMolecularCanvas } from "@/components/ksi/KS3DMeshMolecularCanvas";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
-import { transformMeshGeometry } from "@/lib/ks3d/molecular";
+import { buildMolecularFabricationGeometry, transformMeshGeometry, type MolecularFabricationRecipe } from "@/lib/ks3d/molecular";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
 import { insertTransformKeyframe, parseAnimationStore, sampleTransformKeyframes, type KS3DKeyframe } from "@/lib/ks3d/animation";
@@ -28,7 +28,7 @@ function KS3DWorkspace() {
   const [molecularLabOpen, setMolecularLabOpen] = useState(false);
   const [molecularPhase, setMolecularPhase] = useState(50);
   const [molecularDensity, setMolecularDensity] = useState(42);
-  const [molecularPlaying, setMolecularPlaying] = useState(false);
+  const [molecularPlaying, setMolecularPlaying] = useState(false);\n  const [molecularRecipe, setMolecularRecipe] = useState<MolecularFabricationRecipe>("core");
   const [activeTab, setActiveTab] = useState<"Chat" | "Projetos" | "Assistente 3D">("Chat");
   const [tool, setTool] = useState<ToolName>("orbit");
   const [prompt, setPrompt] = useState("");
@@ -355,6 +355,32 @@ function KS3DWorkspace() {
     URL.revokeObjectURL(url);
   };
 
+  const fabricateMolecularObject = () => {
+    const engine = engineRef.current;
+    if (!engine) {
+      setMessages(current => [...current, { role: "assistant", text: "O motor KS-3D ainda não está pronto para receber a nova malha." }]);
+      return;
+    }
+    try {
+      const geometry = Array.from(buildMolecularFabricationGeometry(molecularRecipe, 32));
+      const names: Record<MolecularFabricationRecipe, string> = {
+        core: "Núcleo molecular",
+        spindle: "Eixo molecular",
+        turbine: "Turbina molecular",
+      };
+      const created = engine.addMesh(names[molecularRecipe], geometry);
+      setSelectedObjectId(created.id);
+      setObjectCount(engine.listObjects().length);
+      setMaterialRevision(revision => revision + 1);
+      setMolecularPlaying(false);
+      setMolecularPhase(100);
+      setMessages(current => [...current, { role: "assistant", text: `${created.name} fabricado pelo laboratório molecular e inserido na cena KS-3D como malha editável.` }]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Falha ao fabricar a geometria.";
+      setMessages(current => [...current, { role: "assistant", text: `Falha na fabricação molecular: ${message}` }]);
+    }
+  };
+
   const selectedObject = selectedObjectId ? engineRef.current?.listObjects().find((item) => item.id === selectedObjectId) ?? null : null;
   const selectedColor = selectedObject ? `#${selectedObject.color.map((value) => Math.round(value * 255).toString(16).padStart(2, "0")).join("")}` : "#b8875b";
   const zoomBy = (amount: number) => { setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount))); engineRef.current?.zoom(amount > 0 ? 0.88 : 1.14); };
@@ -530,7 +556,14 @@ function KS3DWorkspace() {
             <input aria-label="Progresso da transformação molecular" type="range" min="0" max="100" value={molecularPhase} disabled={molecularPlaying} onChange={(event) => setMolecularPhase(Number(event.target.value))} />
             <div className="ks3d-molecular-phases"><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Fragmentar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(25); }}>Filamentos</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(50); }}>Deformar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(75); }}>Reorganizar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(100); }}>Consolidar</button></div>
             <label className="ks3d-molecular-density">AMPLITUDE DE DISPERSÃO <strong>{molecularDensity}</strong><input type="range" min="8" max="100" value={molecularDensity} onChange={(event) => setMolecularDensity(Number(event.target.value))} /></label>
-            <div className="ks3d-molecular-actions"><button onClick={() => setMolecularPlaying(value => !value)}>{molecularPlaying ? "Pausar simulação" : "Reproduzir ciclo"}</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Reiniciar</button></div>
+            <div className="ks3d-molecular-control-head"><strong>FABRICAÇÃO DE GEOMETRIA NOVA</strong><span>GERAÇÃO PARAMÉTRICA</span></div>
+            <div className="ks3d-molecular-phases">
+              <button aria-pressed={molecularRecipe === "core"} onClick={() => setMolecularRecipe("core")}>Núcleo</button>
+              <button aria-pressed={molecularRecipe === "spindle"} onClick={() => setMolecularRecipe("spindle")}>Eixo</button>
+              <button aria-pressed={molecularRecipe === "turbine"} onClick={() => setMolecularRecipe("turbine")}>Turbina</button>
+            </div>
+            <p className="ks3d-molecular-disclaimer">A receita selecionada gera uma malha fechada inédita por perfis radiais, com torção e modulação de superfície. A geometria é independente do objeto atualmente selecionado.</p>
+            <div className="ks3d-molecular-actions"><button onClick={() => setMolecularPlaying(value => !value)}>{molecularPlaying ? "Pausar simulação" : "Reproduzir ciclo"}</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Reiniciar</button><button onClick={fabricateMolecularObject}>Fabricar e adicionar à cena</button></div>
             <p className="ks3d-molecular-disclaimer">MALHA REAL DO KS-3D · FRAGMENTOS VOLUMÉTRICOS (QUANDO COMPATÍVEL) · SIMULAÇÃO NÃO DESTRUTIVA</p>
           </div>
         </section>
