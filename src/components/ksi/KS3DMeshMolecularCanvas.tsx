@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import {
   buildMolecularFilamentSegments,
   fragmentMeshGeometry,
+  subdivideMolecularGeometry,
 } from "@/lib/ks3d/molecular";
 
 type Props = {
@@ -170,7 +171,7 @@ export function KS3DMeshMolecularCanvas({
 
       const progress = state.current.animated ? elapsed%1 : state.current.phase/100;
       const spread = Math.min(7, 1.2+state.current.density*.045);
-      const mesh = fragmentMeshGeometry(state.current.geometry, { progress, spread });
+      const molecularUnits = subdivideMolecularGeometry(state.current.geometry);\n      const mesh = fragmentMeshGeometry(molecularUnits, { progress, spread });
       const meshNormals = normalsFor(mesh);
       const filaments = buildMolecularFilamentSegments(mesh);
       const filamentNormals = new Float32Array(filaments.length);\n      for (let i = 2; i < filamentNormals.length; i += 3) filamentNormals[i] = 1;
