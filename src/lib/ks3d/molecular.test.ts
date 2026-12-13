@@ -232,7 +232,11 @@ describe("mass-aware molecular fragment dynamics", () => {
     const state = createMolecularDynamicsState(source, initial, buildMolecularBondTopology(source));
     expect(state.positions).toHaveLength(6);
     expect(state.velocities).toHaveLength(6);
+    expect(state.angularVelocities).toHaveLength(6);
+    expect(state.angularRotations).toHaveLength(6);
     expect(Array.from(state.masses).every((mass) => Number.isFinite(mass) && mass > 0)).toBe(true);
+    expect(Array.from(state.inertias).every((inertia) => Number.isFinite(inertia) && inertia > 0)).toBe(true);
+    expect(Array.from(state.collisionRadii).every((radius) => Number.isFinite(radius) && radius > 0)).toBe(true);
   });
 
   it("advances fragments with bounded inertial motion and restores the exact source at consolidation", () => {
@@ -242,10 +246,14 @@ describe("mass-aware molecular fragment dynamics", () => {
     const first = stepMolecularFragmentDynamics(initial, state, 0.2, 1 / 60);
     expect(Array.from(first).every(Number.isFinite)).toBe(true);
     expect(Array.from(state.positions)).not.toEqual(before);
+    expect(Array.from(state.angularVelocities).every(Number.isFinite)).toBe(true);
+    expect(Array.from(state.angularRotations).every(Number.isFinite)).toBe(true);
     const consolidated = stepMolecularFragmentDynamics(source, state, 1, 1 / 60);
     expect(Array.from(consolidated)).toEqual(source);
     expect(Array.from(state.positions)).toEqual(Array.from(state.sourceCenters));
     expect(Array.from(state.velocities)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(Array.from(state.angularVelocities)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(Array.from(state.angularRotations)).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
  
