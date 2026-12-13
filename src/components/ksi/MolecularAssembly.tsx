@@ -51,6 +51,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
       element.style.setProperty("--mcs-node-drift-y", `${geometry.driftY}px`);
       element.style.setProperty("--mcs-node-rotation", `${geometry.rotation}deg`);
       element.style.setProperty("--mcs-node-duration-factor", String(geometry.durationFactor));
+      element.style.setProperty("--mcs-node-delay", `${geometry.delayMs}ms`);
       element.style.setProperty("--mcs-node-width", `${Math.round(measuredWidth)}px`);
       element.style.setProperty("--mcs-node-height", `${Math.round(measuredHeight)}px`);
     };
@@ -97,7 +98,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
           const timer = window.setTimeout(() => {
             if (node.isConnected) node.setAttribute("data-mcs-node-active", "false");
             pendingReveals.delete(node);
-          }, plan.durationMs + 180);
+          }, (reducedMotion ? Math.min(plan.durationMs, 180) : plan.durationMs) + (reducedMotion ? 0 : 374) + 180);
           pendingReveals.set(node, timer);
         }
       }
@@ -130,8 +131,9 @@ export function MolecularAssembly({ children, active = true, className = "", lab
       return;
     }
     setAssembling(true);
-    const duration = reducedMotion ? Math.min(plan.durationMs, 360) : plan.durationMs;
-    const timeout = window.setTimeout(() => setAssembling(false), duration + 100);
+    const duration = reducedMotion ? Math.min(plan.durationMs, 180) : plan.durationMs;
+    const stagger = reducedMotion ? 0 : 374;
+    const timeout = window.setTimeout(() => setAssembling(false), duration + stagger + 100);
     return () => window.clearTimeout(timeout);
   }, [active, triggerKey, plan.durationMs, reducedMotion]);
 
