@@ -107,6 +107,8 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "recover-expired-lab-lease": ["security:lab-plan"],
     "correlate-detections": ["security:inspect"],
     "build-case-timeline": ["security:inspect"],
+    "create-case-report": ["security:inspect"],
+    "verify-case-report": ["security:inspect"],
   },
 };
 
