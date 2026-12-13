@@ -3,6 +3,7 @@ import { verifySignedPhantomCaseReport, type SignedPhantomCaseReport } from "./k
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
 const KEY_ID = /^[a-f0-9]{64}$/;
+const UUID_SHAPE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export type PhantomReportTrustedSigner = Readonly<{
   keyId: string;
@@ -24,7 +25,7 @@ function validTimestamp(value: unknown): value is string {
 
 function uniqueUuidList(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.length >= 1 && value.length <= 500
-    && value.every((item) => typeof item === "string" && UUID.test(item))
+    && value.every((item) => typeof item === "string" && UUID_SHAPE.test(item))
     && new Set(value.map((item) => item.toLowerCase())).size === value.length;
 }
 
