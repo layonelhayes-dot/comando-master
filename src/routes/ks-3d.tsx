@@ -4,7 +4,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
 import type { KS3DEngine, KS3DObject } from "@/lib/ks3d/engine";
-import { exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
+import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp, Undo2, Redo2, Save,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
@@ -187,12 +187,12 @@ function KS3DWorkspace() {
     return()=>window.removeEventListener("keydown",onKeyDown);
   }, []);
 
-  const downloadMesh = (format: "obj" | "stl") => {
+  const downloadMesh = (format: "obj" | "stl" | "gltf") => {
     const engine=engineRef.current;
     if(!engine)return;
     const objects=engine.listObjects();
-    const content=format==="obj"?exportSceneOBJ(objects):exportSceneSTL(objects);
-    const blob=new Blob([content],{type:format==="obj"?"text/plain":"model/stl"});
+    const content=format==="obj"?exportSceneOBJ(objects):format==="stl"?exportSceneSTL(objects):exportSceneGLTF(objects);
+    const blob=new Blob([content],{type:format==="gltf"?"model/gltf+json":format==="obj"?"text/plain":"model/stl"});
     const url=URL.createObjectURL(blob);
     const anchor=document.createElement("a");
     anchor.href=url;
@@ -320,7 +320,7 @@ function KS3DWorkspace() {
             <button title="Ambiente"><Sun /><span>Ambiente</span></button>
             <button title="Capturar imagem"><Camera /><span>Captura</span></button>
             <button title="Importar cena JSON" onClick={() => importInputRef.current?.click()}><ArrowUpFromLine /><span>Importar</span></button><input ref={importInputRef} type="file" accept="application/json,.json" hidden onChange={(event) => void importScene(event.target.files?.[0])} />
-            <button title="Exportar cena em JSON" onClick={exportScene}><ArrowDownToLine /><span>JSON</span></button><button title="Exportar malha Wavefront OBJ" onClick={()=>downloadMesh("obj")}><ArrowDownToLine /><span>OBJ</span></button><button title="Exportar malha STL para impressão 3D" onClick={()=>downloadMesh("stl")}><ArrowDownToLine /><span>STL</span></button>
+            <button title="Exportar cena em JSON" onClick={exportScene}><ArrowDownToLine /><span>JSON</span></button><button title="Exportar malha Wavefront OBJ" onClick={()=>downloadMesh("obj")}><ArrowDownToLine /><span>OBJ</span></button><button title="Exportar malha STL para impressão 3D" onClick={()=>downloadMesh("stl")}><ArrowDownToLine /><span>STL</span></button><button title="Exportar cena no formato glTF 2.0" onClick={()=>downloadMesh("gltf")}><ArrowDownToLine /><span>glTF</span></button>
           </div>
           <div className="ks3d-statusbar"><span><i /> {engineStatus === "ready" ? "MOTOR KS-3D ATIVO" : engineStatus === "error" ? "MOTOR KS-3D COM FALHA" : "MOTOR KS-3D INICIANDO"}</span><span>UNIDADES: METROS</span><span>OBJETOS: {objectCount}</span></div>
         </section>
