@@ -12,6 +12,8 @@ import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { KsVaultPanel } from "@/components/ksi/KsVaultPanel";
 import { SpecialistCollaborationPanel } from "@/components/ksi/SpecialistCollaborationPanel";
 import type { MultiAiComponent } from "@/lib/command-executor";
+import { getComponentTeam, getModeTeam, type AiProviderId, type CollaborationMode, type MultiAiTeamPreferences } from "@/lib/specialists/multi-ai-teams";
+import { MultiAiTeamSelector } from "@/components/ksi/MultiAiTeamSelector";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listIntegrationCatalog, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
@@ -25,6 +27,9 @@ import {
 export const Route = createFileRoute("/")({ component: Index });
 
 type Mode = "Criar" | "Conversar" | "Analisar" | "Planejar";
+function toCollaborationMode(mode: Mode): CollaborationMode {
+  return mode === "Conversar" ? "conversar" : mode === "Planejar" ? "planejar" : mode === "Analisar" ? "analisar" : "criar";
+}
 type Message = { role: "user" | "assistant"; text: string; agent?: string; imageId?: string };
 function encodeTextBase64(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -81,6 +86,7 @@ function renderChatLinks(value: string): ReactNode[] {
 export function KsiApp() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("Criar");
+  const [multiAiTeams, setMultiAiTeams] = useState<MultiAiTeamPreferences>({ modes: {}, components: {} });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sharedChatOpenRequest, setSharedChatOpenRequest] = useState(0);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -230,8 +236,11 @@ export function KsiApp() {
   const [isThinking, setIsThinking] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [activeOperation, setActiveOperation] = useState<StingerOperation | null>(null);
-  // Visual roster mirrors the fixed teams configured for each interface mode.
-  const modeAgents = mode === "Conversar" ? ["GEMINI"] : mode === "Planejar" ? ["CHATGPT", "GEMINI", "CLAUDE"] : mode === "Analisar" ? ["GEMINI", "CHATGPT"] : ["CHATGPT", "GEMINI", "CLAUDE", "NEMOTRON"];
+  // The visual roster and the actual backend request share the same saved user preferences.
+  const currentModeKey = toCollaborationMode(mode);
+  const currentModeTeam = getModeTeam(multiAiTeams, currentModeKey);
+  const selectedStingerTeam = getComponentTeam(multiAiTeams, "stinger");
+  const modeAgents = currentModeTeam.map(provider => provider.toUpperCase());
   const nodesIds = ["GEMINI", "KS-C", "CHATGPT", "SUPABASE", "GITHUB"];
   const activeAgents = isExecuting ? nodesIds : modeAgents;
 
@@ -261,6 +270,7 @@ export function KsiApp() {
       if (!active) return;
       if (snapshot) {
         setMode(snapshot.mode);
+        setMultiAiTeams(snapshot.multiAiTeams ?? { modes: {}, components: {} });
         // Restore each project's isolated history and draft; never mix messages
         // from molde-master, KSI or another repository into the active context.
         const restoredProject = snapshot.project.includes("/") ? snapshot.project : `layonelhayes-dot/${snapshot.project}`;
@@ -346,12 +356,12 @@ export function KsiApp() {
   useEffect(() => {
     if (!persistenceReady || messagesRef.current !== messages || pendingRequestRef.current !== pendingRequest) return;
     const timer = window.setTimeout(() => {
-      void saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current, pendingSetupRequest: pendingSetupRequest.current }).catch((error) => {
+      void saveKsiSnapshot({ mode, project, chatVisible, messages, pendingRequest, projectSessions: projectSessionsRef.current, pendingSetupRequest: pendingSetupRequest.current, multiAiTeams }).catch((error) => {
         console.warn("[KSI storage] Não foi possível salvar a sessão.", error);
       });
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [persistenceReady, mode, project, chatVisible, messages, pendingRequest]);
+  }, [persistenceReady, mode, project, chatVisible, messages, pendingRequest, multiAiTeams]);
 
   // Analysis produces a proposal only. Repository changes require an explicit
   // owner click on CONFIRMAR after reviewing the consolidated plan.
