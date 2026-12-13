@@ -1,9 +1,12 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { DEFAULT_MCS_FRAGMENT_FIELD } from "@/lib/ksi/molecular-construction";
+import { buildMolecularFragmentField } from "@/lib/ksi/molecular-construction";
+import { getMolecularAssemblyPlan } from "@/lib/ksi/molecular-assembly-plan";
 
 export function MolecularConstructionOverlay() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const plan = getMolecularAssemblyPlan("screen");
+  const fragments = buildMolecularFragmentField(plan.columns, plan.rows);
   const [active, setActive] = useState(false);
 
   useEffect(() => {
@@ -12,16 +15,16 @@ export function MolecularConstructionOverlay() {
       return;
     }
     setActive(true);
-    const timeout = window.setTimeout(() => setActive(false), 1080);
+    const timeout = window.setTimeout(() => setActive(false), plan.durationMs + 180);
     return () => window.clearTimeout(timeout);
-  }, [pathname]);
+  }, [pathname, plan.durationMs]);
 
   if (!active) return null;
 
   return (
-    <div className="mcs-construction-overlay" aria-hidden="true" data-mcs-route={pathname}>
+    <div className="mcs-construction-overlay" aria-hidden="true" data-mcs-route={pathname} data-mcs-kind="screen" style={{ "--mcs-duration": `${plan.durationMs}ms` } as CSSProperties}>
       <div className="mcs-construction-label">MCS // MOLECULAR ASSEMBLY</div>
-      {DEFAULT_MCS_FRAGMENT_FIELD.map((fragment) => (
+      {fragments.map((fragment) => (
         <span
           className="mcs-construction-fragment"
           key={fragment.id}
