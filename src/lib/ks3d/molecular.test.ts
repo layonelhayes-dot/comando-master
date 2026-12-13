@@ -7,6 +7,7 @@ import {
   relaxMolecularFragments,
   buildMolecularBondSegments,
   buildMolecularBondTopology,
+  buildMolecularAssemblySchedule,
   buildMolecularBondSegmentsFromTopology,
   fragmentMeshGeometry,
   transformMeshGeometry,
@@ -95,6 +96,12 @@ describe("relaxMolecularFragments", () => {
 describe("buildMolecularBondSegments", () => {
   const square = [0,0,0, 1,0,0, 0,1,0, 1,0,0, 1,1,0, 0,1,0];
 
+  it("assembles fragments in a deterministic adjacency-first wave", () => {
+    const topology = buildMolecularBondTopology(square);
+    const schedule = buildMolecularAssemblySchedule(topology, 2);
+    expect(Array.from(schedule)).toEqual([0, 1]);
+    expect(Array.from(buildMolecularAssemblySchedule(topology, 2))).toEqual(Array.from(schedule));
+  });
   it("connects neighboring triangles through their shared edge", () => {
     const bonds = buildMolecularBondSegments(square);
     expect(bonds).toHaveLength(18);
