@@ -38,7 +38,7 @@ test("worker deduplicates users and rejects malformed claimed tasks", () => {
   });
 });
 
-test("worker claims a task and dispatches it once with the internal secret", async () => {
+test("worker claims a queued task and dispatches it once with the internal secret", async () => {
   const calls = [];
   const config = {
     supabaseUrl:"https://example.supabase.co",
@@ -46,12 +46,16 @@ test("worker claims a task and dispatches it once with the internal secret", asy
     workerSecret:"s".repeat(48),
     leaseSeconds:300,
   };
-  const fakeFetch = async (url, init = {}) => {
-    calls.push({url:String(url),init});
-    if (String(url).includes("/rest/v1/stinger_tasks?")) {
+  const fakeFetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    calls.push({url,init});
+    if (url.pathname.endsWith("/rest/v1/stinger_tasks") && url.searchParams.get("state") === "in.(queued,retry_wait,checkpointed)") {
       return new Response(JSON.stringify([{user_id:"22222222-2222-4222-8222-222222222222"}]), {status:200});
     }
-    if (String(url).endsWith("/rpc/ksi_claim_stinger_task")) {
+    if (url.pathname.endsWith("/rest/v1/stinger_tasks") && url.searchParams.get("state") === "eq.running") {
+      return new Response("[]", {status:200});
+    }
+    if (url.pathname.endsWith("/rpc/ksi_claim_stinger_task")) {
       return new Response(JSON.stringify([{
         id:"11111111-1111-4111-8111-111111111111",
         user_id:"22222222-2222-4222-8222-222222222222",
@@ -59,13 +63,40 @@ test("worker claims a task and dispatches it once with the internal secret", asy
         state:"running",
       }]), {status:200});
     }
-    if (String(url).endsWith("/functions/v1/command-center")) return new Response("{}", {status:200});
+    if (url.pathname.endsWith("/functions/v1/command-center")) return new Response("{}", {status:200});
     return new Response("not found", {status:404});
   };
   assert.equal(await runWorkerCycle(config, fakeFetch), 1);
-  assert.equal(calls.length, 3);
-  assert.equal(calls[2].init.headers["x-stinger-worker-secret"], config.workerSecret);
-  assert.equal(JSON.parse(calls[2].init.body).action, "worker-process");
+  assert.equal(calls.length, 4);
+  assert.equal(calls[3].init.headers["x-stinger-worker-secret"], config.workerSecret);
+  assert.equal(JSON.parse(calls[3].init.body).action, "worker-process");
+});
+
+test("worker scans expired leases even when the user has no queued tasks", async () => {
+  const calls = [];
+  const userId = "22222222-2222-4222-8222-222222222222";
+  const config = {
+    supabaseUrl:"https://example.supabase.co",
+    serviceRoleKey:"service-role",
+    workerSecret:"s".repeat(48),
+    leaseSeconds:300,
+  };
+  const fakeFetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    calls.push({url,init});
+    if (url.pathname.endsWith("/rest/v1/stinger_tasks") && url.searchParams.get("state") === "in.(queued,retry_wait,checkpointed)") {
+      return new Response("[]", {status:200});
+    }
+    if (url.pathname.endsWith("/rest/v1/stinger_tasks") && url.searchParams.get("state") === "eq.running") {
+      assert.match(url.searchParams.get("or") ?? "", /lease_until\.is\.null/);
+      assert.match(url.searchParams.get("or") ?? "", /lease_until\.lte\./);
+      return new Response(JSON.stringify([{user_id:userId}]), {status:200});
+    }
+    if (url.pathname.endsWith("/rpc/ksi_claim_stinger_task")) return new Response("[]", {status:200});
+    return new Response("not found", {status:404});
+  };
+  assert.equal(await runWorkerCycle(config, fakeFetch), 0);
+  assert.equal(calls.filter(call => call.url.pathname.endsWith("/rpc/ksi_claim_stinger_task")).length, 1);
 });
 
 test("worker stops claiming additional tasks after shutdown is requested", async () => {
@@ -78,12 +109,16 @@ test("worker stops claiming additional tasks after shutdown is requested", async
   };
   const userA = "22222222-2222-4222-8222-222222222222";
   const userB = "44444444-4444-4444-8444-444444444444";
-  const fakeFetch = async (url, init = {}) => {
-    calls.push({url:String(url),init});
-    if (String(url).includes("/rest/v1/stinger_tasks?")) {
+  const fakeFetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    calls.push({url,init});
+    if (url.pathname.endsWith("/rest/v1/stinger_tasks") && url.searchParams.get("state") === "in.(queued,retry_wait,checkpointed)") {
       return new Response(JSON.stringify([{user_id:userA},{user_id:userB}]), {status:200});
     }
-    if (String(url).endsWith("/rpc/ksi_claim_stinger_task")) {
+    if (url.pathname.endsWith("/rest/v1/stinger_tasks") && url.searchParams.get("state") === "eq.running") {
+      return new Response("[]", {status:200});
+    }
+    if (url.pathname.endsWith("/rpc/ksi_claim_stinger_task")) {
       return new Response(JSON.stringify([{
         id:"11111111-1111-4111-8111-111111111111",
         user_id:userA,
@@ -91,11 +126,11 @@ test("worker stops claiming additional tasks after shutdown is requested", async
         state:"running",
       }]), {status:200});
     }
-    if (String(url).endsWith("/functions/v1/command-center")) return new Response("{}", {status:200});
+    if (url.pathname.endsWith("/functions/v1/command-center")) return new Response("{}", {status:200});
     return new Response("not found", {status:404});
   };
-  const shouldStop = () => calls.some(call => call.url.endsWith("/functions/v1/command-center"));
+  const shouldStop = () => calls.some(call => call.url.pathname.endsWith("/functions/v1/command-center"));
   assert.equal(await runWorkerCycle(config, fakeFetch, shouldStop), 1);
-  assert.equal(calls.filter(call => call.url.endsWith("/rpc/ksi_claim_stinger_task")).length, 1);
-  assert.equal(calls.filter(call => call.url.endsWith("/functions/v1/command-center")).length, 1);
+  assert.equal(calls.filter(call => call.url.pathname.endsWith("/rpc/ksi_claim_stinger_task")).length, 1);
+  assert.equal(calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center")).length, 1);
 });
