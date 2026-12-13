@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
+import { KS3DMolecularLabCanvas } from "@/components/ksi/KS3DMolecularLabCanvas";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
@@ -23,6 +24,10 @@ type ToolName = "orbit" | "pan" | "select" | "sculpt";
 function KS3DWorkspace() {
   const [chatOpen, setChatOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [molecularLabOpen, setMolecularLabOpen] = useState(false);
+  const [molecularPhase, setMolecularPhase] = useState(50);
+  const [molecularDensity, setMolecularDensity] = useState(42);
+  const [molecularPlaying, setMolecularPlaying] = useState(false);
   const [activeTab, setActiveTab] = useState<"Chat" | "Projetos" | "Assistente 3D">("Chat");
   const [tool, setTool] = useState<ToolName>("orbit");
   const [prompt, setPrompt] = useState("");
@@ -510,6 +515,24 @@ function KS3DWorkspace() {
           <div className="ks3d-statusbar"><span><i /> {engineStatus === "ready" ? "MOTOR KS-3D ATIVO" : engineStatus === "error" ? "MOTOR KS-3D COM FALHA" : "MOTOR KS-3D INICIANDO"}</span><span>UNIDADES: METROS</span><span>OBJETOS: {objectCount}</span></div>
         </section>
       </div>
+
+      {molecularLabOpen && <div className="ks3d-molecular-backdrop" role="presentation">
+        <section className="ks3d-molecular-lab" role="dialog" aria-modal="true" aria-labelledby="ks3d-molecular-title">
+          <header className="ks3d-molecular-header">
+            <div><span className="ks3d-molecular-kicker">KS-3D // R&D MODULE 01</span><h2 id="ks3d-molecular-title">Laboratório Molecular</h2><p>Fragmentação · filamentos · reorganização · consolidação</p></div>
+            <button className="ks3d-icon-button" onClick={() => { setMolecularPlaying(false); setMolecularLabOpen(false); }} aria-label="Fechar laboratório"><X /></button>
+          </header>
+          <div className="ks3d-molecular-stage"><KS3DMolecularLabCanvas phase={molecularPhase} density={molecularDensity} animated={molecularPlaying} /></div>
+          <div className="ks3d-molecular-controls">
+            <div className="ks3d-molecular-control-head"><strong>ESTADO DA MATÉRIA</strong><span>{molecularPhase < 20 ? "Fragmentação" : molecularPhase < 45 ? "Fluxo de filamentos" : molecularPhase < 75 ? "Reorganização" : "Consolidação"}</span></div>
+            <input aria-label="Progresso da transformação molecular" type="range" min="0" max="100" value={molecularPhase} disabled={molecularPlaying} onChange={(event) => setMolecularPhase(Number(event.target.value))} />
+            <div className="ks3d-molecular-phases"><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Fragmentar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(30); }}>Filamentos</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(60); }}>Reorganizar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(100); }}>Consolidar</button></div>
+            <label className="ks3d-molecular-density">DENSIDADE DE FRAGMENTOS <strong>{molecularDensity}</strong><input type="range" min="8" max="100" value={molecularDensity} onChange={(event) => setMolecularDensity(Number(event.target.value))} /></label>
+            <div className="ks3d-molecular-actions"><button onClick={() => setMolecularPlaying(value => !value)}>{molecularPlaying ? "Pausar simulação" : "Reproduzir ciclo"}</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Reiniciar</button></div>
+            <p className="ks3d-molecular-disclaimer">SIMULAÇÃO VISUAL EXPERIMENTAL · NÃO ALTERA A GEOMETRIA DA CENA</p>
+          </div>
+        </section>
+      </div>}
 
       {menuOpen && <div className="ks3d-menu-backdrop" onClick={() => setMenuOpen(false)}>
         <nav className="ks3d-global-menu" onClick={(event) => event.stopPropagation()} aria-label="Menu da KSI">
