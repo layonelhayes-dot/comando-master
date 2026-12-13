@@ -553,7 +553,7 @@ function KS3DWorkspace() {
       </div>
 
       {molecularLabOpen && <div className="ks3d-molecular-backdrop" role="presentation">
-        <MolecularAssembly kind="modal" triggerKey="molecular-lab-open" className="ks3d-molecular-lab" label="MCS // MOLECULAR LAB">
+        <MolecularAssembly kind="modal" triggerKey="molecular-lab-open" className="ks3d-molecular-lab" label="MCS // MOLECULAR LAB" role="dialog" aria-modal={true} aria-labelledby="ks3d-molecular-title">
           <header className="ks3d-molecular-header">
             <div><span className="ks3d-molecular-kicker">KS-3D // R&D MODULE 01</span><h2 id="ks3d-molecular-title">Laboratório Molecular</h2><p>Fragmentos volumétricos · filamentos internos · pontes · reconstrução</p><span className="ks3d-molecular-kicker">{selectedObject ? `OBJETO: ${selectedObject.name}` : "SEM SELEÇÃO · CUBO DE DEMONSTRAÇÃO"}</span></div>
             <button className="ks3d-icon-button" onClick={() => { setMolecularPlaying(false); setMolecularLabOpen(false); }} aria-label="Fechar laboratório"><X /></button>
@@ -581,7 +581,7 @@ function KS3DWorkspace() {
       </div>}
 
       {menuOpen && <div className="ks3d-menu-backdrop" onClick={() => setMenuOpen(false)}>
-        <MolecularAssembly kind="menu" triggerKey="ksi-global-menu-open" className="ks3d-global-menu" label="MCS // GLOBAL NAVIGATION" onClick={(event) => event.stopPropagation()} aria-label="Menu da KSI">
+        <MolecularAssembly kind="menu" triggerKey="ksi-global-menu-open" className="ks3d-global-menu" label="MCS // GLOBAL NAVIGATION" role="navigation" onClick={(event) => event.stopPropagation()} aria-label="Menu da KSI">
           <div className="ks3d-menu-title"><div><Box /><strong>KSI</strong><span>KINETIC SOLUTIONS INTERFACE</span></div><button className="ks3d-icon-button" onClick={() => setMenuOpen(false)} aria-label="Fechar menu"><X /></button></div>
           <p className="ks3d-eyebrow">NAVEGAÇÃO</p>
           <Link to="/" className="ks3d-menu-link" onClick={() => setMenuOpen(false)}>Início <span>Command Center</span></Link>
