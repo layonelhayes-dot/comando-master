@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { MolecularAssembly } from "@/components/ksi/MolecularAssembly";
 import { buildKsiIntelligenceReportWithCollaboration, collaborateWithFixedTeam, listMultiAiHistory, type MultiAiComponent, type MultiAiHistoryEvent, type MultiAiResult } from "@/lib/command-executor";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { invokeSpecialistTaskWithCollaboration } from "@/lib/specialists/collaboration";
@@ -207,10 +209,10 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
     }
   }
 
-  return (
+  return createPortal(
     <section role="dialog" aria-modal="true" aria-label={"Colaboração Multi-IA " + label}
-      className="ksi-multi-ai-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3">
-      <div className="ksi-multi-ai-dialog flex flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
+      className="ksi-multi-ai-overlay fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-3">
+      <MolecularAssembly kind="modal" triggerKey={component} className="ksi-multi-ai-dialog flex flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
         <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div>
             <div className="text-xs font-bold tracking-[0.16em] text-muted-foreground">EQUIPE FIXA · MULTI-IA</div>
@@ -367,7 +369,8 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
             </div>
           )}
         </div>
-      </div>
-    </section>
+      </MolecularAssembly>
+    </section>,
+    document.body,
   );
 }
