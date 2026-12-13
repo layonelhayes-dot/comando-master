@@ -42,9 +42,10 @@ export function fragmentMeshGeometry(
     const vertical = Math.sin((triangle + 1) * 17.17);
     const directionLength = Math.hypot(Math.cos(angle), vertical, Math.sin(angle)) || 1;
     const distance = scatter * spread * (0.55 + Math.abs(Math.sin((triangle + 1) * 7.13)) * 0.9);
-    const dx = Math.cos(angle) / directionLength * distance;
-    const dy = vertical / directionLength * distance;
-    const dz = Math.sin(angle) / directionLength * distance;
+    const orbit = Math.sin(easedProgress * Math.PI) * spread * 0.2;
+    const dx = Math.cos(angle) / directionLength * distance + Math.sin(angle + easedProgress * Math.PI * 2) * orbit;
+    const dy = vertical / directionLength * distance + Math.cos(angle * 1.7 + easedProgress * Math.PI) * orbit * 0.45;
+    const dz = Math.sin(angle) / directionLength * distance + Math.cos(angle + easedProgress * Math.PI * 2) * orbit;
     const shrink = 1 - scatter * 0.12;
     const rx = Math.sin((triangle + 1) * 4.71) * scatter * 1.1;
     const ry = Math.cos((triangle + 1) * 8.13) * scatter * 1.3;
