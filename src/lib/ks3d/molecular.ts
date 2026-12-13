@@ -1,16 +1,25 @@
 export type MolecularFragmentOptions = { progress: number; spread?: number };
 
+type NumericGeometry = ArrayLike<number>;
+
+function hasOnlyFiniteCoordinates(geometry: NumericGeometry): boolean {
+  for (let index = 0; index < geometry.length; index++) {
+    if (!Number.isFinite(geometry[index])) return false;
+  }
+  return true;
+}
+
 /** Produces a deterministic, reversible fragment pass over a triangle mesh.
  * Input and output use local-space, non-indexed XYZ triangle positions.
  */
 export function fragmentMeshGeometry(
-  geometry: readonly number[],
+  geometry: NumericGeometry,
   options: MolecularFragmentOptions,
 ): Float32Array {
   if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
     throw new Error("A malha molecular precisa conter triângulos válidos dentro do limite.");
   }
-  if (!geometry.every((value) => Number.isFinite(value))) {
+  if (!hasOnlyFiniteCoordinates(geometry)) {
     throw new Error("A malha molecular contém coordenadas inválidas.");
   }
   if (!Number.isFinite(options.progress) || options.progress < 0 || options.progress > 1) {
@@ -76,7 +85,7 @@ export function buildMolecularFilamentSegments(
   if (fragmentedGeometry.length < 9 || fragmentedGeometry.length % 9 !== 0 || fragmentedGeometry.length > 3_000_000) {
     throw new Error("A geometria dos filamentos precisa conter triângulos válidos.");
   }
-  if (!fragmentedGeometry.every(Number.isFinite)) {
+  if (!hasOnlyFiniteCoordinates(fragmentedGeometry)) {
     throw new Error("A geometria dos filamentos contém coordenadas inválidas.");
   }
 
@@ -115,14 +124,14 @@ export function buildMolecularFilamentSegments(
  * This is a deterministic mesh-adjacency scaffold, not a force simulation.
  */
 export function buildMolecularBondSegments(
-  sourceGeometry: readonly number[],
-  fragmentedGeometry: readonly number[] = sourceGeometry,
+  sourceGeometry: NumericGeometry,
+  fragmentedGeometry: NumericGeometry = sourceGeometry,
 ): Float32Array {
   if (sourceGeometry.length < 9 || sourceGeometry.length % 9 !== 0 ||
       sourceGeometry.length > 3_000_000 || fragmentedGeometry.length !== sourceGeometry.length) {
     throw new Error("A geometria das conexões precisa conter triângulos correspondentes.");
   }
-  if (!sourceGeometry.every(Number.isFinite) || !fragmentedGeometry.every(Number.isFinite)) {
+  if (!hasOnlyFiniteCoordinates(sourceGeometry) || !fragmentedGeometry.every(Number.isFinite)) {
     throw new Error("A geometria das conexões contém coordenadas inválidas.");
   }
 
