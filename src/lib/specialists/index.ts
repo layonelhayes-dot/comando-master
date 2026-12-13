@@ -16,6 +16,7 @@ import * as KSPQueue from "./ks-p-queue";
 import * as KSPCorrelation from "./ks-p-correlation";
 import * as KSPTimeline from "./ks-p-timeline";
 import * as KSPReport from "./ks-p-report";
+import * as KSPReportTrust from "./ks-p-report-trust";
 export { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 export { validateSpecialistDescriptor } from "./contracts";
 export type { SpecialistDescriptor, SpecialistId, SpecialistPermission, SpecialistResult } from "./contracts";
@@ -38,6 +39,7 @@ export * from "./ks-p-queue";
 export * from "./ks-p-correlation";
 export * from "./ks-p-timeline";
 export * from "./ks-p-report";
+export * from "./ks-p-report-trust";
 export * from "./ks-db";
 export * from "./ks-f";
 export function listStingerSpecialists(){return SPECIALIST_CATALOG;}
@@ -144,6 +146,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="create-case-report")result=await KSPReport.createPhantomCaseReport(data as Parameters<typeof KSPReport.createPhantomCaseReport>[0]);
         else if(operation==="verify-case-report")result=await KSPReport.verifyPhantomCaseReport(data.report as Parameters<typeof KSPReport.verifyPhantomCaseReport>[0]);
         else if(operation==="verify-signed-case-report")result=await KSPReport.verifySignedPhantomCaseReport(data.signedReport,data.trustedPublicKey as JsonWebKey);
+        else if(operation==="evaluate-report-signer-trust")result=await KSPReportTrust.evaluatePhantomReportSignerTrust(data as Parameters<typeof KSPReportTrust.evaluatePhantomReportSignerTrust>[0]);
         else throw new Error("Unsupported KS-P operation."); break;
     }
     return {ok:true,data:result};
