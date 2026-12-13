@@ -7,7 +7,7 @@ import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
 import {
-  ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp, Undo2, Redo2, Save,
+  ArrowDownToLine, ArrowUpFromLine, Box, Brush, Camera, ChevronDown, CircleHelp, Undo2, Redo2, Save,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
   Minus, Move, PanelLeftClose, PanelLeftOpen, Plus, Rotate3D, Send,
   Settings2, SlidersHorizontal, Sparkles, Sun, X, ZoomIn, ZoomOut,
@@ -16,7 +16,7 @@ import {
 export const Route = createFileRoute("/ks-3d")({ component: KS3DWorkspace });
 
 type ChatMessage = { role: "assistant" | "user"; text: string };
-type ToolName = "orbit" | "pan" | "select";
+type ToolName = "orbit" | "pan" | "select" | "sculpt";
 
 function KS3DWorkspace() {
   const [chatOpen, setChatOpen] = useState(true);
@@ -81,6 +81,20 @@ function KS3DWorkspace() {
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (tool === "sculpt") {
+      const engine=engineRef.current;
+      if(!engine)return;
+      let targetId=selectedObjectId;
+      if(!targetId){
+        targetId=engine.pickObject(event.clientX,event.clientY);
+        setSelectedObjectId(targetId);
+      }
+      if(targetId){
+        const vertex=engine.pickVertex(event.clientX,event.clientY,targetId);
+        if(vertex!==null)setSelectedVertexIndex(vertex);
+      }
+      return;
+    }
     if (tool === "select") {
       const selected = engineRef.current?.pickObject(event.clientX, event.clientY) ?? null;
       setSelectedObjectId(selected);
@@ -378,6 +392,7 @@ function KS3DWorkspace() {
             <button className={tool === "orbit" ? "selected" : ""} onClick={() => setTool("orbit")} title="Orbitar câmera"><Rotate3D /></button>
             <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="Mover visualização"><Move /></button>
             <button className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="Selecionar objeto"><Focus /></button>
+            <button className={tool === "sculpt" ? "selected" : ""} onClick={() => setTool("sculpt")} title="Esculpir malha: toque em um vértice para definir o centro do pincel"><Brush /></button>
             <span />
             <button onClick={() => zoomBy(0.15)} title="Aumentar zoom"><ZoomIn /></button>
             <button onClick={() => zoomBy(-0.15)} title="Diminuir zoom"><ZoomOut /></button>
