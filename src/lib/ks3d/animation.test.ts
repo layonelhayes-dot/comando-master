@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sampleTransformKeyframes, type KS3DKeyframe } from "./animation";
+import { parseAnimationStore, sampleTransformKeyframes, type KS3DKeyframe } from "./animation";
 
 const frame = (time: number, angle: number): KS3DKeyframe => ({
   time,
@@ -27,5 +27,11 @@ describe("KS-3D animation interpolation", () => {
     const result = sampleTransformKeyframes(frames, -1)!;
     result.position.x = 99;
     expect(frames[0]?.position.x).toBe(0);
+  });
+
+  it("ignores reserved object keys and caps imported animation tracks", () => {
+    const reserved = parseAnimationStore('{"__proto__":[{"time":0,"position":{"x":0,"y":0,"z":0},"rotation":{"x":0,"y":0,"z":0},"scale":{"x":1,"y":1,"z":1}}]}');
+    expect(Object.keys(reserved)).toEqual([]);
+    expect(Object.getPrototypeOf(reserved)).toBe(Object.prototype);
   });
 });
