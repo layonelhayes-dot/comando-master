@@ -11,10 +11,13 @@ type MolecularAssemblyProps = {
   kind?: MolecularAssemblyKind;
   onClick?: MouseEventHandler<HTMLDivElement>;
   "aria-label"?: string;
+  role?: string;
+  "aria-modal"?: boolean;
+  "aria-labelledby"?: string;
 };
 
 /** Reusable molecular reveal for an individual KSI interface region. */
-export function MolecularAssembly({ children, active = true, className = "", label, triggerKey, kind = "panel", onClick, "aria-label": ariaLabel }: MolecularAssemblyProps) {
+export function MolecularAssembly({ children, active = true, className = "", label, triggerKey, kind = "panel", onClick, "aria-label": ariaLabel, role, "aria-modal": ariaModal, "aria-labelledby": ariaLabelledBy }: MolecularAssemblyProps) {
   const plan = getMolecularAssemblyPlan(kind);
   const [assembling, setAssembling] = useState(false);
   useEffect(() => {
@@ -28,7 +31,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
   }, [active, triggerKey, plan.durationMs]);
 
   return (
-    <div className={`mcs-region ${className}`} data-mcs-assembling={assembling ? "true" : "false"} data-mcs-kind={kind} aria-label={ariaLabel} onClick={onClick} style={{ "--mcs-duration": `${plan.durationMs}ms` } as CSSProperties}>
+    <div className={`mcs-region ${className}`} data-mcs-assembling={assembling ? "true" : "false"} data-mcs-kind={kind} aria-label={ariaLabel} aria-modal={ariaModal} aria-labelledby={ariaLabelledBy} role={role} onClick={onClick} style={{ "--mcs-duration": `${plan.durationMs}ms` } as CSSProperties}>
       {children}
       {assembling && <div className="mcs-region-field" aria-hidden="true">
         <span className="mcs-region-label">{label ?? `MCS // ${plan.label} ASSEMBLY`}</span>
