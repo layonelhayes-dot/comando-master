@@ -4,7 +4,7 @@ import { KS_C_ROLE_LABEL, STINGER_ROLE_LABEL } from "@/lib/ksi-architecture";
 import { switchKsiProjectSession } from "@/lib/ksi-project-sessions";
 import { getRepositoryContext, executeProjectChanges, requestStingerOperationApproval, listDailyAuditAlerts, listStingerTaskHistory, type StingerTaskHistoryItem, converseWithStinger, converseWithChatGPT, generateStingerImage, analyzeStingerImage, editStingerImage, processStingerFile, planStingerBrowser, automateStingerBrowser, searchStingerWeb, listVercelProjects, listRenderServices, listGitHubRepositories, listGitHubTree, readGitHubFile, listGitHubWorkflows, listGitHubRuns, getGitHubPullRequestChecks, repairGitHubPullRequest, generateKsiNativeSpec, dispatchGitHubWorkflow, STINGER_OPERATION_EVENT, type GitHubRepository, type GitHubFile, collaborateWithFixedTeam } from "@/lib/command-executor";
 import type { StingerOperation } from "@/lib/stinger-operation-state";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import ksiLogo from "../../branding/ksi-logo.png";
 import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
@@ -80,6 +80,7 @@ function renderChatLinks(value: string): ReactNode[] {
 
 
 export function KsiApp() {
+  const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("Criar");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sharedChatOpenRequest, setSharedChatOpenRequest] = useState(0);
@@ -951,7 +952,8 @@ export function KsiApp() {
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("stinger"); }}><Bot/><span><strong>STINGER · Equipe Multi-IA</strong><small>Colaboração do executor central</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Zap/><span><strong>Plugins</strong><small>Catálogo de ferramentas externas</small></span></button>
           <button onClick={() => { setSidebarOpen(false); openCredentials("ksi"); }}><KeyRound/><span><strong>Credenciais da KSI</strong><small>Chaves exclusivas do núcleo KSI</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-3d"); }}><Code2/><span><strong>KS-3D</strong><small>Colaboração 3D e geometria</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); void navigate({ to: "/ks-3d" }); }}><Code2/><span><strong>KS-3D · Laboratório 3D</strong><small>Workspace, viewport e motor de geometria</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-3d"); }}><Bot/><span><strong>Equipe Multi-IA · KS-3D</strong><small>Colaboração e revisão técnica 3D</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-ts"); }}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Análise financeira consultiva</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento · em desenvolvimento</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><ShieldCheck/><span><strong>KS-S · Sentinel</strong><small>Segurança e monitoramento</small></span></button>
