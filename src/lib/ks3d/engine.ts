@@ -184,7 +184,7 @@ export class KS3DEngine {
     const geometry=object.geometry?[...object.geometry]:Array.from(buildPrimitiveGeometry(object.kind));
     if(index>=geometry.length/3)throw new Error("Índice de vértice fora da malha.");
     this.recordHistory();geometry[index*3]=position.x;geometry[index*3+1]=position.y;geometry[index*3+2]=position.z;object.geometry=geometry;
-    const cached=this.buffers.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
+    const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
     return true;
   }
   duplicateObject(id:string):KS3DObject|null{
