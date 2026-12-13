@@ -118,7 +118,7 @@ export class KS3DEngine {
   private redoStack: KS3DObject[][]=[];
   private cloneObjects(objects:KS3DObject[]){return objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material},...(o.geometry?{geometry:[...o.geometry]}:{})}));}
   private recordHistory(){const stack=this.undoStack??(this.undoStack=[]);stack.push(this.cloneObjects(this.objects??[]));if(stack.length>100)stack.shift();this.redoStack=[];}
-  private clearBuffers(){for(const item of this.buffers.values()){this.gl.deleteBuffer(item.buffer);this.gl.deleteBuffer(item.normalBuffer);}this.buffers.clear();}
+  private clearBuffers(){if(!this.buffers)return;for(const item of this.buffers.values()){if(this.gl){this.gl.deleteBuffer(item.buffer);this.gl.deleteBuffer(item.normalBuffer);}}this.buffers.clear();}
   canUndo(){return (this.undoStack?.length??0)>0;}
   canRedo(){return (this.redoStack?.length??0)>0;}
   undo(){if(!this.canUndo())return false;this.redoStack.push(this.cloneObjects(this.objects));this.objects=this.undoStack.pop()!;this.selectedId=null;this.clearBuffers();return true;}
