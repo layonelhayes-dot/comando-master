@@ -895,7 +895,7 @@ export function KsiApp() {
     <main className="command-shell relative h-[100dvh] min-h-[620px] w-full overflow-hidden text-white">
       <div className="circuit circuit-a"/><div className="circuit circuit-b"/>
       <div className="scanline"/>
-      <svg className="network absolute inset-0 h-full w-full" viewBox="0 0 1000 820" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <svg className="network absolute inset-0 h-full w-full" viewBox="0 0 1000 820" preserveAspectRatio="xMidYMid meet" aria-hidden="true" pointerEvents="none">
         <defs>
           <filter id="neon"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
           <radialGradient id="nodeFill"><stop offset="0%" stopColor="#161719"/><stop offset="100%" stopColor="#030405"/></radialGradient>

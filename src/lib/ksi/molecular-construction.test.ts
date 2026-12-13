@@ -188,3 +188,17 @@ describe("MCS runtime performance and screen integration", () => {
     expect(rootSource).not.toContain('<MolecularAssembly kind="screen"');
   });
 });
+
+
+describe("KSI mobile hit-testing safety", () => {
+  const mainRouteSource = readFileSync(`${process.cwd()}/src/routes/index.tsx`, "utf8");
+  const stylesheet = readFileSync(`${process.cwd()}/src/styles.css`, "utf8");
+
+  it("removes the decorative full-screen network SVG from pointer hit testing", () => {
+    expect(mainRouteSource).toContain('aria-hidden="true" pointerEvents="none"');
+  });
+
+  it("uses manipulation touch handling for native form and button controls", () => {
+    expect(stylesheet).toContain("button, input, textarea, select { touch-action: manipulation; }");
+  });
+});
