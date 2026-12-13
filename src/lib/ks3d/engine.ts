@@ -163,6 +163,12 @@ export class KS3DEngine {
     this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(canvas);
     this.resize();this.frame=requestAnimationFrame(this.render);
   }
+  addMesh(name:string,geometry:number[]):KS3DObject {
+    if(!name.trim()||name.length>160)throw new Error("Nome de malha inválido.");
+    if(geometry.length<9||geometry.length%9!==0||geometry.length>3000000||!geometry.every(value=>Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("Geometria importada inválida ou acima do limite.");
+    const object:KS3DObject={id:crypto.randomUUID(),name,kind:"plane",position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34],material:{metallic:0.15,roughness:0.62},geometry:[...geometry]};
+    this.recordHistory();this.objects.push(object);this.selectedId=object.id;return {...object,geometry:[...geometry]};
+  }
   addPrimitive(kind:PrimitiveKind,name?:string):KS3DObject {
     const object:KS3DObject={id:crypto.randomUUID(),name:name||kind[0]!.toUpperCase()+kind.slice(1),kind,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34],material:{metallic:0.15,roughness:0.62}};
     this.recordHistory();this.objects.push(object);return object;
