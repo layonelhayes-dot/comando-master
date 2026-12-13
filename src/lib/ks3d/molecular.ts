@@ -402,6 +402,82 @@ export function subdivideMolecularGeometry(geometry: NumericGeometry): Float32Ar
   return output;
 }
 
+export type MolecularFabricationRecipe = "core" | "spindle" | "turbine";
+
+/**
+ * Builds a new closed, rotationally-generated solid from a molecular
+ * fabrication recipe. The output is a non-indexed triangle mesh ready for
+ * KS-3D addMesh(), export, subdivision and further editing.
+ */
+export function buildMolecularFabricationGeometry(
+  recipe: MolecularFabricationRecipe,
+  radialSegments = 32,
+): Float32Array {
+  if (!Number.isInteger(radialSegments) || radialSegments < 8 || radialSegments > 96) {
+    throw new Error("A resolução radial deve ficar entre 8 e 96 segmentos.");
+  }
+  const profiles: Record<MolecularFabricationRecipe, Array<{ y: number; radius: number }>> = {
+    core: [
+      { y: -1, radius: 0.28 }, { y: -0.78, radius: 0.48 },
+      { y: -0.42, radius: 0.68 }, { y: 0.05, radius: 0.72 },
+      { y: 0.48, radius: 0.56 }, { y: 0.82, radius: 0.36 },
+      { y: 1, radius: 0.22 },
+    ],
+    spindle: [
+      { y: -1, radius: 0.16 }, { y: -0.72, radius: 0.38 },
+      { y: -0.3, radius: 0.62 }, { y: 0, radius: 0.7 },
+      { y: 0.3, radius: 0.62 }, { y: 0.72, radius: 0.38 },
+      { y: 1, radius: 0.16 },
+    ],
+    turbine: [
+      { y: -1, radius: 0.24 }, { y: -0.78, radius: 0.48 },
+      { y: -0.42, radius: 0.58 }, { y: 0, radius: 0.48 },
+      { y: 0.42, radius: 0.58 }, { y: 0.78, radius: 0.48 },
+      { y: 1, radius: 0.24 },
+    ],
+  };
+  const profile = profiles[recipe];
+  if (!profile) throw new Error("Receita de fabricação molecular desconhecida.");
+
+  const output: number[] = [];
+  const emit = (a: number[], b: number[], c: number[]) => output.push(...a, ...b, ...c);
+  const rings = profile.map((point, ringIndex) => {
+    const height = (point.y + 1) * 0.5;
+    const twist = recipe === "spindle" ? height * 0.24 : recipe === "turbine" ? height * 0.12 : height * 0.08;
+    return Array.from({ length: radialSegments }, (_, segment) => {
+      const angle = (segment / radialSegments) * Math.PI * 2 + twist;
+      const modulation = recipe === "turbine"
+        ? 1 + 0.13 * Math.cos(angle * 6 + point.y * 1.4)
+        : recipe === "core"
+          ? 1 + 0.025 * Math.cos(angle * 3 + ringIndex * 0.4)
+          : 1;
+      const radius = point.radius * modulation;
+      return [Math.cos(angle) * radius, point.y, Math.sin(angle) * radius];
+    });
+  });
+
+  for (let ring = 0; ring < rings.length - 1; ring++) {
+    const lower = rings[ring]!, upper = rings[ring + 1]!;
+    for (let segment = 0; segment < radialSegments; segment++) {
+      const next = (segment + 1) % radialSegments;
+      const a = lower[segment]!, b = lower[next]!;
+      const c = upper[next]!, d = upper[segment]!;
+      emit(a, d, b);
+      emit(b, d, c);
+    }
+  }
+
+  const bottomCenter = [0, profile[0]!.y, 0];
+  const topCenter = [0, profile[profile.length - 1]!.y, 0];
+  const bottom = rings[0]!, top = rings[rings.length - 1]!;
+  for (let segment = 0; segment < radialSegments; segment++) {
+    const next = (segment + 1) % radialSegments;
+    emit(bottomCenter, bottom[segment]!, bottom[next]!);
+    emit(topCenter, top[next]!, top[segment]!);
+  }
+  return new Float32Array(output);
+}
+
 export type MolecularTransform = {
   position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number };
