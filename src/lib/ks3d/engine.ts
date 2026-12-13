@@ -209,7 +209,7 @@ export class KS3DEngine {
     const next=[...geometry.slice(0,offset),...geometry.slice(offset+9)];
     const tri=(p:Vec3,q:Vec3,r:Vec3)=>next.push(p.x,p.y,p.z,q.x,q.y,q.z,r.x,r.y,r.z);
     tri(a2,b2,c2);tri(a,b,b2);tri(a,b2,a2);tri(b,c,c2);tri(b,c2,b2);tri(c,a,a2);tri(c,a2,c2);
-    if(!next.every(value=>Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("A extrusão excede os limites da malha.");
+    if(next.length>3000000||!next.every(value=>Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("A extrusão excede os limites da malha.");
     this.recordHistory();object.geometry=next;
     const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
     return true;
