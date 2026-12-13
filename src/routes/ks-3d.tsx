@@ -84,7 +84,7 @@ function KS3DWorkspace() {
       const centerY = (points[0]!.y + points[1]!.y) / 2;
       if (previousPinchDistance.current !== null) {
         const ratio = distance / Math.max(previousPinchDistance.current, 1);
-        setZoom((current) => Math.min(2.8, Math.max(0.45, current * ratio)));
+        setZoom((current) => Math.min(2.8, Math.max(0.45, current * ratio)));\n        engineRef.current?.zoom(1 / Math.max(ratio, 0.01));
       }
       previousPinchDistance.current = distance;
       setPan((current) => ({ x: current.x + dx, y: current.y + dy }));
