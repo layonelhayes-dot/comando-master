@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isMissingStorageObjectResponse } from "./storage-errors.ts";
 import { isKsiOwner } from "./authorization.ts";
 import { validateKsiNativeSpec } from "./ks-c-spec.ts";
 import { resolveIntegrationScope, validateIntegrationProject } from "./integration-project.ts";
@@ -909,7 +910,7 @@ async function readIntegrationVaultObject(userId:string, projectKey:string, prov
   const response = await fetchWithTimeout(`${url}/storage/v1/object/${INTEGRATION_BUCKET}/${path}`, {
     headers:integrationStorageHeaders(serviceKey),
   }, 15_000, "A leitura da integração excedeu o tempo limite.");
-  if (response.status === 404) return null;
+  if (await isMissingStorageObjectResponse(response)) return null;
   if (!response.ok) throw new Error(`Não foi possível ler o cofre privado (${response.status}).`);
   const value = await response.json() as Partial<IntegrationVaultObject>;
   if (value.version !== 1 || value.provider !== provider ||
