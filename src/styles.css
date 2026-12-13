@@ -256,7 +256,7 @@ button, input, textarea, select { touch-action: manipulation; }
 .circuit,
 .scanline,
 .mcs-construction-overlay,
-.mcs-region-field,
+.mcs-region-field
 {
   pointer-events: none !important;
 }
