@@ -24,7 +24,7 @@ export function exportSceneOBJ(objects:KS3DObject[]):string {
   let vertexOffset=1;
   for(const object of objects){
     const vertices=buildPrimitiveGeometry(object.kind);
-    lines.push(`o \${object.name.replace(/[\r\n]/g," ").replace(/\s+/g,"_")}`);
+    lines.push(`o ${object.name.replace(/[\r\n]/g, " ").replace(/\s+/g, "_")}`);
     for(let i=0;i<vertices.length;i+=3){
       const p=transformPoint(object,{x:vertices[i]!,y:vertices[i+1]!,z:vertices[i+2]!});
       lines.push(`v ${p.x.toFixed(7)} ${p.y.toFixed(7)} ${p.z.toFixed(7)}`);
