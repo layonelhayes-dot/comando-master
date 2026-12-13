@@ -5,7 +5,6 @@ import {
   createMolecularDynamicsState,
   stepMolecularFragmentDynamics,
   type MolecularDynamicsState,
-  relaxMolecularFragments,
   buildMolecularBondTopology,
   buildMolecularAssemblySchedule,
   buildMolecularBondSegmentsFromTopology,
@@ -196,6 +195,7 @@ export function KS3DMeshMolecularCanvas({
       const spread = Math.min(7, 1.2+state.current.density*.045);
       if (cachedGeometry !== state.current.geometry || !cachedMolecularUnits || !cachedBondTopology) {
         cachedGeometry = state.current.geometry;
+        dynamicsState = null;
         cachedMolecularUnits = subdivideMolecularGeometry(state.current.geometry);
         cachedBondTopology = buildMolecularBondTopology(cachedMolecularUnits);
         cachedAssemblyOrder = buildMolecularAssemblySchedule(cachedBondTopology, cachedMolecularUnits.length / 9);
