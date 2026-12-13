@@ -5,7 +5,7 @@ import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
 import { KS3DMeshMolecularCanvas } from "@/components/ksi/KS3DMeshMolecularCanvas";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
-import { buildMolecularFabricationGeometry, transformMeshGeometry, validateClosedMolecularMesh, type MolecularFabricationRecipe } from "@/lib/ks3d/molecular";
+import { buildMolecularFabricationGeometry, buildNanofabricatedPrimitiveGeometry, transformMeshGeometry, validateClosedMolecularMesh, type MolecularFabricationRecipe } from "@/lib/ks3d/molecular";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
 import { insertTransformKeyframe, parseAnimationStore, sampleTransformKeyframes, type KS3DKeyframe } from "@/lib/ks3d/animation";
@@ -83,6 +83,15 @@ function KS3DWorkspace() {
     return () => { root.style.overflow = previous; };
   }, []);
 
+  useEffect(() => {
+    if (!molecularPlaying) return;
+    const timeout = window.setTimeout(() => {
+      setMolecularPlaying(false);
+      setMolecularPhase(100);
+    }, 5200);
+    return () => window.clearTimeout(timeout);
+  }, [molecularPlaying]);
+
   useEffect(()=>{
     try{localStorage.setItem("ksi-ks3d-animation-v1",JSON.stringify(animationFrames));}
     catch(error){console.warn("Não foi possível salvar os quadros da animação localmente.",error);}
@@ -109,14 +118,38 @@ function KS3DWorkspace() {
   const sendPrompt = () => {
     const value = prompt.trim();
     if (!value) return;
-    const created = engineRef.current ? createPrimitiveFromPrompt(engineRef.current, value) : null;
-    setMessages((current) => [
-      ...current,
-      { role: "user", text: value },
-      { role: "assistant", text: !engineRef.current ? "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." : created ? `Objeto criado no motor KS-3D: ${created.name}. A geometria já está na cena.` : "Ainda não reconheço essa forma como primitiva. Por enquanto, posso criar cubo, esfera, cilindro, cone ou plano." },
-    ]);
-    if (created) setSelectedObjectId(null);
-    setObjectCount(engineRef.current?.listObjects().length ?? 0);
+    const engine = engineRef.current;
+    if (!engine) {
+      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." }]);
+      setPrompt("");
+      return;
+    }
+
+    const primitive = createPrimitiveFromPrompt(engine, value);
+    if (!primitive) {
+      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: "Ainda não consegui interpretar a forma solicitada. A fabricação nanotecnológica automática desta versão reconhece cubo, esfera, cilindro, cone e plano. Nenhum objeto foi inserido; não vou substituir seu pedido por uma forma diferente." }]);
+      setPrompt("");
+      return;
+    }
+
+    try {
+      const geometry = Array.from(buildNanofabricatedPrimitiveGeometry(primitive.kind));
+      const created = engine.addMesh(value.slice(0, 80) || primitive.name, geometry);
+      engine.removeObject(primitive.id);
+      setSelectedObjectId(created.id);
+      setMolecularPreviewMode("selected");
+      setMolecularPhase(0);
+      setMolecularPlaying(true);
+      setMolecularLabOpen(true);
+      setMaterialRevision(revision => revision + 1);
+      setObjectCount(engine.listObjects().length);
+      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: `Objeto convertido em malha e construído pela organização nanotecnológica simulada: ${created.name}. A animação de fragmentação e consolidação foi aberta; a malha final permanece editável na cena.` }]);
+    } catch (error) {
+      engine.removeObject(primitive.id);
+      const message = error instanceof Error ? error.message : "Falha na fabricação nanotecnológica.";
+      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: `Não foi possível fabricar o objeto: ${message}. Nenhum objeto foi adicionado à cena.` }]);
+    }
+    setObjectCount(engine.listObjects().length);
     setPrompt("");
     setActiveTab("Chat");
   };
