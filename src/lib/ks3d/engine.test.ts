@@ -366,4 +366,22 @@ describe("KS-3D UV mapping",()=>{
     const scene={format:"ksi-3d-scene",version:1,objects:[{id:"mesh",name:"Mesh",kind:"mesh",position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[1,1,1],material:{metallic:0,roughness:0.5},geometry:[0,0,0,1,0,0,0,1,0],uv:[0,0]}]};
     expect(()=>makeEngine().importScene(JSON.stringify(scene))).toThrow(/UV/);
   });
+  it("subdivides mesh triangles fourfold while interpolating UVs and supporting undo",()=>{
+    const engine=makeEngine(),object=engine.addPrimitive("plane");
+    engine.generateUVs(object.id,"planar");
+    const before=engine.listObjects()[0]!;
+    expect(engine.subdivideMesh(object.id)).toBe(true);
+    const after=engine.listObjects()[0]!;
+    expect(after.geometry).toHaveLength((before.geometry?.length??buildPrimitiveGeometry("plane").length)*4);
+    expect(after.uv).toHaveLength((before.uv?.length??0)*4);
+    expect(after.uv?.every(value=>Number.isFinite(value)&&value>=0&&value<=1)).toBe(true);
+    expect(engine.undo()).toBe(true);
+    expect(engine.listObjects()[0]?.geometry).toEqual(before.geometry);
+    expect(engine.listObjects()[0]?.uv).toEqual(before.uv);
+  });
+  it("rejects subdivision levels and mesh growth beyond safe limits",()=>{
+    const engine=makeEngine(),object=engine.addPrimitive("cube");
+    expect(()=>engine.subdivideMesh(object.id,0)).toThrow(/1 a 3/);
+    expect(()=>engine.subdivideMesh(object.id,4)).toThrow(/1 a 3/);
+  });
 });
