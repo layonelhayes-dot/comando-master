@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import {
-  buildMolecularFilamentSegments,\n  buildVolumetricMolecularFragments,\n  relaxMolecularFragments,
+  buildMolecularFilamentSegments,
+  buildVolumetricMolecularFragments,
+  relaxMolecularFragments,
   buildMolecularBondTopology,
   buildMolecularBondSegmentsFromTopology,
   fragmentMeshGeometry,
