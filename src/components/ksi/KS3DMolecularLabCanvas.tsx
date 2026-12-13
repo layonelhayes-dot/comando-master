@@ -35,7 +35,7 @@ export function KS3DMolecularLabCanvas({phase,density,animated}:Props) {
     const canvas=canvasRef.current;
     const ctx=canvas?.getContext("2d");
     if(!canvas||!ctx)return;
-    let frame=0,raf=0,last=0,elapsed=0;
+    let raf=0,last=0,elapsed=0;
     const resize=()=>{
       const rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);
       canvas.width=Math.max(1,Math.floor(rect.width*dpr));
@@ -60,7 +60,7 @@ export function KS3DMolecularLabCanvas({phase,density,animated}:Props) {
       const center={x:w*.5,y:h*.49};
       const count=Math.round(90+densityRef.current*5.2);
       const projectAt=(p:Point3)=>project(p,w,h,angle);
-      const smooth=t*t*(3-2*t);
+      const smooth=t*t*(3-2*t);\n      const deformation=Math.sin(smooth*Math.PI);
       const fragments:Point3[]=[];
       for(let i=0;i<count;i++){
         const seed=i*12.9898+78.233;
@@ -70,7 +70,7 @@ export function KS3DMolecularLabCanvas({phase,density,animated}:Props) {
         const outward=1.15+rand(3)*1.35;
         const curl=Math.sin(elapsed*4+i*.31)*.12;
         const source={x:target.x*outward+Math.sin(i*2.1)*curl,y:target.y*outward+Math.cos(i*1.7)*curl,z:target.z*outward};
-        const p={x:source.x*(1-smooth)+target.x*smooth,y:source.y*(1-smooth)+target.y*smooth,z:source.z*(1-smooth)+target.z*smooth};
+        const p={x:source.x*(1-smooth)+target.x*smooth+Math.sin(elapsed*3+i*.7)*deformation*.18,y:source.y*(1-smooth)+target.y*smooth+Math.cos(elapsed*2.7+i*.4)*deformation*.16,z:source.z*(1-smooth)+target.z*smooth+Math.sin(elapsed*2+i*.9)*deformation*.14};
         fragments.push(p);
       }
       // Filament paths connect the disassembled fragments to their target surface.
