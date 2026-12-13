@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildMolecularFilamentSegments,
+  buildMolecularFilamentSegments,\n  buildVolumetricMolecularFragments,
   buildMolecularBondSegments,
   buildMolecularBondTopology,
   buildMolecularBondSegmentsFromTopology,
@@ -51,6 +51,22 @@ describe("subdivideMolecularGeometry", () => {
 
   it("rejects malformed source geometry", () => {
     expect(() => subdivideMolecularGeometry([0, 1, 2])).toThrow();
+  });
+});
+
+describe("buildVolumetricMolecularFragments", () => {
+  it("converts each surface triangle into a closed eight-triangle prism", () => {
+    const source = [0,0,0, 2,0,0, 0,2,0];
+    const shards = buildVolumetricMolecularFragments(source);
+    expect(shards).toHaveLength(72);
+    expect(Array.from(shards).every(Number.isFinite)).toBe(true);
+    const zValues = Array.from(shards).filter((_, index) => index % 3 === 2);
+    expect(Math.max(...zValues)).toBeGreaterThan(Math.min(...zValues));
+  });
+
+  it("validates thickness and protects the mobile geometry budget", () => {
+    expect(() => buildVolumetricMolecularFragments([0,0,0,1,0,0,0,1,0], 0)).toThrow();
+    expect(() => buildVolumetricMolecularFragments(new Array(375_003).fill(0))).toThrow();
   });
 });
 
