@@ -72,7 +72,7 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
   if (supabaseCredentials) return supabaseCredentials;
 
   const providers: Array<{provider: Exclude<IntegrationProvider, "supabase">; label: RegExp; token: RegExp}> = [
-    { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/ },
+    { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?!or-v1-)(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?!or-v1-)(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/ },
     { provider: "nvidia-nemotron", label: /(?:NVIDIA[_\s-]*NEMOTRON[_\s-]*(?:API[_\s-]*)?KEY|NEMOTRON[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*NEMOTRON)\s*[:=]\s*(nvapi-[A-Za-z0-9_-]{20,512})/i, token: /\bnvapi-[A-Za-z0-9_-]{20,512}\b/i },
     { provider: "claude", label: /(?:ANTHROPIC[_\s-]*(?:API[_\s-]*)?KEY|CLAUDE[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*CLAUDE)\s*[:=]\s*(sk-ant-[A-Za-z0-9_-]{20,512})/i, token: /\bsk-ant-[A-Za-z0-9_-]{20,512}\b/ },
     { provider: "deepseek", label: /(?:DEEPSEEK[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*DEEPSEEK)\s*[:=]\s*(sk-[A-Za-z0-9_-]{20,512})/i, token: /(?!)/ },
