@@ -1323,7 +1323,7 @@ export function KsiApp() {
           <div className="settings-section-heading"><strong>CREDENCIAIS CADASTRADAS</strong><span>{credentialIntegrations.length}</span></div>
           {credentialIntegrations.map(item => <div className="connection-row" key={item.provider}>
             <span>{item.provider.toUpperCase()}<small style={{display:"block",opacity:.7,fontSize:10}}>•••••••• · {item.fields.join(" · ")} · {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
-            {item.healthCheck === "read-only" && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
+            {item.healthCheck === "read-only" && item.provider !== "supabase" && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
               setCredentialBusy(true); setCredentialMessage("");
               try {
                 const result = await testProjectProviderIntegration(project, item.provider as Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">, credentialScope);
