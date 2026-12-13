@@ -9,7 +9,7 @@ in vec3 aNormal;
 uniform mat4 uMvp;
 uniform mat4 uModel;
 out vec3 vNormal;
-void main(){ vNormal = normalize(mat3(uModel) * aNormal); gl_Position = uMvp * vec4(aPosition, 1.0); }`;
+void main(){ vNormal = normalize(transpose(inverse(mat3(uModel))) * aNormal); gl_Position = uMvp * vec4(aPosition, 1.0); }`;
 const fragmentShader = `#version 300 es
 precision highp float;
 in vec3 vNormal;
@@ -157,23 +157,44 @@ export class KS3DEngine {
     this.objects.push(object);return object;
   }
   listObjects(){return this.objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material}}));}
-  updateObject(id:string,patch:Partial<Pick<KS3DObject,"name"|"position"|"rotation"|"scale"|"color"|"material">>){const object=this.objects.find(item=>item.id===id);if(!object)return false;Object.assign(object,patch);return true;}
+  updateObject(id:string,patch:Partial<Pick<KS3DObject,"name"|"position"|"rotation"|"scale"|"color"|"material">>){
+    const object=this.objects.find(item=>item.id===id);if(!object)return false;
+    if(patch.name!==undefined&&(!patch.name.trim()||patch.name.length>160))throw new Error("Nome de objeto inválido.");
+    for(const key of ["position","rotation","scale"] as const){const value=patch[key];if(value&&![value.x,value.y,value.z].every(Number.isFinite))throw new Error("Transformação de objeto inválida.");}
+    if(patch.scale&&[patch.scale.x,patch.scale.y,patch.scale.z].some(value=>value<=0||value>10000))throw new Error("Escala de objeto fora do limite permitido.");
+    if(patch.color&&(!Array.isArray(patch.color)||patch.color.length!==3||!patch.color.every(value=>Number.isFinite(value)&&value>=0&&value<=1)))throw new Error("Cor de objeto inválida.");
+    if(patch.material&&(!Number.isFinite(patch.material.metallic)||patch.material.metallic<0||patch.material.metallic>1||!Number.isFinite(patch.material.roughness)||patch.material.roughness<0.04||patch.material.roughness>1))throw new Error("Material inválido.");
+    Object.assign(object,patch);return true;
+  }
   removeObject(id:string){this.objects=this.objects.filter(o=>o.id!==id);if(this.selectedId===id)this.selectedId=null;}
   setSelectedObject(id:string|null){this.selectedId=id&&this.objects.some(o=>o.id===id)?id:null;}
   getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale},color:[...object.color],material:{...object.material}}:null;}
   pickObject(clientX:number,clientY:number):string|null{
     const rect=this.canvas.getBoundingClientRect();if(!rect.width||!rect.height)return null;
-    const eye={x:this.target.x+Math.cos(this.pitch)*Math.sin(this.yaw)*this.distance,y:this.target.y+Math.sin(this.pitch)*this.distance,z:this.target.z+Math.cos(this.pitch)*Math.cos(this.yaw)*this.distance};
-    const vp=multiply(perspective(Math.PI/4,rect.width/rect.height,.1,1000),lookAt(eye,this.target));
+    const forwardRaw={x:this.target.x-(this.target.x+Math.cos(this.pitch)*Math.sin(this.yaw)*this.distance),y:this.target.y-(this.target.y+Math.sin(this.pitch)*this.distance),z:this.target.z-(this.target.z+Math.cos(this.pitch)*Math.cos(this.yaw)*this.distance)};
+    const normalize=(v:Vec3):Vec3=>{const length=Math.hypot(v.x,v.y,v.z)||1;return{x:v.x/length,y:v.y/length,z:v.z/length};};
+    const cross=(a:Vec3,b:Vec3):Vec3=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
+    const forward=normalize(forwardRaw),right=normalize(cross(forward,{x:0,y:1,z:0})),up=normalize(cross(right,forward));
+    const ndcX=((clientX-rect.left)/rect.width)*2-1,ndcY=1-((clientY-rect.top)/rect.height)*2;
+    const tangent=Math.tan(Math.PI/8),aspect=rect.width/rect.height;
+    const direction=normalize({x:forward.x+right.x*ndcX*tangent*aspect+up.x*ndcY*tangent,y:forward.y+right.y*ndcX*tangent*aspect+up.y*ndcY*tangent,z:forward.z+right.z*ndcX*tangent*aspect+up.z*ndcY*tangent});
+    const origin={x:this.target.x-forward.x*this.distance,y:this.target.y-forward.y*this.distance,z:this.target.z-forward.z*this.distance};
+    const intersect=(a:Vec3,b:Vec3,c:Vec3):number|null=>{
+      const e1={x:b.x-a.x,y:b.y-a.y,z:b.z-a.z},e2={x:c.x-a.x,y:c.y-a.y,z:c.z-a.z};
+      const h=cross(direction,e2),det=e1.x*h.x+e1.y*h.y+e1.z*h.z;
+      if(Math.abs(det)<1e-8)return null;
+      const inv=1/det,s={x:origin.x-a.x,y:origin.y-a.y,z:origin.z-a.z};
+      const u=inv*(s.x*h.x+s.y*h.y+s.z*h.z);if(u<0||u>1)return null;
+      const q=cross(s,e1),v=inv*(direction.x*q.x+direction.y*q.y+direction.z*q.z);
+      if(v<0||u+v>1)return null;
+      const distance=inv*(e2.x*q.x+e2.y*q.y+e2.z*q.z);
+      return distance>1e-6?distance:null;
+    };
     let picked:string|null=null,best=Infinity;
     for(const object of this.objects){
-      const {x,y,z}=object.position;
-      const cx=vp[0]!*x+vp[4]!*y+vp[8]!*z+vp[12]!,cy=vp[1]!*x+vp[5]!*y+vp[9]!*z+vp[13]!,cw=vp[3]!*x+vp[7]!*y+vp[11]!*z+vp[15]!;
-      if(cw<=0)continue;
-      const sx=rect.left+(cx/cw*.5+.5)*rect.width,sy=rect.top+(-cy/cw*.5+.5)*rect.height;
-      const radius=Math.max(14,Math.min(64,Math.max(object.scale.x,object.scale.y,object.scale.z)*rect.height/(this.distance*2)));
-      const distance=Math.hypot(clientX-sx,clientY-sy);
-      if(distance<=radius&&distance<best){best=distance;picked=object.id;}
+      const vertices=buildPrimitiveGeometry(object.kind),model=modelMatrix(object);
+      const transform=(index:number):Vec3=>{const x=vertices[index]!,y=vertices[index+1]!,z=vertices[index+2]!;return{x:model[0]!*x+model[4]!*y+model[8]!*z+model[12]!,y:model[1]!*x+model[5]!*y+model[9]!*z+model[13]!,z:model[2]!*x+model[6]!*y+model[10]!*z+model[14]!};};
+      for(let i=0;i<vertices.length;i+=9){const distance=intersect(transform(i),transform(i+3),transform(i+6));if(distance!==null&&distance<best){best=distance;picked=object.id;}}
     }
     this.setSelectedObject(picked);return picked;
   }
