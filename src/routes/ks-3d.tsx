@@ -25,7 +25,7 @@ function KS3DWorkspace() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState({ x: 0, y: 0 });
-  const [objectCount, setObjectCount] = useState(0);
+  const [objectCount, setObjectCount] = useState(0);\n  const [lightIntensity, setLightIntensity] = useState(1);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<"loading" | "ready" | "error">("loading");
   const handleEngineStatus = useCallback((status: "ready" | "error") => setEngineStatus(status), []);
@@ -158,7 +158,7 @@ function KS3DWorkspace() {
     URL.revokeObjectURL(url);
   };
 
-  const zoomBy = (amount: number) => { setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount))); engineRef.current?.zoom(amount > 0 ? 0.88 : 1.14); };
+  const selectedObject = selectedObjectId ? engineRef.current?.listObjects().find((item) => item.id === selectedObjectId) ?? null : null;\n  const selectedColor = selectedObject ? `#${selectedObject.color.map((value) => Math.round(value * 255).toString(16).padStart(2, "0")).join("")}` : "#b8875b";\n  const zoomBy = (amount: number) => { setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount))); engineRef.current?.zoom(amount > 0 ? 0.88 : 1.14); };
 
   return (
     <main className="ks3d-shell">
@@ -197,6 +197,12 @@ function KS3DWorkspace() {
               <button onClick={() => { (["x","y","z"] as const).forEach((axis) => transformSelected("scale", axis, 0.1)); }}>Escala +</button>
               <button onClick={() => { (["x","y","z"] as const).forEach((axis) => transformSelected("scale", axis, -0.1)); }}>Escala −</button>
             </div>
+            {selectedObject && <div className="ks3d-material-editor">
+              <strong>MATERIAL DO OBJETO</strong>
+              <label>Cor base <input type="color" value={selectedColor} onChange={(event) => { const hex=event.target.value; engineRef.current?.updateObject(selectedObject.id,{color:[parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255]}); }} /></label>
+              <label>Metallicidade <span>{selectedObject.material.metallic.toFixed(2)}</span><input type="range" min="0" max="1" step="0.01" value={selectedObject.material.metallic} onChange={(event) => engineRef.current?.updateObject(selectedObject.id,{material:{...selectedObject.material,metallic:Number(event.target.value)}})} /></label>
+              <label>Rugosidade <span>{selectedObject.material.roughness.toFixed(2)}</span><input type="range" min="0.04" max="1" step="0.01" value={selectedObject.material.roughness} onChange={(event) => engineRef.current?.updateObject(selectedObject.id,{material:{...selectedObject.material,roughness:Number(event.target.value)}})} /></label>
+            </div>}
           </div>}
           {activeTab === "Chat" ? <>
             <div className="ks3d-conversation">
@@ -238,8 +244,8 @@ function KS3DWorkspace() {
 
           <div className="ks3d-bottom-tools">
             <button className="active" title="Cena"><Box /><span>Cena</span></button>
-            <button title="Materiais"><Layers3 /><span>Materiais</span></button>
-            <button title="Iluminação"><Lightbulb /><span>Luz</span></button>
+            <button title="Materiais" onClick={() => { setTool("select"); setChatOpen(true); setActiveTab("Chat"); }}><Layers3 /><span>Materiais</span></button>
+            <button title="Iluminação" onClick={() => setLightIntensity((value) => { const next=value>=2?0:value+0.5; engineRef.current?.setLighting(next); return next; })}><Lightbulb /><span>Luz {lightIntensity.toFixed(1)}</span></button>
             <button title="Ambiente"><Sun /><span>Ambiente</span></button>
             <button title="Capturar imagem"><Camera /><span>Captura</span></button>
             <button title="Importar cena JSON" onClick={() => importInputRef.current?.click()}><ArrowUpFromLine /><span>Importar</span></button><input ref={importInputRef} type="file" accept="application/json,.json" hidden onChange={(event) => void importScene(event.target.files?.[0])} />
