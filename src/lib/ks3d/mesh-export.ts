@@ -39,7 +39,7 @@ export function exportSceneOBJ(objects:KS3DObject[]):string {
 export function exportSceneSTL(objects:KS3DObject[]):string {
   const lines=["solid ksi_ks3d"];
   for(const object of objects){
-    const vertices=buildPrimitiveGeometry(object.kind);
+    const vertices=getObjectGeometry(object);
     for(let i=0;i<vertices.length;i+=9){
       const a=transformPoint(object,{x:vertices[i]!,y:vertices[i+1]!,z:vertices[i+2]!});
       const b=transformPoint(object,{x:vertices[i+3]!,y:vertices[i+4]!,z:vertices[i+5]!});
@@ -67,7 +67,7 @@ function encodeBase64(bytes:Uint8Array):string {
   return output;
 }
 export function exportSceneGLTF(objects:KS3DObject[]):string {
-  const binary:number[]=[],bufferViews:Record<string,unknown>[]=[],accessors:Record<string,unknown>[]=[],meshes:Record<string,unknown>[]=[],nodes:Record<string,unknown>[]=[],materials:Record<string,unknown>[]=[],scenes:Record<string,unknown>[]=[];
+  const binary:number[]=[],bufferViews:Record<string,unknown>[]=[],accessors:Record<string,unknown>[]=[],meshes:Record<string,unknown>[]=[],nodes:Record<string,unknown>[]=[],materials:Record<string,unknown>[]=[];
   const align=()=>{while(binary.length%4)binary.push(0);};
   const append=(values:number[],componentBytes:number,write:(view:DataView,offset:number,value:number)=>void)=>{
     align();const byteOffset=binary.length,bytes=values.length*componentBytes;
@@ -78,7 +78,7 @@ export function exportSceneGLTF(objects:KS3DObject[]):string {
     return viewIndex;
   };
   for(const object of objects){
-    const source=buildPrimitiveGeometry(object.kind),positions:number[]=[],normals:number[]=[],indices:number[]=[];
+    const source=getObjectGeometry(object),positions:number[]=[],normals:number[]=[],indices:number[]=[];
     for(let i=0;i<source.length;i+=9){
       const a=transformPoint(object,{x:source[i]!,y:source[i+1]!,z:source[i+2]!});
       const b=transformPoint(object,{x:source[i+3]!,y:source[i+4]!,z:source[i+5]!});
