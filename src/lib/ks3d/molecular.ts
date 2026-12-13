@@ -139,6 +139,102 @@ export function buildVolumetricMolecularFragments(
   return output;
 }
 
+/**
+ * Relaxes displaced fragment centroids using anchor attraction, neighbor
+ * springs and short-range repulsion. This is a bounded positional solver
+ * (not a full rigid-body or molecular-dynamics engine).
+ */
+export function relaxMolecularFragments(
+  sourceGeometry: NumericGeometry,
+  displacedGeometry: NumericGeometry,
+  topology: Uint32Array,
+  progress: number,
+  iterations = 4,
+): Float32Array {
+  if (sourceGeometry.length < 9 || sourceGeometry.length % 9 !== 0 ||
+      sourceGeometry.length !== displacedGeometry.length ||
+      topology.length % 4 !== 0 ||
+      !hasOnlyFiniteCoordinates(sourceGeometry) ||
+      !hasOnlyFiniteCoordinates(displacedGeometry) ||
+      !Number.isFinite(progress) || progress < 0 || progress > 1 ||
+      !Number.isInteger(iterations) || iterations < 1 || iterations > 12) {
+    throw new Error("Parâmetros inválidos para o solver molecular.");
+  }
+  if (progress === 1) return new Float32Array(Array.from(sourceGeometry));
+
+  const count = sourceGeometry.length / 9;
+  const original = new Float32Array(count * 3);
+  const current = new Float32Array(count * 3);
+  for (let triangle = 0; triangle < count; triangle++) {
+    const offset = triangle * 9, center = triangle * 3;
+    for (let axis = 0; axis < 3; axis++) {
+      original[center + axis] = (sourceGeometry[offset + axis]! +
+        sourceGeometry[offset + 3 + axis]! + sourceGeometry[offset + 6 + axis]!) / 3;
+      current[center + axis] = (displacedGeometry[offset + axis]! +
+        displacedGeometry[offset + 3 + axis]! + displacedGeometry[offset + 6 + axis]!) / 3;
+    }
+  }
+
+  const neighbors: number[][] = Array.from({ length: count }, () => []);
+  for (let index = 0; index < topology.length; index += 4) {
+    const a = topology[index]!, b = topology[index + 2]!;
+    if (a >= count || b >= count || a === b) throw new Error("Topologia molecular incompatível.");
+    neighbors[a]!.push(b);
+    neighbors[b]!.push(a);
+  }
+
+  const anchorStrength = 0.08 + progress * 0.72;
+  for (let step = 0; step < iterations; step++) {
+    const next = new Float32Array(current);
+    for (let triangle = 0; triangle < count; triangle++) {
+      const base = triangle * 3;
+      let fx = (original[base]! - current[base]!) * anchorStrength;
+      let fy = (original[base + 1]! - current[base + 1]!) * anchorStrength;
+      let fz = (original[base + 2]! - current[base + 2]!) * anchorStrength;
+      for (const neighbor of neighbors[triangle]!) {
+        const other = neighbor * 3;
+        const dx = current[other]! - current[base]!;
+        const dy = current[other + 1]! - current[base + 1]!;
+        const dz = current[other + 2]! - current[base + 2]!;
+        const distance = Math.hypot(dx, dy, dz) || 1e-6;
+        const ox = original[other]! - original[base]!;
+        const oy = original[other + 1]! - original[base + 1]!;
+        const oz = original[other + 2]! - original[base + 2]!;
+        const rest = Math.hypot(ox, oy, oz);
+        const minimum = Math.max(0.002, rest * 0.42);
+        const spring = (distance - rest) * 0.11;
+        const repulsion = distance < minimum ? (minimum - distance) * 0.18 : 0;
+        const force = (spring - repulsion) / distance;
+        fx += dx * force;
+        fy += dy * force;
+        fz += dz * force;
+      }
+      next[base] = current[base]! + Math.max(-0.18, Math.min(0.18, fx));
+      next[base + 1] = current[base + 1]! + Math.max(-0.18, Math.min(0.18, fy));
+      next[base + 2] = current[base + 2]! + Math.max(-0.18, Math.min(0.18, fz));
+    }
+    current.set(next);
+  }
+
+  const output = new Float32Array(displacedGeometry.length);
+  for (let triangle = 0; triangle < count; triangle++) {
+    const offset = triangle * 9, center = triangle * 3;
+    const dx = current[center]! - (
+      displacedGeometry[offset]! + displacedGeometry[offset + 3]! + displacedGeometry[offset + 6]!) / 3;
+    const dy = current[center + 1]! - (
+      displacedGeometry[offset + 1]! + displacedGeometry[offset + 4]! + displacedGeometry[offset + 7]!) / 3;
+    const dz = current[center + 2]! - (
+      displacedGeometry[offset + 2]! + displacedGeometry[offset + 5]! + displacedGeometry[offset + 8]!) / 3;
+    for (let vertex = 0; vertex < 3; vertex++) {
+      const index = offset + vertex * 3;
+      output[index] = displacedGeometry[index]! + dx;
+      output[index + 1] = displacedGeometry[index + 1]! + dy;
+      output[index + 2] = displacedGeometry[index + 2]! + dz;
+    }
+  }
+  return output;
+}
+
 export function buildMolecularFilamentSegments(
   fragmentedGeometry: NumericGeometry,
 ): Float32Array {
