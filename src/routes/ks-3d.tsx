@@ -5,7 +5,7 @@ import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
 import type { KS3DEngine, KS3DObject } from "@/lib/ks3d/engine";
 import {
-  ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp, Undo2, Redo2,
+  ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp, Undo2, Redo2, Save,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
   Minus, Move, PanelLeftClose, PanelLeftOpen, Plus, Rotate3D, Send,
   Settings2, SlidersHorizontal, Sparkles, Sun, X, ZoomIn, ZoomOut,
@@ -30,7 +30,13 @@ function KS3DWorkspace() {
   const [, setMaterialRevision] = useState(0);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<"loading" | "ready" | "error">("loading");
-  const handleEngineStatus = useCallback((status: "ready" | "error") => setEngineStatus(status), []);
+  const handleEngineStatus = useCallback((status: "ready" | "error") => {
+    setEngineStatus(status);
+    if(status==="ready"&&engineRef.current){
+      try{const saved=localStorage.getItem("ksi-ks3d-autosave-v1");if(saved){const count=engineRef.current.importScene(saved);setObjectCount(count);}}
+      catch(error){console.warn("Não foi possível restaurar o último rascunho KS-3D.",error);}
+    }
+  }, []);
   const [dragging, setDragging] = useState(false);
   const [lastPoint, setLastPoint] = useState({ x: 0, y: 0 });
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -149,6 +155,37 @@ function KS3DWorkspace() {
     }
   };
 
+  const saveLocalScene = () => {
+    if(!engineRef.current)return;
+    try{
+      localStorage.setItem("ksi-ks3d-autosave-v1",engineRef.current.exportScene());
+      setMessages(current=>[...current,{role:"assistant",text:"Rascunho salvo neste dispositivo. Ele será restaurado quando o workspace KS-3D for aberto novamente neste navegador."}]);
+    }catch(error){
+      const message=error instanceof Error?error.message:"Armazenamento local indisponível.";
+      setMessages(current=>[...current,{role:"assistant",text:`Falha ao salvar rascunho local: ${message}`}]);
+    }
+  };
+
+  useEffect(()=>{
+    const onKeyDown=(event:KeyboardEvent)=>{
+      if(!(event.ctrlKey||event.metaKey)||event.altKey)return;
+      const target=event.target as HTMLElement|null;
+      if(target?.isContentEditable||target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)return;
+      if(event.key.toLowerCase()==="z"){
+        event.preventDefault();
+        if(event.shiftKey){if(engineRef.current?.redo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}
+        else if(engineRef.current?.undo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}
+      }else if(event.key.toLowerCase()==="y"){
+        event.preventDefault();
+        if(engineRef.current?.redo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}
+      }else if(event.key.toLowerCase()==="s"){
+        event.preventDefault();saveLocalScene();
+      }
+    };
+    window.addEventListener("keydown",onKeyDown);
+    return()=>window.removeEventListener("keydown",onKeyDown);
+  }, []);
+
   const exportScene = () => {
     if (!engineRef.current) return;
     const blob = new Blob([engineRef.current.exportScene()], { type: "application/json" });
@@ -233,7 +270,7 @@ function KS3DWorkspace() {
           {!chatOpen && <button className="ks3d-reopen-panel" onClick={() => setChatOpen(true)} title="Abrir painel" aria-label="Abrir painel"><PanelLeftOpen /></button>}
           <div className="ks3d-viewport-head">
             <div><span className="ks3d-eyebrow">CENA ATUAL</span><strong>Projeto sem título</strong><span className="ks3d-unsaved">· Não salvo</span></div>
-            <div className="ks3d-viewport-actions"><button title="Desfazer (Ctrl+Z)" disabled={!engineRef.current?.canUndo()} onClick={()=>{if(engineRef.current?.undo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Undo2/><span>Desfazer</span></button><button title="Refazer (Ctrl+Y)" disabled={!engineRef.current?.canRedo()} onClick={()=>{if(engineRef.current?.redo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Redo2/><span>Refazer</span></button><button title="Visualização em perspectiva"><Grid2X2 /> <span>Perspectiva</span><ChevronDown /></button><button title="Configurações de visualização"><SlidersHorizontal /></button></div>
+            <div className="ks3d-viewport-actions"><button title="Salvar rascunho neste dispositivo (Ctrl+S)" onClick={saveLocalScene}><Save/><span>Salvar</span></button><button title="Desfazer (Ctrl+Z)" disabled={!engineRef.current?.canUndo()} onClick={()=>{if(engineRef.current?.undo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Undo2/><span>Desfazer</span></button><button title="Refazer (Ctrl+Y)" disabled={!engineRef.current?.canRedo()} onClick={()=>{if(engineRef.current?.redo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Redo2/><span>Refazer</span></button><button title="Visualização em perspectiva"><Grid2X2 /> <span>Perspectiva</span><ChevronDown /></button><button title="Configurações de visualização"><SlidersHorizontal /></button></div>
           </div>
 
           <div className="ks3d-viewport" ref={viewportRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={stopDragging} onPointerCancel={stopDragging} onWheel={(event) => zoomBy(event.deltaY < 0 ? 0.08 : -0.08)} style={{ touchAction: "none", cursor: dragging ? "grabbing" : tool === "pan" ? "grab" : "crosshair" }}>
