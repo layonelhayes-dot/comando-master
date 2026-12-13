@@ -180,7 +180,7 @@ export class KS3DEngine {
   updateVertex(id:string,index:number,position:Vec3){
     const object=this.objects.find(item=>item.id===id);if(!object)return false;
     if(!Number.isInteger(index)||index<0)throw new Error("Índice de vértice inválido.");
-    if(![position.x,position.y,position.z].every(Number.isFinite))throw new Error("Posição de vértice inválida.");
+    if(![position.x,position.y,position.z].every(value=>Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("Posição de vértice inválida ou fora do limite.");
     const geometry=object.geometry?[...object.geometry]:Array.from(buildPrimitiveGeometry(object.kind));
     if(index>=geometry.length/3)throw new Error("Índice de vértice fora da malha.");
     this.recordHistory();geometry[index*3]=position.x;geometry[index*3+1]=position.y;geometry[index*3+2]=position.z;object.geometry=geometry;
@@ -247,7 +247,7 @@ export class KS3DEngine {
       if(typeof item.name!=="string"||!item.name.trim()||item.name.length>160)throw new Error("Nome de objeto inválido.");
       if(!["cube","sphere","cylinder","cone","plane"].includes(String(item.kind)))throw new Error("Tipo de geometria não suportado.");
       let geometry:number[]|undefined;
-      if(item.geometry!==undefined){if(!Array.isArray(item.geometry)||item.geometry.length<9||item.geometry.length%9!==0||item.geometry.length>3000000||!item.geometry.every(value=>typeof value==="number"&&Number.isFinite(value)))throw new Error("Malha de vértices inválida ou acima do limite.");geometry=[...item.geometry] as number[];}
+      if(item.geometry!==undefined){if(!Array.isArray(item.geometry)||item.geometry.length<9||item.geometry.length%9!==0||item.geometry.length>3000000||!item.geometry.every(value=>typeof value==="number"&&Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("Malha de vértices inválida ou acima do limite.");geometry=[...item.geometry] as number[];}
       if(!vector(item.position)||!vector(item.rotation)||!vector(item.scale))throw new Error("Transformação de objeto inválida.");
       if([item.scale.x,item.scale.y,item.scale.z].some(value=>value<=0||value>10000))throw new Error("Escala de objeto fora do limite permitido.");
       if(!Array.isArray(item.color)||item.color.length!==3||!item.color.every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1))throw new Error("Cor de objeto inválida.");
