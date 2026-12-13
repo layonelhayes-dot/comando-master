@@ -21,7 +21,7 @@ import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/k
 import { validateAiProviderTeam } from "../../../src/lib/specialists/multi-ai-teams.ts";
 import { buildStingerProgressCheckpoint, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
-import { COMPONENT_TEAMS, resolveCollaborationTeam, runFixedTeamCollaboration, validateCollaborationRequest, type AiProviderId, type CollaborationComponent, type CollaborationMode, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
+import { COMPONENT_TEAMS, resolveCollaborationTeam, runFixedTeamCollaboration, validateCollaborationRequest, type AiProviderId, type CollaborationComponent, type CollaborationMode, type CollaborationRequest, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
 import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_CATALOG, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
@@ -1985,7 +1985,7 @@ Deno.serve(async (req) => {
         return json({ error: "Contexto inválido para colaboração Multi-IA." }, 400);
       }
       const taskId = typeof body.taskId === "string" ? body.taskId : "";
-      let collaborationRequest;
+      let collaborationRequest: CollaborationRequest;
       try {
         collaborationRequest = {
           taskId,
