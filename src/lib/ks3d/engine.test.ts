@@ -358,6 +358,7 @@ describe("KS-3D UV mapping",()=>{
     const saved=engine.exportScene();
     const restored=makeEngine();restored.importScene(saved);
     expect(restored.listObjects()[0]?.uv).toEqual(engine.listObjects()[0]?.uv);
+    expect(restored.listObjects()[0]?.geometry).toEqual(engine.listObjects()[0]?.geometry);
     expect(engine.undo()).toBe(true);
     expect(engine.listObjects()[0]?.uv).toBeUndefined();
   });
