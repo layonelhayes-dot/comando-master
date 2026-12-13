@@ -30,3 +30,10 @@
 .ks3d-selection-panel>div:first-child button{color:#e5a18c;border-color:#9f5b4b66}
 .ks3d-transform-row{display:flex;gap:4px;flex-wrap:wrap}
 .ks3d-transform-row button{flex:1}
+
+.ks3d-material-editor{display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid #ffffff18}
+.ks3d-material-editor>strong{font-size:8px;letter-spacing:1.2px;color:#cba47e}
+.ks3d-material-editor label{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;color:#c5c2bb;font-size:9px}
+.ks3d-material-editor label input[type="range"]{grid-column:1/-1;width:100%;accent-color:#c28b54}
+.ks3d-material-editor label input[type="color"]{width:34px;height:22px;border:1px solid #ffffff2a;border-radius:5px;background:transparent;padding:1px}
+.ks3d-material-editor label span{color:#b99a78;font:9px ui-monospace,monospace}
