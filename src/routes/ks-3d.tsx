@@ -134,7 +134,7 @@ function KS3DWorkspace() {
 
     try {
       const geometry = Array.from(buildNanofabricatedPrimitiveGeometry(kind));
-      const objectName = value.replace(/\\s+/g, " ").slice(0, 80) || kind;
+      const objectName = value.replace(/\s+/g, " ").slice(0, 80) || kind;
       const created = engine.addMesh(objectName, geometry);
       setSelectedObjectId(created.id);
       setMolecularPreviewMode("selected");
