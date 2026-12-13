@@ -203,6 +203,12 @@ function KS3DWorkspace() {
             </div>
             {selectedObject && <div className="ks3d-material-editor">
               <strong>MATERIAL DO OBJETO</strong>
+              <div className="ks3d-material-presets">
+                <button onClick={() => { engineRef.current?.updateObject(selectedObject.id,{color:[0.58,0.62,0.66],material:{metallic:0.92,roughness:0.2}}); setMaterialRevision((revision) => revision + 1); }}>Metal</button>
+                <button onClick={() => { engineRef.current?.updateObject(selectedObject.id,{color:[0.72,0.42,0.24],material:{metallic:0.05,roughness:0.28}}); setMaterialRevision((revision) => revision + 1); }}>Plástico</button>
+                <button onClick={() => { engineRef.current?.updateObject(selectedObject.id,{color:[0.12,0.13,0.14],material:{metallic:0,roughness:0.94}}); setMaterialRevision((revision) => revision + 1); }}>Borracha</button>
+                <button onClick={() => { engineRef.current?.updateObject(selectedObject.id,{color:[0.66,0.39,0.25],material:{metallic:0,roughness:0.82}}); setMaterialRevision((revision) => revision + 1); }}>Argila</button>
+              </div>
               <label>Cor base <input type="color" value={selectedColor} onChange={(event) => { const hex=event.target.value; engineRef.current?.updateObject(selectedObject.id,{color:[parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255]}); setMaterialRevision((revision) => revision + 1); }} /></label>
               <label>Metallicidade <span>{selectedObject.material.metallic.toFixed(2)}</span><input type="range" min="0" max="1" step="0.01" value={selectedObject.material.metallic} onChange={(event) => { engineRef.current?.updateObject(selectedObject.id,{material:{...selectedObject.material,metallic:Number(event.target.value)}}); setMaterialRevision((revision) => revision + 1); }} /></label>
               <label>Rugosidade <span>{selectedObject.material.roughness.toFixed(2)}</span><input type="range" min="0.04" max="1" step="0.01" value={selectedObject.material.roughness} onChange={(event) => { engineRef.current?.updateObject(selectedObject.id,{material:{...selectedObject.material,roughness:Number(event.target.value)}}); setMaterialRevision((revision) => revision + 1); }} /></label>
