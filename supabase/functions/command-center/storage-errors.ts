@@ -19,6 +19,6 @@ export async function isMissingStorageObjectResponse(response: Response): Promis
   const code = payload?.code ?? payload?.Code ?? payload?.errorCode;
   const error = payload?.error;
   const status = payload?.httpStatusCode ?? payload?.statusCode ?? payload?.userStatusCode;
-  if (code === "NoSuchKey" || /<Code>\\s*NoSuchKey\\s*<\\/Code>/i.test(body)) return true;
+  if (code === "NoSuchKey" || /<Code>\s*NoSuchKey\s*<\/Code>/i.test(body)) return true;
   return error === "not_found" && (status === 404 || status === "404");
 }
