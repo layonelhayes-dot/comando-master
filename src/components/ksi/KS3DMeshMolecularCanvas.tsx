@@ -127,7 +127,6 @@ export function KS3DMeshMolecularCanvas({
     let cachedAssemblyOrder: Uint32Array | null = null;
     let dynamicsState: MolecularDynamicsState | null = null;
     let previousProgress = -1;
-    let previousPhase = -1;
     let previousAnimated = false;
     const positionBuffer = gl.createBuffer();
     const normalBuffer = gl.createBuffer();
@@ -204,13 +203,11 @@ export function KS3DMeshMolecularCanvas({
       const displaced = fragmentMeshGeometry(molecularUnits, { progress, spread, assemblyOrder: cachedAssemblyOrder ?? undefined });
       const modeChanged = previousAnimated !== state.current.animated;
       const cycleRestarted = state.current.animated && previousProgress > 0.9 && progress < 0.1;
-      const manualTargetChanged = !state.current.animated && previousPhase !== state.current.phase;
-      if (!dynamicsState || modeChanged || cycleRestarted || manualTargetChanged) {
+      if (!dynamicsState || modeChanged || cycleRestarted) {
         dynamicsState = createMolecularDynamicsState(molecularUnits, displaced, cachedBondTopology!);
       }
       const relaxedSurface = stepMolecularFragmentDynamics(displaced, dynamicsState, progress, dt);
       previousProgress = progress;
-      previousPhase = state.current.phase;
       previousAnimated = state.current.animated;
       let mesh: Float32Array;
       if (progress >= 0.999) {
