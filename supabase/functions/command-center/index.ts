@@ -1391,6 +1391,8 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
     integrations: items.flatMap((item,index) => item ? [{
       provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display, scope,
       configured:true, updatedAt:item.updated_at,
+      activation:INTEGRATION_CATALOG.find(entry => entry.provider === providers[index])?.activation ?? "legacy-unlisted",
+      healthCheck:INTEGRATION_CATALOG.find(entry => entry.provider === providers[index])?.healthCheck ?? "not-available",
       fields:providers[index] === "supabase"
         ? ["URL",...(item.metadata.hasPublishableKey?["chave pública"]:[]),...(item.metadata.hasSecretKey?["chave secreta"]:[]),...(item.metadata.hasManagementToken?["token de gerenciamento"]:[])]
         : ["chave de API"],
