@@ -76,6 +76,7 @@ export class KS3DEngine {
   private gl: WebGL2RenderingContext;
   private program: WebGLProgram;
   private objects: KS3DObject[]=[];
+  private selectedId: string | null = null;
   private buffers = new Map<PrimitiveKind, {buffer:WebGLBuffer;count:number}>();
   private gridBuffer: WebGLBuffer;
   private positionLocation: number;
@@ -109,7 +110,25 @@ export class KS3DEngine {
   }
   listObjects(){return this.objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale}}));}
   updateObject(id:string,patch:Partial<Pick<KS3DObject,"name"|"position"|"rotation"|"scale"|"color">>){const object=this.objects.find(item=>item.id===id);if(!object)return false;Object.assign(object,patch);return true;}
-  removeObject(id:string){this.objects=this.objects.filter(o=>o.id!==id);}
+  removeObject(id:string){this.objects=this.objects.filter(o=>o.id!==id);if(this.selectedId===id)this.selectedId=null;}
+  setSelectedObject(id:string|null){this.selectedId=id&&this.objects.some(o=>o.id===id)?id:null;}
+  getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale}}:null;}
+  pickObject(clientX:number,clientY:number):string|null{
+    const rect=this.canvas.getBoundingClientRect();if(!rect.width||!rect.height)return null;
+    const eye={x:this.target.x+Math.cos(this.pitch)*Math.sin(this.yaw)*this.distance,y:this.target.y+Math.sin(this.pitch)*this.distance,z:this.target.z+Math.cos(this.pitch)*Math.cos(this.yaw)*this.distance};
+    const vp=multiply(perspective(Math.PI/4,rect.width/rect.height,.1,1000),lookAt(eye,this.target));
+    let picked:string|null=null,best=Infinity;
+    for(const object of this.objects){
+      const {x,y,z}=object.position;
+      const cx=vp[0]!*x+vp[4]!*y+vp[8]!*z+vp[12]!,cy=vp[1]!*x+vp[5]!*y+vp[9]!*z+vp[13]!,cw=vp[3]!*x+vp[7]!*y+vp[11]!*z+vp[15]!;
+      if(cw<=0)continue;
+      const sx=rect.left+(cx/cw*.5+.5)*rect.width,sy=rect.top+(-cy/cw*.5+.5)*rect.height;
+      const radius=Math.max(14,Math.min(64,Math.max(object.scale.x,object.scale.y,object.scale.z)*rect.height/(this.distance*2)));
+      const distance=Math.hypot(clientX-sx,clientY-sy);
+      if(distance<=radius&&distance<best){best=distance;picked=object.id;}
+    }
+    this.setSelectedObject(picked);return picked;
+  }
   setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
   zoom(factor:number){this.distance=Math.max(2,Math.min(40,this.distance*factor));}
   pan(x:number,y:number){this.target={...this.target,x:this.target.x+x,y:this.target.y+y};}
@@ -126,7 +145,7 @@ export class KS3DEngine {
     gl.uniformMatrix4fv(mvp,false,new Float32Array(vp));gl.uniform4fv(color,[.22,.25,.27,.8]);
     gl.disable(gl.CULL_FACE);gl.drawArrays(gl.LINES,0,164);gl.enable(gl.CULL_FACE);
     for(const o of this.objects){let g=this.buffers.get(o.kind);if(!g){const data=buildPrimitiveGeometry(o.kind),b=gl.createBuffer();if(!b)continue;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);g={buffer:b,count:data.length/3};this.buffers.set(o.kind,g);}
-      gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(mvp,false,new Float32Array(multiply(vp,modelMatrix(o))));gl.uniform4fv(color,[...o.color,1]);gl.drawArrays(gl.TRIANGLES,0,g.count);
+      gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(mvp,false,new Float32Array(multiply(vp,modelMatrix(o))));gl.uniform4fv(color,o.id===this.selectedId?[0.95,0.68,0.32,1]:[...o.color,1]);gl.drawArrays(gl.TRIANGLES,0,g.count);
     }
   };
 }
