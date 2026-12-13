@@ -194,11 +194,17 @@ export function KS3DMeshMolecularCanvas({
       const displaced = fragmentMeshGeometry(molecularUnits, { progress, spread });
       const relaxedSurface = relaxMolecularFragments(molecularUnits, displaced, cachedBondTopology!, progress, 3);
       let mesh: Float32Array;
-      try {
-        mesh = buildVolumetricMolecularFragments(relaxedSurface);
-      } catch {
-        // Retain the surface representation for meshes above the mobile budget.
+      if (progress >= 0.999) {
+        // The fully consolidated state returns to the exact source surface.
         mesh = relaxedSurface;
+      } else {
+        try {
+          const shardThickness = Math.max(0.001, 0.035 * (1 - progress));
+          mesh = buildVolumetricMolecularFragments(relaxedSurface, shardThickness);
+        } catch {
+          // Retain the surface representation for meshes above the mobile budget.
+          mesh = relaxedSurface;
+        }
       }
       const meshNormals = normalsFor(mesh);
       const filaments = buildMolecularFilamentSegments(mesh);
