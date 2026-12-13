@@ -230,7 +230,7 @@ function Index() {
       </section></MolecularAssembly>}
 
       <section className="command-dock">
-        <div className="dock-top">
+        <MolecularAssembly kind="toolbar" triggerKey="command-dock-toolbar" className="dock-top" label="MCS // COMMAND TOOLBAR">
           <div className="relative">
             <button className="project-pill" onClick={() => setProjectOpen(!projectOpen)}>
               <Folder size={21}/><span>{project === "comando-master" ? "Selecionar projeto" : project}</span><ChevronRight size={21}/>
@@ -247,7 +247,7 @@ function Index() {
               {(["Criar","Conversar","Analisar"] as Mode[]).map((m) => <button key={m} onClick={() => { setMode(m); setModeOpen(false); }}>{m === "Criar" ? <Sparkles/> : m === "Conversar" ? <MessageCircle/> : <BarChart3/>}<span>{m}</span>{mode === m && <Check size={16}/>}</button>)}
             </MolecularAssembly>}
           </div>
-        </div>
+        </MolecularAssembly>
         <div className="composer">
           <label className="attach-button" title="Anexar arquivos"><Plus size={34}/><input type="file" multiple accept=".json,.sql,.ts,.tsx,.js,.jsx,.png,.jpg,.jpeg,.webp,.pdf" onChange={(e) => setAttachments(Array.from(e.target.files || []).map(f => f.name))}/></label>
           <textarea value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Escrever..." rows={1}/>
