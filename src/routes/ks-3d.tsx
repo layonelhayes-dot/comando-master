@@ -329,7 +329,7 @@ function KS3DWorkspace() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "ksi-3d-scene.json";
+    anchor.download = "ksi-3d-project.json";
     anchor.click();
     URL.revokeObjectURL(url);
   };
