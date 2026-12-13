@@ -202,4 +202,8 @@ describe("KSI mobile hit-testing safety", () => {
   it("uses manipulation touch handling for native form and button controls", () => {
     expect(stylesheet).toContain("button, input, textarea, select { touch-action: manipulation; }");
   });
+
+  it("does not globally force pointer events onto every interactive control", () => {
+    expect(stylesheet).not.toMatch(/button,\\s*a,\\s*input,\\s*textarea,\\s*select,[\\s\\S]*?pointer-events:\\s*auto/);
+  });
 });
