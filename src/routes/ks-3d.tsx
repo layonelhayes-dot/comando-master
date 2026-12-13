@@ -6,8 +6,9 @@ import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DVi
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
+import { insertTransformKeyframe, sampleTransformKeyframes, type KS3DKeyframe } from "@/lib/ks3d/animation";
 import {
-  ArrowDownToLine, ArrowUpFromLine, Box, Brush, Camera, ChevronDown, CircleHelp, Undo2, Redo2, Save,
+  ArrowDownToLine, ArrowUpFromLine, Box, Brush, Camera, ChevronDown, CircleHelp, Undo2, Redo2, Save, Play, Pause, KeyRound,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
   Minus, Move, PanelLeftClose, PanelLeftOpen, Plus, Rotate3D, Send,
   Settings2, SlidersHorizontal, Sparkles, Sun, X, ZoomIn, ZoomOut,
@@ -38,6 +39,10 @@ function KS3DWorkspace() {
   const [sculptRadius, setSculptRadius] = useState(0.75);
   const [sculptStrength, setSculptStrength] = useState(0.35);
   const [uvProjection, setUvProjection] = useState<"planar"|"box"|"sphere"|"cylinder">("box");
+  const [animationFrames,setAnimationFrames] = useState<Record<string,KS3DKeyframe[]>>({});
+  const [timelineTime,setTimelineTime] = useState(0);
+  const [timelineDuration,setTimelineDuration] = useState(5);
+  const [isPlaying,setIsPlaying] = useState(false);
   const [engineStatus, setEngineStatus] = useState<"loading" | "ready" | "error">("loading");
   const handleEngineStatus = useCallback((status: "ready" | "error") => {
     setEngineStatus(status);
@@ -63,6 +68,34 @@ function KS3DWorkspace() {
     root.style.overflow = "hidden";
     return () => { root.style.overflow = previous; };
   }, []);
+
+  useEffect(()=>{
+    try{
+      const saved=localStorage.getItem("ksi-ks3d-animation-v1");
+      if(saved){const parsed=JSON.parse(saved) as Record<string,KS3DKeyframe[]>;if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))setAnimationFrames(parsed);}
+    }catch(error){console.warn("Não foi possível restaurar a linha do tempo KS-3D.",error);}
+  },[]);
+  useEffect(()=>{
+    try{localStorage.setItem("ksi-ks3d-animation-v1",JSON.stringify(animationFrames));}
+    catch(error){console.warn("Não foi possível salvar os quadros da animação localmente.",error);}
+  },[animationFrames]);
+  useEffect(()=>{
+    const frames=selectedObjectId?animationFrames[selectedObjectId]:undefined;
+    if(!isPlaying||!selectedObjectId||!frames?.length)return;
+    let request=0,start=0;
+    const initialTime=timelineTime;
+    const tick=(now:number)=>{
+      if(!start)start=now;
+      const nextTime=(initialTime+(now-start)/1000)%Math.max(0.1,timelineDuration);
+      setTimelineTime(nextTime);
+      const transform=sampleTransformKeyframes(frames,nextTime);
+      if(transform&&engineRef.current?.applyAnimationTransform(selectedObjectId,transform))setMaterialRevision(revision=>revision+1);
+      request=requestAnimationFrame(tick);
+    };
+    request=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(request);
+  },[isPlaying,selectedObjectId,animationFrames,timelineDuration]);
+
 
   const sendPrompt = () => {
     const value = prompt.trim();
@@ -163,6 +196,16 @@ function KS3DWorkspace() {
     setSelectedObjectId(null);
     setObjectCount(engineRef.current.listObjects().length);
   };
+  const captureAnimationKeyframe = () => {
+    if(!selectedObjectId||!engineRef.current)return;
+    const object=engineRef.current.listObjects().find(item=>item.id===selectedObjectId);
+    if(!object)return;
+    const frame:KS3DKeyframe={time:Math.min(timelineDuration,Math.max(0,timelineTime)),position:{...object.position},rotation:{...object.rotation},scale:{...object.scale}};
+    setAnimationFrames(current=>({...current,[selectedObjectId]:insertTransformKeyframe(current[selectedObjectId]??[],frame)}));
+    setIsPlaying(false);
+    setMessages(current=>[...current,{role:"assistant",text:`Quadro-chave registrado em ${frame.time.toFixed(2)}s para ${object.name}.`}]);
+  };
+
   const applySculpt = () => {
     if(!selectedObjectId||!engineRef.current)return;
     try{
@@ -364,6 +407,16 @@ function KS3DWorkspace() {
               <label>PROJEÇÃO<select value={uvProjection} onChange={(event)=>setUvProjection(event.target.value as "planar"|"box"|"sphere"|"cylinder")}><option value="planar">Planar</option><option value="box">Box / Cúbica</option><option value="sphere">Esférica</option><option value="cylinder">Cilíndrica</option></select></label>
               <button onClick={generateSelectedUVs}>Gerar coordenadas UV</button>
               <span>{selectedObject.uv?selectedObject.uv.length/2+" coordenadas UV geradas":"Malha sem mapeamento UV"}</span>
+            </div>}
+            {selectedObject && <div className="ks3d-animation-panel">
+              <strong>ANIMAÇÃO · QUADROS-CHAVE</strong>
+              <label>DURAÇÃO <span>{timelineDuration.toFixed(1)}s</span><input type="range" min="1" max="30" step="0.5" value={timelineDuration} onChange={(event)=>setTimelineDuration(Number(event.target.value))}/></label>
+              <label>LINHA DO TEMPO <span>{timelineTime.toFixed(2)}s</span><input type="range" min="0" max={timelineDuration} step="0.01" value={Math.min(timelineTime,timelineDuration)} onChange={(event)=>{setTimelineTime(Number(event.target.value));setIsPlaying(false);}}/></label>
+              <div className="ks3d-animation-actions">
+                <button onClick={captureAnimationKeyframe}><KeyRound size={13}/> Registrar quadro</button>
+                <button onClick={()=>setIsPlaying(value=>!value)} disabled={!animationFrames[selectedObject.id]?.length}>{isPlaying?<Pause size={13}/>:<Play size={13}/>} {isPlaying?"Pausar":"Reproduzir"}</button>
+              </div>
+              <span>{animationFrames[selectedObject.id]?.length??0} quadro(s) salvo(s) neste dispositivo. A reprodução interpola posição, rotação e escala.</span>
             </div>}
             <div className="ks3d-transform-row">
               <button onClick={() => transformSelected("move", "x", -0.25)}>X−</button><button onClick={() => transformSelected("move", "x", 0.25)}>X+</button>
