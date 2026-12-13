@@ -106,6 +106,17 @@ function KS3DWorkspace() {
     const remaining = [...activePointers.current.values()][0];
     if (remaining) setLastPoint(remaining);
   };
+  const exportScene = () => {
+    if (!engineRef.current) return;
+    const blob = new Blob([engineRef.current.exportScene()], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "ksi-3d-scene.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   const zoomBy = (amount: number) => { setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount))); engineRef.current?.zoom(amount > 0 ? 0.88 : 1.14); };
 
   return (
@@ -177,7 +188,7 @@ function KS3DWorkspace() {
             <button title="Ambiente"><Sun /><span>Ambiente</span></button>
             <button title="Capturar imagem"><Camera /><span>Captura</span></button>
             <button title="Importar"><ArrowUpFromLine /><span>Importar</span></button>
-            <button title="Exportar"><ArrowDownToLine /><span>Exportar</span></button>
+            <button title="Exportar cena em JSON" onClick={exportScene}><ArrowDownToLine /><span>Exportar</span></button>
           </div>
           <div className="ks3d-statusbar"><span><i /> MOTOR KS-3D WEBGL</span><span>UNIDADES: METROS</span><span>OBJETOS: {objectCount}</span></div>
         </section>
