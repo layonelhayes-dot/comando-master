@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPrimitiveGeometry, KS3DEngine, type PrimitiveKind } from "./engine";
+import { buildPrimitiveGeometry, buildPrimitiveNormals, KS3DEngine, type PrimitiveKind } from "./engine";
 
 describe("KS-3D primitive geometry", () => {
   const kinds: PrimitiveKind[] = ["cube", "sphere", "cylinder", "cone", "plane"];
@@ -47,5 +47,22 @@ describe("KS-3D scene import", () => {
     const engine = makeEngine();
     expect(() => engine.importScene("{")).toThrow();
     expect(() => engine.importScene(scene(Array.from({ length: 5001 }, (_, i) => ({ id: String(i) }))))).toThrow(/5.000/);
+  });
+});
+
+describe("KS-3D surface normals", () => {
+  it.each(["cube", "sphere", "cylinder", "cone", "plane"] as PrimitiveKind[])("builds normalized face normals for %s", (kind) => {
+    const positions = buildPrimitiveGeometry(kind);
+    const normals = buildPrimitiveNormals(positions);
+    expect(normals.length).toBe(positions.length);
+    expect(Array.from(normals).every(Number.isFinite)).toBe(true);
+    for (let i = 0; i < normals.length; i += 9) {
+      const length = Math.hypot(normals[i]!, normals[i + 1]!, normals[i + 2]!);
+      expect(length).toBeCloseTo(1, 5);
+    }
+  });
+
+  it("rejects incomplete triangle data", () => {
+    expect(() => buildPrimitiveNormals(new Float32Array([0, 0, 0, 1, 0, 0]))).toThrow(/triângulos/);
   });
 });
