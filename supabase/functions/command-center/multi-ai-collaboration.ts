@@ -4,19 +4,16 @@
  * This module is provider-agnostic: API calls are injected by the server runtime.
  * It never chooses a smaller team or silently substitutes a provider.
  */
-export type AiProviderId = "chatgpt" | "gemini" | "claude" | "nemotron" | "deepseek";
-export type CollaborationMode = "conversar" | "planejar" | "analisar" | "criar" | "ks-3d";
-export type CollaborationComponent =
-  | "stinger" | "ks-c" | "ks-bt" | "ks-3d" | "ks-t" | "ks-s" | "ks-v"
-  | "ks-i" | "ks-n" | "ks-ts" | "ks-f" | "ks-db" | "ks-p";
-
-export const MODE_TEAMS: Readonly<Record<CollaborationMode, readonly AiProviderId[]>> = Object.freeze({
-  conversar: ["gemini"],
-  planejar: ["chatgpt", "gemini", "claude"],
-  analisar: ["gemini", "chatgpt"],
-  criar: ["chatgpt", "gemini", "claude", "nemotron"],
-  "ks-3d": ["nemotron", "chatgpt", "gemini"],
-});
+import {
+  DEFAULT_COMPONENT_TEAMS,
+  DEFAULT_MODE_TEAMS,
+  validateAiProviderTeam,
+  type AiProviderId,
+  type CollaborationComponent,
+  type CollaborationMode,
+} from "../../../src/lib/specialists/multi-ai-teams.ts";
+export type { AiProviderId, CollaborationComponent, CollaborationMode };
+export const MODE_TEAMS = DEFAULT_MODE_TEAMS;
 
 const PROVIDER_LENSES: Readonly<Record<AiProviderId, string>> = Object.freeze({
   chatgpt: "Ênfase de contribuição: engenharia, raciocínio estruturado, planejamento e resolução de problemas.",
@@ -26,21 +23,7 @@ const PROVIDER_LENSES: Readonly<Record<AiProviderId, string>> = Object.freeze({
   deepseek: "Ênfase de contribuição: programação, algoritmos, desempenho e engenharia de software.",
 });
 
-export const COMPONENT_TEAMS: Readonly<Record<CollaborationComponent, readonly AiProviderId[]>> = Object.freeze({
-  stinger: ["chatgpt", "gemini", "claude", "nemotron", "deepseek"],
-  "ks-c": ["chatgpt", "gemini", "claude"],
-  "ks-bt": ["chatgpt", "gemini", "claude", "nemotron"],
-  "ks-3d": ["nemotron", "chatgpt", "gemini"],
-  "ks-t": ["gemini", "chatgpt", "claude"],
-  "ks-s": ["claude", "chatgpt", "gemini", "nemotron"],
-  "ks-v": ["claude", "chatgpt", "gemini"],
-  "ks-i": ["chatgpt", "gemini", "claude"],
-  "ks-n": ["chatgpt", "gemini", "claude"],
-  "ks-ts": ["chatgpt", "gemini", "claude"],
-  "ks-f": ["claude", "chatgpt", "gemini", "deepseek"],
-  "ks-db": ["chatgpt", "claude", "deepseek", "gemini"],
-  "ks-p": ["claude", "chatgpt", "gemini", "nemotron"],
-});
+export const COMPONENT_TEAMS = DEFAULT_COMPONENT_TEAMS;
 
 export type CollaborationRequest = Readonly<{
   taskId: string;
@@ -48,6 +31,8 @@ export type CollaborationRequest = Readonly<{
   context?: string;
   component?: CollaborationComponent;
   mode?: CollaborationMode;
+  /** Exact user-selected roster; omitted only for legacy callers using defaults. */
+  team?: readonly AiProviderId[];
 }>;
 
 export type ProviderTokenUsage = Readonly<{
@@ -96,7 +81,8 @@ const MAX_CONTEXT_CHARS = 30_000;
 const MAX_RESPONSE_CHARS = 12_000;
 const MAX_PEER_CONTEXT_PER_PROVIDER = 10_000;
 
-export function resolveCollaborationTeam(request: Pick<CollaborationRequest, "component" | "mode">): readonly AiProviderId[] {
+export function resolveCollaborationTeam(request: Pick<CollaborationRequest, "component" | "mode" | "team">): readonly AiProviderId[] {
+  if (request.team !== undefined) return validateAiProviderTeam(request.team);
   if (request.component) return COMPONENT_TEAMS[request.component];
   if (request.mode) return MODE_TEAMS[request.mode];
   throw new Error("A colaboração precisa identificar um componente ou modo.");
@@ -124,6 +110,7 @@ export function validateCollaborationRequest(request: CollaborationRequest): voi
   if (request.mode && !Object.prototype.hasOwnProperty.call(MODE_TEAMS, request.mode)) {
     throw new Error("Modo inválido para colaboração Multi-IA.");
   }
+  if (request.team !== undefined) validateAiProviderTeam(request.team);
 }
 
 function safeErrorCode(error: unknown): string {
