@@ -682,12 +682,14 @@ export function KsiApp() {
           const selectedMode = mode === "Conversar" ? "conversar" as const : mode === "Planejar" ? "planejar" as const : mode === "Analisar" ? "analisar" as const : "criar" as const;
           const collaboration = await collaborateWithFixedTeam({
             mode: selectedMode,
+            team: [...getModeTeam(multiAiTeams, selectedMode)],
             prompt: request,
             context: (conversationContext + "\n\nFONTES RECENTES DA PESQUISA:\n" + searchContext).slice(-24000),
           });
           const stingerSynthesis = selectedMode !== "conversar" && collaboration.complete
             ? await collaborateWithFixedTeam({
                 component: "stinger",
+                team: [...selectedStingerTeam],
                 prompt: "Atue como STINGER, coordenador e consolidador da KSI. Sintetize a colaboração do modo selecionado em uma resposta final: fatos sustentados, decisão ou resposta, concordâncias, divergências não resolvidas, riscos e limitações das fontes. Não invente consenso nem evidências; não execute ações.",
                 context: collaboration.synthesisInput,
               })
@@ -759,6 +761,7 @@ export function KsiApp() {
         ].filter(Boolean).join("\n\n").slice(0, 30_000);
         const collaboration = await collaborateWithFixedTeam({
           mode: collaborationMode,
+          team: [...getModeTeam(multiAiTeams, collaborationMode)],
           prompt: (isPlanningMode
             ? "Elabore um plano técnico executável, com etapas, dependências, riscos e critérios objetivos. Não implemente nem altere arquivos. Solicitação: " + request
             : request) + (diabloActive
@@ -769,6 +772,7 @@ export function KsiApp() {
         const stingerSynthesis = collaboration.complete
           ? await collaborateWithFixedTeam({
               component: "stinger",
+              team: [...selectedStingerTeam],
               prompt: "Atue como STINGER, coordenador e consolidador da KSI. Produza uma síntese final objetiva: resposta ou decisão recomendada, fatos sustentados, concordâncias, divergências não resolvidas, riscos, lacunas de evidência e próximos passos. Preserve divergências, não invente consenso nem evidências e não execute ações.",
               context: collaboration.synthesisInput,
             })
@@ -822,6 +826,7 @@ export function KsiApp() {
     try {
       const collaboration = await collaborateWithFixedTeam({
         mode: "conversar",
+        team: [...getModeTeam(multiAiTeams, "conversar")],
         prompt: diabloActive
           ? request + "\n\nMODO DIABLO: faça uma análise crítica rigorosa, procurando falhas, contradições, riscos e pontos cegos."
           : request,
@@ -1011,7 +1016,7 @@ export function KsiApp() {
 
 
       {vaultOpen && <KsVaultPanel project={project} onClose={() => setVaultOpen(false)} />}
-      {specialistWorkspace && <div className="ksi-multi-ai-dialog-shell"><SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} /></div>}
+      {specialistWorkspace && <div className="ksi-multi-ai-dialog-shell"><SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} initialTeam={getComponentTeam(multiAiTeams, specialistWorkspace)} initialStingerTeam={selectedStingerTeam} onTeamChange={team => setMultiAiTeams(current => ({ ...current, components: { ...current.components, [specialistWorkspace]: team } }))} onStingerTeamChange={team => setMultiAiTeams(current => ({ ...current, components: { ...current.components, stinger: team } }))} /></div>}
 
       {taskHistoryOpen && <section className="task-history-panel">
         <div className="audit-alert-heading">
@@ -1143,13 +1148,20 @@ export function KsiApp() {
             <button className="mode-pill" type="button" aria-expanded={modeOpen} aria-label="Selecionar modo de operação" onClick={() => setModeOpen(!modeOpen)}>
               <span>{mode}</span><ChevronDown size={18}/>
             </button>
-            {modeOpen && <div className="floating-menu mode-menu" role="listbox" aria-label="Modos de operação">
+            {modeOpen && <div className="floating-menu mode-menu" role="dialog" aria-label="Configuração do modo e equipe Multi-IA" style={{ width: "min(340px, calc(100vw - 24px))", maxHeight: "min(70vh, 560px)", overflowY: "auto" }}>
               {([
                 { mode: "Conversar" as Mode, agent: "STINGER", icon: <MessageCircle size={15}/> },
                 { mode: "Analisar" as Mode, agent: "STINGER", icon: <BarChart3 size={15}/> },
                 { mode: "Criar" as Mode, agent: "STINGER", icon: <Sparkles size={15}/> },
                 { mode: "Planejar" as Mode, agent: "STINGER", icon: <BarChart3 size={15}/> },
-              ]).map((item) => <button key={item.mode} type="button" role="option" aria-selected={mode === item.mode} onClick={() => { setMode(item.mode); setModeOpen(false); }}>{item.icon}<span>{item.mode}</span><small>{item.agent}</small>{mode === item.mode && <Check size={14}/>}</button>)}
+              ]).map((item) => <button key={item.mode} type="button" aria-pressed={mode === item.mode} onClick={() => { setMode(item.mode); setModeOpen(false); }}>{item.icon}<span>{item.mode}</span><small>{item.agent}</small>{mode === item.mode && <Check size={14}/>}</button>)}
+              <div className="mt-2 border-t border-border/70 pt-2">
+                <MultiAiTeamSelector
+                  team={currentModeTeam}
+                  onChange={team => setMultiAiTeams(current => ({ ...current, modes: { ...current.modes, [currentModeKey]: team } }))}
+                  label={"Modelos obrigatórios · " + mode}
+                />
+              </div>
             </div>}
           </div>
         </div>
