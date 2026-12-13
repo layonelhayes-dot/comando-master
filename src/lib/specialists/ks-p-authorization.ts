@@ -17,7 +17,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 function canonicalPublicJwk(jwk: JsonWebKey): string {
   if (!jwk || jwk.kty !== "EC" || jwk.crv !== "P-256"
     || typeof jwk.x !== "string" || typeof jwk.y !== "string"
-    || jwk.x.length !== 43 || jwk.y.length !== 43
+    || !/^[A-Za-z0-9_-]{43}$/.test(jwk.x) || !/^[A-Za-z0-9_-]{43}$/.test(jwk.y)
     || jwk.d !== undefined) {
     throw new Error("A public ECDSA P-256 JWK without private material is required.");
   }
@@ -27,6 +27,12 @@ function canonicalPublicJwk(jwk: JsonWebKey): string {
 async function sha256Hex(value: string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Stable key identifier shared with the KS-P database RPC implementation. */
+export async function fingerprintPhantomAuthorizationPublicKey(jwk: JsonWebKey): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error("Web Crypto is unavailable in this runtime.");
+  return await sha256Hex(canonicalPublicJwk(jwk));
 }
 
 function canonicalAuthorization(value: unknown, now: number): { authorization: PhantomAuthorization; payload: Uint8Array<ArrayBuffer> } {
@@ -96,7 +102,7 @@ export async function signPhantomAuthorization(
   );
   if (!pairMatches) throw new Error("The supplied ECDSA private and public keys do not form a matching pair.");
   const publicJwk = await globalThis.crypto.subtle.exportKey("jwk", keyPair.publicKey);
-  const keyId = await sha256Hex(canonicalPublicJwk(publicJwk));
+  const keyId = await fingerprintPhantomAuthorizationPublicKey(publicJwk);
   const signature = await globalThis.crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" }, keyPair.privateKey, payload,
   );
@@ -132,7 +138,7 @@ export async function verifySignedPhantomAuthorization(
       throw new Error("Signed authorization metadata is invalid.");
     }
     const { authorization, payload } = canonicalAuthorization(signed.authorization, now);
-    const keyId = await sha256Hex(canonicalPublicJwk(trustedPublicKey));
+    const keyId = await fingerprintPhantomAuthorizationPublicKey(trustedPublicKey);
     if (keyId !== signature.keyId) throw new Error("Authorization signer does not match the trusted key.");
     const key = await globalThis.crypto.subtle.importKey(
       "jwk", trustedPublicKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"],

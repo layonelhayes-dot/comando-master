@@ -8,6 +8,7 @@ on:
       - "ksi/**"
     paths:
       - "src/**"
+      - "docs/**"
       - "supabase/**"
       - "scripts/**"
       - "android-wrapper/**"
@@ -23,6 +24,8 @@ on:
       - "ksi/**"
     paths:
       - "src/**"
+      - "docs/**"
+      - "scripts/ks-p-persistence-smoke-test.sql"
       - "supabase/**"
       - "android-wrapper/**"
       - "ks-c/**"
@@ -103,6 +106,10 @@ jobs:
         run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts supabase/functions/command-center/supabase-project-url.deno.test.ts supabase/functions/command-center/nemotron-provider.deno.test.ts supabase/functions/command-center/operation-policy.deno.test.ts supabase/functions/command-center/worker-auth.deno.test.ts
       - name: Check Command Center Edge Function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
+      - name: Check KS-P persistence Edge Function
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/ks-p-api/index.ts
+      - name: Check KS-P private evidence Storage Edge Function
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/ks-p-evidence-storage/index.ts
 
   native-android:
     name: Compile standalone KS-C Android template
@@ -149,3 +156,115 @@ jobs:
           exit 1
       - name: Verify native APK
         run: test -s ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+
+
+  ks-p-sql-validation:
+    name: Validate KS-P persistence SQL in isolated PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ksi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ksi_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bootstrap minimal Supabase-compatible roles and auth schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin bypassrls;
+          create schema auth;
+          create table auth.users (id uuid primary key);
+          create or replace function auth.uid()
+          returns uuid language sql stable as $$
+            select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+          $$;
+          create or replace function auth.jwt()
+          returns jsonb language sql stable as $$
+            select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
+          $$;
+          create schema extensions;
+          create extension if not exists pgcrypto with schema extensions;
+          create schema storage;
+          create table storage.buckets (
+            id text primary key,
+            name text not null,
+            public boolean not null default false,
+            file_size_limit bigint
+          );
+          SQL
+      - name: Parse and create KS-P persistence schema and RPC functions
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 \
+            -f docs/sql/KS-P-PERSISTENCE-SCHEMA-PROPOSAL.sql \
+            -f docs/sql/KS-P-PERSISTENCE-RPCS-PROPOSAL.sql \
+            -f docs/sql/KS-P-PERSISTENCE-STORAGE-PROPOSAL.sql
+      - name: Exercise tenant isolation, owner bootstrap and evidence idempotency
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 \
+            -f scripts/ks-p-persistence-smoke-test.sql
+      - name: Assert critical tables and RPCs exist
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ksi_test -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if (select count(*) from information_schema.tables
+                where table_schema='ksi_private' and table_type='BASE TABLE') <> 10 then
+              raise exception 'KS-P persistence table count mismatch';
+            end if;
+            if to_regprocedure('ksi_api.ks_p_create_tenant(text,text)') is null
+              or to_regprocedure('ksi_api.ks_p_mark_authorization_verified(uuid,uuid,text,jsonb)') is null
+              or to_regprocedure('ksi_api.ks_p_request_response_approval(uuid,uuid,jsonb,timestamptz,text)') is null
+              or to_regprocedure('ksi_api.ks_p_decide_response_approval(uuid,uuid,text)') is null
+              or to_regprocedure('ksi_api.ks_p_expire_response_approvals(uuid,integer)') is null
+              or to_regprocedure('ksi_api.ks_p_append_detection_event(uuid,uuid,uuid,jsonb,text)') is null
+              or to_regprocedure('ksi_api.ks_p_enqueue_lab_run(uuid,uuid,uuid,jsonb,text)') is null
+              or to_regprocedure('ksi_api.ks_p_claim_lab_run(text,integer)') is null
+              or to_regprocedure('ksi_api.ks_p_heartbeat_lab_run(uuid,text,integer)') is null
+              or to_regprocedure('ksi_api.ks_p_transition_lab_run(uuid,text,text,boolean,boolean)') is null
+              or to_regprocedure('ksi_api.ks_p_cancel_lab_run(uuid,uuid)') is null
+              or to_regprocedure('ksi_api.ks_p_recover_expired_lab_leases(integer)') is null
+              or to_regclass('ksi_private.ks_p_lab_run_events') is null then
+              raise exception 'KS-P critical RPC missing';
+            end if;
+            if not exists (select 1 from storage.buckets where id='ks-p-evidence' and public=false and file_size_limit=52428800) then
+              raise exception 'KS-P evidence bucket is not private or has an incorrect size limit';
+            end if;
+            if has_table_privilege('authenticated','ksi_private.ks_p_cases','select')
+              or has_table_privilege('anon','ksi_private.ks_p_cases','select') then
+              raise exception 'client role has direct access to private KS-P tables';
+            end if;
+            if has_table_privilege('service_role','ksi_private.ks_p_evidence_events','update')
+              or has_table_privilege('service_role','ksi_private.ks_p_evidence_events','delete')
+              or has_table_privilege('service_role','ksi_private.ks_p_detection_events','update')
+              or has_table_privilege('service_role','ksi_private.ks_p_detection_events','delete')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','select')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','insert')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','update')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_runs','delete')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','select')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','insert')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','update')
+              or has_table_privilege('service_role','ksi_private.ks_p_lab_run_events','delete') then
+              raise exception 'queue tables or append-only ledgers have direct service-role privileges';
+            end if;
+          end $$;
+          SQL

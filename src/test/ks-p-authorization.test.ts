@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  fingerprintPhantomAuthorizationPublicKey,
   generatePhantomAuthorizationKeyPair,
   signPhantomAuthorization,
   verifySignedPhantomAuthorization,
@@ -23,6 +24,13 @@ const authorization: PhantomAuthorization = {
 };
 
 describe("KS-P signed authorization", () => {
+  it("produces the database-compatible canonical P-256 key fingerprint", async () => {
+    const fingerprint = await fingerprintPhantomAuthorizationPublicKey({
+      kty: "EC", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43),
+    });
+    expect(fingerprint).toBe("dd7ef224fe88ca6549161590c561f7a348c3f7482ec9c635e7cfa527f8a55d10");
+  });
+
   it("signs and verifies an active authorization against a separately supplied trusted key", async () => {
     const pair = await generatePhantomAuthorizationKeyPair();
     const signed = await signPhantomAuthorization(authorization, pair, NOW);

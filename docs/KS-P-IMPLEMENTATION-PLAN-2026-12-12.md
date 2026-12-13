@@ -144,16 +144,17 @@ A confiança do achado é exibida separadamente e não reduz artificialmente a p
 - Referências de evidência rejeitam segmentos de caminho `.` e `..`; timestamps exigem data/hora ISO com fuso explícito.
 - O runtime central continua exigindo grants específicos por operação; não existe executor paralelo no KS-P.
 
-Ainda não implementado:
-- verificação criptográfica/autoritativa de autorização de clientes;
-- persistência e ledger de aprovações;
-- provisionamento e isolamento real de laboratório;
-- executor dinâmico de avaliação ofensiva, DAST/API/mobile/network assessment ou simulação adversária;
-- telemetria defensiva em tempo real e integração operacional contínua com Sentinel; a integração atual cobre somente a varredura estática heurística local;
-- persistência/ledger da cadeia de custódia, autenticação de atores, carimbo de tempo confiável e trust store persistente para chaves de assinatura;
-- isolamento multi-tenant;
-- portal de cliente, contratos, GRC e relatórios operacionais;
-- framework de extensões executável.
+Ainda não disponível em produção:
+- migration/RPCs KS-P aplicadas ao Supabase, exposição revisada de `ksi_api` e Edge Function implantada; as propostas SQL passaram por execução e smoke tests em PostgreSQL isolado no CI;
+- bucket privado para objetos de evidência, upload/download assinado, verificação de objetos e política de retenção;
+- provisionamento de laboratório, worker persistente, sandbox real, isolamento de processo/rede, bloqueio de egress e controlador de cleanup;
+- executor dinâmico de DAST/API/mobile/network assessment e simulação adversária sobre ambientes provisionados;
+- telemetria defensiva real em tempo contínuo e resposta/recuperação automática; Sentinel ainda fornece somente análise estática heurística nesta integração;
+- cadeia de custódia forense completa com ancoragem externa, identidade autoritativa de atores, carimbo de tempo confiável e rotação/revogação operacional de chaves;
+- portal de cliente, contratos, GRC e relatórios comerciais operacionais;
+- framework de extensões executável e catálogo das 88 especialidades em operação.
+
+A verificação ECDSA P-256, a persistência multi-tenant, o ledger de evidências/detecções e o fluxo de aprovação já existem em código e foram exercitados em banco PostgreSQL descartável no CI; isso não equivale a deploy nem validação de produção.
 
 Nenhum teste ofensivo externo, alteração de produção, deploy, migration remota, serviço pago ou operação destrutiva foi executado.
 
@@ -185,3 +186,28 @@ Limites explícitos:
 - esta etapa valida o fluxo lógico do Purple Team com dados sintéticos, incluindo falsos positivos e detecções perdidas. Não substitui Cyber Range isolado, provisionamento de laboratório, instrumentação real ou teste de ponta a ponta.
 
 A próxima etapa de infraestrutura deve integrar um executor isolado verificável, persistência de eventos/evidências e uma fonte real de telemetria, sem habilitar execução até que o isolamento e as aprovações sejam verificados.
+
+
+## 13. Checkpoint de implementação — meta intermediária de 50%
+
+**Estimativa atual: 50% do KS-P.** Esta é uma estimativa de implementação e validação do componente, não uma medição de prontidão de produção nem de cobertura das 88 especialidades.
+
+### Entregas concluídas e verificadas neste checkpoint
+- Proposta de schema com nove tabelas privadas, RLS habilitado, grants mínimos, chaves estrangeiras compostas por tenant e ledgers de evidência/detecção append-only.
+- Doze RPCs estreitas com `SECURITY DEFINER`, `search_path` vazio, owner de migration controlado e execução negada a `anon`.
+- Persistência de tenant/case, bootstrap atômico do proprietário, registro/consulta de chave pública P-256, registro de autorização pendente e finalização por recibo do verificador server-side.
+- Ledger de evidências com sequência, ator derivado de `auth.uid()`, hash encadeado e replay idempotente.
+- Ledger de detecções com vínculo a autorização verificada, ativo dentro do escopo, regra/versão, severidade, confiança, digest e replay idempotente.
+- Aprovação de resposta com escopo imutável, separação solicitante/aprovador, decisão aprovada/rejeitada, expiração server-side e leitura pelo bundle do caso.
+- API Edge Function autenticada e adaptador server-side para registro de evidências, detecções e aprovações.
+- Testes de integração em PostgreSQL descartável cobrindo isolamento entre tenants, proprietário, evidência, JWK, autorização pendente/verificada, bloqueio de detecção antes da verificação, detecção idempotente, bloqueio de autoaprovação, aprovação por segunda pessoa, expiração privilegiada e leitura do estado pelo bundle.
+- CI passou em SQL/PostgreSQL, testes automatizados, type-check especializado, Deno Edge Function, contratos STINGER/KS-BT/KS-C e build web no head validado.
+
+### Limites que continuam impedindo considerar o KS-P pronto
+- Nenhuma migration, RPC, schema exposto, secret, bucket ou Edge Function KS-P foi aplicada/deployada no Supabase.
+- A simulação e o Cyber Range ainda não têm worker/provisionador/sandbox de execução real.
+- Nenhuma varredura dinâmica, ataque controlado, contenção ou recuperação real foi executada.
+- A atestação de isolamento e a cadeia de custódia ainda precisam de verificação operacional independente.
+- O catálogo amplo, o portal comercial e as integrações contínuas permanecem incompletos.
+
+O checkpoint de 50% representa a conclusão de uma base de governança, autorização, persistência, evidências, detecção e aprovação testada localmente. A próxima etapa prioritária é transformar essa base em runtime isolado verificável, sem habilitar execução até que os controles de isolamento e autorização estejam comprovados.
