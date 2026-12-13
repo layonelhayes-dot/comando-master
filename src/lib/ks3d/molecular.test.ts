@@ -311,9 +311,7 @@ describe("KS-3D nanofabrication request pipeline", () => {
       const geometry = buildNanofabricatedPrimitiveGeometry(kind);
       expect(geometry.length).toBeGreaterThanOrEqual(9);
       expect(geometry.length % 9).toBe(0);
-      for (let offset = 0; offset < geometry.length; offset += 1) {
-        expect(Number.isFinite(geometry[offset])).toBe(true);
-      }
+      expect(Array.from(geometry).every(Number.isFinite)).toBe(true);
     }
   });
 });
