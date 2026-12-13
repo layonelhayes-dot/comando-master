@@ -57,8 +57,8 @@ export function parseAnimationStore(serialized:string|null):Record<string,KS3DKe
   const isVec3=(value:unknown):value is Vec3=>!!value&&typeof value==="object"&&!Array.isArray(value)
     &&["x","y","z"].every(axis=>typeof (value as Record<string,unknown>)[axis]==="number"&&Number.isFinite((value as Record<string,number>)[axis]));
   for(const [objectId,value] of Object.entries(parsed as Record<string,unknown>)){
-    if(!objectId||!Array.isArray(value))continue;
-    const frames=value.filter((frame):frame is KS3DKeyframe=>{
+    if(!objectId||["__proto__","constructor","prototype"].includes(objectId)||!Array.isArray(value))continue;
+    const frames=value.slice(0,10000).filter((frame):frame is KS3DKeyframe=>{
       if(!frame||typeof frame!=="object")return false;
       const item=frame as Record<string,unknown>;
       return typeof item.time==="number"&&Number.isFinite(item.time)&&item.time>=0&&item.time<=3600
