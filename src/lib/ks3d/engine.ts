@@ -192,7 +192,7 @@ export class KS3DEngine {
     const copy:KS3DObject={...source,id:crypto.randomUUID(),name:`${source.name} (cópia)`,position:{...source.position,x:source.position.x+1.5},rotation:{...source.rotation},scale:{...source.scale},color:[...source.color] as [number,number,number],material:{...source.material},...(source.geometry?{geometry:[...source.geometry]}:{})};
     this.recordHistory();this.objects.push(copy);this.selectedId=copy.id;return {...copy,position:{...copy.position},rotation:{...copy.rotation},scale:{...copy.scale},color:[...copy.color],material:{...copy.material},...(copy.geometry?{geometry:[...copy.geometry]}:{})};
   }
-  removeObject(id:string){if(!this.objects.some(o=>o.id===id))return;this.recordHistory();this.objects=this.objects.filter(o=>o.id!==id);const cached=this.buffers.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}if(this.selectedId===id)this.selectedId=null;}
+  removeObject(id:string){if(!this.objects.some(o=>o.id===id))return;this.recordHistory();this.objects=this.objects.filter(o=>o.id!==id);const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}if(this.selectedId===id)this.selectedId=null;}
   setSelectedObject(id:string|null){this.selectedId=id&&this.objects.some(o=>o.id===id)?id:null;}
   getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale},color:[...object.color],material:{...object.material},...(object.geometry?{geometry:[...object.geometry]}:{})}:null;}
   pickObject(clientX:number,clientY:number):string|null{
