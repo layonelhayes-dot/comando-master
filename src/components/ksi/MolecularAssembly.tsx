@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { buildMolecularFragmentField } from "@/lib/ksi/molecular-construction";
+import { getMolecularAssemblyPlan, type MolecularAssemblyKind } from "@/lib/ksi/molecular-assembly-plan";
 
 type MolecularAssemblyProps = {
   children: ReactNode;
@@ -7,10 +8,12 @@ type MolecularAssemblyProps = {
   className?: string;
   label?: string;
   triggerKey?: string | number;
+  kind?: MolecularAssemblyKind;
 };
 
 /** Reusable molecular reveal for an individual KSI interface region. */
-export function MolecularAssembly({ children, active = true, className = "", label = "MCS // COMPONENT ASSEMBLY", triggerKey }: MolecularAssemblyProps) {
+export function MolecularAssembly({ children, active = true, className = "", label, triggerKey, kind = "panel" }: MolecularAssemblyProps) {
+  const plan = getMolecularAssemblyPlan(kind);
   const [assembling, setAssembling] = useState(false);
   useEffect(() => {
     if (!active || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -18,16 +21,16 @@ export function MolecularAssembly({ children, active = true, className = "", lab
       return;
     }
     setAssembling(true);
-    const timeout = window.setTimeout(() => setAssembling(false), 920);
+    const timeout = window.setTimeout(() => setAssembling(false), plan.durationMs + 180);
     return () => window.clearTimeout(timeout);
-  }, [active, triggerKey]);
+  }, [active, triggerKey, plan.durationMs]);
 
   return (
-    <div className={`mcs-region ${className}`} data-mcs-assembling={assembling ? "true" : "false"}>
+    <div className={`mcs-region ${className}`} data-mcs-assembling={assembling ? "true" : "false"} data-mcs-kind={kind} style={{ "--mcs-duration": `${plan.durationMs}ms` } as CSSProperties}>
       {children}
       {assembling && <div className="mcs-region-field" aria-hidden="true">
-        <span className="mcs-region-label">{label}</span>
-        {buildMolecularFragmentField(6, 5).map((fragment) => (
+        <span className="mcs-region-label">{label ?? `MCS // ${plan.label} ASSEMBLY`}</span>
+        {buildMolecularFragmentField(plan.columns, plan.rows).map((fragment) => (
           <span key={fragment.id} className="mcs-region-fragment" style={{
             left: `${fragment.left}%`, top: `${fragment.top}%`,
             width: `${fragment.width}%`, height: `${fragment.height}%`,
