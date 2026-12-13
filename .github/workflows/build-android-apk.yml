@@ -6,7 +6,6 @@ on:
   pull_request:
     branches:
       - main
-      - "ksi/**"
     paths:
       - "android-wrapper/**"
       - "src/**"
@@ -33,7 +32,7 @@ on:
       - ".github/workflows/build-android-apk.yml"
 
 concurrency:
-  group: ksi-android-apk-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: ksi-android-apk-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
