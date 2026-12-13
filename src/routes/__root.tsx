@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
+  useRouterState,
   createRootRouteWithContext,
   useRouter,
   HeadContent,
@@ -14,6 +15,8 @@ import appCss from "../styles.css?url";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import "../lib/ks-c/bootstrap";
 import { bootKsCRuntime } from "../lib/ks-c";
+import { MolecularAssembly } from "../components/ksi/MolecularAssembly";
+import { MolecularConstructionOverlay } from "../components/ksi/MolecularConstructionOverlay";
 
 function NotFoundComponent() {
   return (
@@ -118,6 +121,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   useEffect(() => {
     let active = true;
@@ -132,7 +136,10 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <MolecularAssembly kind="screen" className="mcs-route-stage" triggerKey={pathname}>
+        <Outlet />
+      </MolecularAssembly>
+      <MolecularConstructionOverlay />
     </QueryClientProvider>
   );
 }
