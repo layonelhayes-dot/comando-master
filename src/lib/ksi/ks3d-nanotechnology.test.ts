@@ -14,7 +14,7 @@ describe("KS-3D nanotecnologia conceitual e remoção do MCS", () => {
   });
 
   it("explica que nanotecnologia é uma simulação conceitual, não fabricação física", () => {
-    expect(route).toContain("não representa fabricação física real");
+    expect(route).toContain("NÃO REPRESENTA FABRICAÇÃO FÍSICA REAL");
     expect(route).toContain("organização molecular simulada");
   });
 
