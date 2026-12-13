@@ -65,7 +65,10 @@ export function MolecularAssembly({ children, active = true, className = "", lab
 
     const syncNodes = (addedRoots?: Element[]) => {
       const candidates = addedRoots
-        ? addedRoots.flatMap((candidate) => [candidate, ...Array.from(candidate.querySelectorAll<HTMLElement>("*"))])
+        ? Array.from(new Set(addedRoots.flatMap((candidate) => [
+            candidate,
+            ...Array.from(candidate.querySelectorAll<HTMLElement>("*")),
+          ])))
         : Array.from(root.querySelectorAll<HTMLElement>("*"));
       const nodes = candidates.filter((node) =>
         node.closest(".mcs-region") === root && !node.closest(".mcs-region-field")
