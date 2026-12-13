@@ -249,3 +249,30 @@
 
 /* Native WebView: decorative and form controls must not compete with tap handling. */
 button, input, textarea, select { touch-action: manipulation; }
+
+
+/* Android WebView hit-testing guard: decorative layers never receive taps. */
+.network,
+.circuit,
+.scanline,
+.mcs-construction-overlay,
+.mcs-region-field,
+.ksi-sidebar-scrim {
+  pointer-events: none !important;
+}
+
+/* Keep real interactive controls in the native app explicitly tappable. */
+button,
+a,
+input,
+textarea,
+select,
+[role="button"],
+[role="menuitem"],
+[role="tab"],
+[role="checkbox"],
+[role="radio"] {
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
