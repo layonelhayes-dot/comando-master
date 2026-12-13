@@ -191,8 +191,34 @@ export function relaxMolecularFragments(
     neighbors[b]!.push(a);
   }
 
+  // A spatial hash adds bounded short-range collision avoidance between
+  // fragments that are not necessarily adjacent in the source surface.
+  let edgeTotal = 0;
+  let edgeCount = 0;
+  for (let offset = 0; offset < sourceGeometry.length; offset += 9) {
+    const ax = sourceGeometry[offset]!, ay = sourceGeometry[offset + 1]!, az = sourceGeometry[offset + 2]!;
+    const bx = sourceGeometry[offset + 3]!, by = sourceGeometry[offset + 4]!, bz = sourceGeometry[offset + 5]!;
+    const cx = sourceGeometry[offset + 6]!, cy = sourceGeometry[offset + 7]!, cz = sourceGeometry[offset + 8]!;
+    edgeTotal += Math.hypot(bx-ax, by-ay, bz-az) + Math.hypot(cx-bx, cy-by, cz-bz) + Math.hypot(ax-cx, ay-cy, az-cz);
+    edgeCount += 3;
+  }
+  const cellSize = Math.max(0.01, (edgeTotal / Math.max(1, edgeCount)) * 0.4);
+  const collisionDistance = cellSize * 0.6;
+  const cellKey = (x: number, y: number, z: number) => `${x},${y},${z}`;
   const anchorStrength = 0.08 + progress * 0.72;
   for (let step = 0; step < iterations; step++) {
+    const cells = new Map<string, number[]>();
+    for (let triangle = 0; triangle < count; triangle++) {
+      const base = triangle * 3;
+      const key = cellKey(
+        Math.floor(current[base]! / cellSize),
+        Math.floor(current[base + 1]! / cellSize),
+        Math.floor(current[base + 2]! / cellSize),
+      );
+      const bucket = cells.get(key);
+      if (bucket) bucket.push(triangle);
+      else cells.set(key, [triangle]);
+    }
     const next = new Float32Array(current);
     for (let triangle = 0; triangle < count; triangle++) {
       const base = triangle * 3;
@@ -216,6 +242,37 @@ export function relaxMolecularFragments(
         fx += dx * force;
         fy += dy * force;
         fz += dz * force;
+      }
+      const cellX = Math.floor(current[base]! / cellSize);
+      const cellY = Math.floor(current[base + 1]! / cellSize);
+      const cellZ = Math.floor(current[base + 2]! / cellSize);
+      let collisionChecks = 0;
+      for (let ox = -1; ox <= 1 && collisionChecks < 96; ox++) {
+        for (let oy = -1; oy <= 1 && collisionChecks < 96; oy++) {
+          for (let oz = -1; oz <= 1 && collisionChecks < 96; oz++) {
+            const bucket = cells.get(cellKey(cellX + ox, cellY + oy, cellZ + oz));
+            if (!bucket) continue;
+            for (const otherTriangle of bucket) {
+              if (otherTriangle === triangle || collisionChecks >= 96) continue;
+              collisionChecks++;
+              const other = otherTriangle * 3;
+              let dx = current[base]! - current[other]!;
+              let dy = current[base + 1]! - current[other + 1]!;
+              let dz = current[base + 2]! - current[other + 2]!;
+              let distance = Math.hypot(dx, dy, dz);
+              if (distance >= collisionDistance) continue;
+              if (distance < 1e-6) {
+                const angle = (triangle + 1) * 12.9898 + (otherTriangle + 1) * 78.233;
+                dx = Math.cos(angle); dy = Math.sin(angle * 0.73); dz = Math.cos(angle * 1.31);
+                distance = Math.hypot(dx, dy, dz) || 1;
+              }
+              const force = ((collisionDistance - distance) * 0.24) / distance;
+              fx += dx * force;
+              fy += dy * force;
+              fz += dz * force;
+            }
+          }
+        }
       }
       next[base] = current[base]! + Math.max(-0.18, Math.min(0.18, fx));
       next[base + 1] = current[base + 1]! + Math.max(-0.18, Math.min(0.18, fy));
