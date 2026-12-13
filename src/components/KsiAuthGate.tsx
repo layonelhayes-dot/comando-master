@@ -124,7 +124,14 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
         .catch(cause => console.error("[KSI auth] Falha ao ler link de inicialização.", cause));
     }
     const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (active) void Promise.resolve().then(() => checkAccess(next));
+      if (active) {
+        void Promise.resolve().then(() => checkAccess(next)).catch(cause => {
+          if (!active) return;
+          setSession(null);
+          setAccessCheckFailed(true);
+          setError("Não foi possível confirmar a autorização da sessão: " + (cause instanceof Error ? cause.message : String(cause)));
+        });
+      }
       setReady(true);
     });
     unsubscribe = () => listener.subscription.unsubscribe();
@@ -194,7 +201,7 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
   if (recoveryMode) return <main style={gateStyle}><form onSubmit={saveNewPassword} style={cardStyle}>
     <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 112, height: 112, objectFit: "contain", background: "transparent", display: "block" }}/></div>
     <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#e5e7eb", fontWeight: 700 }}><ShieldCheck size={20}/> NOVA SENHA KSI</div>
-    <label style={labelStyle}>NOVA SENHA<input style={fieldStyle} type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={newPassword} onFocus={() => trackNativeInput("foco: nova senha")} onBeforeInput={() => trackNativeInput("beforeinput: nova senha")} onInput={event => trackNativeInput("input: nova senha", event.currentTarget.value)} onChange={event => { setNewPassword(event.target.value); trackNativeInput("change: nova senha", event.target.value); }} required minLength={8}/></label>
+    <label style={labelStyle}>NOVA SENHA<input style={fieldStyle} type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={newPassword} onFocus={() => trackNativeInput("foco: nova senha")} onBeforeInput={() => trackNativeInput("beforeinput: nova senha")} onInput={event => { setNewPassword(event.currentTarget.value); trackNativeInput("input: nova senha", event.currentTarget.value); }} onChange={event => { setNewPassword(event.target.value); trackNativeInput("change: nova senha", event.target.value); }} required minLength={8}/></label>
     {error && <p role="alert" style={{ color: "#ffb4b4", fontSize: 12 }}>{error}</p>}
     {notice && <p role="status" style={{ color: "#e5e7eb", fontSize: 12 }}>{notice}</p>}
     <button style={buttonStyle} type="submit" disabled={busy}>{busy ? "SALVANDO..." : "SALVAR NOVA SENHA"}</button>
@@ -203,8 +210,8 @@ export function KsiAuthGate({ children }: { children: ReactNode }) {
     <div style={{ display: "flex", justifyContent: "center" }}><img src={ksiLogo} alt="Logo KSI" style={{ width: 120, height: 120, objectFit: "contain", background: "transparent", display: "block" }}/></div>
     <div style={{ display: "flex", alignItems: "center", gap: 9, color: "#e5e7eb", fontWeight: 700, letterSpacing: 1.4 }}><ShieldCheck size={20}/> ACESSO AO KSI</div>
     <p style={{ color: "#aeb2b9", fontSize: 13, lineHeight: 1.6 }}>Entre com a conta de proprietário cadastrada na KSI.</p>
-    <label style={labelStyle}>E-MAIL<input style={fieldStyle} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onFocus={() => trackNativeInput("foco: e-mail")} onBeforeInput={() => trackNativeInput("beforeinput: e-mail")} onInput={event => trackNativeInput("input: e-mail", event.currentTarget.value)} onChange={event => { setEmail(event.target.value); trackNativeInput("change: e-mail", event.target.value); }} required/></label>
-    {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={password} onFocus={() => trackNativeInput("foco: senha")} onBeforeInput={() => trackNativeInput("beforeinput: senha")} onInput={event => trackNativeInput("input: senha", event.currentTarget.value)} onChange={event => { setPassword(event.target.value); trackNativeInput("change: senha", event.target.value); }} required/></label>}
+    <label style={labelStyle}>E-MAIL<input style={fieldStyle} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onFocus={() => trackNativeInput("foco: e-mail")} onBeforeInput={() => trackNativeInput("beforeinput: e-mail")} onInput={event => { setEmail(event.currentTarget.value); trackNativeInput("input: e-mail", event.currentTarget.value); }} onChange={event => { setEmail(event.target.value); trackNativeInput("change: e-mail", event.target.value); }} required/></label>
+    {!forgotMode && <label style={labelStyle}>SENHA<input style={fieldStyle} type="password" autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={password} onFocus={() => trackNativeInput("foco: senha")} onBeforeInput={() => trackNativeInput("beforeinput: senha")} onInput={event => { setPassword(event.currentTarget.value); trackNativeInput("input: senha", event.currentTarget.value); }} onChange={event => { setPassword(event.target.value); trackNativeInput("change: senha", event.target.value); }} required/></label>}
     {Capacitor.isNativePlatform() && <p role="status" aria-live="polite" style={{ color: "#8f98a3", fontSize: 10, margin: "4px 0", minHeight: 14 }}>Diagnóstico de teclado: {nativeInputDiagnostic || "aguardando foco"}</p>}
     {error && <p role="alert" style={{ color: "#ffb4b4", fontSize: 12, lineHeight: 1.6 }}>{error}</p>}
     {accessCheckFailed && <button style={{ ...buttonStyle, background: "transparent", borderColor: "#777d86" }} type="button" disabled={busy} onClick={() => void retryAccessCheck()}>{busy ? "VERIFICANDO..." : "TENTAR NOVAMENTE"}</button>}
