@@ -82,7 +82,7 @@ describe("MCS molecular element tree", () => {
     expect(isValidElement(result)).toBe(true);
     if (isValidElement<Record<string, unknown>>(result)) {
       expect(result.props["data-mcs-node-active"]).toBe("false");
-      const style = result.props.style as CSSProperties;
+      const style = result.props.style as CSSProperties & { "--mcs-node-delay"?: string };
       expect(style.opacity).toBe(0.7);
       expect(style["--mcs-node-delay"]).toBe("0ms");
     }
