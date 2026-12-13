@@ -11,6 +11,7 @@ import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { KsVaultPanel } from "@/components/ksi/KsVaultPanel";
 import { SpecialistCollaborationPanel } from "@/components/ksi/SpecialistCollaborationPanel";
+import { MolecularAssembly } from "@/components/ksi/MolecularAssembly";
 import type { MultiAiComponent } from "@/lib/command-executor";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listIntegrationCatalog, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
@@ -999,7 +1000,7 @@ export function KsiApp() {
 
 
       {vaultOpen && <KsVaultPanel project={project} onClose={() => setVaultOpen(false)} />}
-      {specialistWorkspace && <SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} />}
+      {specialistWorkspace && <MolecularAssembly kind="modal" className="ksi-multi-ai-mcs" triggerKey={specialistWorkspace}><SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} /></MolecularAssembly>}
 
       {taskHistoryOpen && <section className="task-history-panel">
         <div className="audit-alert-heading">
