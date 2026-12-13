@@ -4,6 +4,7 @@ import {
   buildVolumetricMolecularFragments,
   relaxMolecularFragments,
   buildMolecularBondTopology,
+  buildMolecularAssemblySchedule,
   buildMolecularBondSegmentsFromTopology,
   fragmentMeshGeometry,
   subdivideMolecularGeometry,
@@ -121,6 +122,7 @@ export function KS3DMeshMolecularCanvas({
     let cachedGeometry: number[] | null = null;
     let cachedMolecularUnits: Float32Array | null = null;
     let cachedBondTopology: Uint32Array | null = null;
+    let cachedAssemblyOrder: Uint32Array | null = null;
     const positionBuffer = gl.createBuffer();
     const normalBuffer = gl.createBuffer();
     const vertex = compile(gl, gl.VERTEX_SHADER, vertexShader);
@@ -189,9 +191,10 @@ export function KS3DMeshMolecularCanvas({
         cachedGeometry = state.current.geometry;
         cachedMolecularUnits = subdivideMolecularGeometry(state.current.geometry);
         cachedBondTopology = buildMolecularBondTopology(cachedMolecularUnits);
+        cachedAssemblyOrder = buildMolecularAssemblySchedule(cachedBondTopology, cachedMolecularUnits.length / 9);
       }
       const molecularUnits = cachedMolecularUnits;
-      const displaced = fragmentMeshGeometry(molecularUnits, { progress, spread });
+      const displaced = fragmentMeshGeometry(molecularUnits, { progress, spread, assemblyOrder: cachedAssemblyOrder ?? undefined });
       const relaxedSurface = relaxMolecularFragments(molecularUnits, displaced, cachedBondTopology!, progress, 3);
       let mesh: Float32Array;
       if (progress >= 0.999) {
