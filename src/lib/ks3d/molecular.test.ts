@@ -71,6 +71,17 @@ describe("buildVolumetricMolecularFragments", () => {
     expect(Math.max(...zValues)).toBeGreaterThan(Math.min(...zValues));
   });
 
+  it("validates each volumetric shard as a closed manifold and rejects degenerate input", () => {
+    const shard = buildVolumetricMolecularFragments([0,0,0, 2,0,0, 0,2,0]);
+    const validation = validateClosedMolecularMesh(shard);
+    expect(validation.valid).toBe(true);
+    expect(validation.boundaryEdges).toBe(0);
+    expect(validation.nonManifoldEdges).toBe(0);
+    expect(validation.inconsistentWindingEdges).toBe(0);
+    expect(validation.degenerateTriangles).toBe(0);
+    expect(() => buildVolumetricMolecularFragments([0,0,0, 1,0,0, 2,0,0])).toThrow();
+  });
+
   it("validates thickness and protects the mobile geometry budget", () => {
     expect(() => buildVolumetricMolecularFragments([0,0,0,1,0,0,0,1,0], 0)).toThrow();
     expect(() => buildVolumetricMolecularFragments(new Array(90_003).fill(0))).toThrow();
@@ -216,8 +227,7 @@ describe("mass-aware molecular fragment dynamics", () => {
     1,0,0, 1,1,0, 0,1,0,
   ];
 
-  it("creates finite positive fragment masses and persistent velocity state", async () => {
-    const { buildMolecularBondTopology } = await import("./molecular");
+  it("creates finite positive fragment masses and persistent velocity state", () => {
     const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
     const state = createMolecularDynamicsState(source, initial, buildMolecularBondTopology(source));
     expect(state.positions).toHaveLength(6);
@@ -225,8 +235,7 @@ describe("mass-aware molecular fragment dynamics", () => {
     expect(Array.from(state.masses).every((mass) => Number.isFinite(mass) && mass > 0)).toBe(true);
   });
 
-  it("advances fragments with bounded inertial motion and restores the exact source at consolidation", async () => {
-    const { buildMolecularBondTopology } = await import("./molecular");
+  it("advances fragments with bounded inertial motion and restores the exact source at consolidation", () => {
     const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
     const state = createMolecularDynamicsState(source, initial, buildMolecularBondTopology(source));
     const before = Array.from(state.positions);
@@ -239,7 +248,7 @@ describe("mass-aware molecular fragment dynamics", () => {
     expect(Array.from(state.velocities)).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
-  it("rejects invalid state and time-step inputs", async () => {
+  it("rejects invalid state and time-step inputs", () => {
     expect(() => createMolecularDynamicsState(source, source, new Uint32Array([9, 0, 0, 0]))).toThrow();
     const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
     const state = createMolecularDynamicsState(source, initial, new Uint32Array());
