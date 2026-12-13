@@ -1,4 +1,4 @@
-export type PrimitiveKind = "cube" | "sphere" | "cylinder" | "cone" | "plane";
+export type PrimitiveKind = "cube" | "sphere" | "cylinder" | "cone" | "plane" | "mesh";
 export type Vec3 = { x: number; y: number; z: number };
 export type KS3DMaterial = { metallic: number; roughness: number };
 export type KS3DObject = { id: string; name: string; kind: PrimitiveKind; position: Vec3; rotation: Vec3; scale: Vec3; color: [number, number, number]; material: KS3DMaterial; geometry?: number[] };
@@ -71,6 +71,7 @@ export function buildPrimitiveGeometry(kind: PrimitiveKind): Float32Array {
     -1,-1,-1, 1,-1,-1, 1,-1,1, -1,-1,-1, 1,-1,1, -1,-1,1
   ]);
   if (kind==="plane") return new Float32Array([-1,0,-1,1,0,1,1,0,-1,-1,0,-1,-1,0,1,1,0,1]);
+  if (kind==="mesh") throw new Error("Uma malha personalizada precisa fornecer seus próprios vértices.");
   const out:number[]=[];
   const segments=32;
   if (kind==="sphere") {
@@ -166,10 +167,10 @@ export class KS3DEngine {
   addMesh(name:string,geometry:number[]):KS3DObject {
     if(!name.trim()||name.length>160)throw new Error("Nome de malha inválido.");
     if(geometry.length<9||geometry.length%9!==0||geometry.length>3000000||!geometry.every(value=>Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("Geometria importada inválida ou acima do limite.");
-    const object:KS3DObject={id:crypto.randomUUID(),name,kind:"plane",position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34],material:{metallic:0.15,roughness:0.62},geometry:[...geometry]};
+    const object:KS3DObject={id:crypto.randomUUID(),name,kind:"mesh",position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34],material:{metallic:0.15,roughness:0.62},geometry:[...geometry]};
     this.recordHistory();this.objects.push(object);this.selectedId=object.id;return {...object,geometry:[...geometry]};
   }
-  addPrimitive(kind:PrimitiveKind,name?:string):KS3DObject {
+  addPrimitive(kind:Exclude<PrimitiveKind,"mesh">,name?:string):KS3DObject {
     const object:KS3DObject={id:crypto.randomUUID(),name:name||kind[0]!.toUpperCase()+kind.slice(1),kind,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34],material:{metallic:0.15,roughness:0.62}};
     this.recordHistory();this.objects.push(object);return object;
   }
@@ -252,9 +253,10 @@ export class KS3DEngine {
         &&["x","y","z"].every(axis=>typeof (value as Record<string,unknown>)[axis]==="number"&&Number.isFinite((value as Record<string,number>)[axis]));
       if(typeof item.id!=="string"||!item.id||item.id.length>128||ids.has(item.id))throw new Error("Identificador de objeto inválido ou duplicado.");
       if(typeof item.name!=="string"||!item.name.trim()||item.name.length>160)throw new Error("Nome de objeto inválido.");
-      if(!["cube","sphere","cylinder","cone","plane"].includes(String(item.kind)))throw new Error("Tipo de geometria não suportado.");
+      if(!["cube","sphere","cylinder","cone","plane","mesh"].includes(String(item.kind)))throw new Error("Tipo de geometria não suportado.");
       let geometry:number[]|undefined;
       if(item.geometry!==undefined){if(!Array.isArray(item.geometry)||item.geometry.length<9||item.geometry.length%9!==0||item.geometry.length>3000000||!item.geometry.every(value=>typeof value==="number"&&Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("Malha de vértices inválida ou acima do limite.");geometry=[...item.geometry] as number[];}
+      if(item.kind==="mesh"&&!geometry)throw new Error("Uma malha personalizada precisa conter vértices.");
       if(!vector(item.position)||!vector(item.rotation)||!vector(item.scale))throw new Error("Transformação de objeto inválida.");
       if([item.scale.x,item.scale.y,item.scale.z].some(value=>value<=0||value>10000))throw new Error("Escala de objeto fora do limite permitido.");
       if(!Array.isArray(item.color)||item.color.length!==3||!item.color.every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1))throw new Error("Cor de objeto inválida.");
