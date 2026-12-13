@@ -35,6 +35,7 @@ function KS3DWorkspace() {
     { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. O motor interno está sendo inicializado. Descreva uma primitiva para adicioná-la à cena." },
   ]);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const engineRef = useRef<KS3DEngine | null>(null);
   const activePointers = useRef(new Map<number, { x: number; y: number }>());
   const previousPinchDistance = useRef<number | null>(null);
@@ -129,6 +130,21 @@ function KS3DWorkspace() {
     engineRef.current.removeObject(selectedObjectId);
     setSelectedObjectId(null);
     setObjectCount(engineRef.current.listObjects().length);
+  };
+
+  const importScene = async (file?: File) => {
+    if (!file || !engineRef.current) return;
+    try {
+      const count = engineRef.current.importScene(await file.text());
+      setObjectCount(count);
+      setSelectedObjectId(null);
+      setMessages((current) => [...current, { role: "assistant", text: `Cena importada com sucesso: ${count} objeto(s).` }]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Não foi possível importar este arquivo.";
+      setMessages((current) => [...current, { role: "assistant", text: `Falha ao importar cena: ${message}` }]);
+    } finally {
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
   };
 
   const exportScene = () => {
@@ -226,7 +242,7 @@ function KS3DWorkspace() {
             <button title="Iluminação"><Lightbulb /><span>Luz</span></button>
             <button title="Ambiente"><Sun /><span>Ambiente</span></button>
             <button title="Capturar imagem"><Camera /><span>Captura</span></button>
-            <button title="Importar"><ArrowUpFromLine /><span>Importar</span></button>
+            <button title="Importar cena JSON" onClick={() => importInputRef.current?.click()}><ArrowUpFromLine /><span>Importar</span></button><input ref={importInputRef} type="file" accept="application/json,.json" hidden onChange={(event) => void importScene(event.target.files?.[0])} />
             <button title="Exportar cena em JSON" onClick={exportScene}><ArrowDownToLine /><span>Exportar</span></button>
           </div>
           <div className="ks3d-statusbar"><span><i /> {engineStatus === "ready" ? "MOTOR KS-3D ATIVO" : engineStatus === "error" ? "MOTOR KS-3D COM FALHA" : "MOTOR KS-3D INICIANDO"}</span><span>UNIDADES: METROS</span><span>OBJETOS: {objectCount}</span></div>
