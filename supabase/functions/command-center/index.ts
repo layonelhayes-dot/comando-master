@@ -1985,15 +1985,16 @@ Deno.serve(async (req) => {
         return json({ error: "Contexto inválido para colaboração Multi-IA." }, 400);
       }
       const taskId = typeof body.taskId === "string" ? body.taskId : "";
-      const collaborationRequest = {
-        taskId,
-        prompt: redactSensitiveValues(body.prompt.trim()),
-        context: typeof body.context === "string" ? redactSensitiveValues(body.context) : "",
-        ...(mode ? { mode } : {}),
-        ...(component ? { component } : {}),
-        ...(body.team !== undefined ? { team: validateAiProviderTeam(body.team) } : {}),
-      };
+      let collaborationRequest;
       try {
+        collaborationRequest = {
+          taskId,
+          prompt: redactSensitiveValues(body.prompt.trim()),
+          context: typeof body.context === "string" ? redactSensitiveValues(body.context) : "",
+          ...(mode ? { mode } : {}),
+          ...(component ? { component } : {}),
+          ...(body.team !== undefined ? { team: validateAiProviderTeam(body.team) } : {}),
+        };
         validateCollaborationRequest(collaborationRequest);
       } catch (error) {
         return json({ error: error instanceof Error ? error.message : "Solicitação Multi-IA inválida." }, 400);
