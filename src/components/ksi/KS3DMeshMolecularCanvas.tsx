@@ -113,6 +113,9 @@ export function KS3DMeshMolecularCanvas({
     let cachedGeometry: number[] | null = null;
     let cachedMolecularUnits: Float32Array | null = null;
     let cachedBondTopology: Uint32Array | null = null;
+    let cachedGeometry: number[] | null = null;
+    let cachedMolecularUnits: Float32Array | null = null;
+    let cachedBondTopology: Uint32Array | null = null;
     const positionBuffer = gl.createBuffer();
     const normalBuffer = gl.createBuffer();
     const vertex = compile(gl, gl.VERTEX_SHADER, vertexShader);
@@ -176,7 +179,12 @@ export function KS3DMeshMolecularCanvas({
 
       const progress = state.current.animated ? elapsed%1 : state.current.phase/100;
       const spread = Math.min(7, 1.2+state.current.density*.045);
-      const molecularUnits = subdivideMolecularGeometry(state.current.geometry);
+      if (cachedGeometry !== state.current.geometry || !cachedMolecularUnits || !cachedBondTopology) {
+        cachedGeometry = state.current.geometry;
+        cachedMolecularUnits = subdivideMolecularGeometry(state.current.geometry);
+        cachedBondTopology = buildMolecularBondTopology(cachedMolecularUnits);
+      }
+      const molecularUnits = cachedMolecularUnits;
       const mesh = fragmentMeshGeometry(molecularUnits, { progress, spread });
       const meshNormals = normalsFor(mesh);
       const filaments = buildMolecularFilamentSegments(mesh);
