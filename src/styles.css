@@ -156,7 +156,7 @@
 }
 
 
-/* KS-3D workspace layout; no MCS overlays or assembly animations. */
+/* KS-3D workspace layout. */
 .ks3d-sidebar-frame{display:flex;flex:0 0 340px;width:340px;max-width:38vw;min-height:0;min-width:0}
 .ks3d-sidebar-frame>.ks3d-sidebar{width:100%;max-width:100%;min-height:0;flex:1}
 .ks3d-viewport-head-frame,.ks3d-statusbar-frame{flex:0 0 auto;min-width:0}
