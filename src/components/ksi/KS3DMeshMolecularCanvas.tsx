@@ -185,7 +185,14 @@ export function KS3DMeshMolecularCanvas({
       const spread = Math.min(7, 1.2+state.current.density*.045);
       if (cachedGeometry !== state.current.geometry || !cachedMolecularUnits || !cachedBondTopology) {
         cachedGeometry = state.current.geometry;
-        cachedMolecularUnits = subdivideMolecularGeometry(state.current.geometry);
+        const surfaceUnits = subdivideMolecularGeometry(state.current.geometry);
+        try {
+          cachedMolecularUnits = buildVolumetricMolecularFragments(surfaceUnits);
+        } catch {
+          // Keep large meshes usable when an 8x volumetric expansion would
+          // exceed the mobile memory budget.
+          cachedMolecularUnits = surfaceUnits;
+        }
         cachedBondTopology = buildMolecularBondTopology(cachedMolecularUnits);
       }
       const molecularUnits = cachedMolecularUnits;
