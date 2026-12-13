@@ -884,14 +884,15 @@ export function stepMolecularFragmentDynamics(
       }
     }
 
-    const targetA = [targetGeometry[offset]!, targetGeometry[offset + 1]!, targetGeometry[offset + 2]!];
-    const targetB = [targetGeometry[offset + 3]!, targetGeometry[offset + 4]!, targetGeometry[offset + 5]!];
-    const targetC = [targetGeometry[offset + 6]!, targetGeometry[offset + 7]!, targetGeometry[offset + 8]!];
-    const edgeAB = [targetB[0]! - targetA[0]!, targetB[1]! - targetA[1]!, targetB[2]! - targetA[2]!];
-    const edgeAC = [targetC[0]! - targetA[0]!, targetC[1]! - targetA[1]!, targetC[2]! - targetA[2]!];
-    let normalX = edgeAB[1]! * edgeAC[2]! - edgeAB[2]! * edgeAC[1]!;
-    let normalY = edgeAB[2]! * edgeAC[0]! - edgeAB[0]! * edgeAC[2]!;
-    let normalZ = edgeAB[0]! * edgeAC[1]! - edgeAB[1]! * edgeAC[0]!;
+    const edgeABX = targetGeometry[offset + 3]! - targetGeometry[offset]!;
+    const edgeABY = targetGeometry[offset + 4]! - targetGeometry[offset + 1]!;
+    const edgeABZ = targetGeometry[offset + 5]! - targetGeometry[offset + 2]!;
+    const edgeACX = targetGeometry[offset + 6]! - targetGeometry[offset]!;
+    const edgeACY = targetGeometry[offset + 7]! - targetGeometry[offset + 1]!;
+    const edgeACZ = targetGeometry[offset + 8]! - targetGeometry[offset + 2]!;
+    let normalX = edgeABY * edgeACZ - edgeABZ * edgeACY;
+    let normalY = edgeABZ * edgeACX - edgeABX * edgeACZ;
+    let normalZ = edgeABX * edgeACY - edgeABY * edgeACX;
     const targetNormalLength = Math.hypot(normalX, normalY, normalZ) || 1;
     normalX /= targetNormalLength; normalY /= targetNormalLength; normalZ /= targetNormalLength;
     const sourceNormalX = state.sourceNormals[base]!;
@@ -945,17 +946,17 @@ export function stepMolecularFragmentDynamics(
     const dx = state.positions[base]! - targetX;
     const dy = state.positions[base + 1]! - targetY;
     const dz = state.positions[base + 2]! - targetZ;
+    const rx = state.angularRotations[base]!;
+    const ry = state.angularRotations[base + 1]!;
+    const rz = state.angularRotations[base + 2]!;
+    const cx = Math.cos(rx), sx = Math.sin(rx);
+    const cy = Math.cos(ry), sy = Math.sin(ry);
+    const cz = Math.cos(rz), sz = Math.sin(rz);
     for (let vertex = 0; vertex < 3; vertex++) {
       const index = offset + vertex * 3;
       let x = targetGeometry[index]! - targetX;
       let y = targetGeometry[index + 1]! - targetY;
       let z = targetGeometry[index + 2]! - targetZ;
-      const rx = state.angularRotations[base]!;
-      const ry = state.angularRotations[base + 1]!;
-      const rz = state.angularRotations[base + 2]!;
-      const cx = Math.cos(rx), sx = Math.sin(rx);
-      const cy = Math.cos(ry), sy = Math.sin(ry);
-      const cz = Math.cos(rz), sz = Math.sin(rz);
       const xy = y * cx - z * sx, xz = y * sx + z * cx;
       y = xy; z = xz;
       const yx = x * cy + z * sy, yz = -x * sy + z * cy;
