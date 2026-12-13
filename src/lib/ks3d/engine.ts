@@ -259,6 +259,7 @@ export class KS3DEngine {
     this.recordHistory();
     this.objects=next;
     this.selectedId=null;
+    this.clearBuffers();
     return this.objects.length;
   }
   dispose(){cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();for(const item of this.buffers.values()){this.gl.deleteBuffer(item.buffer);this.gl.deleteBuffer(item.normalBuffer);}this.buffers.clear();this.gl.deleteBuffer(this.gridBuffer);this.gl.deleteProgram(this.program);this.gl.getExtension("WEBGL_lose_context")?.loseContext();}
