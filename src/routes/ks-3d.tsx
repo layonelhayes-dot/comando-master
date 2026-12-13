@@ -5,6 +5,7 @@ import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
+import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp, Undo2, Redo2, Save,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
@@ -143,15 +144,24 @@ function KS3DWorkspace() {
   };
 
   const importScene = async (file?: File) => {
-    if (!file || !engineRef.current) return;
+    const engine=engineRef.current;
+    if(!file||!engine)return;
     try {
-      const count = engineRef.current.importScene(await file.text());
-      setObjectCount(count);
-      setSelectedObjectId(null);
-      setMessages((current) => [...current, { role: "assistant", text: `Cena importada com sucesso: ${count} objeto(s).` }]);
+      const extension=file.name.split(".").pop()?.toLowerCase();
+      if(extension==="json"){
+        const count=engine.importScene(await file.text());
+        setObjectCount(count);setSelectedObjectId(null);
+        setMessages(current=>[...current,{role:"assistant",text:`Cena KSI importada: ${count} objeto(s).`}]);
+      }else if(extension==="obj"||extension==="stl"){
+        const parsed=extension==="obj"?parseOBJ(await file.text()):parseSTL(await file.arrayBuffer());
+        const name=file.name.replace(/\\.[^.]+$/,"").slice(0,160)||"Malha importada";
+        const mesh=engine.addMesh(name,parsed.geometry);
+        setObjectCount(engine.listObjects().length);setSelectedObjectId(mesh.id);
+        setMessages(current=>[...current,{role:"assistant",text:`Malha ${extension.toUpperCase()} importada: ${parsed.triangleCount} triângulo(s), ${parsed.geometry.length/3} vértices.`}]);
+      }else throw new Error("Formato não suportado. Use JSON, OBJ ou STL.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Não foi possível importar este arquivo.";
-      setMessages((current) => [...current, { role: "assistant", text: `Falha ao importar cena: ${message}` }]);
+      setMessages(current => [...current, { role: "assistant", text: `Falha ao importar arquivo: ${message}` }]);
     } finally {
       if (importInputRef.current) importInputRef.current.value = "";
     }
@@ -354,7 +364,7 @@ function KS3DWorkspace() {
             <button title="Iluminação" onClick={() => setLightIntensity((value) => { const next=value>=2?0:value+0.5; engineRef.current?.setLighting(next); return next; })}><Lightbulb /><span>Luz {lightIntensity.toFixed(1)}</span></button>
             <button title="Ambiente"><Sun /><span>Ambiente</span></button>
             <button title="Capturar viewport em PNG" onClick={captureViewport}><Camera /><span>Captura</span></button>
-            <button title="Importar cena JSON" onClick={() => importInputRef.current?.click()}><ArrowUpFromLine /><span>Importar</span></button><input ref={importInputRef} type="file" accept="application/json,.json" hidden onChange={(event) => void importScene(event.target.files?.[0])} />
+            <button title="Importar cena JSON ou malha OBJ/STL" onClick={() => importInputRef.current?.click()}><ArrowUpFromLine /><span>Importar</span></button><input ref={importInputRef} type="file" accept="application/json,.json,.obj,.stl" hidden onChange={(event) => void importScene(event.target.files?.[0])} />
             <button title="Exportar cena em JSON" onClick={exportScene}><ArrowDownToLine /><span>JSON</span></button><button title="Exportar malha Wavefront OBJ" onClick={()=>downloadMesh("obj")}><ArrowDownToLine /><span>OBJ</span></button><button title="Exportar malha STL para impressão 3D" onClick={()=>downloadMesh("stl")}><ArrowDownToLine /><span>STL</span></button><button title="Exportar cena no formato glTF 2.0" onClick={()=>downloadMesh("gltf")}><ArrowDownToLine /><span>glTF</span></button>
           </div>
           <div className="ks3d-statusbar"><span><i /> {engineStatus === "ready" ? "MOTOR KS-3D ATIVO" : engineStatus === "error" ? "MOTOR KS-3D COM FALHA" : "MOTOR KS-3D INICIANDO"}</span><span>UNIDADES: METROS</span><span>OBJETOS: {objectCount}</span></div>
