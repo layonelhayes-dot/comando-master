@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildMolecularFilamentSegments,
+  buildMolecularFilamentSegments,\n  buildMolecularFabricationGeometry,
   buildVolumetricMolecularFragments,
   relaxMolecularFragments,
   buildMolecularBondSegments,
@@ -137,6 +137,28 @@ describe("buildMolecularFilamentSegments", () => {
   it("rejects malformed or non-finite geometry", () => {
     expect(() => buildMolecularFilamentSegments([0, 1, 2])).toThrow();
     expect(() => buildMolecularFilamentSegments([0, 0, 0, 1, 0, 0, 0, Infinity, 0])).toThrow();
+  });
+});
+
+describe("buildMolecularFabricationGeometry", () => {
+  it("creates closed, finite, non-indexed meshes for each fabrication recipe", () => {
+    for (const recipe of ["core", "spindle", "turbine"] as const) {
+      const geometry = buildMolecularFabricationGeometry(recipe, 24);
+      expect(geometry.length).toBe(2 * 24 * 7 * 9);
+      expect(geometry.length % 9).toBe(0);
+      expect(Array.from(geometry).every(Number.isFinite)).toBe(true);
+      expect(Math.min(...Array.from(geometry).filter((_, index) => index % 3 === 1))).toBe(-1);
+      expect(Math.max(...Array.from(geometry).filter((_, index) => index % 3 === 1))).toBe(1);
+    }
+  });
+
+  it("changes the generated silhouette by recipe and validates resolution", () => {
+    const core = buildMolecularFabricationGeometry("core");
+    const turbine = buildMolecularFabricationGeometry("turbine");
+    expect(Array.from(core)).not.toEqual(Array.from(turbine));
+    expect(() => buildMolecularFabricationGeometry("core", 7)).toThrow();
+    expect(() => buildMolecularFabricationGeometry("spindle", 97)).toThrow();
+    expect(() => buildMolecularFabricationGeometry("unknown" as never)).toThrow();
   });
 });
 
