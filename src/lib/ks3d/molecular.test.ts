@@ -248,6 +248,7 @@ describe("mass-aware molecular fragment dynamics", () => {
     expect(Array.from(state.positions)).not.toEqual(before);
     expect(Array.from(state.angularVelocities).every(Number.isFinite)).toBe(true);
     expect(Array.from(state.angularRotations).every(Number.isFinite)).toBe(true);
+    expect(Array.from(state.angularRotations).some((angle) => Math.abs(angle) > 1e-7)).toBe(true);
     const consolidated = stepMolecularFragmentDynamics(source, state, 1, 1 / 60);
     expect(Array.from(consolidated)).toEqual(source);
     expect(Array.from(state.positions)).toEqual(Array.from(state.sourceCenters));
