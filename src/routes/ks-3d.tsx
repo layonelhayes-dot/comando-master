@@ -414,9 +414,9 @@ function KS3DWorkspace() {
             <div><span className="ks3d-eyebrow">AMBIENTE DE CRIAÇÃO</span><h1>Workspace</h1></div>
             <button className="ks3d-icon-button" onClick={() => setChatOpen(false)} title="Recolher painel" aria-label="Recolher painel"><PanelLeftClose /></button>
           </div>
-          <div className="ks3d-tabs" role="tablist" aria-label="Painel KS-3D">
+          <MolecularAssembly kind="toolbar" triggerKey={activeTab} className="ks3d-tabs" role="tablist" aria-label="Painel KS-3D" label="MCS // WORKSPACE TABS">
             {(["Chat", "Projetos", "Assistente 3D"] as const).map((tab) => <button key={tab} role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab === "Chat" ? <MessageSquare /> : tab === "Projetos" ? <Layers3 /> : <Sparkles />}{tab}</button>)}
-          </div>
+          </MolecularAssembly>
           {selectedObjectId && <div className="ks3d-selection-panel">
             <div><strong>Objeto selecionado</strong><div className="ks3d-object-actions"><button onClick={()=>engineRef.current?.focusObject(selectedObjectId)} title="Enquadrar objeto selecionado">Focar</button><button onClick={() => { const copy=engineRef.current?.duplicateObject(selectedObjectId); if(copy){setSelectedObjectId(copy.id);setObjectCount(engineRef.current?.listObjects().length ?? 0);} }} title="Duplicar objeto">Duplicar</button><button onClick={deleteSelected} title="Excluir objeto">Excluir</button></div></div>
             <span>Transformação rápida · unidades da cena</span>
@@ -527,7 +527,7 @@ function KS3DWorkspace() {
             <div className="ks3d-coordinate">X 0.00&nbsp;&nbsp; Y 0.00&nbsp;&nbsp; Z 0.00</div>
           </div>
 
-          <div className="ks3d-camera-tools">
+          <MolecularAssembly kind="toolbar" triggerKey={tool} className="ks3d-camera-tools" label="MCS // CAMERA TOOLBAR">
             <button className={tool === "orbit" ? "selected" : ""} onClick={() => setTool("orbit")} title="Orbitar câmera"><Rotate3D /></button>
             <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="Mover visualização"><Move /></button>
             <button className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="Selecionar objeto"><Focus /></button>
@@ -536,9 +536,9 @@ function KS3DWorkspace() {
             <button onClick={() => zoomBy(0.15)} title="Aumentar zoom"><ZoomIn /></button>
             <button onClick={() => zoomBy(-0.15)} title="Diminuir zoom"><ZoomOut /></button>
             <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); setRotation({ x: 0, y: 0 }); engineRef.current?.resetCamera(); }} title="Redefinir câmera"><Focus /></button>
-          </div>
+          </MolecularAssembly>
 
-          <div className="ks3d-bottom-tools">
+          <MolecularAssembly kind="toolbar" triggerKey="ks3d-bottom-toolbar" className="ks3d-bottom-tools" label="MCS // SCENE TOOLBAR">
             <button title="Abrir laboratório de simulação molecular" onClick={() => { setMolecularLabOpen(true); setMolecularPlaying(false); }}><Sparkles /><span>Laboratório</span></button>
             <button className="active" title="Cena"><Box /><span>Cena</span></button>
             <button title="Materiais" onClick={() => { setTool("select"); setChatOpen(true); setActiveTab("Chat"); }}><Layers3 /><span>Materiais</span></button>
