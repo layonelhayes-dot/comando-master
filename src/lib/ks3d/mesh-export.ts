@@ -21,7 +21,7 @@ function normal(a:Vec3,b:Vec3,c:Vec3):Vec3 {
 }
 export function exportSceneOBJ(objects:KS3DObject[]):string {
   const lines=["# KSI KS-3D Wavefront OBJ export"];
-  let vertexOffset=1;
+  let vertexOffset=1,uvOffset=1;
   for(const object of objects){
     const vertices=getObjectGeometry(object);
     lines.push(`o ${object.name.replace(/[\r\n]/g, " ").replace(/\s+/g, "_")}`);
@@ -29,10 +29,11 @@ export function exportSceneOBJ(objects:KS3DObject[]):string {
       const p=transformPoint(object,{x:vertices[i]!,y:vertices[i+1]!,z:vertices[i+2]!});
       lines.push(`v ${p.x.toFixed(7)} ${p.y.toFixed(7)} ${p.z.toFixed(7)}`);
     }
+    if(object.uv){for(let i=0;i<object.uv.length;i+=2)lines.push(`vt ${object.uv[i]!.toFixed(7)} ${object.uv[i+1]!.toFixed(7)}`);}
     for(let i=0;i<vertices.length/3;i+=3){
-      lines.push(`f ${vertexOffset+i} ${vertexOffset+i+1} ${vertexOffset+i+2}`);
+      lines.push(object.uv?`f ${vertexOffset+i}/${uvOffset+i} ${vertexOffset+i+1}/${uvOffset+i+1} ${vertexOffset+i+2}/${uvOffset+i+2}`:`f ${vertexOffset+i} ${vertexOffset+i+1} ${vertexOffset+i+2}`);
     }
-    vertexOffset+=vertices.length/3;
+    vertexOffset+=vertices.length/3;uvOffset+=object.uv?object.uv.length/2:0;
   }
   return lines.join("\n")+"\n";
 }
@@ -96,8 +97,9 @@ export function exportSceneGLTF(objects:KS3DObject[]):string {
     const posAccessor=accessors.push({bufferView:posView,componentType:5126,count:positions.length/3,type:"VEC3",min,max})-1;
     const normAccessor=accessors.push({bufferView:normView,componentType:5126,count:normals.length/3,type:"VEC3"})-1;
     const indexAccessor=accessors.push({bufferView:indexView,componentType:5125,count:indices.length,type:"SCALAR",min:[0],max:[indices.length-1]})-1;
+    const uvAccessor=object.uv?append(object.uv,4,(v,o,n)=>v.setFloat32(o,n,true)):null;
     const material=materials.push({name:object.name, pbrMetallicRoughness:{baseColorFactor:[...object.color,1],metallicFactor:object.material.metallic,roughnessFactor:object.material.roughness}})-1;
-    const mesh=meshes.push({name:object.name,primitives:[{attributes:{POSITION:posAccessor,NORMAL:normAccessor},indices:indexAccessor,material,mode:4}]})-1;
+    const mesh=meshes.push({name:object.name,primitives:[{attributes:{POSITION:posAccessor,NORMAL:normAccessor,...(uvAccessor!==null?{TEXCOORD_0:uvAccessor}:{})},indices:indexAccessor,material,mode:4}]})-1;
     nodes.push({name:object.name,mesh});
   }
   const bytes=new Uint8Array(binary);
