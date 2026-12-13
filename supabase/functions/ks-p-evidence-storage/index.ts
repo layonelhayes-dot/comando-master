@@ -4,6 +4,7 @@ import {
   createPhantomEvidenceObjectPath,
   phantomEvidenceSha256,
   validatePhantomEvidenceObjectPath,
+  validatePhantomEvidenceStoredSize,
   validatePhantomEvidenceUploadDescriptor,
   verifyPhantomEvidenceBytes,
 } from "../../../src/lib/specialists/ks-p-evidence-storage.ts";
@@ -124,14 +125,27 @@ Deno.serve(async (req: Request) => {
       const path = body.path;
       if (!validatePhantomEvidenceObjectPath(path, tenantId, caseId)) return json({ error: "Caminho de objeto inválido." }, 400, origin);
       const contentType = body.contentType;
-      const { data: object, error: downloadError } = await storageAdmin.storage.from(BUCKET).download(path);
-      if (downloadError || !object) return json({ error: "Objeto enviado não encontrado." }, 404, origin);
-      const bytes = new Uint8Array(await object.arrayBuffer());
+      // Check trusted Storage metadata before allocating the object in memory.
+      // The private bucket also enforces the same 50 MiB limit at upload time.
+      const { data: objectInfo, error: infoError } = await storageAdmin.storage.from(BUCKET).info(path);
+      if (infoError || !objectInfo) return json({ error: "Objeto enviado não encontrado." }, 404, origin);
+      let storedSize: number;
+      try {
+        storedSize = validatePhantomEvidenceStoredSize(objectInfo.size);
+      } catch {
+        return json({ error: "O arquivo armazenado excede o limite permitido ou possui metadados inválidos." }, 413, origin);
+      }
       const descriptor = validatePhantomEvidenceUploadDescriptor({
         fileName: path.split("/").pop(),
         contentType,
-        sizeBytes: bytes.byteLength,
+        sizeBytes: storedSize,
       });
+      const { data: object, error: downloadError } = await storageAdmin.storage.from(BUCKET).download(path);
+      if (downloadError || !object) return json({ error: "Objeto enviado não encontrado." }, 404, origin);
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      if (bytes.byteLength !== storedSize) {
+        return json({ error: "O tamanho do objeto mudou durante a verificação." }, 409, origin);
+      }
       verifyPhantomEvidenceBytes(bytes, descriptor.contentType);
       const digest = await phantomEvidenceSha256(bytes);
       const evidenceRef = `vault://${BUCKET}/${path}`;
