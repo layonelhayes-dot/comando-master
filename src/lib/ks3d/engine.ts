@@ -272,9 +272,12 @@ export class KS3DEngine {
     }
     for(const group of coincident.values()){
       if(group.length<2)continue;
-      const shared=new Set<number>();
-      for(const index of group)for(const neighbor of neighbors[index]!)shared.add(neighbor);
-      for(const index of group)for(const neighbor of shared)if(!group.includes(neighbor))neighbors[index]!.add(neighbor);
+      const groupSet=new Set(group),shared=new Set<number>();
+      const normalSum=group.reduce((sum,index)=>({x:sum.x+normals[index]!.x,y:sum.y+normals[index]!.y,z:sum.z+normals[index]!.z}),{x:0,y:0,z:0});
+      const normalLength=Math.hypot(normalSum.x,normalSum.y,normalSum.z)||1;
+      const averagedNormal={x:normalSum.x/normalLength,y:normalSum.y/normalLength,z:normalSum.z/normalLength};
+      for(const index of group){normals[index]=averagedNormal;for(const neighbor of neighbors[index]!)shared.add(neighbor);}
+      for(const index of group)for(const neighbor of shared)if(!groupSet.has(neighbor))neighbors[index]!.add(neighbor);
     }
     let changed=false;
     for(let i=0;i<vertexCount;i++){
