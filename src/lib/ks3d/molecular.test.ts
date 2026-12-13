@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildMolecularFilamentSegments,
   buildMolecularFabricationGeometry,
+  validateClosedMolecularMesh,
   buildVolumetricMolecularFragments,
   relaxMolecularFragments,
   buildMolecularBondSegments,
@@ -153,6 +154,16 @@ describe("buildMolecularFabricationGeometry", () => {
     }
   });
 
+  it("validates all generated recipes as closed manifold solids", () => {
+    for (const recipe of ["core", "spindle", "turbine"] as const) {
+      const result = validateClosedMolecularMesh(buildMolecularFabricationGeometry(recipe, 16));
+      expect(result.valid).toBe(true);
+      expect(result.boundaryEdges).toBe(0);
+      expect(result.nonManifoldEdges).toBe(0);
+      expect(result.inconsistentWindingEdges).toBe(0);
+      expect(result.degenerateTriangles).toBe(0);
+    }
+  });
   it("changes the generated silhouette by recipe and validates resolution", () => {
     const core = buildMolecularFabricationGeometry("core");
     const turbine = buildMolecularFabricationGeometry("turbine");
