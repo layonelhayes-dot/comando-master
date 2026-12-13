@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildNanofabricatedPrimitiveGeometry } from "./molecular";
-import { buildPrimitiveGeometry, type PrimitiveKind } from "./engine";
+import { buildNanofabricatedPrimitiveGeometry, resolveNanofabricationPrimitiveKind } from "./molecular";
+import type { PrimitiveKind } from "./engine";
 import {
   buildMolecularFilamentSegments,
   buildMolecularFabricationGeometry,
@@ -295,6 +295,16 @@ describe("mass-aware molecular fragment dynamics", () => {
 
 describe("KS-3D nanofabrication request pipeline", () => {
   const kinds: Exclude<PrimitiveKind, "mesh">[] = ["cube", "sphere", "cylinder", "cone", "plane"];
+
+  it("resolves supported Portuguese and English prompt forms without guessing unsupported objects", () => {
+    expect(resolveNanofabricationPrimitiveKind("Crie uma esfera metálica")).toBe("sphere");
+    expect(resolveNanofabricationPrimitiveKind("gerar um tubo")).toBe("cylinder");
+    expect(resolveNanofabricationPrimitiveKind("construa um cone")).toBe("cone");
+    expect(resolveNanofabricationPrimitiveKind("fazer uma plataforma")).toBe("plane");
+    expect(resolveNanofabricationPrimitiveKind("criar um bloco")).toBe("cube");
+    expect(resolveNanofabricationPrimitiveKind("crie uma cadeira detalhada")).toBeNull();
+    expect(resolveNanofabricationPrimitiveKind("")).toBeNull();
+  });
 
   it("converts every supported prompt primitive into a finite editable mesh", () => {
     for (const kind of kinds) {
