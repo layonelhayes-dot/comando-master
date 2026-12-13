@@ -229,10 +229,10 @@ function KS3DWorkspace() {
             <div><strong>Objeto selecionado</strong><div className="ks3d-object-actions"><button onClick={() => { const copy=engineRef.current?.duplicateObject(selectedObjectId); if(copy){setSelectedObjectId(copy.id);setObjectCount(engineRef.current?.listObjects().length ?? 0);} }} title="Duplicar objeto">Duplicar</button><button onClick={deleteSelected} title="Excluir objeto">Excluir</button></div></div>
             <span>Transformação rápida · unidades da cena</span>
             {selectedObject && <div className="ks3d-transform-inspector">
-              <label className="ks3d-name-field">NOME DO OBJETO<input value={selectedObject.name} maxLength={160} onChange={(event)=>{engineRef.current?.updateObject(selectedObject.id,{name:event.target.value});setMaterialRevision(revision=>revision+1);}} /></label>
+              <label className="ks3d-name-field">NOME DO OBJETO<input value={selectedObject.name} maxLength={160} onChange={(event)=>{if(event.target.value.trim()){engineRef.current?.updateObject(selectedObject.id,{name:event.target.value});setMaterialRevision(revision=>revision+1);}}} /></label>
               {(["position","rotation","scale"] as const).map((group)=> <div className="ks3d-vector-editor" key={group}>
                 <strong>{group==="position"?"POSIÇÃO (m)":group==="rotation"?"ROTAÇÃO (rad)":"ESCALA"}</strong>
-                <div>{(["x","y","z"] as const).map((axis)=><label key={axis}><span>{axis.toUpperCase()}</span><input type="number" step={group==="rotation"?"0.05":group==="scale"?"0.1":"0.1"} min={group==="scale"?"0.01":undefined} value={selectedObject[group][axis]} onChange={(event)=>{const value=Number(event.target.value);if(!Number.isFinite(value))return;engineRef.current?.updateObject(selectedObject.id,{[group]:{...selectedObject[group],[axis]:value}});setMaterialRevision(revision=>revision+1);}} /></label>)}</div>
+                <div>{(["x","y","z"] as const).map((axis)=><label key={axis}><span>{axis.toUpperCase()}</span><input type="number" step={group==="rotation"?"0.05":group==="scale"?"0.1":"0.1"} min={group==="scale"?"0.01":undefined} value={selectedObject[group][axis]} onChange={(event)=>{const value=Number(event.target.value);if(!Number.isFinite(value)||(group==="scale"&&(value<=0||value>10000)))return;engineRef.current?.updateObject(selectedObject.id,{[group]:{...selectedObject[group],[axis]:value}});setMaterialRevision(revision=>revision+1);}} /></label>)}</div>
               </div>)}
             </div>}
 
