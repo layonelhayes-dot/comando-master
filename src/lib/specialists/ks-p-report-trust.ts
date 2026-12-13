@@ -59,7 +59,8 @@ export async function evaluatePhantomReportSignerTrust(input: {
     if (!uniqueUuidList(signer.tenantIds)) throw new Error("Trusted signer tenant scope is invalid.");
     if (!uniqueUuidList(signer.caseIds)) throw new Error("Trusted signer case scope is invalid.");
     const report = input.signedReport?.report;
-    if (!report || !UUID.test(report.tenantId) || !UUID.test(report.caseId)) {
+    if (!report || typeof report.tenantId !== "string" || !UUID_SHAPE.test(report.tenantId)
+      || typeof report.caseId !== "string" || !UUID_SHAPE.test(report.caseId)) {
       throw new Error(`Signed report scope is malformed (tenantId: ${String(report?.tenantId)}, caseId: ${String(report?.caseId)}).`);
     }
     const now = input.now ?? Date.now();
