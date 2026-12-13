@@ -256,14 +256,25 @@ export class KS3DEngine {
     if(vertexCount>150000)throw new Error("Malha muito densa para escultura interativa; reduza a geometria primeiro.");
     const center={x:geometry[centerIndex*3]!,y:geometry[centerIndex*3+1]!,z:geometry[centerIndex*3+2]!};
     const next=[...geometry];
-    const neighbors:Array<Array<number>>=Array.from({length:vertexCount},()=>[]);
+    const neighbors:Array<Set<number>>=Array.from({length:vertexCount},()=>new Set<number>());
     const normals:Array<Vec3>=Array.from({length:vertexCount},()=>({x:0,y:0,z:0}));
+    const coincident=new Map<string,number[]>();
+    for(let i=0;i<vertexCount;i++){
+      const key=[geometry[i*3]!,geometry[i*3+1]!,geometry[i*3+2]!].map(value=>value.toFixed(6)).join(":");
+      const group=coincident.get(key)??[];group.push(i);coincident.set(key,group);
+    }
     for(let i=0;i<vertexCount;i+=3){
       const ids=[i,i+1,i+2],p=ids.map(index=>({x:geometry[index*3]!,y:geometry[index*3+1]!,z:geometry[index*3+2]!}));
       const ab={x:p[1]!.x-p[0]!.x,y:p[1]!.y-p[0]!.y,z:p[1]!.z-p[0]!.z},ac={x:p[2]!.x-p[0]!.x,y:p[2]!.y-p[0]!.y,z:p[2]!.z-p[0]!.z};
       const n={x:ab.y*ac.z-ab.z*ac.y,y:ab.z*ac.x-ab.x*ac.z,z:ab.x*ac.y-ab.y*ac.x};
       const length=Math.hypot(n.x,n.y,n.z)||1;const unit={x:n.x/length,y:n.y/length,z:n.z/length};
-      ids.forEach((index,j)=>{normals[index]=unit;neighbors[index]=ids.filter(other=>other!==index);});
+      ids.forEach(index=>{normals[index]=unit;ids.forEach(other=>{if(other!==index)neighbors[index]!.add(other);});});
+    }
+    for(const group of coincident.values()){
+      if(group.length<2)continue;
+      const shared=new Set<number>();
+      for(const index of group)for(const neighbor of neighbors[index]!)shared.add(neighbor);
+      for(const index of group)for(const neighbor of shared)if(!group.includes(neighbor))neighbors[index]!.add(neighbor);
     }
     let changed=false;
     for(let i=0;i<vertexCount;i++){
@@ -272,7 +283,7 @@ export class KS3DEngine {
       if(distance>radius)continue;
       const falloff=(1-distance/radius)**2;
       if(mode==="smooth"){
-        const adjacent=neighbors[i]!;
+        const adjacent=[...neighbors[i]!];
         if(!adjacent.length)continue;
         const average=adjacent.reduce((sum,index)=>({x:sum.x+geometry[index*3]!,y:sum.y+geometry[index*3+1]!,z:sum.z+geometry[index*3+2]!}),{x:0,y:0,z:0});
         const factor=strength*falloff*0.5;
