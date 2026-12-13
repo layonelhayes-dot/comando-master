@@ -95,6 +95,19 @@ As PRs #5–#61 permaneciam abertas e sem `merged_at` no momento da consulta. Lo
 - O workflow iOS atualiza especificações CocoaPods antes de sincronizar Capacitor, para tratar o erro observado de dependência não encontrada em um índice local desatualizado.
 - A execução desta alteração ainda precisa confirmar a correção; não se declara build iOS aprovado até a nova rodada terminar.
 
+## Correção adicional — teclado/login Android (13/12/2026)
+
+Após a reconstrução inicial, foi feita uma revisão específica do fluxo de entrada de texto no WebView Android:
+
+- Os campos de e-mail e senha são inputs React controlados comuns; não estavam marcados como disabled/readOnly e não havia handler local cancelando teclado.
+- Os estilos dos campos agora declaram explicitamente seleção de texto e `touch-action: auto`, sem depender de regras globais de gesto.
+- Os eventos `focus`, `beforeinput`, `input` e `change` passam a atualizar um diagnóstico visível apenas na tela nativa de login. O diagnóstico mostra somente o estágio e a quantidade de caracteres, nunca o conteúdo digitado.
+- O evento `input` também atualiza diretamente o estado React, como caminho adicional de compatibilidade; o `onChange` permanece.
+- Falhas assíncronas no listener `onAuthStateChange` agora são capturadas e apresentadas como erro de verificação, em vez de gerar rejeição não tratada.
+- O workflow Android configura explicitamente `android:windowSoftInputMode="adjustResize"` na Activity gerada e falha se não conseguir aplicar a configuração.
+
+**Limite da correção:** essas mudanças eliminam ambiguidades de configuração e acrescentam observabilidade, mas ainda não provam que o Samsung SM-A266B recebe eventos IME corretamente. É obrigatório gerar e testar o novo APK no aparelho. O status visual vai distinguir foco sem `beforeinput`, `input` sem `change`, e fluxo completo. Não declarar resolvido até o teste real.
+
 ## Supabase remoto: bloqueio de implantação
 
 A inspeção somente leitura do projeto `yhesbpspjprmeuehxwyp` encontrou diferença entre a branch de desenvolvimento e o schema remoto:
