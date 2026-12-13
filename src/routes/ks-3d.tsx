@@ -5,6 +5,7 @@ import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
 import { KS3DMeshMolecularCanvas } from "@/components/ksi/KS3DMeshMolecularCanvas";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
+import { transformMeshGeometry } from "@/lib/ks3d/molecular";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
 import { insertTransformKeyframe, parseAnimationStore, sampleTransformKeyframes, type KS3DKeyframe } from "@/lib/ks3d/animation";
@@ -523,7 +524,7 @@ function KS3DWorkspace() {
             <div><span className="ks3d-molecular-kicker">KS-3D // R&D MODULE 01</span><h2 id="ks3d-molecular-title">Laboratório Molecular</h2><p>Fragmentação de malha real · dispersão · reconstrução geométrica</p><span className="ks3d-molecular-kicker">{selectedObject ? `OBJETO: ${selectedObject.name}` : "SEM SELEÇÃO · CUBO DE DEMONSTRAÇÃO"}</span></div>
             <button className="ks3d-icon-button" onClick={() => { setMolecularPlaying(false); setMolecularLabOpen(false); }} aria-label="Fechar laboratório"><X /></button>
           </header>
-          <div className="ks3d-molecular-stage"><KS3DMeshMolecularCanvas geometry={selectedObject ? (selectedObject.geometry ?? Array.from(buildPrimitiveGeometry(selectedObject.kind))) : Array.from(buildPrimitiveGeometry("cube"))} objectName={selectedObject?.name ?? "Cubo de demonstração"} phase={molecularPhase} density={molecularDensity} animated={molecularPlaying} /></div>
+          <div className="ks3d-molecular-stage"><KS3DMeshMolecularCanvas geometry={selectedObject ? transformMeshGeometry(selectedObject.geometry ?? Array.from(buildPrimitiveGeometry(selectedObject.kind)), selectedObject) : Array.from(buildPrimitiveGeometry("cube"))} objectName={selectedObject?.name ?? "Cubo de demonstração"} phase={molecularPhase} density={molecularDensity} animated={molecularPlaying} /></div>
           <div className="ks3d-molecular-controls"><p className="ks3d-molecular-disclaimer">{selectedObject ? "O objeto selecionado está sendo fragmentado visualmente a partir de sua geometria local. A cena original permanece intacta." : "Selecione um objeto no KS-3D para simular sua malha real. Sem seleção, é usado um cubo demonstrativo."}</p>
             <div className="ks3d-molecular-control-head"><strong>ESTADO DA MATÉRIA</strong><span>{molecularPhase < 20 ? "Fragmentação" : molecularPhase < 38 ? "Fluxo de filamentos" : molecularPhase < 62 ? "Deformação" : molecularPhase < 82 ? "Reorganização" : "Consolidação"}</span></div>
             <input aria-label="Progresso da transformação molecular" type="range" min="0" max="100" value={molecularPhase} disabled={molecularPlaying} onChange={(event) => setMolecularPhase(Number(event.target.value))} />
