@@ -165,4 +165,9 @@ describe("MCS layout safety contracts", () => {
     expect(stylesheet).toContain(".mcs-region:not(.mcs-route-stage){isolation:isolate}");
     expect(stylesheet).not.toMatch(/\.mcs-region\{[^}]*isolation:isolate/);
   });
+
+  it("keeps every molecular overlay layer and descendant transparent to pointer input", () => {
+    expect(stylesheet).toContain(".mcs-construction-overlay *{pointer-events:none!important}");
+    expect(stylesheet).toContain(".mcs-region-field *{pointer-events:none!important}");
+  });
 });
