@@ -56,6 +56,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
     };
 
     const observed = new WeakSet<Element>();
+    const pendingReveals = new Map<Element, number>();
     const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => {
       for (const entry of entries) {
         applyMeasuredGeometry(entry.target, entry.contentRect.width, entry.contentRect.height);
@@ -80,11 +81,21 @@ export function MolecularAssembly({ children, active = true, className = "", lab
       for (const node of nodes) {
         if (!node.hasAttribute("data-mcs-node")) node.setAttribute("data-mcs-node", "true");
         if (!node.hasAttribute("data-mcs-node-index")) node.setAttribute("data-mcs-node-index", String(nextIndex++));
-        node.setAttribute("data-mcs-node-active", root.dataset.mcsAssembling === "true" ? "true" : "false");
+        const shouldReveal = !reducedMotion && (root.dataset.mcsAssembling === "true" || Boolean(addedRoots));
+        node.setAttribute("data-mcs-node-active", shouldReveal ? "true" : "false");
         applyMeasuredGeometry(node);
         if (resizeObserver && !observed.has(node)) {
           resizeObserver.observe(node);
           observed.add(node);
+        }
+        if (addedRoots && shouldReveal) {
+          const previousTimer = pendingReveals.get(node);
+          if (previousTimer !== undefined) window.clearTimeout(previousTimer);
+          const timer = window.setTimeout(() => {
+            if (node.isConnected) node.setAttribute("data-mcs-node-active", "false");
+            pendingReveals.delete(node);
+          }, plan.durationMs + 180);
+          pendingReveals.set(node, timer);
         }
       }
       root.dataset.mcsNextIndex = String(nextIndex);
@@ -105,8 +116,10 @@ export function MolecularAssembly({ children, active = true, className = "", lab
     return () => {
       mutationObserver?.disconnect();
       resizeObserver?.disconnect();
+      for (const timer of pendingReveals.values()) window.clearTimeout(timer);
+      pendingReveals.clear();
     };
-  }, [assembling]);
+  }, [assembling, reducedMotion, plan.durationMs]);
 
   useEffect(() => {
     if (!active || reducedMotion) {
