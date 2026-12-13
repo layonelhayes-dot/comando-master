@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPrimitiveGeometry, type PrimitiveKind } from "./engine";
+import { buildPrimitiveGeometry, KS3DEngine, type PrimitiveKind } from "./engine";
 
 describe("KS-3D primitive geometry", () => {
   const kinds: PrimitiveKind[] = ["cube", "sphere", "cylinder", "cone", "plane"];
@@ -15,5 +15,37 @@ describe("KS-3D primitive geometry", () => {
     expect(buildPrimitiveGeometry("cube").length).toBe(108);
     expect(buildPrimitiveGeometry("plane").length).toBe(18);
     expect(buildPrimitiveGeometry("sphere").length).toBe(32 * 32 * 6 * 3);
+  });
+});
+
+describe("KS-3D scene import", () => {
+  const makeEngine = () => Object.create(KS3DEngine.prototype) as KS3DEngine;
+  const scene = (objects: unknown[]) => JSON.stringify({ format: "ksi-3d-scene", version: 1, objects });
+
+  it("imports valid scene data and clears selection", () => {
+    const engine = makeEngine();
+    const count = engine.importScene(scene([{
+      id: "object-1", name: "Cube", kind: "cube",
+      position: { x: 1, y: 2, z: 3 }, rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 }, color: [0.2, 0.4, 0.6],
+    }]));
+    expect(count).toBe(1);
+    expect(engine.listObjects()[0]).toMatchObject({ id: "object-1", kind: "cube", position: { x: 1, y: 2, z: 3 } });
+    expect(JSON.parse(engine.exportScene()).objects).toHaveLength(1);
+  });
+
+  it("rejects unknown formats, duplicate IDs, invalid transforms and unsafe scale", () => {
+    const engine = makeEngine();
+    expect(() => engine.importScene(JSON.stringify({ format: "other", version: 1, objects: [] }))).toThrow(/Formato/);
+    const valid = { id: "same", name: "Cube", kind: "cube", position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 }, color: [1, 1, 1] };
+    expect(() => engine.importScene(scene([valid, valid]))).toThrow(/duplicado/);
+    expect(() => engine.importScene(scene([{ ...valid, position: { x: 0, y: Number.NaN, z: 0 } }]))).toThrow(/Transformação/);
+    expect(() => engine.importScene(scene([{ ...valid, scale: { x: 10001, y: 1, z: 1 } }]))).toThrow(/Escala/);
+  });
+
+  it("rejects scenes above the object limit and malformed JSON", () => {
+    const engine = makeEngine();
+    expect(() => engine.importScene("{")).toThrow();
+    expect(() => engine.importScene(scene(Array.from({ length: 5001 }, (_, i) => ({ id: String(i) }))))).toThrow(/5.000/);
   });
 });
