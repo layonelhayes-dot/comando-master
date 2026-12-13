@@ -108,8 +108,11 @@ export function correlatePhantomDetections(input: {
     let cluster: PhantomDetectionSignal[] = [];
     const flush = () => {
       if (cluster.length === 0) return;
-      const firstSeenAt = cluster[0].detectedAt;
-      const lastSeenAt = cluster[cluster.length - 1].detectedAt;
+      const first = cluster[0];
+      const last = cluster[cluster.length - 1];
+      if (!first || !last) return;
+      const firstSeenAt = first.detectedAt;
+      const lastSeenAt = last.detectedAt;
       const maxSeverity = Math.max(...cluster.map((event) => SEVERITY_SCORE[event.severity]));
       const score = Math.min(100, maxSeverity + Math.min(15, (cluster.length - 1) * 5));
       const priority = score >= 95 ? "critical" : score >= 80 ? "high" : score >= 50 ? "medium" : "low";
@@ -140,7 +143,7 @@ export function correlatePhantomDetections(input: {
 
     for (const event of assetEvents) {
       if (cluster.length === 0) { cluster.push(event); continue; }
-      const clusterStart = parseTimestamp(cluster[0].detectedAt);
+      const clusterStart = parseTimestamp(cluster[0]!.detectedAt);
       if (parseTimestamp(event.detectedAt) - clusterStart <= windowMs) cluster.push(event);
       else { flush(); cluster.push(event); }
     }
