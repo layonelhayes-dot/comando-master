@@ -202,6 +202,23 @@ function KS3DWorkspace() {
     setMessages(current=>[...current,{role:"assistant",text:`Cena exportada em ${format.toUpperCase()} com ${objects.length} objeto(s).`}]);
   };
 
+  const captureViewport = () => {
+    const canvas=viewportRef.current?.querySelector("canvas");
+    if(!canvas){setMessages(current=>[...current,{role:"assistant",text:"O viewport ainda não está disponível para captura."}]);return;}
+    try{
+      canvas.toBlob(blob=>{
+        if(!blob){setMessages(current=>[...current,{role:"assistant",text:"Não foi possível gerar a imagem do viewport."}]);return;}
+        const url=URL.createObjectURL(blob),link=document.createElement("a");
+        link.href=url;link.download="ksi-3d-viewport.png";link.click();
+        window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+        setMessages(current=>[...current,{role:"assistant",text:"Captura do viewport salva em PNG."}]);
+      },"image/png");
+    }catch(error){
+      const message=error instanceof Error?error.message:"Falha ao capturar o viewport.";
+      setMessages(current=>[...current,{role:"assistant",text:`Falha na captura: ${message}`}]);
+    }
+  };
+
   const exportScene = () => {
     if (!engineRef.current) return;
     const blob = new Blob([engineRef.current.exportScene()], { type: "application/json" });
@@ -318,7 +335,7 @@ function KS3DWorkspace() {
             <button title="Materiais" onClick={() => { setTool("select"); setChatOpen(true); setActiveTab("Chat"); }}><Layers3 /><span>Materiais</span></button>
             <button title="Iluminação" onClick={() => setLightIntensity((value) => { const next=value>=2?0:value+0.5; engineRef.current?.setLighting(next); return next; })}><Lightbulb /><span>Luz {lightIntensity.toFixed(1)}</span></button>
             <button title="Ambiente"><Sun /><span>Ambiente</span></button>
-            <button title="Capturar imagem"><Camera /><span>Captura</span></button>
+            <button title="Capturar viewport em PNG" onClick={captureViewport}><Camera /><span>Captura</span></button>
             <button title="Importar cena JSON" onClick={() => importInputRef.current?.click()}><ArrowUpFromLine /><span>Importar</span></button><input ref={importInputRef} type="file" accept="application/json,.json" hidden onChange={(event) => void importScene(event.target.files?.[0])} />
             <button title="Exportar cena em JSON" onClick={exportScene}><ArrowDownToLine /><span>JSON</span></button><button title="Exportar malha Wavefront OBJ" onClick={()=>downloadMesh("obj")}><ArrowDownToLine /><span>OBJ</span></button><button title="Exportar malha STL para impressão 3D" onClick={()=>downloadMesh("stl")}><ArrowDownToLine /><span>STL</span></button><button title="Exportar cena no formato glTF 2.0" onClick={()=>downloadMesh("gltf")}><ArrowDownToLine /><span>glTF</span></button>
           </div>
