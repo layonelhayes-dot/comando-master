@@ -55,3 +55,52 @@ export function exportSceneSTL(objects:KS3DObject[]):string {
   lines.push("endsolid ksi_ks3d");
   return lines.join("\n")+"\n";
 }
+
+function encodeBase64(bytes:Uint8Array):string {
+  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let output="";
+  for(let i=0;i<bytes.length;i+=3){
+    const a=bytes[i]!,hasB=i+1<bytes.length,hasC=i+2<bytes.length;
+    const b=hasB?bytes[i+1]!:0,d=hasC?bytes[i+2]!:0;
+    output+=alphabet[a>>2]+alphabet[((a&3)<<4)|(b>>4)]+(hasB?alphabet[((b&15)<<2)|(d>>6)]:"=")+(hasC?alphabet[d&63]:"=");
+  }
+  return output;
+}
+export function exportSceneGLTF(objects:KS3DObject[]):string {
+  const binary:number[]=[],bufferViews:Record<string,unknown>[]=[],accessors:Record<string,unknown>[]=[],meshes:Record<string,unknown>[]=[],nodes:Record<string,unknown>[]=[],materials:Record<string,unknown>[]=[],scenes:Record<string,unknown>[]=[];
+  const align=()=>{while(binary.length%4)binary.push(0);};
+  const append=(values:number[],componentBytes:number,write:(view:DataView,offset:number,value:number)=>void)=>{
+    align();const byteOffset=binary.length,bytes=values.length*componentBytes;
+    const buffer=new ArrayBuffer(bytes),view=new DataView(buffer);
+    values.forEach((value,index)=>write(view,index*componentBytes,value));
+    binary.push(...new Uint8Array(buffer));
+    const viewIndex=bufferViews.push({buffer:0,byteOffset,byteLength:bytes})-1;
+    return viewIndex;
+  };
+  for(const object of objects){
+    const source=buildPrimitiveGeometry(object.kind),positions:number[]=[],normals:number[]=[],indices:number[]=[];
+    for(let i=0;i<source.length;i+=9){
+      const a=transformPoint(object,{x:source[i]!,y:source[i+1]!,z:source[i+2]!});
+      const b=transformPoint(object,{x:source[i+3]!,y:source[i+4]!,z:source[i+5]!});
+      const c=transformPoint(object,{x:source[i+6]!,y:source[i+7]!,z:source[i+8]!});
+      const n=normal(a,b,c),base=positions.length/3;
+      for(const p of [a,b,c])positions.push(p.x,p.y,p.z);
+      for(let vertex=0;vertex<3;vertex++)normals.push(n.x,n.y,n.z);
+      indices.push(base,base+1,base+2);
+    }
+    const min=[0,1,2].map(axis=>Math.min(...positions.filter((_,i)=>i%3===axis)));
+    const max=[0,1,2].map(axis=>Math.max(...positions.filter((_,i)=>i%3===axis)));
+    const posView=append(positions,4,(v,o,n)=>v.setFloat32(o,n,true));
+    const normView=append(normals,4,(v,o,n)=>v.setFloat32(o,n,true));
+    const indexView=append(indices,4,(v,o,n)=>v.setUint32(o,n,true));
+    const posAccessor=accessors.push({bufferView:posView,componentType:5126,count:positions.length/3,type:"VEC3",min,max})-1;
+    const normAccessor=accessors.push({bufferView:normView,componentType:5126,count:normals.length/3,type:"VEC3"})-1;
+    const indexAccessor=accessors.push({bufferView:indexView,componentType:5125,count:indices.length,type:"SCALAR",min:[0],max:[indices.length-1]})-1;
+    const material=materials.push({name:object.name, pbrMetallicRoughness:{baseColorFactor:[...object.color,1],metallicFactor:object.material.metallic,roughnessFactor:object.material.roughness}})-1;
+    const mesh=meshes.push({name:object.name,primitives:[{attributes:{POSITION:posAccessor,NORMAL:normAccessor},indices:indexAccessor,material,mode:4}]})-1;
+    nodes.push({name:object.name,mesh});
+  }
+  const bytes=new Uint8Array(binary);
+  const gltf={asset:{version:"2.0",generator:"KSI KS-3D"},scene:0,scenes:[{nodes:nodes.map((_,index)=>index)}],nodes,meshes,materials,buffers:[{byteLength:bytes.length,uri:"data:application/octet-stream;base64,"+encodeBase64(bytes)}],bufferViews,accessors};
+  return JSON.stringify(gltf,null,2);
+}
