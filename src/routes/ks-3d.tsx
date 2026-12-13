@@ -25,7 +25,9 @@ function KS3DWorkspace() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState({ x: 0, y: 0 });
-  const [objectCount, setObjectCount] = useState(0);\n  const [lightIntensity, setLightIntensity] = useState(1);\n  const [, setMaterialRevision] = useState(0);
+  const [objectCount, setObjectCount] = useState(0);
+  const [lightIntensity, setLightIntensity] = useState(1);
+  const [, setMaterialRevision] = useState(0);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<"loading" | "ready" | "error">("loading");
   const handleEngineStatus = useCallback((status: "ready" | "error") => setEngineStatus(status), []);
@@ -158,7 +160,9 @@ function KS3DWorkspace() {
     URL.revokeObjectURL(url);
   };
 
-  const selectedObject = selectedObjectId ? engineRef.current?.listObjects().find((item) => item.id === selectedObjectId) ?? null : null;\n  const selectedColor = selectedObject ? `#${selectedObject.color.map((value) => Math.round(value * 255).toString(16).padStart(2, "0")).join("")}` : "#b8875b";\n  const zoomBy = (amount: number) => { setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount))); engineRef.current?.zoom(amount > 0 ? 0.88 : 1.14); };
+  const selectedObject = selectedObjectId ? engineRef.current?.listObjects().find((item) => item.id === selectedObjectId) ?? null : null;
+  const selectedColor = selectedObject ? `#${selectedObject.color.map((value) => Math.round(value * 255).toString(16).padStart(2, "0")).join("")}` : "#b8875b";
+  const zoomBy = (amount: number) => { setZoom((current) => Math.min(2.8, Math.max(0.45, current + amount))); engineRef.current?.zoom(amount > 0 ? 0.88 : 1.14); };
 
   return (
     <main className="ks3d-shell">
