@@ -504,6 +504,7 @@ function KS3DWorkspace() {
           </div>
 
           <div className="ks3d-bottom-tools">
+            <button title="Abrir laboratório de simulação molecular" onClick={() => { setMolecularLabOpen(true); setMolecularPlaying(false); }}><Sparkles /><span>Laboratório</span></button>
             <button className="active" title="Cena"><Box /><span>Cena</span></button>
             <button title="Materiais" onClick={() => { setTool("select"); setChatOpen(true); setActiveTab("Chat"); }}><Layers3 /><span>Materiais</span></button>
             <button title="Iluminação" onClick={() => setLightIntensity((value) => { const next=value>=2?0:value+0.5; engineRef.current?.setLighting(next); return next; })}><Lightbulb /><span>Luz {lightIntensity.toFixed(1)}</span></button>
