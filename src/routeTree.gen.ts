@@ -9,12 +9,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as Ks3DRouteImport } from './routes/ks-3d'
 import { Route as KsCDiagnosticsRouteImport } from './routes/ks-c-diagnostics'
 import { Route as KsCBuilderRouteImport } from './routes/ks-c-builder'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Ks3DRoute = Ks3DRouteImport.update({
+  id: '/ks-3d',
+  path: '/ks-3d',
   getParentRoute: () => rootRouteImport,
 } as any)
 const KsCDiagnosticsRoute = KsCDiagnosticsRouteImport.update({
@@ -30,30 +36,34 @@ const KsCBuilderRoute = KsCBuilderRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ks-3d': typeof Ks3DRoute
   '/ks-c-diagnostics': typeof KsCDiagnosticsRoute
   '/ks-c-builder': typeof KsCBuilderRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/ks-3d': typeof Ks3DRoute
   '/ks-c-diagnostics': typeof KsCDiagnosticsRoute
   '/ks-c-builder': typeof KsCBuilderRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/ks-3d': typeof Ks3DRoute
   '/ks-c-diagnostics': typeof KsCDiagnosticsRoute
   '/ks-c-builder': typeof KsCBuilderRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/ks-c-diagnostics' | '/ks-c-builder'
+  fullPaths: '/' | '/ks-3d' | '/ks-c-diagnostics' | '/ks-c-builder'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/ks-c-diagnostics' | '/ks-c-builder'
-  id: '__root__' | '/' | '/ks-c-diagnostics' | '/ks-c-builder'
+  to: '/' | '/ks-3d' | '/ks-c-diagnostics' | '/ks-c-builder'
+  id: '__root__' | '/' | '/ks-3d' | '/ks-c-diagnostics' | '/ks-c-builder'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  Ks3DRoute: typeof Ks3DRoute
   KsCDiagnosticsRoute: typeof KsCDiagnosticsRoute
   KsCBuilderRoute: typeof KsCBuilderRoute
 }
@@ -65,6 +75,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ks-3d': {
+      id: '/ks-3d'
+      path: '/ks-3d'
+      fullPath: '/ks-3d'
+      preLoaderRoute: typeof Ks3DRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ks-c-diagnostics': {
@@ -86,6 +103,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute,
+  Ks3DRoute,
   KsCDiagnosticsRoute,
   KsCBuilderRoute,
 }
