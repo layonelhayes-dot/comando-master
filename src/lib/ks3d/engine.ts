@@ -112,6 +112,14 @@ export class KS3DEngine {
   private program: WebGLProgram;
   private objects: KS3DObject[]=[];
   private selectedId: string | null = null;
+  private undoStack: KS3DObject[][]=[];
+  private redoStack: KS3DObject[][]=[];
+  private cloneObjects(objects:KS3DObject[]){return objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material}}));}
+  private recordHistory(){const stack=this.undoStack??(this.undoStack=[]);stack.push(this.cloneObjects(this.objects));if(stack.length>100)stack.shift();this.redoStack=[];}
+  canUndo(){return (this.undoStack?.length??0)>0;}
+  canRedo(){return (this.redoStack?.length??0)>0;}
+  undo(){if(!this.canUndo())return false;this.redoStack.push(this.cloneObjects(this.objects));this.objects=this.undoStack.pop()!;this.selectedId=null;return true;}
+  redo(){if(!this.canRedo())return false;this.undoStack.push(this.cloneObjects(this.objects));this.objects=this.redoStack.pop()!;this.selectedId=null;return true;}
   private buffers = new Map<PrimitiveKind, {buffer:WebGLBuffer;normalBuffer:WebGLBuffer;count:number}>();
   private gridBuffer: WebGLBuffer;
   private positionLocation: number;
@@ -154,7 +162,7 @@ export class KS3DEngine {
   }
   addPrimitive(kind:PrimitiveKind,name?:string):KS3DObject {
     const object:KS3DObject={id:crypto.randomUUID(),name:name||kind[0]!.toUpperCase()+kind.slice(1),kind,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34],material:{metallic:0.15,roughness:0.62}};
-    this.objects.push(object);return object;
+    this.recordHistory();this.objects.push(object);return object;
   }
   listObjects(){return this.objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material}}));}
   updateObject(id:string,patch:Partial<Pick<KS3DObject,"name"|"position"|"rotation"|"scale"|"color"|"material">>){
@@ -164,14 +172,14 @@ export class KS3DEngine {
     if(patch.scale&&[patch.scale.x,patch.scale.y,patch.scale.z].some(value=>value<=0||value>10000))throw new Error("Escala de objeto fora do limite permitido.");
     if(patch.color&&(!Array.isArray(patch.color)||patch.color.length!==3||!patch.color.every(value=>Number.isFinite(value)&&value>=0&&value<=1)))throw new Error("Cor de objeto inválida.");
     if(patch.material&&(!Number.isFinite(patch.material.metallic)||patch.material.metallic<0||patch.material.metallic>1||!Number.isFinite(patch.material.roughness)||patch.material.roughness<0.04||patch.material.roughness>1))throw new Error("Material inválido.");
-    Object.assign(object,patch);return true;
+    this.recordHistory();Object.assign(object,patch);return true;
   }
   duplicateObject(id:string):KS3DObject|null{
     const source=this.objects.find(object=>object.id===id);if(!source)return null;
     const copy:KS3DObject={...source,id:crypto.randomUUID(),name:`${source.name} (cópia)`,position:{...source.position,x:source.position.x+1.5},rotation:{...source.rotation},scale:{...source.scale},color:[...source.color] as [number,number,number],material:{...source.material}};
-    this.objects.push(copy);this.selectedId=copy.id;return {...copy,position:{...copy.position},rotation:{...copy.rotation},scale:{...copy.scale},color:[...copy.color],material:{...copy.material}};
+    this.recordHistory();this.objects.push(copy);this.selectedId=copy.id;return {...copy,position:{...copy.position},rotation:{...copy.rotation},scale:{...copy.scale},color:[...copy.color],material:{...copy.material}};
   }
-  removeObject(id:string){this.objects=this.objects.filter(o=>o.id!==id);if(this.selectedId===id)this.selectedId=null;}
+  removeObject(id:string){if(!this.objects.some(o=>o.id===id))return;this.recordHistory();this.objects=this.objects.filter(o=>o.id!==id);if(this.selectedId===id)this.selectedId=null;}
   setSelectedObject(id:string|null){this.selectedId=id&&this.objects.some(o=>o.id===id)?id:null;}
   getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale},color:[...object.color],material:{...object.material}}:null;}
   pickObject(clientX:number,clientY:number):string|null{
@@ -233,6 +241,7 @@ export class KS3DEngine {
       ids.add(item.id);
       next.push({id:item.id,name:item.name,kind:item.kind as PrimitiveKind,position:{...item.position},rotation:{...item.rotation},scale:{...item.scale},color:[item.color[0],item.color[1],item.color[2]],material:{metallic:rawMaterial.metallic,roughness:rawMaterial.roughness}});
     }
+    this.recordHistory();
     this.objects=next;
     this.selectedId=null;
     return this.objects.length;
