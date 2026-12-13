@@ -30,6 +30,8 @@ function KS3DWorkspace() {
   const [molecularDensity, setMolecularDensity] = useState(42);
   const [molecularPlaying, setMolecularPlaying] = useState(false);
   const [molecularRecipe, setMolecularRecipe] = useState<MolecularFabricationRecipe>("core");
+  const [molecularPreviewMode, setMolecularPreviewMode] = useState<"selected" | "fabrication">("selected");
+  const [molecularResolution, setMolecularResolution] = useState(32);
   const [activeTab, setActiveTab] = useState<"Chat" | "Projetos" | "Assistente 3D">("Chat");
   const [tool, setTool] = useState<ToolName>("orbit");
   const [prompt, setPrompt] = useState("");
@@ -363,7 +365,7 @@ function KS3DWorkspace() {
       return;
     }
     try {
-      const geometry = Array.from(buildMolecularFabricationGeometry(molecularRecipe, 32));
+      const geometry = Array.from(buildMolecularFabricationGeometry(molecularRecipe, molecularResolution));
       const names: Record<MolecularFabricationRecipe, string> = {
         core: "Núcleo molecular",
         spindle: "Eixo molecular",
@@ -371,6 +373,7 @@ function KS3DWorkspace() {
       };
       const created = engine.addMesh(names[molecularRecipe], geometry);
       setSelectedObjectId(created.id);
+      setMolecularPreviewMode("selected");
       setObjectCount(engine.listObjects().length);
       setMaterialRevision(revision => revision + 1);
       setMolecularPlaying(false);
@@ -551,18 +554,21 @@ function KS3DWorkspace() {
             <div><span className="ks3d-molecular-kicker">KS-3D // R&D MODULE 01</span><h2 id="ks3d-molecular-title">Laboratório Molecular</h2><p>Fragmentos volumétricos · filamentos internos · pontes · reconstrução</p><span className="ks3d-molecular-kicker">{selectedObject ? `OBJETO: ${selectedObject.name}` : "SEM SELEÇÃO · CUBO DE DEMONSTRAÇÃO"}</span></div>
             <button className="ks3d-icon-button" onClick={() => { setMolecularPlaying(false); setMolecularLabOpen(false); }} aria-label="Fechar laboratório"><X /></button>
           </header>
-          <div className="ks3d-molecular-stage"><KS3DMeshMolecularCanvas geometry={selectedObject ? transformMeshGeometry(selectedObject.geometry ?? Array.from(buildPrimitiveGeometry(selectedObject.kind)), selectedObject) : Array.from(buildPrimitiveGeometry("cube"))} objectName={selectedObject?.name ?? "Cubo de demonstração"} phase={molecularPhase} density={molecularDensity} animated={molecularPlaying} /></div>
+          <div className="ks3d-molecular-stage"><KS3DMeshMolecularCanvas geometry={molecularPreviewMode === "fabrication" ? Array.from(buildMolecularFabricationGeometry(molecularRecipe, molecularResolution)) : selectedObject ? transformMeshGeometry(selectedObject.geometry ?? Array.from(buildPrimitiveGeometry(selectedObject.kind)), selectedObject) : Array.from(buildPrimitiveGeometry("cube"))} objectName={molecularPreviewMode === "fabrication" ? `Prévia: ${molecularRecipe}` : selectedObject?.name ?? "Cubo de demonstração"} phase={molecularPhase} density={molecularDensity} animated={molecularPlaying} /></div>
           <div className="ks3d-molecular-controls"><p className="ks3d-molecular-disclaimer">{selectedObject ? "O objeto selecionado é subdividido e, quando o limite de memória permite, convertido em fragmentos prismáticos fechados com espessura real. Filamentos e pontes visuais acompanham a fragmentação. A movimentação usa um solver posicional com atração por âncoras, molas entre fragmentos vizinhos e repulsão de curto alcance; ainda não é uma simulação física rígida completa. A cena original permanece intacta." : "Selecione um objeto no KS-3D para simular sua malha real. Sem seleção, é usado um cubo demonstrativo."}</p>
             <div className="ks3d-molecular-control-head"><strong>ESTADO DA MATÉRIA</strong><span>{molecularPhase < 20 ? "Fragmentação" : molecularPhase < 38 ? "Filamentos de suporte" : molecularPhase < 62 ? "Deformação" : molecularPhase < 82 ? "Reorganização" : "Consolidação"}</span></div>
             <input aria-label="Progresso da transformação molecular" type="range" min="0" max="100" value={molecularPhase} disabled={molecularPlaying} onChange={(event) => setMolecularPhase(Number(event.target.value))} />
             <div className="ks3d-molecular-phases"><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Fragmentar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(25); }}>Filamentos</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(50); }}>Deformar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(75); }}>Reorganizar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(100); }}>Consolidar</button></div>
             <label className="ks3d-molecular-density">AMPLITUDE DE DISPERSÃO <strong>{molecularDensity}</strong><input type="range" min="8" max="100" value={molecularDensity} onChange={(event) => setMolecularDensity(Number(event.target.value))} /></label>
+            <div className="ks3d-molecular-control-head"><strong>FONTE DA SIMULAÇÃO</strong><span>{molecularPreviewMode === "selected" ? "OBJETO DA CENA" : "PRÉVIA FABRICÁVEL"}</span></div>
+            <div className="ks3d-molecular-phases"><button aria-pressed={molecularPreviewMode === "selected"} onClick={() => setMolecularPreviewMode("selected")}>Objeto selecionado</button><button aria-pressed={molecularPreviewMode === "fabrication"} onClick={() => setMolecularPreviewMode("fabrication")}>Prévia da fabricação</button></div>
             <div className="ks3d-molecular-control-head"><strong>FABRICAÇÃO DE GEOMETRIA NOVA</strong><span>GERAÇÃO PARAMÉTRICA</span></div>
             <div className="ks3d-molecular-phases">
               <button aria-pressed={molecularRecipe === "core"} onClick={() => setMolecularRecipe("core")}>Núcleo</button>
               <button aria-pressed={molecularRecipe === "spindle"} onClick={() => setMolecularRecipe("spindle")}>Eixo</button>
               <button aria-pressed={molecularRecipe === "turbine"} onClick={() => setMolecularRecipe("turbine")}>Turbina</button>
             </div>
+            <label className="ks3d-molecular-density">RESOLUÇÃO RADIAL <strong>{molecularResolution}</strong><input type="range" min="16" max="64" step="8" value={molecularResolution} onChange={(event) => setMolecularResolution(Number(event.target.value))} /></label>
             <p className="ks3d-molecular-disclaimer">A receita selecionada gera uma malha fechada inédita por perfis radiais, com torção e modulação de superfície. A geometria é independente do objeto atualmente selecionado.</p>
             <div className="ks3d-molecular-actions"><button onClick={() => setMolecularPlaying(value => !value)}>{molecularPlaying ? "Pausar simulação" : "Reproduzir ciclo"}</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Reiniciar</button><button onClick={fabricateMolecularObject}>Fabricar e adicionar à cena</button></div>
             <p className="ks3d-molecular-disclaimer">MALHA REAL DO KS-3D · FRAGMENTOS VOLUMÉTRICOS (QUANDO COMPATÍVEL) · SIMULAÇÃO NÃO DESTRUTIVA</p>
