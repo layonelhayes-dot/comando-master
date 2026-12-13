@@ -19,7 +19,7 @@ export function KS3DMeshMolecularCanvas({geometry,phase,density,animated,objectN
   const positionBuffer=gl.createBuffer(),normalBuffer=gl.createBuffer();if(!positionBuffer||!normalBuffer)return;
   try{program=gl.createProgram();if(!program)throw new Error("Falha ao criar programa molecular.");gl.attachShader(program,compile(gl,gl.VERTEX_SHADER,vertexShader));gl.attachShader(program,compile(gl,gl.FRAGMENT_SHADER,fragmentShader));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"Falha ao vincular programa.");}catch(error){console.error(error);return;}
   const position=gl.getAttribLocation(program,"aPosition"),normal=gl.getAttribLocation(program,"aNormal"),angle=gl.getUniformLocation(program,"uAngle"),aspect=gl.getUniformLocation(program,"uAspect");
-  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+  gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
   const resize=()=>{const rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.5);canvas.width=Math.max(1,Math.floor(rect.width*dpr));canvas.height=Math.max(1,Math.floor(rect.height*dpr));gl.viewport(0,0,canvas.width,canvas.height);};
   const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
   const draw=(now:number)=>{const dt=last?Math.min((now-last)/1000,.05):0;last=now;if(state.current.animated)elapsed+=dt*.18;
