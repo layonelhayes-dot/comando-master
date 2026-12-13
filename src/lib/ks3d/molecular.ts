@@ -1,3 +1,5 @@
+import { buildPrimitiveGeometry, type PrimitiveKind } from "./engine";
+
 export type MolecularFragmentOptions = { progress: number; spread?: number; assemblyOrder?: Uint32Array };
 
 type NumericGeometry = ArrayLike<number>;
@@ -493,6 +495,26 @@ export function subdivideMolecularGeometry(geometry: NumericGeometry): Float32Ar
     cursor += pieces.length;
   }
   return output;
+}
+
+/** Resolves only supported base forms; unsupported descriptions are never silently replaced. */
+export function resolveNanofabricationPrimitiveKind(prompt: string): Exclude<PrimitiveKind, "mesh"> | null {
+  const normalized = prompt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const words = new Set(normalized.split(/[^a-z0-9]+/).filter(Boolean));
+  if (words.size === 0) return null;
+  const choices: Array<{ kind: Exclude<PrimitiveKind, "mesh">; terms: string[] }> = [
+    { kind: "sphere", terms: ["esfera", "esferas", "bola", "bolas", "globo", "sphere", "ball", "orb"] },
+    { kind: "cylinder", terms: ["cilindro", "cilindros", "tubo", "tubos", "cano", "canos", "coluna", "cylinder", "tube"] },
+    { kind: "cone", terms: ["cone", "cones", "conico", "conica", "cone"] },
+    { kind: "plane", terms: ["plano", "planos", "placa", "placas", "piso", "plataforma", "plane", "plate"] },
+    { kind: "cube", terms: ["cubo", "cubos", "caixa", "caixas", "bloco", "blocos", "cube", "box", "block"] },
+  ];
+  return choices.find(choice => choice.terms.some(term => words.has(term)))?.kind ?? null;
+}
+
+/** Builds a KS-3D primitive as a refined mesh through the molecular fabrication pipeline. */
+export function buildNanofabricatedPrimitiveGeometry(kind: Exclude<PrimitiveKind, "mesh">): Float32Array {
+  return subdivideMolecularGeometry(buildPrimitiveGeometry(kind));
 }
 
 export type MolecularFabricationRecipe = "core" | "spindle" | "turbine";

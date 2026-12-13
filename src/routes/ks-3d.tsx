@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { MolecularAssembly } from "@/components/ksi/MolecularAssembly";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
-import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
+import { KS3DViewport } from "@/components/ksi/KS3DViewport";
 import { KS3DMeshMolecularCanvas } from "@/components/ksi/KS3DMeshMolecularCanvas";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
-import { buildMolecularFabricationGeometry, transformMeshGeometry, validateClosedMolecularMesh, type MolecularFabricationRecipe } from "@/lib/ks3d/molecular";
+import { buildMolecularFabricationGeometry, buildNanofabricatedPrimitiveGeometry, resolveNanofabricationPrimitiveKind, transformMeshGeometry, validateClosedMolecularMesh, type MolecularFabricationRecipe } from "@/lib/ks3d/molecular";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
 import { insertTransformKeyframe, parseAnimationStore, sampleTransformKeyframes, type KS3DKeyframe } from "@/lib/ks3d/animation";
@@ -68,7 +67,7 @@ function KS3DWorkspace() {
   const [dragging, setDragging] = useState(false);
   const [lastPoint, setLastPoint] = useState({ x: 0, y: 0 });
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. O motor interno está sendo inicializado. Descreva uma primitiva para adicioná-la à cena." },
+    { role: "assistant", text: "KS-3D pronta. Descreva uma forma base (cubo, esfera, cilindro, cone ou plano); a malha será construída pelo fluxo de nanotecnologia simulada." },
   ]);
   const viewportRef = useRef<HTMLDivElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -83,6 +82,15 @@ function KS3DWorkspace() {
     root.style.overflow = "hidden";
     return () => { root.style.overflow = previous; };
   }, []);
+
+  useEffect(() => {
+    if (!molecularPlaying) return;
+    const timeout = window.setTimeout(() => {
+      setMolecularPlaying(false);
+      setMolecularPhase(100);
+    }, 5200);
+    return () => window.clearTimeout(timeout);
+  }, [molecularPlaying]);
 
   useEffect(()=>{
     try{localStorage.setItem("ksi-ks3d-animation-v1",JSON.stringify(animationFrames));}
@@ -110,14 +118,37 @@ function KS3DWorkspace() {
   const sendPrompt = () => {
     const value = prompt.trim();
     if (!value) return;
-    const created = engineRef.current ? createPrimitiveFromPrompt(engineRef.current, value) : null;
-    setMessages((current) => [
-      ...current,
-      { role: "user", text: value },
-      { role: "assistant", text: !engineRef.current ? "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." : created ? `Objeto criado no motor KS-3D: ${created.name}. A geometria já está na cena.` : "Ainda não reconheço essa forma como primitiva. Por enquanto, posso criar cubo, esfera, cilindro, cone ou plano." },
-    ]);
-    if (created) setSelectedObjectId(null);
-    setObjectCount(engineRef.current?.listObjects().length ?? 0);
+    const engine = engineRef.current;
+    if (!engine) {
+      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." }]);
+      setPrompt("");
+      return;
+    }
+
+    const kind = resolveNanofabricationPrimitiveKind(value);
+    if (!kind) {
+      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: "Ainda não consegui interpretar a forma solicitada. A fabricação nanotecnológica automática desta versão reconhece cubo, esfera, cilindro, cone e plano, incluindo sinônimos. Nenhum objeto foi inserido; não vou substituir seu pedido por uma forma diferente." }]);
+      setPrompt("");
+      return;
+    }
+
+    try {
+      const geometry = Array.from(buildNanofabricatedPrimitiveGeometry(kind));
+      const objectName = value.replace(/\s+/g, " ").slice(0, 80) || kind;
+      const created = engine.addMesh(objectName, geometry);
+      setSelectedObjectId(created.id);
+      setMolecularPreviewMode("selected");
+      setMolecularPhase(0);
+      setMolecularPlaying(true);
+      setMolecularLabOpen(true);
+      setMaterialRevision(revision => revision + 1);
+      setObjectCount(engine.listObjects().length);
+      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: `Objeto convertido em malha e construído pela organização nanotecnológica simulada: ${created.name}. A animação de fragmentação e consolidação foi aberta; a malha final permanece editável na cena.` }]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Falha na fabricação nanotecnológica.";
+      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: `Não foi possível fabricar o objeto: ${message}. Nenhum objeto foi adicionado à cena.` }]);
+    }
+    setObjectCount(engine.listObjects().length);
     setPrompt("");
     setActiveTab("Chat");
   };
@@ -409,14 +440,14 @@ function KS3DWorkspace() {
       </header>
 
       <div className="ks3d-layout">
-        {chatOpen && <MolecularAssembly className="mcs-ks3d-sidebar" label="MCS // WORKSPACE PANEL"><aside className="ks3d-sidebar">
+        {chatOpen && <div className="ks3d-sidebar-frame"><aside className="ks3d-sidebar">
           <div className="ks3d-sidebar-head">
             <div><span className="ks3d-eyebrow">AMBIENTE DE CRIAÇÃO</span><h1>Workspace</h1></div>
             <button className="ks3d-icon-button" onClick={() => setChatOpen(false)} title="Recolher painel" aria-label="Recolher painel"><PanelLeftClose /></button>
           </div>
-          <MolecularAssembly kind="toolbar" triggerKey={activeTab} className="ks3d-tabs" role="tablist" aria-label="Painel KS-3D" label="MCS // WORKSPACE TABS">
+          <div className="ks3d-tabs" role="tablist" aria-label="Painel KS-3D">
             {(["Chat", "Projetos", "Assistente 3D"] as const).map((tab) => <button key={tab} role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab === "Chat" ? <MessageSquare /> : tab === "Projetos" ? <Layers3 /> : <Sparkles />}{tab}</button>)}
-          </MolecularAssembly>
+          </div>
           {selectedObjectId && <div className="ks3d-selection-panel">
             <div><strong>Objeto selecionado</strong><div className="ks3d-object-actions"><button onClick={()=>engineRef.current?.focusObject(selectedObjectId)} title="Enquadrar objeto selecionado">Focar</button><button onClick={() => { const copy=engineRef.current?.duplicateObject(selectedObjectId); if(copy){setSelectedObjectId(copy.id);setObjectCount(engineRef.current?.listObjects().length ?? 0);} }} title="Duplicar objeto">Duplicar</button><button onClick={deleteSelected} title="Excluir objeto">Excluir</button></div></div>
             <span>Transformação rápida · unidades da cena</span>
@@ -512,16 +543,16 @@ function KS3DWorkspace() {
               <div className="ks3d-prompt-bottom"><span>ENTER PARA ENVIAR</span><button onClick={sendPrompt} disabled={!prompt.trim()} aria-label="Enviar solicitação"><Send size={17} /></button></div>
             </div>
           </> : activeTab === "Projetos" ? <div className="ks3d-project-objects"><div className="ks3d-object-list-head"><strong>OBJETOS DA CENA</strong><span>{engineRef.current?.listObjects().length ?? 0} itens</span></div>{(engineRef.current?.listObjects() ?? []).length===0 ? <div className="ks3d-empty-panel"><Layers3 /><strong>Cena vazia</strong><span>Crie uma primitiva pelo chat para começar a organizar sua cena.</span></div> : (engineRef.current?.listObjects() ?? []).map((object:KS3DObject)=><button key={object.id} className={selectedObjectId===object.id?"ks3d-object-row selected":"ks3d-object-row"} onClick={()=>{engineRef.current?.setSelectedObject(object.id);setSelectedObjectId(object.id);setActiveTab("Chat");}}><Box size={14}/><span><strong>{object.name}</strong><small>{object.kind.toUpperCase()}</small></span></button>)}</div> : <div className="ks3d-empty-panel"><Sparkles /><strong>Assistente 3D</strong><span>O assistente será conectado ao STINGER e aos modelos Multi-IA designados na configuração da KSI.</span></div>}
-        </aside></MolecularAssembly>}
+        </aside></div>}
 
         <section className="ks3d-stage">
           {!chatOpen && <button className="ks3d-reopen-panel" onClick={() => setChatOpen(true)} title="Abrir painel" aria-label="Abrir painel"><PanelLeftOpen /></button>}
-          <MolecularAssembly kind="widget" triggerKey="ks3d-viewport-head" className="mcs-ks3d-viewport-head" label="MCS // VIEWPORT HEADER">
+          <div className="ks3d-viewport-head-frame">
           <div className="ks3d-viewport-head">
             <div><span className="ks3d-eyebrow">CENA ATUAL</span><strong>Projeto sem título</strong><span className="ks3d-unsaved">· Não salvo</span></div>
             <div className="ks3d-viewport-actions"><button title="Salvar rascunho neste dispositivo (Ctrl+S)" onClick={saveLocalScene}><Save/><span>Salvar</span></button><button title="Desfazer (Ctrl+Z)" disabled={!engineRef.current?.canUndo()} onClick={()=>{if(engineRef.current?.undo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Undo2/><span>Desfazer</span></button><button title="Refazer (Ctrl+Y)" disabled={!engineRef.current?.canRedo()} onClick={()=>{if(engineRef.current?.redo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Redo2/><span>Refazer</span></button><button title="Visualização em perspectiva"><Grid2X2 /> <span>Perspectiva</span><ChevronDown /></button><button title="Configurações de visualização"><SlidersHorizontal /></button></div>
           </div>
-          </MolecularAssembly>
+          </div>
 
           <div className="ks3d-viewport" ref={viewportRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={stopDragging} onPointerCancel={stopDragging} onWheel={(event) => zoomBy(event.deltaY < 0 ? 0.08 : -0.08)} style={{ touchAction: "none", cursor: dragging ? "grabbing" : tool === "pan" ? "grab" : "crosshair" }}>
             <KS3DViewport className="ks3d-render-surface" engineRef={engineRef} onStatusChange={handleEngineStatus} />
@@ -529,7 +560,7 @@ function KS3DWorkspace() {
             <div className="ks3d-coordinate">X 0.00&nbsp;&nbsp; Y 0.00&nbsp;&nbsp; Z 0.00</div>
           </div>
 
-          <MolecularAssembly kind="toolbar" triggerKey={tool} className="ks3d-camera-tools" label="MCS // CAMERA TOOLBAR">
+          <div className="ks3d-camera-tools">
             <button className={tool === "orbit" ? "selected" : ""} onClick={() => setTool("orbit")} title="Orbitar câmera"><Rotate3D /></button>
             <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="Mover visualização"><Move /></button>
             <button className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="Selecionar objeto"><Focus /></button>
@@ -538,10 +569,10 @@ function KS3DWorkspace() {
             <button onClick={() => zoomBy(0.15)} title="Aumentar zoom"><ZoomIn /></button>
             <button onClick={() => zoomBy(-0.15)} title="Diminuir zoom"><ZoomOut /></button>
             <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); setRotation({ x: 0, y: 0 }); engineRef.current?.resetCamera(); }} title="Redefinir câmera"><Focus /></button>
-          </MolecularAssembly>
+          </div>
 
-          <MolecularAssembly kind="toolbar" triggerKey="ks3d-bottom-toolbar" className="ks3d-bottom-tools" label="MCS // SCENE TOOLBAR">
-            <button title="Abrir laboratório de simulação molecular" onClick={() => { setMolecularLabOpen(true); setMolecularPlaying(false); }}><Sparkles /><span>Laboratório</span></button>
+          <div className="ks3d-bottom-tools">
+            <button title="Abrir fabricação nanotecnológica" onClick={() => { setMolecularLabOpen(true); setMolecularPlaying(false); }}><Sparkles /><span>Nanofabricação</span></button>
             <button className="active" title="Cena"><Box /><span>Cena</span></button>
             <button title="Materiais" onClick={() => { setTool("select"); setChatOpen(true); setActiveTab("Chat"); }}><Layers3 /><span>Materiais</span></button>
             <button title="Iluminação" onClick={() => setLightIntensity((value) => { const next=value>=2?0:value+0.5; engineRef.current?.setLighting(next); return next; })}><Lightbulb /><span>Luz {lightIntensity.toFixed(1)}</span></button>
@@ -549,17 +580,17 @@ function KS3DWorkspace() {
             <button title="Capturar viewport em PNG" onClick={captureViewport}><Camera /><span>Captura</span></button>
             <button title="Importar cena JSON ou malha OBJ/STL" onClick={() => importInputRef.current?.click()}><ArrowUpFromLine /><span>Importar</span></button><input ref={importInputRef} type="file" accept="application/json,.json,.obj,.stl" hidden onChange={(event) => void importScene(event.target.files?.[0])} />
             <button title="Exportar cena em JSON" onClick={exportScene}><ArrowDownToLine /><span>JSON</span></button><button title="Exportar malha Wavefront OBJ" onClick={()=>downloadMesh("obj")}><ArrowDownToLine /><span>OBJ</span></button><button title="Exportar malha STL para impressão 3D" onClick={()=>downloadMesh("stl")}><ArrowDownToLine /><span>STL</span></button><button title="Exportar cena no formato glTF 2.0" onClick={()=>downloadMesh("gltf")}><ArrowDownToLine /><span>glTF</span></button>
-          </MolecularAssembly>
-          <MolecularAssembly kind="widget" triggerKey="ks3d-statusbar" className="mcs-ks3d-statusbar" label="MCS // ENGINE STATUS">
+          </div>
+          <div className="ks3d-statusbar-frame">
           <div className="ks3d-statusbar"><span><i /> {engineStatus === "ready" ? "MOTOR KS-3D ATIVO" : engineStatus === "error" ? "MOTOR KS-3D COM FALHA" : "MOTOR KS-3D INICIANDO"}</span><span>UNIDADES: METROS</span><span>OBJETOS: {objectCount}</span></div>
-          </MolecularAssembly>
+          </div>
         </section>
       </div>
 
       {molecularLabOpen && <div className="ks3d-molecular-backdrop" role="presentation">
-        <MolecularAssembly kind="modal" triggerKey="molecular-lab-open" className="ks3d-molecular-lab" label="MCS // MOLECULAR LAB" role="dialog" aria-modal={true} aria-labelledby="ks3d-molecular-title">
+        <div className="ks3d-molecular-lab" role="dialog" aria-modal={true} aria-labelledby="ks3d-molecular-title">
           <header className="ks3d-molecular-header">
-            <div><span className="ks3d-molecular-kicker">KS-3D // R&D MODULE 01</span><h2 id="ks3d-molecular-title">Laboratório Molecular</h2><p>Fragmentos volumétricos · filamentos internos · pontes · reconstrução</p><span className="ks3d-molecular-kicker">{selectedObject ? `OBJETO: ${selectedObject.name}` : "SEM SELEÇÃO · CUBO DE DEMONSTRAÇÃO"}</span></div>
+            <div><span className="ks3d-molecular-kicker">KS-3D // R&D MODULE 01</span><h2 id="ks3d-molecular-title">Fabricação Nanotecnológica</h2><p>Organização molecular simulada · montagem de malhas 3D</p><span className="ks3d-molecular-kicker">{selectedObject ? `OBJETO: ${selectedObject.name}` : "SEM SELEÇÃO · CUBO DE DEMONSTRAÇÃO"}</span></div>
             <button className="ks3d-icon-button" onClick={() => { setMolecularPlaying(false); setMolecularLabOpen(false); }} aria-label="Fechar laboratório"><X /></button>
           </header>
           <div className="ks3d-molecular-stage"><KS3DMeshMolecularCanvas geometry={molecularPreviewMode === "fabrication" ? Array.from(buildMolecularFabricationGeometry(molecularRecipe, molecularResolution)) : selectedObject ? transformMeshGeometry(selectedObject.geometry ?? Array.from(buildPrimitiveGeometry(selectedObject.kind)), selectedObject) : Array.from(buildPrimitiveGeometry("cube"))} objectName={molecularPreviewMode === "fabrication" ? `Prévia: ${molecularRecipe}` : selectedObject?.name ?? "Cubo de demonstração"} phase={molecularPhase} density={molecularDensity} animated={molecularPlaying} /></div>
@@ -568,30 +599,30 @@ function KS3DWorkspace() {
             <input aria-label="Progresso da transformação molecular" type="range" min="0" max="100" value={molecularPhase} disabled={molecularPlaying} onChange={(event) => setMolecularPhase(Number(event.target.value))} />
             <div className="ks3d-molecular-phases"><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Fragmentar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(25); }}>Filamentos</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(50); }}>Deformar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(75); }}>Reorganizar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(100); }}>Consolidar</button></div>
             <label className="ks3d-molecular-density">AMPLITUDE DE DISPERSÃO <strong>{molecularDensity}</strong><input type="range" min="8" max="100" value={molecularDensity} onChange={(event) => setMolecularDensity(Number(event.target.value))} /></label>
-            <div className="ks3d-molecular-control-head"><strong>FONTE DA SIMULAÇÃO</strong><span>{molecularPreviewMode === "selected" ? "OBJETO DA CENA" : "PRÉVIA FABRICÁVEL"}</span></div>
+            <div className="ks3d-molecular-control-head"><strong>FONTE DA GEOMETRIA</strong><span>{molecularPreviewMode === "selected" ? "OBJETO DA CENA" : "PRÉVIA FABRICÁVEL"}</span></div>
             <div className="ks3d-molecular-phases"><button aria-pressed={molecularPreviewMode === "selected"} onClick={() => setMolecularPreviewMode("selected")}>Objeto selecionado</button><button aria-pressed={molecularPreviewMode === "fabrication"} onClick={() => setMolecularPreviewMode("fabrication")}>Prévia da fabricação</button></div>
-            <div className="ks3d-molecular-control-head"><strong>FABRICAÇÃO DE GEOMETRIA NOVA</strong><span>GERAÇÃO PARAMÉTRICA</span></div>
+            <div className="ks3d-molecular-control-head"><strong>SÍNTESE NANOTECNOLÓGICA DE GEOMETRIA</strong><span>GERAÇÃO PARAMÉTRICA</span></div>
             <div className="ks3d-molecular-phases">
               <button aria-pressed={molecularRecipe === "core"} onClick={() => setMolecularRecipe("core")}>Núcleo</button>
               <button aria-pressed={molecularRecipe === "spindle"} onClick={() => setMolecularRecipe("spindle")}>Eixo</button>
               <button aria-pressed={molecularRecipe === "turbine"} onClick={() => setMolecularRecipe("turbine")}>Turbina</button>
             </div>
             <label className="ks3d-molecular-density">RESOLUÇÃO RADIAL <strong>{molecularResolution}</strong><input type="range" min="16" max="64" step="8" value={molecularResolution} onChange={(event) => setMolecularResolution(Number(event.target.value))} /></label>
-            <p className="ks3d-molecular-disclaimer">A receita selecionada gera uma malha fechada inédita por perfis radiais, com torção e modulação de superfície. A geometria é independente do objeto atualmente selecionado.</p>
+            <p className="ks3d-molecular-disclaimer">O mecanismo gera uma malha 3D fechada por perfis radiais, com torção e modulação de superfície. A referência à nanotecnologia descreve o conceito de organização molecular simulada, não um processo físico real.</p>
             <div className="ks3d-molecular-actions"><button onClick={() => setMolecularPlaying(value => !value)}>{molecularPlaying ? "Pausar simulação" : "Reproduzir ciclo"}</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Reiniciar</button><button onClick={fabricateMolecularObject}>Fabricar e adicionar à cena</button></div>
-            <p className="ks3d-molecular-disclaimer">MALHA REAL DO KS-3D · FRAGMENTOS VOLUMÉTRICOS (QUANDO COMPATÍVEL) · SIMULAÇÃO NÃO DESTRUTIVA</p>
+            <p className="ks3d-molecular-disclaimer">KS-3D · SIMULAÇÃO COMPUTACIONAL DE ORGANIZAÇÃO MOLECULAR · NÃO REPRESENTA FABRICAÇÃO FÍSICA REAL</p>
           </div>
-        </MolecularAssembly>
+        </div>
       </div>}
 
       {menuOpen && <div className="ks3d-menu-backdrop" onClick={() => setMenuOpen(false)}>
-        <MolecularAssembly kind="menu" triggerKey="ksi-global-menu-open" className="ks3d-global-menu" label="MCS // GLOBAL NAVIGATION" role="navigation" onClick={(event) => event.stopPropagation()} aria-label="Menu da KSI">
+        <div className="ks3d-global-menu" role="navigation" onClick={(event) => event.stopPropagation()} aria-label="Menu da KSI">
           <div className="ks3d-menu-title"><div><Box /><strong>KSI</strong><span>KINETIC SOLUTIONS INTERFACE</span></div><button className="ks3d-icon-button" onClick={() => setMenuOpen(false)} aria-label="Fechar menu"><X /></button></div>
           <p className="ks3d-eyebrow">NAVEGAÇÃO</p>
           <Link to="/" className="ks3d-menu-link" onClick={() => setMenuOpen(false)}>Início <span>Command Center</span></Link>
           <div className="ks3d-menu-link current">KS-3D <span>Workspace atual</span></div>
           <p className="ks3d-menu-note">O menu global compartilhado da KSI ainda não existe no código desta branch. Este acesso mantém apenas os destinos atualmente disponíveis, sem simular módulos não implementados.</p>
-        </MolecularAssembly>
+        </div>
       </div>}
     </main>
   );

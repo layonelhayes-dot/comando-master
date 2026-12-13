@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { buildNanofabricatedPrimitiveGeometry, resolveNanofabricationPrimitiveKind } from "./molecular";
+import type { PrimitiveKind } from "./engine";
 import {
   buildMolecularFilamentSegments,
   buildMolecularFabricationGeometry,
@@ -287,5 +289,39 @@ describe("mass-aware molecular fragment dynamics", () => {
     expect(() => stepMolecularFragmentDynamics(initial, state, 2, 0.016)).toThrow();
     const malformed = { ...state, masses: new Float32Array([0, 1]) };
     expect(() => stepMolecularFragmentDynamics(initial, malformed, 0.5, 0.016)).toThrow();
+  });
+});
+
+
+describe("KS-3D nanofabrication request pipeline", () => {
+  const kinds: Exclude<PrimitiveKind, "mesh">[] = ["cube", "sphere", "cylinder", "cone", "plane"];
+
+  it("resolves supported Portuguese and English prompt forms without guessing unsupported objects", () => {
+    expect(resolveNanofabricationPrimitiveKind("Crie uma esfera metálica")).toBe("sphere");
+    expect(resolveNanofabricationPrimitiveKind("gerar um tubo")).toBe("cylinder");
+    expect(resolveNanofabricationPrimitiveKind("construa um cone")).toBe("cone");
+    expect(resolveNanofabricationPrimitiveKind("fazer uma plataforma")).toBe("plane");
+    expect(resolveNanofabricationPrimitiveKind("criar um bloco")).toBe("cube");
+    expect(resolveNanofabricationPrimitiveKind("crie uma cadeira detalhada")).toBeNull();
+    expect(resolveNanofabricationPrimitiveKind("")).toBeNull();
+  });
+
+  it("converts every supported prompt primitive into a finite editable mesh", () => {
+    for (const kind of kinds) {
+      const geometry = buildNanofabricatedPrimitiveGeometry(kind);
+      expect(geometry.length).toBeGreaterThanOrEqual(9);
+      expect(geometry.length % 9).toBe(0);
+      expect(Array.from(geometry).every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it("survives 1000 repeated nanofabrication cycles across all supported primitive families", () => {
+    for (let iteration = 0; iteration < 1000; iteration += 1) {
+      const kind = kinds[iteration % kinds.length]!;
+      const geometry = buildNanofabricatedPrimitiveGeometry(kind);
+      expect(geometry.length).toBeGreaterThanOrEqual(9);
+      expect(geometry.length % 9).toBe(0);
+      expect(Array.from(geometry).every(Number.isFinite)).toBe(true);
+    }
   });
 });
