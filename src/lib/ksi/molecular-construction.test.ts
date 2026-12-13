@@ -20,6 +20,11 @@ describe("MCS molecular fragment field", () => {
     }
   });
 
+  it("builds the compact component field used by local interface regions", () => {
+    expect(buildMolecularFragmentField(6, 5)).toHaveLength(30);
+    expect(buildMolecularFragmentField(6, 5)).toEqual(buildMolecularFragmentField(6, 5));
+  });
+
   it("rejects invalid or excessive grid dimensions", () => {
     expect(() => buildMolecularFragmentField(1, 8)).toThrow(RangeError);
     expect(() => buildMolecularFragmentField(25, 8)).toThrow(RangeError);
