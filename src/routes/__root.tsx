@@ -12,7 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { MolecularConstructionOverlay } from "../components/ksi/MolecularConstructionOverlay";
+import { MolecularConstructionOverlay } from "../components/ksi/MolecularConstructionOverlay";\nimport { MolecularAssembly } from "../components/ksi/MolecularAssembly";
 
 function NotFoundComponent() {
   return (
@@ -96,9 +96,12 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="mcs-route-stage"><Outlet /></div>
+      <MolecularAssembly kind="screen" className="mcs-route-stage" triggerKey={pathname}>
+        <Outlet />
+      </MolecularAssembly>
       <MolecularConstructionOverlay />
     </QueryClientProvider>
   );
