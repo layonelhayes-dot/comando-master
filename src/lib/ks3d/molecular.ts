@@ -115,7 +115,7 @@ export function buildMolecularFilamentSegments(
  * independently moving units for the molecular pass.
  *
  * Very large inputs are left untouched to keep the expanded geometry under
- * the renderer's 3-million-float safety ceiling.
+ * the renderer's mobile-friendly geometry budget.
  */
 
 /**
@@ -136,7 +136,7 @@ export function buildMolecularBondTopology(sourceGeometry: NumericGeometry): Uin
   const pairs: number[] = [];
   const quantize = (value: number) => Math.round(value * 100_000);
   const pointKey = (x: number, y: number, z: number) => `${quantize(x)},${quantize(y)},${quantize(z)}`;
-  const maxBonds = 120_000;
+  const maxBonds = 25_000;
 
   for (let offset = 0, triangle = 0; offset < sourceGeometry.length && pairs.length < maxBonds * 4; offset += 9, triangle++) {
     const points: [number, number, number][] = [
@@ -223,7 +223,7 @@ export function subdivideMolecularGeometry(geometry: NumericGeometry): Float32Ar
   if (!hasOnlyFiniteCoordinates(geometry)) {
     throw new Error("A malha contém coordenadas inválidas para microfragmentação.");
   }
-  if (geometry.length > 750_000) return new Float32Array(geometry);
+  if (geometry.length > 250_000) return new Float32Array(geometry);
 
   const output = new Float32Array((geometry.length / 9) * 36);
   let cursor = 0;
