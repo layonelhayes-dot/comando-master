@@ -276,5 +276,7 @@ describe("mass-aware molecular fragment dynamics", () => {
     const state = createMolecularDynamicsState(source, initial, new Uint32Array());
     expect(() => stepMolecularFragmentDynamics(initial, state, 0.5, -1)).toThrow();
     expect(() => stepMolecularFragmentDynamics(initial, state, 2, 0.016)).toThrow();
+    const malformed = { ...state, masses: new Float32Array([0, 1]) };
+    expect(() => stepMolecularFragmentDynamics(initial, malformed, 0.5, 0.016)).toThrow();
   });
 });
