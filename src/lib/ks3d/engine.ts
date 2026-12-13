@@ -228,6 +228,7 @@ export class KS3DEngine {
   setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
   zoom(factor:number){this.distance=Math.max(2,Math.min(40,this.distance*factor));}
   pan(x:number,y:number){this.target={...this.target,x:this.target.x+x,y:this.target.y+y};}
+  focusObject(id:string){const object=this.objects.find(item=>item.id===id);if(!object)return false;this.target={...object.position};this.distance=Math.max(2.5,Math.min(40,Math.max(object.scale.x,object.scale.y,object.scale.z)*4+2));return true;}
   resetCamera(){this.yaw=.7;this.pitch=.45;this.distance=8;this.target={x:0,y:0,z:0};}
   exportScene(){return JSON.stringify({format:"ksi-3d-scene",version:1,objects:this.objects},null,2);}
   importScene(serialized:string){
