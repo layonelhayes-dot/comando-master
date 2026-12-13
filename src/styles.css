@@ -222,7 +222,7 @@
     transform:translate3d(var(--mcs-node-drift-x,0px),var(--mcs-node-drift-y,0px),0) rotate(var(--mcs-node-rotation,0deg)) scale(.985);
   }
   58%{opacity:.82;filter:blur(.7px) saturate(.82)}
-  100%{opacity:1;filter:blur(0) saturate(1);clip-path:inset(0);transform:translate3d(0,0,0) rotate(0) scale(1)}
+  100%{opacity:1;filter:none;clip-path:none;transform:none}
 }
 @media(prefers-reduced-motion:reduce){
   .mcs-region [data-mcs-node][data-mcs-node-active="true"]{animation-duration:180ms!important;animation-delay:0ms!important;filter:none!important;will-change:auto}
