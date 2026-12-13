@@ -18,6 +18,7 @@ import { createOperationRequestDigest, hasCriticalConfirmation } from "./operati
 import { isAuthorizedStingerWorkerRequest } from "./worker-auth.ts";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
+import { validateAiProviderTeam } from "../../../src/lib/specialists/multi-ai-teams.ts";
 import { buildStingerProgressCheckpoint, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { COMPONENT_TEAMS, resolveCollaborationTeam, runFixedTeamCollaboration, validateCollaborationRequest, type AiProviderId, type CollaborationComponent, type CollaborationMode, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
@@ -1990,6 +1991,7 @@ Deno.serve(async (req) => {
         context: typeof body.context === "string" ? redactSensitiveValues(body.context) : "",
         ...(mode ? { mode } : {}),
         ...(component ? { component } : {}),
+        ...(body.team !== undefined ? { team: validateAiProviderTeam(body.team) } : {}),
       };
       try {
         validateCollaborationRequest(collaborationRequest);
