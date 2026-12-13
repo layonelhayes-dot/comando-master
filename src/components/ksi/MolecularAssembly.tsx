@@ -58,6 +58,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
         node.closest(".mcs-region") === root && !node.closest(".mcs-region-field")
       );
       let nextIndex = nodes.reduce((max, node) => {
+        if (!node.hasAttribute("data-mcs-node-index")) return max;
         const value = Number(node.getAttribute("data-mcs-node-index"));
         return Number.isInteger(value) && value >= 0 ? Math.max(max, value + 1) : max;
       }, 0);
@@ -83,7 +84,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
       mutationObserver?.disconnect();
       resizeObserver?.disconnect();
     };
-  }, []);
+  }, [assembling]);
 
   useEffect(() => {
     if (!active || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
