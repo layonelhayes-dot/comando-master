@@ -166,7 +166,8 @@
 @media(prefers-reduced-motion:reduce){.mcs-construction-fragment,.mcs-construction-label{animation-duration:180ms!important;animation-delay:0ms!important}}
 
 /* Component-scoped molecular construction regions. */
-.mcs-region{position:relative;isolation:isolate;min-width:0;min-height:0}
+.mcs-region{position:relative;min-width:0;min-height:0}
+.mcs-region:not(.mcs-route-stage){isolation:isolate}
 .mcs-region-field{position:absolute;inset:0;z-index:30;overflow:hidden;pointer-events:none;isolation:isolate}
 .mcs-region-fragment{position:absolute;display:block;border:1px solid rgba(194,139,84,.58);background:linear-gradient(135deg,rgba(218,177,128,.23),rgba(101,116,124,.12) 58%,rgba(194,139,84,.24));box-shadow:0 0 9px rgba(194,139,84,.16);opacity:0;transform:translate3d(var(--mcs-drift-x),var(--mcs-drift-y),0) rotate(var(--mcs-rotation)) scale(.2);animation:mcs-region-assemble 760ms cubic-bezier(.18,.72,.22,1) var(--mcs-delay) both}
 .mcs-region-label{position:absolute;z-index:2;top:8px;left:10px;padding:5px 7px;border:1px solid rgba(194,139,84,.42);background:rgba(12,15,17,.82);color:#d5ae83;font:8px/1.2 ui-monospace,monospace;letter-spacing:1.2px;animation:mcs-label-fade 900ms ease both}
