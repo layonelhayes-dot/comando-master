@@ -20,11 +20,17 @@ in vec3 aPosition;
 in vec3 aNormal;
 uniform float uAngle;
 uniform float uAspect;
+uniform float uTime;
+uniform float uFilament;
 out vec3 vNormal;
 out float vDepth;
 void main() {
   float c = cos(uAngle), s = sin(uAngle);
   vec3 p = vec3(aPosition.x*c-aPosition.z*s, aPosition.y, aPosition.x*s+aPosition.z*c);
+  if (uFilament > 0.5) {
+    float wave = uTime * 2.1 + dot(aPosition, vec3(1.7, 2.3, 1.1));
+    p += vec3(sin(wave) * 0.018, cos(wave * 0.83) * 0.026, sin(wave * 1.13) * 0.018);
+  }
   float tilt = .22, ct = cos(tilt), st = sin(tilt);
   float y = p.y*ct-p.z*st, z = p.y*st+p.z*ct;
   float depth = 5.0+z;
@@ -150,6 +156,7 @@ export function KS3DMeshMolecularCanvas({
     const normal = gl.getAttribLocation(program, "aNormal");
     const angle = gl.getUniformLocation(program, "uAngle");
     const aspect = gl.getUniformLocation(program, "uAspect");
+    const time = gl.getUniformLocation(program, "uTime");
     const filament = gl.getUniformLocation(program, "uFilament");
     const filamentAlpha = gl.getUniformLocation(program, "uFilamentAlpha");
 
@@ -197,6 +204,7 @@ export function KS3DMeshMolecularCanvas({
       gl.useProgram(program);
       gl.uniform1f(angle, now*.00012);
       gl.uniform1f(aspect, canvas.width/Math.max(1,canvas.height));
+      gl.uniform1f(time, now * 0.001);
 
       gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.DYNAMIC_DRAW);
