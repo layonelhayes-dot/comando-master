@@ -110,6 +110,7 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "create-case-report": ["security:inspect"],
     "verify-case-report": ["security:inspect"],
     "verify-signed-case-report": ["security:inspect"],
+    "evaluate-report-signer-trust": ["security:inspect"],
   },
 };
 
