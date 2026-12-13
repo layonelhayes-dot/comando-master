@@ -553,7 +553,7 @@ function KS3DWorkspace() {
       </div>
 
       {molecularLabOpen && <div className="ks3d-molecular-backdrop" role="presentation">
-        <section className="ks3d-molecular-lab" role="dialog" aria-modal="true" aria-labelledby="ks3d-molecular-title">
+        <MolecularAssembly kind="modal" triggerKey="molecular-lab-open" className="ks3d-molecular-lab" label="MCS // MOLECULAR LAB">
           <header className="ks3d-molecular-header">
             <div><span className="ks3d-molecular-kicker">KS-3D // R&D MODULE 01</span><h2 id="ks3d-molecular-title">Laboratório Molecular</h2><p>Fragmentos volumétricos · filamentos internos · pontes · reconstrução</p><span className="ks3d-molecular-kicker">{selectedObject ? `OBJETO: ${selectedObject.name}` : "SEM SELEÇÃO · CUBO DE DEMONSTRAÇÃO"}</span></div>
             <button className="ks3d-icon-button" onClick={() => { setMolecularPlaying(false); setMolecularLabOpen(false); }} aria-label="Fechar laboratório"><X /></button>
@@ -577,17 +577,17 @@ function KS3DWorkspace() {
             <div className="ks3d-molecular-actions"><button onClick={() => setMolecularPlaying(value => !value)}>{molecularPlaying ? "Pausar simulação" : "Reproduzir ciclo"}</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Reiniciar</button><button onClick={fabricateMolecularObject}>Fabricar e adicionar à cena</button></div>
             <p className="ks3d-molecular-disclaimer">MALHA REAL DO KS-3D · FRAGMENTOS VOLUMÉTRICOS (QUANDO COMPATÍVEL) · SIMULAÇÃO NÃO DESTRUTIVA</p>
           </div>
-        </section>
+        </MolecularAssembly>
       </div>}
 
       {menuOpen && <div className="ks3d-menu-backdrop" onClick={() => setMenuOpen(false)}>
-        <nav className="ks3d-global-menu" onClick={(event) => event.stopPropagation()} aria-label="Menu da KSI">
+        <MolecularAssembly kind="menu" triggerKey="ksi-global-menu-open" className="ks3d-global-menu" label="MCS // GLOBAL NAVIGATION" onClick={(event) => event.stopPropagation()} aria-label="Menu da KSI">
           <div className="ks3d-menu-title"><div><Box /><strong>KSI</strong><span>KINETIC SOLUTIONS INTERFACE</span></div><button className="ks3d-icon-button" onClick={() => setMenuOpen(false)} aria-label="Fechar menu"><X /></button></div>
           <p className="ks3d-eyebrow">NAVEGAÇÃO</p>
           <Link to="/" className="ks3d-menu-link" onClick={() => setMenuOpen(false)}>Início <span>Command Center</span></Link>
           <div className="ks3d-menu-link current">KS-3D <span>Workspace atual</span></div>
           <p className="ks3d-menu-note">O menu global compartilhado da KSI ainda não existe no código desta branch. Este acesso mantém apenas os destinos atualmente disponíveis, sem simular módulos não implementados.</p>
-        </nav>
+        </MolecularAssembly>
       </div>}
     </main>
   );
