@@ -190,3 +190,5 @@
 .mcs-region[data-mcs-kind="menu"]>.mcs-region-field{border-radius:inherit}
 .mcs-region[data-mcs-kind="modal"]>.mcs-region-field{border-radius:inherit}
 .mcs-region[data-mcs-kind="toolbar"]>.mcs-region-field{border-radius:inherit}
+
+.mcs-region-fragment{animation-duration:var(--mcs-duration,760ms)}
