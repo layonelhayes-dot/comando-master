@@ -40,3 +40,24 @@ export function insertTransformKeyframe(frames:KS3DKeyframe[],frame:KS3DKeyframe
   copy.push({time:frame.time,position:{...frame.position},rotation:{...frame.rotation},scale:{...frame.scale}});
   return copy.sort((a,b)=>a.time-b.time);
 }
+
+export function parseAnimationStore(serialized:string|null):Record<string,KS3DKeyframe[]> {
+  if(!serialized)return {};
+  const parsed:unknown=JSON.parse(serialized);
+  if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return {};
+  const result:Record<string,KS3DKeyframe[]>={};
+  const isVec3=(value:unknown):value is Vec3=>!!value&&typeof value==="object"&&!Array.isArray(value)
+    &&["x","y","z"].every(axis=>typeof (value as Record<string,unknown>)[axis]==="number"&&Number.isFinite((value as Record<string,number>)[axis]));
+  for(const [objectId,value] of Object.entries(parsed as Record<string,unknown>)){
+    if(!objectId||!Array.isArray(value))continue;
+    const frames=value.filter((frame):frame is KS3DKeyframe=>{
+      if(!frame||typeof frame!=="object")return false;
+      const item=frame as Record<string,unknown>;
+      return typeof item.time==="number"&&Number.isFinite(item.time)&&item.time>=0&&item.time<=3600
+        &&isVec3(item.position)&&isVec3(item.rotation)&&isVec3(item.scale)
+        &&item.scale.x>0&&item.scale.y>0&&item.scale.z>0;
+    }).map(frame=>({time:frame.time,position:{...frame.position},rotation:{...frame.rotation},scale:{...frame.scale}}));
+    if(frames.length)result[objectId]=frames.sort((a,b)=>a.time-b.time);
+  }
+  return result;
+}
