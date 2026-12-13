@@ -9,7 +9,8 @@ describe("KS-3D nanotecnologia conceitual e remoção do MCS", () => {
   it("mantém o laboratório de fabricação nanotecnológica dentro do KS-3D", () => {
     expect(route).toContain("Fabricação Nanotecnológica");
     expect(route).toContain("buildMolecularFabricationGeometry");
-    expect(route).toContain("buildNanofabricatedPrimitiveGeometry(primitive.kind)");
+    expect(route).toContain("buildNanofabricatedPrimitiveGeometry(kind)");
+    expect(route).toContain("resolveNanofabricationPrimitiveKind(value)");
     expect(route).toContain("setMolecularLabOpen(true)");
     expect(route).toContain("KS3DMeshMolecularCanvas");
     expect(route).toContain("Fabricar e adicionar à cena");
