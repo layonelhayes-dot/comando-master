@@ -127,3 +127,23 @@ describe("KS-3D object update validation", () => {
     expect(engine.listObjects()[0]?.position).toEqual({x:0,y:0,z:0});
   });
 });
+
+
+describe("KS-3D object duplication", () => {
+  it("creates an independent copy with a unique ID and preserved material", () => {
+    const engine=Object.create(KS3DEngine.prototype) as KS3DEngine;
+    const source={id:"source",name:"Body",kind:"cube" as const,position:{x:1,y:2,z:3},rotation:{x:0.1,y:0.2,z:0.3},scale:{x:2,y:2,z:2},color:[0.2,0.3,0.4] as [number,number,number],material:{metallic:0.8,roughness:0.2}};
+    Object.assign(engine,{objects:[source],selectedId:null});
+    const copy=engine.duplicateObject("source");
+    expect(copy).toMatchObject({name:"Body (cópia)",position:{x:2.5,y:2,z:3},material:source.material});
+    expect(copy?.id).not.toBe(source.id);
+    copy!.position.x=99;
+    expect(engine.listObjects()[0]?.position.x).toBe(1);
+    expect(engine.getSelectedObject()?.id).toBe(copy?.id);
+  });
+  it("returns null for an unknown object", () => {
+    const engine=Object.create(KS3DEngine.prototype) as KS3DEngine;
+    Object.assign(engine,{objects:[],selectedId:null});
+    expect(engine.duplicateObject("missing")).toBeNull();
+  });
+});
