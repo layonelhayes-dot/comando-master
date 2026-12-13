@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { buildMolecularFragmentField } from "./molecular-construction";
 import { getMolecularAssemblyPlan } from "./molecular-assembly-plan";
 import { createElement, isValidElement, type CSSProperties } from "react";
@@ -149,5 +150,19 @@ describe("MCS geometry calibrated to measured element bounds", () => {
     const { getMolecularNodeGeometry, classifyMolecularNodeSize } = await import("./molecular-tree");
     expect(() => getMolecularNodeGeometry(0, Number.NaN, 20)).toThrow(RangeError);
     expect(() => classifyMolecularNodeSize(-1, 20)).toThrow(RangeError);
+  });
+});
+
+
+describe("MCS layout safety contracts", () => {
+  const stylesheet = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+
+  it("clears transform and clipping after the fragment assembly completes", () => {
+    expect(stylesheet).toMatch(/@keyframes mcs-node-fragment-assemble[\\s\\S]*?100%\\{opacity:1;filter:none;clip-path:none;transform:none\\}/);
+  });
+
+  it("does not isolate the route stage and trap fixed mobile descendants", () => {
+    expect(stylesheet).toContain(".mcs-region:not(.mcs-route-stage){isolation:isolate}");
+    expect(stylesheet).not.toMatch(/\\.mcs-region\\{[^}]*isolation:isolate/);
   });
 });
