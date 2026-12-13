@@ -17,11 +17,20 @@ type MolecularAssemblyProps = {
   "aria-labelledby"?: string;
 };
 
-/** Reusable molecular reveal with geometry calibrated against each rendered DOM node. */
+/** Reusable molecular reveal with incremental DOM observation and live motion preferences. */
 export function MolecularAssembly({ children, active = true, className = "", label, triggerKey, kind = "panel", onClick, "aria-label": ariaLabel, role, "aria-modal": ariaModal, "aria-labelledby": ariaLabelledBy }: MolecularAssemblyProps) {
   const plan = getMolecularAssemblyPlan(kind);
   const rootRef = useRef<HTMLDivElement>(null);
   const [assembling, setAssembling] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updatePreference = () => setReducedMotion(media.matches);
+    updatePreference();
+    media.addEventListener?.("change", updatePreference);
+    return () => media.removeEventListener?.("change", updatePreference);
+  }, []);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -53,20 +62,24 @@ export function MolecularAssembly({ children, active = true, className = "", lab
       }
     });
 
-    const syncNodes = () => {
-      const nodes = Array.from(root.querySelectorAll<HTMLElement>("*")).filter((node) =>
+    const syncNodes = (addedRoots?: Element[]) => {
+      const candidates = addedRoots
+        ? addedRoots.flatMap((candidate) => [candidate, ...Array.from(candidate.querySelectorAll<HTMLElement>("*"))])
+        : Array.from(root.querySelectorAll<HTMLElement>("*"));
+      const nodes = candidates.filter((node) =>
         node.closest(".mcs-region") === root && !node.closest(".mcs-region-field")
       );
-      let nextIndex = nodes.reduce((max, node) => {
-        if (!node.hasAttribute("data-mcs-node-index")) return max;
-        const value = Number(node.getAttribute("data-mcs-node-index"));
-        return Number.isInteger(value) && value >= 0 ? Math.max(max, value + 1) : max;
-      }, 0);
+      let nextIndex = Number(root.dataset.mcsNextIndex);
+      if (!Number.isInteger(nextIndex) || nextIndex < 0) {
+        nextIndex = nodes.reduce((max, node) => {
+          const value = Number(node.getAttribute("data-mcs-node-index"));
+          return Number.isInteger(value) && value >= 0 ? Math.max(max, value + 1) : max;
+        }, 0);
+      }
+
       for (const node of nodes) {
-        if (!node.hasAttribute("data-mcs-node")) {
-          node.setAttribute("data-mcs-node", "true");
-          node.setAttribute("data-mcs-node-index", String(nextIndex++));
-        }
+        if (!node.hasAttribute("data-mcs-node")) node.setAttribute("data-mcs-node", "true");
+        if (!node.hasAttribute("data-mcs-node-index")) node.setAttribute("data-mcs-node-index", String(nextIndex++));
         node.setAttribute("data-mcs-node-active", root.dataset.mcsAssembling === "true" ? "true" : "false");
         applyMeasuredGeometry(node);
         if (resizeObserver && !observed.has(node)) {
@@ -74,10 +87,19 @@ export function MolecularAssembly({ children, active = true, className = "", lab
           observed.add(node);
         }
       }
+      root.dataset.mcsNextIndex = String(nextIndex);
     };
 
     syncNodes();
-    const mutationObserver = typeof MutationObserver === "undefined" ? null : new MutationObserver(syncNodes);
+    const mutationObserver = typeof MutationObserver === "undefined" ? null : new MutationObserver((records) => {
+      const added: Element[] = [];
+      for (const record of records) {
+        for (const node of Array.from(record.addedNodes)) {
+          if (node.nodeType === Node.ELEMENT_NODE) added.push(node as Element);
+        }
+      }
+      if (added.length) syncNodes(added);
+    });
     mutationObserver?.observe(root, { childList: true, subtree: true });
 
     return () => {
@@ -87,14 +109,14 @@ export function MolecularAssembly({ children, active = true, className = "", lab
   }, [assembling]);
 
   useEffect(() => {
-    if (!active || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!active || reducedMotion) {
       setAssembling(false);
       return;
     }
     setAssembling(true);
     const timeout = window.setTimeout(() => setAssembling(false), plan.durationMs + 180);
     return () => window.clearTimeout(timeout);
-  }, [active, triggerKey, plan.durationMs]);
+  }, [active, triggerKey, plan.durationMs, reducedMotion]);
 
   return (
     <div ref={rootRef} className={`mcs-region ${className}`} data-mcs-assembling={assembling ? "true" : "false"} data-mcs-kind={kind} aria-label={ariaLabel} aria-modal={ariaModal} aria-labelledby={ariaLabelledBy} role={role} onClick={onClick} style={{ "--mcs-duration": `${plan.durationMs}ms` } as CSSProperties}>
