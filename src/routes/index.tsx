@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { analyzeProjectIdea, executeProjectChanges, listDailyAuditAlerts } from "@/lib/command-executor";
+import { MolecularAssembly } from "@/components/ksi/MolecularAssembly";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight,
@@ -218,7 +219,7 @@ function Index() {
         </button>
       </section>
 
-      {chatVisible && <section className="chat-layer">
+      {chatVisible && <MolecularAssembly className="mcs-chat-region" label="MCS // COMMAND CHAT"><section className="chat-layer">
         <div className="message-stack">
           {messages.map((m, i) => <article key={i} className={`message ${m.role === "user" ? "message-user" : "message-ai"}`}>
             {m.role === "assistant" && <div className="message-agent"><span className="agent-dot"/>{m.agent || "CHATGPT"}</div>}
@@ -226,7 +227,7 @@ function Index() {
           </article>)}
           {isThinking && <div className="thinking"><span className="online-dot"/> {mode === "Criar" ? "GEMINI + CHATGPT ANALISANDO..." : modeAgents.join(" + ") + " PROCESSANDO..."}</div>}{isExecuting && <div className="thinking execution-status"><span className="online-dot"/> TODOS OS MÓDULOS EM EXECUÇÃO...</div>}
         </div>
-      </section>}
+      </section></MolecularAssembly>}
 
       <section className="command-dock">
         <div className="dock-top">
