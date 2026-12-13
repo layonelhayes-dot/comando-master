@@ -35,7 +35,7 @@ describe("KS-3D mesh export",()=>{
     expect(gltf.meshes[0].primitives[0].attributes).toHaveProperty("POSITION");
     expect(gltf.meshes[0].primitives[0].attributes).toHaveProperty("NORMAL");
     expect(gltf.materials[0].pbrMetallicRoughness).toMatchObject({metallicFactor:0.8,roughnessFactor:0.25});
-    expect(gltf.buffers[0].uri).toMatch(/^data:application\\/octet-stream;base64,/);
+    expect(gltf.buffers[0].uri).toMatch(/^data:application\/octet-stream;base64,/);
     expect(gltf.buffers[0].byteLength).toBeGreaterThan(0);
     expect(gltf.bufferViews.every((view:{byteOffset:number})=>view.byteOffset%4===0)).toBe(true);
   });
