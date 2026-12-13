@@ -783,6 +783,7 @@ export function stepMolecularFragmentDynamics(
       state.sourceCenters.length !== state.positions.length ||
       state.masses.length !== count || state.inertias.length !== count ||
       state.collisionRadii.length !== count ||
+      state.masses.some((mass) => !Number.isFinite(mass) || mass <= 0) ||
       state.angularVelocities.length !== state.positions.length ||
       state.angularRotations.length !== state.positions.length ||
       state.sourceNormals.length !== state.positions.length ||
