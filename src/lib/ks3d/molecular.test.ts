@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fragmentMeshGeometry } from "./molecular";
+import { fragmentMeshGeometry, transformMeshGeometry } from "./molecular";
 
 describe("fragmentMeshGeometry", () => {
   const mesh = [0,0,0, 1,0,0, 0,1,0, 1,0,0, 1,1,0, 0,1,0];
@@ -16,5 +16,13 @@ describe("fragmentMeshGeometry", () => {
     expect(Array.from(fragmentMeshGeometry(mesh, { progress: 0.35 }))).toEqual(Array.from(fragmentMeshGeometry(mesh, { progress: 0.35 })));
     expect(() => fragmentMeshGeometry([0, 1], { progress: 0.5 })).toThrow();
     expect(() => fragmentMeshGeometry(mesh, { progress: 2 })).toThrow();
+  });
+});
+
+describe("transformMeshGeometry", () => {
+  it("applies object scale and translation before fragmentation", () => {
+    expect(transformMeshGeometry([1,2,3], {
+      position: {x:4,y:5,z:6}, rotation: {x:0,y:0,z:0}, scale: {x:2,y:3,z:4},
+    })).toEqual([6,11,18]);
   });
 });
