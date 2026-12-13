@@ -499,7 +499,7 @@ export function subdivideMolecularGeometry(geometry: NumericGeometry): Float32Ar
 
 /** Resolves only supported base forms; unsupported descriptions are never silently replaced. */
 export function resolveNanofabricationPrimitiveKind(prompt: string): Exclude<PrimitiveKind, "mesh"> | null {
-  const normalized = prompt.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+  const normalized = prompt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const words = new Set(normalized.split(/[^a-z0-9]+/).filter(Boolean));
   if (words.size === 0) return null;
   const choices: Array<{ kind: Exclude<PrimitiveKind, "mesh">; terms: string[] }> = [
