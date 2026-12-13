@@ -1,5 +1,19 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_BYTES = 50 * 1024 * 1024;
+export const PHANTOM_EVIDENCE_MAX_BYTES = 50 * 1024 * 1024;
+const MAX_BYTES = PHANTOM_EVIDENCE_MAX_BYTES;
+
+/** Validates Storage metadata before downloading bytes into Edge Function memory. */
+export function validatePhantomEvidenceStoredSize(value: unknown): number {
+  const size = typeof value === "number"
+    ? value
+    : typeof value === "string" && /^\\d+$/.test(value)
+      ? Number(value)
+      : Number.NaN;
+  if (!Number.isSafeInteger(size) || size < 1 || size > MAX_BYTES) {
+    throw new Error("Tamanho do objeto armazenado inválido.");
+  }
+  return size;
+}
 const TYPES = {
   "application/pdf": "pdf",
   "image/png": "png",
@@ -29,7 +43,12 @@ export function validatePhantomEvidenceUploadDescriptor(value: unknown): Phantom
     && !(extension === "jpg" && item.fileName.toLowerCase().endsWith(".jpeg"))) {
     throw new Error("A extensão do arquivo não corresponde ao tipo declarado.");
   }
-  if (!Number.isSafeInteger(item.sizeBytes) || (item.sizeBytes as number) < 1 || (item.sizeBytes as number) > MAX_BYTES) {
+  try {
+    validatePhantomEvidenceStoredSize(item.sizeBytes);
+  } catch {
+    throw new Error("O arquivo deve ter entre 1 byte e 50 MiB.");
+  }
+  if (!Number.isSafeInteger(item.sizeBytes) || typeof item.sizeBytes !== "number") {
     throw new Error("O arquivo deve ter entre 1 byte e 50 MiB.");
   }
   return { fileName: item.fileName, contentType: item.contentType as PhantomEvidenceMediaType, sizeBytes: item.sizeBytes as number };
