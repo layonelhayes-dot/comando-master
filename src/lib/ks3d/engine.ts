@@ -214,6 +214,53 @@ export class KS3DEngine {
     const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
     return true;
   }
+  sculptBrush(id:string,centerIndex:number,radius:number,strength:number,mode:"inflate"|"deflate"|"smooth"){
+    const object=this.objects.find(item=>item.id===id);if(!object)return false;
+    if(!Number.isInteger(centerIndex)||centerIndex<0)throw new Error("Índice central de escultura inválido.");
+    if(!Number.isFinite(radius)||radius<=0||radius>1000)throw new Error("Raio do pincel inválido.");
+    if(!Number.isFinite(strength)||strength<=0||strength>1)throw new Error("Intensidade do pincel inválida.");
+    const geometry=object.geometry?[...object.geometry]:Array.from(buildPrimitiveGeometry(object.kind));
+    const vertexCount=geometry.length/3;
+    if(centerIndex>=vertexCount)throw new Error("Vértice central fora da malha.");
+    if(vertexCount>150000)throw new Error("Malha muito densa para escultura interativa; reduza a geometria primeiro.");
+    const center={x:geometry[centerIndex*3]!,y:geometry[centerIndex*3+1]!,z:geometry[centerIndex*3+2]!};
+    const next=[...geometry];
+    const neighbors:Array<Array<number>>=Array.from({length:vertexCount},()=>[]);
+    const normals:Array<Vec3>=Array.from({length:vertexCount},()=>({x:0,y:0,z:0}));
+    for(let i=0;i<vertexCount;i+=3){
+      const ids=[i,i+1,i+2],p=ids.map(index=>({x:geometry[index*3]!,y:geometry[index*3+1]!,z:geometry[index*3+2]!}));
+      const ab={x:p[1]!.x-p[0]!.x,y:p[1]!.y-p[0]!.y,z:p[1]!.z-p[0]!.z},ac={x:p[2]!.x-p[0]!.x,y:p[2]!.y-p[0]!.y,z:p[2]!.z-p[0]!.z};
+      const n={x:ab.y*ac.z-ab.z*ac.y,y:ab.z*ac.x-ab.x*ac.z,z:ab.x*ac.y-ab.y*ac.x};
+      const length=Math.hypot(n.x,n.y,n.z)||1;const unit={x:n.x/length,y:n.y/length,z:n.z/length};
+      ids.forEach((index,j)=>{normals[index]=unit;neighbors[index]=ids.filter(other=>other!==index);});
+    }
+    let changed=false;
+    for(let i=0;i<vertexCount;i++){
+      const offset=i*3,x=geometry[offset]!,y=geometry[offset+1]!,z=geometry[offset+2]!;
+      const distance=Math.hypot(x-center.x,y-center.y,z-center.z);
+      if(distance>radius)continue;
+      const falloff=(1-distance/radius)**2;
+      if(mode==="smooth"){
+        const adjacent=neighbors[i]!;
+        if(!adjacent.length)continue;
+        const average=adjacent.reduce((sum,index)=>({x:sum.x+geometry[index*3]!,y:sum.y+geometry[index*3+1]!,z:sum.z+geometry[index*3+2]!}),{x:0,y:0,z:0});
+        const factor=strength*falloff*0.5;
+        next[offset]=x+(average.x/adjacent.length-x)*factor;
+        next[offset+1]=y+(average.y/adjacent.length-y)*factor;
+        next[offset+2]=z+(average.z/adjacent.length-z)*factor;
+      }else{
+        const direction=mode==="inflate"?1:-1,normal=normals[i]!;
+        const amount=direction*strength*falloff;
+        next[offset]=x+normal.x*amount;next[offset+1]=y+normal.y*amount;next[offset+2]=z+normal.z*amount;
+      }
+      changed=true;
+    }
+    if(!changed)return false;
+    if(!next.every(value=>Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("A escultura excede os limites da malha.");
+    this.recordHistory();object.geometry=next;
+    const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
+    return true;
+  }
   duplicateObject(id:string):KS3DObject|null{
     const source=this.objects.find(object=>object.id===id);if(!source)return null;
     const copy:KS3DObject={...source,id:crypto.randomUUID(),name:`${source.name} (cópia)`,position:{...source.position,x:source.position.x+1.5},rotation:{...source.rotation},scale:{...source.scale},color:[...source.color] as [number,number,number],material:{...source.material},...(source.geometry?{geometry:[...source.geometry]}:{})};
