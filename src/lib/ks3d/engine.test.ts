@@ -246,3 +246,15 @@ describe("KS-3D editable vertex geometry",()=>{
     expect(()=>makeEngine().importScene(JSON.stringify(invalid))).toThrow(/Malha/);
   });
 });
+
+
+describe("KS-3D camera framing",()=>{
+  it("focuses the camera target and distance on an object's bounds",()=>{
+    const engine=Object.create(KS3DEngine.prototype) as KS3DEngine;
+    Object.assign(engine,{objects:[{id:"target",name:"Target",kind:"cube",position:{x:4,y:2,z:-3},rotation:{x:0,y:0,z:0},scale:{x:2,y:3,z:1},color:[1,1,1],material:{metallic:0,roughness:0.5}}],target:{x:0,y:0,z:0},distance:8});
+    expect(engine.focusObject("target")).toBe(true);
+    expect(engine["target"]).toEqual({x:4,y:2,z:-3});
+    expect(engine["distance"]).toBe(14);
+    expect(engine.focusObject("missing")).toBe(false);
+  });
+});
