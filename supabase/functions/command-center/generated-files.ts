@@ -35,7 +35,8 @@ export function validateStingerGeneratedFile(input: unknown, policy: StingerGene
     safeSegments.every(segment => Boolean(segment) && segment !== "." && segment !== ".." && !FORBIDDEN_PATH_SEGMENT.test(segment));
   const allowedExistingRoot = allowedRoots.some(root => path.startsWith(root));
   const isSelectedExistingFile = existing.has(path) && supplied.has(path) && allowedExistingRoot;
-  const isAllowedNewSourceFile = !existing.has(path) && policy.allowNewSourceFiles === true && path.startsWith("src/");
+  const isAllowedNewSourceFile = !existing.has(path) && policy.allowNewSourceFiles === true &&
+    (path.startsWith("src/") || /^supabase\/functions\/command-center\/[^/]+\.ts$/i.test(path));
   const safeTarget = isSelectedExistingFile || isAllowedNewSourceFile;
   const safeName = safeSegments.every(segment => !FORBIDDEN_FILE_NAME.test(segment));
   if (!safePath || !safeTarget || !safeName || !ALLOWED_SOURCE_EXTENSION.test(path) || typeof content !== "string" || !content.trim() || content.length > 100000 || content.includes("\0")) {
