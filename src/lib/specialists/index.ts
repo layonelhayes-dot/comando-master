@@ -143,6 +143,7 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="build-case-timeline")result=KSPTimeline.buildPhantomCaseTimeline(data as Parameters<typeof KSPTimeline.buildPhantomCaseTimeline>[0]);
         else if(operation==="create-case-report")result=await KSPReport.createPhantomCaseReport(data as Parameters<typeof KSPReport.createPhantomCaseReport>[0]);
         else if(operation==="verify-case-report")result=await KSPReport.verifyPhantomCaseReport(data.report as Parameters<typeof KSPReport.verifyPhantomCaseReport>[0]);
+        else if(operation==="verify-signed-case-report")result=await KSPReport.verifySignedPhantomCaseReport(data.signedReport,data.trustedPublicKey as JsonWebKey);
         else throw new Error("Unsupported KS-P operation."); break;
     }
     return {ok:true,data:result};
