@@ -108,6 +108,67 @@ export function buildMolecularFilamentSegments(
  * Very large inputs are left untouched to keep the expanded geometry under
  * the renderer's 3-million-float safety ceiling.
  */
+
+/**
+ * Finds shared triangle edges and creates two-segment molecular bridges
+ * between neighboring fragment centroids through the shared-edge midpoint.
+ * This is a deterministic mesh-adjacency scaffold, not a force simulation.
+ */
+export function buildMolecularBondSegments(geometry: readonly number[]): Float32Array {
+  if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
+    throw new Error("A geometria das conexões precisa conter triângulos válidos.");
+  }
+  if (!geometry.every(Number.isFinite)) {
+    throw new Error("A geometria das conexões contém coordenadas inválidas.");
+  }
+
+  type EdgeOwner = { center: [number, number, number]; midpoint: [number, number, number] };
+  const edges = new Map<string, EdgeOwner>();
+  const bonds: number[] = [];
+  const quantize = (value: number) => Math.round(value * 100_000);
+  const pointKey = (x: number, y: number, z: number) => `${quantize(x)},${quantize(y)},${quantize(z)}`;
+  const maxBonds = 120_000;
+
+  for (let offset = 0; offset < geometry.length && bonds.length < maxBonds * 18; offset += 9) {
+    const points: [number, number, number][] = [
+      [geometry[offset]!, geometry[offset + 1]!, geometry[offset + 2]!],
+      [geometry[offset + 3]!, geometry[offset + 4]!, geometry[offset + 5]!],
+      [geometry[offset + 6]!, geometry[offset + 7]!, geometry[offset + 8]!],
+    ];
+    const center: [number, number, number] = [
+      (points[0][0] + points[1][0] + points[2][0]) / 3,
+      (points[0][1] + points[1][1] + points[2][1]) / 3,
+      (points[0][2] + points[1][2] + points[2][2]) / 3,
+    ];
+
+    for (let edgeIndex = 0; edgeIndex < 3; edgeIndex++) {
+      const a = points[edgeIndex]!;
+      const b = points[(edgeIndex + 1) % 3]!;
+      const aKey = pointKey(a[0], a[1], a[2]);
+      const bKey = pointKey(b[0], b[1], b[2]);
+      const key = aKey < bKey ? `${aKey}|${bKey}` : `${bKey}|${aKey}`;
+      const midpoint: [number, number, number] = [
+        (a[0] + b[0]) / 2,
+        (a[1] + b[1]) / 2,
+        (a[2] + b[2]) / 2,
+      ];
+      const owner = edges.get(key);
+      if (owner) {
+        bonds.push(
+          owner.center[0], owner.center[1], owner.center[2],
+          midpoint[0], midpoint[1], midpoint[2],
+          midpoint[0], midpoint[1], midpoint[2],
+          center[0], center[1], center[2],
+        );
+        edges.delete(key);
+      } else {
+        edges.set(key, { center, midpoint });
+      }
+    }
+  }
+  return new Float32Array(bonds);
+}
+
 export function subdivideMolecularGeometry(geometry: readonly number[]): Float32Array {
   if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
     throw new Error("A malha precisa conter triângulos válidos para microfragmentação.");
