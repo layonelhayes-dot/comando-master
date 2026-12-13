@@ -21,7 +21,7 @@ export function fragmentMeshGeometry(
     throw new Error("A dispersão molecular está fora do limite.");
   }
 
-  const scatter = 1 - options.progress;
+  const easedProgress = options.progress * options.progress * (3 - 2 * options.progress);\n  const scatter = 1 - easedProgress;
   const result = new Float32Array(geometry.length);
   for (let offset = 0, triangle = 0; offset < geometry.length; offset += 9, triangle++) {
     const cx = (geometry[offset]! + geometry[offset + 3]! + geometry[offset + 6]!) / 3;
