@@ -12,7 +12,7 @@ import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { KsVaultPanel } from "@/components/ksi/KsVaultPanel";
 import { SpecialistCollaborationPanel } from "@/components/ksi/SpecialistCollaborationPanel";
 import type { MultiAiComponent } from "@/lib/command-executor";
-import { getComponentTeam, getModeTeam, type AiProviderId, type CollaborationMode, type MultiAiTeamPreferences } from "@/lib/specialists/multi-ai-teams";
+import { getComponentTeam, getModeTeam, type CollaborationMode, type MultiAiTeamPreferences } from "@/lib/specialists/multi-ai-teams";
 import { MultiAiTeamSelector } from "@/components/ksi/MultiAiTeamSelector";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listIntegrationCatalog, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
