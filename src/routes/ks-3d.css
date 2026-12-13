@@ -41,3 +41,5 @@
 .ks3d-material-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .ks3d-material-presets button{padding:5px 2px;border:1px solid #ffffff20;border-radius:5px;background:#ffffff08;color:#c8c2b9;font-size:8px}
 .ks3d-material-presets button:active{border-color:#c28b54;background:#c28b5422}
+
+.ks3d-object-actions{display:flex;gap:5px}.ks3d-project-objects{padding:14px;overflow:auto;display:flex;flex-direction:column;gap:7px}.ks3d-object-list-head{display:flex;justify-content:space-between;align-items:center;padding:5px 3px 10px;border-bottom:1px solid #ffffff18}.ks3d-object-list-head strong{font-size:8px;letter-spacing:1.2px;color:#cba47e}.ks3d-object-list-head span{font-size:8px;color:#8e9698}.ks3d-object-row{display:flex;align-items:center;gap:9px;width:100%;padding:10px;border:1px solid #ffffff14;border-radius:7px;background:#ffffff05;color:#aeb6b7;text-align:left}.ks3d-object-row.selected{border-color:#b58a5d88;background:#a77b5118;color:#e3bd97}.ks3d-object-row>span{display:flex;flex-direction:column;gap:3px}.ks3d-object-row strong{font-size:10px;font-weight:500}.ks3d-object-row small{font-size:7px;letter-spacing:1px;color:#8a9294}
