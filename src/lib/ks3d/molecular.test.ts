@@ -248,6 +248,28 @@ describe("mass-aware molecular fragment dynamics", () => {
     expect(Array.from(state.velocities)).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
+ 
+  it("separates coincident fragments through collision impulses", () => {
+    const separatedSource = [
+      0,0,0, 1,0,0, 0,1,0,
+      3,0,0, 4,0,0, 3,1,0,
+    ];
+    const overlapping = [
+      0,0,0, 1,0,0, 0,1,0,
+      0,0,0, 1,0,0, 0,1,0,
+    ];
+    const state = createMolecularDynamicsState(separatedSource, overlapping, new Uint32Array());
+    stepMolecularFragmentDynamics(overlapping, state, 0, 1 / 60);
+    const distance = Math.hypot(
+      state.positions[0]! - state.positions[3]!,
+      state.positions[1]! - state.positions[4]!,
+      state.positions[2]! - state.positions[5]!,
+    );
+    expect(distance).toBeGreaterThan(0.0001);
+    expect(Array.from(state.positions).every(Number.isFinite)).toBe(true);
+    expect(Array.from(state.velocities).every(Number.isFinite)).toBe(true);
+  });
+
   it("rejects invalid state and time-step inputs", () => {
     expect(() => createMolecularDynamicsState(source, source, new Uint32Array([9, 0, 0, 0]))).toThrow();
     const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
