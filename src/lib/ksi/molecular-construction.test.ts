@@ -158,11 +158,11 @@ describe("MCS layout safety contracts", () => {
   const stylesheet = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
 
   it("clears transform and clipping after the fragment assembly completes", () => {
-    expect(stylesheet).toMatch(/@keyframes mcs-node-fragment-assemble[\\s\\S]*?100%\\{opacity:1;filter:none;clip-path:none;transform:none\\}/);
+    expect(stylesheet).toMatch(/@keyframes mcs-node-fragment-assemble[\s\S]*?100%\{opacity:1;filter:none;clip-path:none;transform:none\}/);
   });
 
   it("does not isolate the route stage and trap fixed mobile descendants", () => {
     expect(stylesheet).toContain(".mcs-region:not(.mcs-route-stage){isolation:isolate}");
-    expect(stylesheet).not.toMatch(/\\.mcs-region\\{[^}]*isolation:isolate/);
+    expect(stylesheet).not.toMatch(/\.mcs-region\{[^}]*isolation:isolate/);
   });
 });
