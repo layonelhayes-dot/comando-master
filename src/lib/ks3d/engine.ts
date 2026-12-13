@@ -5,13 +5,34 @@ export type KS3DObject = { id: string; name: string; kind: PrimitiveKind; positi
 
 const vertexShader = `#version 300 es
 in vec3 aPosition;
+in vec3 aNormal;
 uniform mat4 uMvp;
-void main(){ gl_Position = uMvp * vec4(aPosition, 1.0); }`;
+uniform mat4 uModel;
+out vec3 vNormal;
+void main(){ vNormal = normalize(mat3(uModel) * aNormal); gl_Position = uMvp * vec4(aPosition, 1.0); }`;
 const fragmentShader = `#version 300 es
 precision highp float;
+in vec3 vNormal;
 uniform vec4 uColor;
+uniform float uLighting;
+uniform float uMetallic;
+uniform float uRoughness;
+uniform float uLightIntensity;
 out vec4 outColor;
-void main(){ outColor = uColor; }`;
+void main(){
+ vec3 base=uColor.rgb;
+ if(uLighting>0.5){
+  vec3 n=normalize(vNormal); vec3 lightDir=normalize(vec3(-0.45,0.82,0.36));
+  float diffuse=max(dot(n,lightDir),0.0);
+  vec3 viewDir=vec3(0.0,0.0,1.0); vec3 halfDir=normalize(lightDir+viewDir);
+  float exponent=mix(96.0,4.0,clamp(uRoughness,0.04,1.0));
+  float specular=pow(max(dot(n,halfDir),0.0),exponent)*mix(0.08,0.85,uMetallic);
+  vec3 ambient=base*0.22;
+  vec3 lit=base*(0.22+diffuse*uLightIntensity*(1.0-uMetallic*0.35))+vec3(specular);
+  base=mix(ambient,lit,0.92);
+ }
+ outColor=vec4(base,uColor.a);
+}`;
 
 const identity = (): number[] => [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 function multiply(a: number[], b: number[]) {
