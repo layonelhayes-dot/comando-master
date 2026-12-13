@@ -239,7 +239,7 @@ function Index() {
               <div className="menu-heading">REPOSITÓRIOS CONECTADOS</div>
               {projects.map((p) => <button key={p} onClick={() => { setProject(p); setProjectOpen(false); }}><Github size={16}/><span>{p}</span>{project === p && <Check size={16}/>}</button>)}
               <p className="menu-note">Lista demonstrativa. A busca real de repositórios requer autenticação GitHub no servidor.</p>
-            </div>}
+            </MolecularAssembly>}
           </div>
           <div className="relative">
             <button className="mode-pill is-selected" onClick={() => setModeOpen(!modeOpen)}><Sparkles size={20}/>{mode}<ChevronDown size={17}/></button>
