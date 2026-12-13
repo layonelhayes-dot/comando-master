@@ -51,7 +51,7 @@ function KS3DWorkspace() {
   const handleEngineStatus = useCallback((status: "ready" | "error") => {
     setEngineStatus(status);
     if(status==="ready"&&engineRef.current){
-      try{const saved=localStorage.getItem("ksi-ks3d-autosave-v1");if(saved){const project=parseKS3DProject(saved);const count=engineRef.current.importScene(project.scene);setAnimationFrames(project.animations);setObjectCount(count);}}
+      try{const saved=localStorage.getItem("ksi-ks3d-autosave-v1");if(saved){const project=parseKS3DProject(saved);const count=engineRef.current.importScene(project.scene);setAnimationFrames(project.animations);setTimelineDuration(project.timelineDuration);setObjectCount(count);}}
       catch(error){console.warn("Não foi possível restaurar o último rascunho KS-3D.",error);}
     }
   }, []);
@@ -257,6 +257,7 @@ function KS3DWorkspace() {
         const project=parseKS3DProject(await file.text());
         const count=engine.importScene(project.scene);
         setAnimationFrames(project.animations);
+        setTimelineDuration(project.timelineDuration);
         setObjectCount(count);setSelectedObjectId(null);
         setMessages(current=>[...current,{role:"assistant",text:`Cena KSI importada: ${count} objeto(s).`}]);
       }else if(extension==="obj"||extension==="stl"){
@@ -277,7 +278,7 @@ function KS3DWorkspace() {
   const saveLocalScene = () => {
     if(!engineRef.current)return;
     try{
-      localStorage.setItem("ksi-ks3d-autosave-v1",serializeKS3DProject(engineRef.current.exportScene(),animationFrames));
+      localStorage.setItem("ksi-ks3d-autosave-v1",serializeKS3DProject(engineRef.current.exportScene(),animationFrames,timelineDuration));
       setMessages(current=>[...current,{role:"assistant",text:"Rascunho salvo neste dispositivo. Ele será restaurado quando o workspace KS-3D for aberto novamente neste navegador."}]);
     }catch(error){
       const message=error instanceof Error?error.message:"Armazenamento local indisponível.";
