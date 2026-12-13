@@ -1,7 +1,7 @@
 import React, { type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { KsiApp } from "../../src/routes/index";
-import { KsiAuthGate } from "../../src/components/KsiAuthGate";
+import { RouterProvider } from "@tanstack/react-router";
+import { getRouter } from "../../src/router";
 import { bootKsCRuntime } from "../../src/lib/ks-c";
 import "../../src/styles.css";
 
@@ -36,6 +36,10 @@ class StartupErrorBoundary extends React.Component<
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("KSI root element was not found.");
 
+// Use the same TanStack Router tree as the web application. This is required
+// for native navigation to /ks-3d and for the root MCS MolecularAssembly layer.
+const router = getRouter();
+
 // Initialize the platform-owned KS-C runtime boundary before the UI starts.
 void bootKsCRuntime()
   .then((info) => console.info("[KS-C] Runtime pronto.", info))
@@ -51,9 +55,7 @@ window.addEventListener("unhandledrejection", (event) => {
 createRoot(rootElement).render(
   <React.StrictMode>
     <StartupErrorBoundary>
-      <KsiAuthGate>
-        <KsiApp />
-      </KsiAuthGate>
+      <RouterProvider router={router} />
     </StartupErrorBoundary>
   </React.StrictMode>,
 );
