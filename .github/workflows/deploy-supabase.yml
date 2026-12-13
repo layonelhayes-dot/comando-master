@@ -74,14 +74,16 @@ jobs:
         run: |
           set -euo pipefail
           supabase link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
-          existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" --output json)"
+          existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID")"
 
+          # "secrets list" is a read-only human-readable table in the pinned CLI;
+          # parse only the first column (secret names), never values or digests.
           has_secret() {
-            printf '%s' "$existing_secrets" | jq -e --arg name "$1" '.[] | select(.name == $name)' >/dev/null
+            printf '%s\\n' "$existing_secrets" | grep -Eq "^[[:space:]|]*$1([[:space:]|]|$)"
           }
 
           has_service_role() {
-            printf '%s' "$existing_secrets" | jq -e '.[] | select(.name == "SUPABASE_SERVICE_ROLE_KEY" or .name == "service_role_key" or .name == "SERVICE_ROLE_KEY")' >/dev/null
+            has_secret "SUPABASE_SERVICE_ROLE_KEY" || has_secret "service_role_key" || has_secret "SERVICE_ROLE_KEY"
           }
 
           # Never generate or silently replace this key. Existing encrypted vault
@@ -95,28 +97,30 @@ jobs:
             exit 1
           fi
 
-          args=()
-          for name in GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY RESEND_API_KEY KSI_EMAIL_FROM; do
+          secret_file="$(mktemp)"
+          trap 'rm -f "$secret_file"' EXIT
+          chmod 600 "$secret_file"
+          add_secret_if_missing() {
+            name="$1"
+            value="$2"
             if ! has_secret "$name"; then
-              case "$name" in
-                GITHUB_TOKEN) value="$COMMAND_CENTER_GITHUB_TOKEN" ;;
-                GEMINI_API_KEY) value="$GEMINI_API_KEY" ;;
-                OPENAI_API_KEY) value="$OPENAI_API_KEY" ;;
-                RESEND_API_KEY) value="$RESEND_API_KEY" ;;
-                KSI_EMAIL_FROM) value="$KSI_EMAIL_FROM" ;;
-              esac
               [ -n "$value" ] || { echo "::error::Missing value for Supabase secret $name."; exit 1; }
-              args+=("$name=$value")
+              printf '%s=%s\\n' "$name" "$value" >> "$secret_file"
             fi
-          done
-          if ! has_secret "KSI_INTEGRATION_ENCRYPTION_KEY"; then
-            args+=("KSI_INTEGRATION_ENCRYPTION_KEY=$KSI_INTEGRATION_ENCRYPTION_KEY")
-          fi
+          }
+
+          add_secret_if_missing "GITHUB_TOKEN" "$COMMAND_CENTER_GITHUB_TOKEN"
+          add_secret_if_missing "GEMINI_API_KEY" "$GEMINI_API_KEY"
+          add_secret_if_missing "OPENAI_API_KEY" "$OPENAI_API_KEY"
+          add_secret_if_missing "RESEND_API_KEY" "$RESEND_API_KEY"
+          add_secret_if_missing "KSI_EMAIL_FROM" "$KSI_EMAIL_FROM"
+          add_secret_if_missing "KSI_INTEGRATION_ENCRYPTION_KEY" "$KSI_INTEGRATION_ENCRYPTION_KEY"
           if ! has_service_role; then
-            args+=("SUPABASE_SERVICE_ROLE_KEY=$SUPABASE_SERVICE_ROLE_KEY")
+            add_secret_if_missing "SUPABASE_SERVICE_ROLE_KEY" "$SUPABASE_SERVICE_ROLE_KEY"
           fi
-          if [ "${#args[@]}" -gt 0 ]; then
-            supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --yes "${args[@]}"
+
+          if [ -s "$secret_file" ]; then
+            supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --env-file "$secret_file" --yes
           else
             echo "Required server secrets already exist; no secret values will be overwritten."
           fi
