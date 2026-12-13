@@ -19,9 +19,11 @@ function seededUnit(seed: number): number {
 /** Stable per-element fragment geometry; bounded so the reveal never travels far from its layout box. */
 export function getMolecularNodeGeometry(index: number): MolecularNodeGeometry {
   if (!Number.isInteger(index) || index < 0) throw new RangeError("MCS node index must be a non-negative integer.");
-  const points = Array.from({ length: 5 }, (_, point) => {
-    const x = 8 + seededUnit(index * 17 + point * 31 + 1) * 84;
-    const y = 8 + seededUnit(index * 23 + point * 37 + 7) * 84;
+  const points = Array.from({ length: 6 }, (_, point) => {
+    const angle = (point / 6) * Math.PI * 2 + (seededUnit(index * 29 + point * 41 + 3) - 0.5) * 0.22;
+    const radius = 34 + seededUnit(index * 31 + point * 43 + 9) * 12;
+    const x = 50 + Math.cos(angle) * radius;
+    const y = 50 + Math.sin(angle) * radius;
     return `${x.toFixed(1)}% ${y.toFixed(1)}%`;
   });
   const angle = seededUnit(index + 701) * Math.PI * 2;
