@@ -5,7 +5,7 @@ import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
 import type { KS3DEngine, KS3DObject } from "@/lib/ks3d/engine";
 import {
-  ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp,
+  ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp, Undo2, Redo2,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
   Minus, Move, PanelLeftClose, PanelLeftOpen, Plus, Rotate3D, Send,
   Settings2, SlidersHorizontal, Sparkles, Sun, X, ZoomIn, ZoomOut,
@@ -233,7 +233,7 @@ function KS3DWorkspace() {
           {!chatOpen && <button className="ks3d-reopen-panel" onClick={() => setChatOpen(true)} title="Abrir painel" aria-label="Abrir painel"><PanelLeftOpen /></button>}
           <div className="ks3d-viewport-head">
             <div><span className="ks3d-eyebrow">CENA ATUAL</span><strong>Projeto sem título</strong><span className="ks3d-unsaved">· Não salvo</span></div>
-            <div className="ks3d-viewport-actions"><button title="Visualização em perspectiva"><Grid2X2 /> <span>Perspectiva</span><ChevronDown /></button><button title="Configurações de visualização"><SlidersHorizontal /></button></div>
+            <div className="ks3d-viewport-actions"><button title="Desfazer (Ctrl+Z)" disabled={!engineRef.current?.canUndo()} onClick={()=>{if(engineRef.current?.undo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Undo2/><span>Desfazer</span></button><button title="Refazer (Ctrl+Y)" disabled={!engineRef.current?.canRedo()} onClick={()=>{if(engineRef.current?.redo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Redo2/><span>Refazer</span></button><button title="Visualização em perspectiva"><Grid2X2 /> <span>Perspectiva</span><ChevronDown /></button><button title="Configurações de visualização"><SlidersHorizontal /></button></div>
           </div>
 
           <div className="ks3d-viewport" ref={viewportRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={stopDragging} onPointerCancel={stopDragging} onWheel={(event) => zoomBy(event.deltaY < 0 ? 0.08 : -0.08)} style={{ touchAction: "none", cursor: dragging ? "grabbing" : tool === "pan" ? "grab" : "crosshair" }}>
