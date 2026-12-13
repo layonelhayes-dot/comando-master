@@ -88,3 +88,39 @@ describe("MCS molecular element tree", () => {
     }
   });
 });
+
+
+describe("MCS per-element molecular geometry", () => {
+  it("creates stable, distinct, bounded fragment geometry for real interface nodes", async () => {
+    const { getMolecularNodeGeometry } = await import("./molecular-tree");
+    const first = getMolecularNodeGeometry(3);
+    expect(first).toEqual(getMolecularNodeGeometry(3));
+    expect(first.index).toBe(3);
+    expect(first.clipPath).toMatch(/^polygon\(.+\)$/);
+    expect(first.delayMs).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(first.driftX)).toBeLessThanOrEqual(18);
+    expect(Math.abs(first.driftY)).toBeLessThanOrEqual(18);
+    expect(first).not.toEqual(getMolecularNodeGeometry(4));
+  });
+
+  it("rejects invalid molecular node indices", async () => {
+    const { getMolecularNodeGeometry } = await import("./molecular-tree");
+    expect(() => getMolecularNodeGeometry(-1)).toThrow(RangeError);
+    expect(() => getMolecularNodeGeometry(1.5)).toThrow(RangeError);
+  });
+
+  it("assigns a unique geometry sequence while preserving original styles", () => {
+    const source = createElement("section", null,
+      createElement("button", { style: { opacity: 0.7 } }, "Open"),
+      createElement("span", null, "Status"),
+    );
+    const result = decorateMolecularTree(source, true);
+    if (!isValidElement<Record<string, unknown>>(result)) throw new Error("Expected a decorated root element");
+    const children = result.props.children as ReactElement<Record<string, unknown>>[];
+    expect(children[0].props["data-mcs-node-index"]).toBe(1);
+    expect(children[1].props["data-mcs-node-index"]).toBe(2);
+    const style = children[0].props.style as CSSProperties & { "--mcs-node-clip"?: string };
+    expect(style.opacity).toBe(0.7);
+    expect(style["--mcs-node-clip"]).toContain("polygon(");
+  });
+});
