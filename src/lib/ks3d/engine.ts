@@ -115,7 +115,7 @@ export class KS3DEngine {
   private undoStack: KS3DObject[][]=[];
   private redoStack: KS3DObject[][]=[];
   private cloneObjects(objects:KS3DObject[]){return objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material}}));}
-  private recordHistory(){const stack=this.undoStack??(this.undoStack=[]);stack.push(this.cloneObjects(this.objects));if(stack.length>100)stack.shift();this.redoStack=[];}
+  private recordHistory(){const stack=this.undoStack??(this.undoStack=[]);stack.push(this.cloneObjects(this.objects??[]));if(stack.length>100)stack.shift();this.redoStack=[];}
   canUndo(){return (this.undoStack?.length??0)>0;}
   canRedo(){return (this.redoStack?.length??0)>0;}
   undo(){if(!this.canUndo())return false;this.redoStack.push(this.cloneObjects(this.objects));this.objects=this.undoStack.pop()!;this.selectedId=null;return true;}
