@@ -92,7 +92,7 @@ export function buildVolumetricMolecularFragments(
   geometry: NumericGeometry,
   thicknessRatio = 0.035,
 ): Float32Array {
-  if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 375_000) {
+  if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 90_000) {
     throw new Error("A malha excede o limite para fragmentos volumétricos.");
   }
   if (!hasOnlyFiniteCoordinates(geometry) || !Number.isFinite(thicknessRatio) ||
