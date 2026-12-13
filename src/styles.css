@@ -257,7 +257,7 @@ button, input, textarea, select { touch-action: manipulation; }
 .scanline,
 .mcs-construction-overlay,
 .mcs-region-field,
-.ksi-sidebar-scrim {
+{
   pointer-events: none !important;
 }
 
