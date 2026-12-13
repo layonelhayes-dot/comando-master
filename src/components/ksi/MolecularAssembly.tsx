@@ -81,7 +81,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
       for (const node of nodes) {
         if (!node.hasAttribute("data-mcs-node")) node.setAttribute("data-mcs-node", "true");
         if (!node.hasAttribute("data-mcs-node-index")) node.setAttribute("data-mcs-node-index", String(nextIndex++));
-        const shouldReveal = root.dataset.mcsAssembling === "true" || Boolean(addedRoots);
+        const shouldReveal = root.dataset.mcsAssembling === "true" || Boolean(addedRoots) || node.getAttribute("data-mcs-node-active") === "true";
         node.setAttribute("data-mcs-node-active", shouldReveal ? "true" : "false");
         applyMeasuredGeometry(node);
         if (resizeObserver && !observed.has(node)) {
