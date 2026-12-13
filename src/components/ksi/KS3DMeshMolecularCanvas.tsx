@@ -187,22 +187,24 @@ export function KS3DMeshMolecularCanvas({
       const spread = Math.min(7, 1.2+state.current.density*.045);
       if (cachedGeometry !== state.current.geometry || !cachedMolecularUnits || !cachedBondTopology) {
         cachedGeometry = state.current.geometry;
-        const surfaceUnits = subdivideMolecularGeometry(state.current.geometry);
-        try {
-          cachedMolecularUnits = buildVolumetricMolecularFragments(surfaceUnits);
-        } catch {
-          // Keep large meshes usable when an 8x volumetric expansion would
-          // exceed the mobile memory budget.
-          cachedMolecularUnits = surfaceUnits;
-        }
+        cachedMolecularUnits = subdivideMolecularGeometry(state.current.geometry);
         cachedBondTopology = buildMolecularBondTopology(cachedMolecularUnits);
       }
       const molecularUnits = cachedMolecularUnits;
       const displaced = fragmentMeshGeometry(molecularUnits, { progress, spread });
-      const mesh = relaxMolecularFragments(molecularUnits, displaced, cachedBondTopology!, progress, 3);
+      const relaxedSurface = relaxMolecularFragments(molecularUnits, displaced, cachedBondTopology!, progress, 3);
+      let mesh: Float32Array;
+      try {
+        mesh = buildVolumetricMolecularFragments(relaxedSurface);
+      } catch {
+        // Retain the surface representation for meshes above the mobile budget.
+        mesh = relaxedSurface;
+      }
       const meshNormals = normalsFor(mesh);
       const filaments = buildMolecularFilamentSegments(mesh);
-      const bonds = progress < .995 ? buildMolecularBondSegmentsFromTopology(mesh, cachedBondTopology!) : new Float32Array(0);
+      const bonds = progress < .995
+        ? buildMolecularBondSegmentsFromTopology(relaxedSurface, cachedBondTopology!)
+        : new Float32Array(0);
       const connectionLines = new Float32Array(filaments.length + bonds.length);
       connectionLines.set(filaments);
       connectionLines.set(bonds, filaments.length);
