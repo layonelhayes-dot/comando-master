@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createPhantomCaseReport, verifyPhantomCaseReport } from "../lib/specialists/ks-p-report";
+import { fingerprintPhantomAuthorizationPublicKey, generatePhantomAuthorizationKeyPair } from "../lib/specialists/ks-p-authorization";
+import {
+  createPhantomCaseReport,
+  signPhantomCaseReport,
+  verifyPhantomCaseReport,
+  verifySignedPhantomCaseReport,
+} from "../lib/specialists/ks-p-report";
 import { invokeSpecialistThroughRuntime } from "../lib/specialists/runtime";
 
 const tenantId = "11111111-1111-4111-8111-111111111111";
@@ -58,6 +64,59 @@ describe("KS-P integrity-bound case reports", () => {
       component: "ks-p",
       operation: "create-case-report",
       input,
+      grantedPermissions: [],
+    });
+    expect(denied.ok).toBe(false);
+  });
+
+  it("signs reports with non-exportable P-256 keys and verifies against an independently trusted public key", async () => {
+    const report = await createPhantomCaseReport({
+      tenantId, caseId, generatedAt: "2026-12-12T10:00:00.000Z", bundle,
+    });
+    const pair = await generatePhantomAuthorizationKeyPair();
+    const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+    const signed = await signPhantomCaseReport(report, pair);
+    expect(signed.signature.keyId).toBe(await fingerprintPhantomAuthorizationPublicKey(publicJwk));
+    expect(await verifySignedPhantomCaseReport(signed, publicJwk)).toMatchObject({
+      valid: true, integrityValid: true, signatureValid: true,
+    });
+  });
+
+  it("rejects altered signed reports, untrusted signers and malformed signatures", async () => {
+    const report = await createPhantomCaseReport({
+      tenantId, caseId, generatedAt: "2026-12-12T10:00:00.000Z", bundle,
+    });
+    const pair = await generatePhantomAuthorizationKeyPair();
+    const otherPair = await generatePhantomAuthorizationKeyPair();
+    const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+    const signed = await signPhantomCaseReport(report, pair);
+    const tampered = { ...signed, report: { ...signed.report, timeline: [] } };
+    expect((await verifySignedPhantomCaseReport(tampered, publicJwk)).valid).toBe(false);
+    const otherPublicJwk = await crypto.subtle.exportKey("jwk", otherPair.publicKey);
+    expect((await verifySignedPhantomCaseReport(signed, otherPublicJwk)).valid).toBe(false);
+    expect((await verifySignedPhantomCaseReport({ ...signed, signature: { ...signed.signature, value: "bad" } }, publicJwk)).valid).toBe(false);
+  });
+
+  it("exposes signed-report verification through the central runtime with security:inspect", async () => {
+    const report = await createPhantomCaseReport({
+      tenantId, caseId, generatedAt: "2026-12-12T10:00:00.000Z", bundle,
+    });
+    const pair = await generatePhantomAuthorizationKeyPair();
+    const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+    const signed = await signPhantomCaseReport(report, pair);
+    const allowed = await invokeSpecialistThroughRuntime({
+      requestId: "case-signature-001",
+      component: "ks-p",
+      operation: "verify-signed-case-report",
+      input: { signedReport: signed, trustedPublicKey: publicJwk },
+      grantedPermissions: ["security:inspect"],
+    });
+    expect(allowed.ok).toBe(true);
+    const denied = await invokeSpecialistThroughRuntime({
+      requestId: "case-signature-002",
+      component: "ks-p",
+      operation: "verify-signed-case-report",
+      input: { signedReport: signed, trustedPublicKey: publicJwk },
       grantedPermissions: [],
     });
     expect(denied.ok).toBe(false);
