@@ -754,10 +754,6 @@ export function stepMolecularFragmentDynamics(
       state.sourceCenters.length !== state.positions.length ||
       state.masses.length !== count || state.neighbors.length !== count ||
       !Number.isFinite(state.cellSize) || state.cellSize <= 0 ||
-      !hasOnlyFiniteCoordinates(state.positions) ||
-      !hasOnlyFiniteCoordinates(state.velocities) ||
-      !hasOnlyFiniteCoordinates(state.sourceCenters) ||
-      Array.from(state.masses).some((mass) => !Number.isFinite(mass) || mass <= 0) ||
       targetGeometry.length !== count * 9 || !hasOnlyFiniteCoordinates(targetGeometry) ||
       !Number.isFinite(progress) || progress < 0 || progress > 1 ||
       !Number.isFinite(deltaTime) || deltaTime < 0 || deltaTime > 1) {
