@@ -73,6 +73,10 @@ export class KS3DEngine {
   private program: WebGLProgram;
   private objects: KS3DObject[]=[];
   private buffers = new Map<PrimitiveKind, {buffer:WebGLBuffer;count:number}>();
+  private gridBuffer: WebGLBuffer;
+  private positionLocation: number;
+  private mvpLocation: WebGLUniformLocation | null;
+  private colorLocation: WebGLUniformLocation | null;
   private frame=0;
   private yaw=0.7; private pitch=0.45; private distance=8;
   private target:Vec3={x:0,y:0,z:0};
@@ -86,6 +90,12 @@ export class KS3DEngine {
     gl.attachShader(p,compile(gl.VERTEX_SHADER,vertexShader));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fragmentShader));gl.linkProgram(p);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p)||"Falha ao iniciar o renderizador.");
     this.program=p;gl.useProgram(p);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+    this.positionLocation=gl.getAttribLocation(p,"aPosition");
+    this.mvpLocation=gl.getUniformLocation(p,"uMvp");
+    this.colorLocation=gl.getUniformLocation(p,"uColor");
+    const grid:number[]=[];for(let i=-20;i<=20;i++)grid.push(-20,0,i,20,0,i,i,0,-20,i,0,20);
+    const gridBuffer=gl.createBuffer();if(!gridBuffer)throw new Error("Falha ao criar a grade da cena.");
+    this.gridBuffer=gridBuffer;gl.bindBuffer(gl.ARRAY_BUFFER,gridBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(grid),gl.STATIC_DRAW);
     this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(canvas);
     this.resize();this.frame=requestAnimationFrame(this.render);
   }
@@ -93,23 +103,24 @@ export class KS3DEngine {
     const object:KS3DObject={id:crypto.randomUUID(),name:name||kind[0]!.toUpperCase()+kind.slice(1),kind,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34]};
     this.objects.push(object);return object;
   }
-  listObjects(){return this.objects.map(o=>({...o}));}
+  listObjects(){return this.objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale}}));}
+  updateObject(id:string,patch:Partial<Pick<KS3DObject,"name"|"position"|"rotation"|"scale"|"color">>){const object=this.objects.find(item=>item.id===id);if(!object)return false;Object.assign(object,patch);return true;}
   removeObject(id:string){this.objects=this.objects.filter(o=>o.id!==id);}
   setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
   zoom(factor:number){this.distance=Math.max(2,Math.min(40,this.distance*factor));}
   pan(x:number,y:number){this.target={...this.target,x:this.target.x+x,y:this.target.y+y};}
   resetCamera(){this.yaw=.7;this.pitch=.45;this.distance=8;this.target={x:0,y:0,z:0};}
   exportScene(){return JSON.stringify({format:"ksi-3d-scene",version:1,objects:this.objects},null,2);}
-  dispose(){cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();this.gl.getExtension("WEBGL_lose_context")?.loseContext();}
+  dispose(){cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();for(const item of this.buffers.values())this.gl.deleteBuffer(item.buffer);this.buffers.clear();this.gl.deleteBuffer(this.gridBuffer);this.gl.deleteProgram(this.program);this.gl.getExtension("WEBGL_lose_context")?.loseContext();}
   private resize=()=>{const r=this.canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);this.canvas.width=Math.max(1,Math.floor(r.width*d));this.canvas.height=Math.max(1,Math.floor(r.height*d));this.gl.viewport(0,0,this.canvas.width,this.canvas.height);};
   private render=()=>{const gl=this.gl;this.frame=requestAnimationFrame(this.render);gl.clearColor(.043,.055,.065,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.program);const aspect=this.canvas.width/Math.max(1,this.canvas.height);
     const eye={x:this.target.x+Math.cos(this.pitch)*Math.sin(this.yaw)*this.distance,y:this.target.y+Math.sin(this.pitch)*this.distance,z:this.target.z+Math.cos(this.pitch)*Math.cos(this.yaw)*this.distance};
     const vp=multiply(perspective(Math.PI/4,aspect,.1,1000),lookAt(eye,this.target));
-    const pos=gl.getAttribLocation(this.program,"aPosition"),mvp=gl.getUniformLocation(this.program,"uMvp"),color=gl.getUniformLocation(this.program,"uColor");
-    const draw=(vertices:Float32Array,matrix:number[],rgba:[number,number,number,number],mode:number)=>{let b=gl.createBuffer();if(!b)return;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(mvp,false,new Float32Array(matrix));gl.uniform4fv(color,rgba);gl.drawArrays(mode,0,vertices.length/3);gl.deleteBuffer(b);};
-    const grid:number[]=[];for(let i=-20;i<=20;i++){grid.push(-20,0,i,20,0,i,i,0,-20,i,0,20);}
-    gl.disable(gl.CULL_FACE);draw(new Float32Array(grid),vp,[.22,.25,.27,.8],gl.LINES);gl.enable(gl.CULL_FACE);
+    const pos=this.positionLocation,mvp=this.mvpLocation,color=this.colorLocation;
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.gridBuffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);
+    gl.uniformMatrix4fv(mvp,false,new Float32Array(vp));gl.uniform4fv(color,[.22,.25,.27,.8]);
+    gl.disable(gl.CULL_FACE);gl.drawArrays(gl.LINES,0,164);gl.enable(gl.CULL_FACE);
     for(const o of this.objects){let g=this.buffers.get(o.kind);if(!g){const data=geometry(o.kind),b=gl.createBuffer();if(!b)continue;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);g={buffer:b,count:data.length/3};this.buffers.set(o.kind,g);}
       gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(mvp,false,new Float32Array(multiply(vp,modelMatrix(o))));gl.uniform4fv(color,[...o.color,1]);gl.drawArrays(gl.TRIANGLES,0,g.count);
     }
