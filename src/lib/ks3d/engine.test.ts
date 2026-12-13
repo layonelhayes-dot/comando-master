@@ -223,6 +223,16 @@ describe("KS-3D editable vertex geometry",()=>{
     expect(()=>engine.updateVertex(object.id,-1,{x:0,y:0,z:0})).toThrow(/Índice/);
     expect(()=>engine.updateVertex(object.id,999,{x:0,y:0,z:0})).toThrow(/fora da malha/);
     expect(()=>engine.updateVertex(object.id,0,{x:NaN,y:0,z:0})).toThrow(/Posição/);
+    expect(()=>engine.updateVertex(object.id,0,{x:1e20,y:0,z:0})).toThrow(/limite/);
+  });
+
+  it("duplicates custom geometry without sharing vertex arrays",()=>{
+    const engine=makeEngine();
+    const object=engine.addPrimitive("cube");
+    engine.updateVertex(object.id,0,{x:-2,y:-1,z:1});
+    const duplicate=engine.duplicateObject(object.id)!;
+    duplicate.geometry![0]=1234;
+    expect(engine.listObjects()[1]?.geometry?.[0]).toBe(-2);
   });
   it("round-trips custom geometry and rejects malformed vertex arrays",()=>{
     const engine=makeEngine(),object=engine.addPrimitive("plane");
