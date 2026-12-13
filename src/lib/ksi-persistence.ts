@@ -1,10 +1,11 @@
 import { getKsiLocalValue, setKsiLocalValue } from "@/lib/ksi-core/native";
 import { supabase } from "@/integrations/supabase/client";
 import { isValidKsiProjectKey } from "@/lib/ksi-project-key";
+import { normalizeMultiAiTeamPreferences, type MultiAiTeamPreferences } from "@/lib/specialists/multi-ai-teams";
 
 export type KsiMessage = { role: "user" | "assistant"; text: string; agent?: string };
 export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string; attachments: string[]; pendingSetupRequest?: string };
-export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession>; pendingSetupRequest?: string };
+export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession>; pendingSetupRequest?: string; multiAiTeams?: MultiAiTeamPreferences };
 
 const STORAGE_KEY = "snapshot.v1";
 const OUTBOX_KEY = "outbox.v1";
@@ -68,11 +69,13 @@ function normalizeSnapshot(value: unknown): KsiSnapshot | null {
       };
     }
   }
+  const multiAiTeams = normalizeMultiAiTeamPreferences(raw.multiAiTeams);
   const snapshot: KsiSnapshot = {
     version: 2,
     updatedAt: raw.updatedAt,
     mode,
     project,
+    multiAiTeams,
     chatVisible: raw.chatVisible !== false,
     messages,
     pendingRequest: typeof raw.pendingRequest === "string" ? raw.pendingRequest.slice(0, MAX_MESSAGE_LENGTH) : "",
