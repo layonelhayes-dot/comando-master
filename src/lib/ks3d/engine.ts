@@ -1,6 +1,6 @@
 export type PrimitiveKind = "cube" | "sphere" | "cylinder" | "cone" | "plane";
 export type Vec3 = { x: number; y: number; z: number };
-export type KS3DObject = { id: string; name: string; kind: PrimitiveKind; position: Vec3; rotation: Vec3; scale: Vec3; color: [number, number, number] };
+export type KS3DMaterial = { metallic: number; roughness: number };\nexport type KS3DObject = { id: string; name: string; kind: PrimitiveKind; position: Vec3; rotation: Vec3; scale: Vec3; color: [number, number, number]; material: KS3DMaterial };
 
 const vertexShader = `#version 300 es
 in vec3 aPosition;
@@ -72,16 +72,29 @@ export function buildPrimitiveGeometry(kind: PrimitiveKind): Float32Array {
   return new Float32Array(out);
 }
 
+export function buildPrimitiveNormals(positions: Float32Array): Float32Array {
+  if (positions.length % 9 !== 0) throw new Error("A geometria precisa conter triângulos completos.");
+  const normals = new Float32Array(positions.length);
+  for (let i = 0; i < positions.length; i += 9) {
+    const ax=positions[i+3]!-positions[i]!, ay=positions[i+4]!-positions[i+1]!, az=positions[i+5]!-positions[i+2]!;
+    const bx=positions[i+6]!-positions[i]!, by=positions[i+7]!-positions[i+1]!, bz=positions[i+8]!-positions[i+2]!;
+    let nx=ay*bz-az*by, ny=az*bx-ax*bz, nz=ax*by-ay*bx;
+    const length=Math.hypot(nx,ny,nz)||1; nx/=length; ny/=length; nz/=length;
+    for(let vertex=0;vertex<3;vertex++){const offset=i+vertex*3;normals[offset]=nx;normals[offset+1]=ny;normals[offset+2]=nz;}
+  }
+  return normals;
+}
+
 export class KS3DEngine {
   private gl: WebGL2RenderingContext;
   private program: WebGLProgram;
   private objects: KS3DObject[]=[];
   private selectedId: string | null = null;
-  private buffers = new Map<PrimitiveKind, {buffer:WebGLBuffer;count:number}>();
+  private buffers = new Map<PrimitiveKind, {buffer:WebGLBuffer;normalBuffer:WebGLBuffer;count:number}>();
   private gridBuffer: WebGLBuffer;
   private positionLocation: number;
   private mvpLocation: WebGLUniformLocation | null;
-  private colorLocation: WebGLUniformLocation | null;
+  private colorLocation: WebGLUniformLocation | null;\n  private modelLocation: WebGLUniformLocation | null;\n  private lightingLocation: WebGLUniformLocation | null;\n  private metallicLocation: WebGLUniformLocation | null;\n  private roughnessLocation: WebGLUniformLocation | null;\n  private lightIntensityLocation: WebGLUniformLocation | null;\n  private normalLocation: number;\n  private lightIntensity=1;
   private frame=0;
   private yaw=0.7; private pitch=0.45; private distance=8;
   private target:Vec3={x:0,y:0,z:0};
@@ -97,7 +110,7 @@ export class KS3DEngine {
     this.program=p;gl.useProgram(p);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
     this.positionLocation=gl.getAttribLocation(p,"aPosition");
     this.mvpLocation=gl.getUniformLocation(p,"uMvp");
-    this.colorLocation=gl.getUniformLocation(p,"uColor");
+    this.colorLocation=gl.getUniformLocation(p,"uColor");\n    this.modelLocation=gl.getUniformLocation(p,"uModel");\n    this.lightingLocation=gl.getUniformLocation(p,"uLighting");\n    this.metallicLocation=gl.getUniformLocation(p,"uMetallic");\n    this.roughnessLocation=gl.getUniformLocation(p,"uRoughness");\n    this.lightIntensityLocation=gl.getUniformLocation(p,"uLightIntensity");\n    this.normalLocation=gl.getAttribLocation(p,"aNormal");
     const grid:number[]=[];for(let i=-20;i<=20;i++)grid.push(-20,0,i,20,0,i,i,0,-20,i,0,20);
     const gridBuffer=gl.createBuffer();if(!gridBuffer)throw new Error("Falha ao criar a grade da cena.");
     this.gridBuffer=gridBuffer;gl.bindBuffer(gl.ARRAY_BUFFER,gridBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(grid),gl.STATIC_DRAW);
@@ -105,11 +118,11 @@ export class KS3DEngine {
     this.resize();this.frame=requestAnimationFrame(this.render);
   }
   addPrimitive(kind:PrimitiveKind,name?:string):KS3DObject {
-    const object:KS3DObject={id:crypto.randomUUID(),name:name||kind[0]!.toUpperCase()+kind.slice(1),kind,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34]};
+    const object:KS3DObject={id:crypto.randomUUID(),name:name||kind[0]!.toUpperCase()+kind.slice(1),kind,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34],material:{metallic:0.15,roughness:0.62}};
     this.objects.push(object);return object;
   }
   listObjects(){return this.objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale}}));}
-  updateObject(id:string,patch:Partial<Pick<KS3DObject,"name"|"position"|"rotation"|"scale"|"color">>){const object=this.objects.find(item=>item.id===id);if(!object)return false;Object.assign(object,patch);return true;}
+  updateObject(id:string,patch:Partial<Pick<KS3DObject,"name"|"position"|"rotation"|"scale"|"color"|"material">>){const object=this.objects.find(item=>item.id===id);if(!object)return false;Object.assign(object,patch);return true;}
   removeObject(id:string){this.objects=this.objects.filter(o=>o.id!==id);if(this.selectedId===id)this.selectedId=null;}
   setSelectedObject(id:string|null){this.selectedId=id&&this.objects.some(o=>o.id===id)?id:null;}
   getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale}}:null;}
@@ -129,7 +142,7 @@ export class KS3DEngine {
     }
     this.setSelectedObject(picked);return picked;
   }
-  setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
+  setLighting(intensity:number){this.lightIntensity=Math.max(0,Math.min(2,intensity));}\n  setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
   zoom(factor:number){this.distance=Math.max(2,Math.min(40,this.distance*factor));}
   pan(x:number,y:number){this.target={...this.target,x:this.target.x+x,y:this.target.y+y};}
   resetCamera(){this.yaw=.7;this.pitch=.45;this.distance=8;this.target={x:0,y:0,z:0};}
@@ -152,15 +165,15 @@ export class KS3DEngine {
       if(!["cube","sphere","cylinder","cone","plane"].includes(String(item.kind)))throw new Error("Tipo de geometria não suportado.");
       if(!vector(item.position)||!vector(item.rotation)||!vector(item.scale))throw new Error("Transformação de objeto inválida.");
       if([item.scale.x,item.scale.y,item.scale.z].some(value=>value<=0||value>10000))throw new Error("Escala de objeto fora do limite permitido.");
-      if(!Array.isArray(item.color)||item.color.length!==3||!item.color.every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1))throw new Error("Cor de objeto inválida.");
+      if(!Array.isArray(item.color)||item.color.length!==3||!item.color.every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1))throw new Error("Cor de objeto inválida.");\n      const rawMaterial=item.material&&typeof item.material==="object"?item.material as Record<string,unknown>:{metallic:0.15,roughness:0.62};\n      if(typeof rawMaterial.metallic!=="number"||!Number.isFinite(rawMaterial.metallic)||rawMaterial.metallic<0||rawMaterial.metallic>1||typeof rawMaterial.roughness!=="number"||!Number.isFinite(rawMaterial.roughness)||rawMaterial.roughness<0.04||rawMaterial.roughness>1)throw new Error("Material inválido.");
       ids.add(item.id);
-      next.push({id:item.id,name:item.name,kind:item.kind as PrimitiveKind,position:{...item.position},rotation:{...item.rotation},scale:{...item.scale},color:[item.color[0],item.color[1],item.color[2]]});
+      next.push({id:item.id,name:item.name,kind:item.kind as PrimitiveKind,position:{...item.position},rotation:{...item.rotation},scale:{...item.scale},color:[item.color[0],item.color[1],item.color[2]],material:{metallic:rawMaterial.metallic,roughness:rawMaterial.roughness}});
     }
     this.objects=next;
     this.selectedId=null;
     return this.objects.length;
   }
-  dispose(){cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();for(const item of this.buffers.values())this.gl.deleteBuffer(item.buffer);this.buffers.clear();this.gl.deleteBuffer(this.gridBuffer);this.gl.deleteProgram(this.program);this.gl.getExtension("WEBGL_lose_context")?.loseContext();}
+  dispose(){cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();for(const item of this.buffers.values()){this.gl.deleteBuffer(item.buffer);this.gl.deleteBuffer(item.normalBuffer);}this.buffers.clear();this.gl.deleteBuffer(this.gridBuffer);this.gl.deleteProgram(this.program);this.gl.getExtension("WEBGL_lose_context")?.loseContext();}
   private resize=()=>{const r=this.canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);this.canvas.width=Math.max(1,Math.floor(r.width*d));this.canvas.height=Math.max(1,Math.floor(r.height*d));this.gl.viewport(0,0,this.canvas.width,this.canvas.height);};
   private render=()=>{const gl=this.gl;this.frame=requestAnimationFrame(this.render);gl.clearColor(.043,.055,.065,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.program);const aspect=this.canvas.width/Math.max(1,this.canvas.height);
@@ -168,10 +181,10 @@ export class KS3DEngine {
     const vp=multiply(perspective(Math.PI/4,aspect,.1,1000),lookAt(eye,this.target));
     const pos=this.positionLocation,mvp=this.mvpLocation,color=this.colorLocation;
     gl.bindBuffer(gl.ARRAY_BUFFER,this.gridBuffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);
-    gl.uniformMatrix4fv(mvp,false,new Float32Array(vp));gl.uniform4fv(color,[.22,.25,.27,.8]);
+    gl.uniformMatrix4fv(mvp,false,new Float32Array(vp));gl.uniformMatrix4fv(this.modelLocation,false,new Float32Array(identity()));gl.uniform1f(this.lightingLocation,0);gl.uniform4fv(color,[.22,.25,.27,.8]);
     gl.disable(gl.CULL_FACE);gl.drawArrays(gl.LINES,0,164);gl.enable(gl.CULL_FACE);
-    for(const o of this.objects){let g=this.buffers.get(o.kind);if(!g){const data=buildPrimitiveGeometry(o.kind),b=gl.createBuffer();if(!b)continue;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);g={buffer:b,count:data.length/3};this.buffers.set(o.kind,g);}
-      gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(mvp,false,new Float32Array(multiply(vp,modelMatrix(o))));gl.uniform4fv(color,o.id===this.selectedId?[0.95,0.68,0.32,1]:[...o.color,1]);gl.drawArrays(gl.TRIANGLES,0,g.count);
+    for(const o of this.objects){let g=this.buffers.get(o.kind);if(!g){const data=buildPrimitiveGeometry(o.kind),b=gl.createBuffer(),nb=gl.createBuffer();if(!b||!nb)continue;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,nb);gl.bufferData(gl.ARRAY_BUFFER,buildPrimitiveNormals(data),gl.STATIC_DRAW);g={buffer:b,normalBuffer:nb,count:data.length/3};this.buffers.set(o.kind,g);}
+      gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,g.normalBuffer);gl.enableVertexAttribArray(this.normalLocation);gl.vertexAttribPointer(this.normalLocation,3,gl.FLOAT,false,0,0);const model=modelMatrix(o);gl.uniformMatrix4fv(mvp,false,new Float32Array(multiply(vp,model)));gl.uniformMatrix4fv(this.modelLocation,false,new Float32Array(model));gl.uniform1f(this.lightingLocation,1);gl.uniform1f(this.metallicLocation,o.material.metallic);gl.uniform1f(this.roughnessLocation,o.material.roughness);gl.uniform1f(this.lightIntensityLocation,this.lightIntensity);gl.uniform4fv(color,o.id===this.selectedId?[0.95,0.68,0.32,1]:[...o.color,1]);gl.drawArrays(gl.TRIANGLES,0,g.count);
     }
   };
 }
