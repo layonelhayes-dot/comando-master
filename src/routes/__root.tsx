@@ -14,7 +14,6 @@ import appCss from "../styles.css?url";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import "../lib/ks-c/bootstrap";
 import { bootKsCRuntime } from "../lib/ks-c";
-import { MolecularConstructionOverlay } from "../components/ksi/MolecularConstructionOverlay";
 
 function NotFoundComponent() {
   return (
@@ -132,10 +131,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Screen MCS is a lightweight, pointer-transparent visual layer.
-          DOM measurement remains scoped to explicitly mounted regions. */}
       <Outlet />
-      <MolecularConstructionOverlay />
     </QueryClientProvider>
   );
 }
