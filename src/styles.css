@@ -171,3 +171,9 @@
 .mcs-region-label{position:absolute;z-index:2;top:8px;left:10px;padding:5px 7px;border:1px solid rgba(194,139,84,.42);background:rgba(12,15,17,.82);color:#d5ae83;font:8px/1.2 ui-monospace,monospace;letter-spacing:1.2px;animation:mcs-label-fade 900ms ease both}
 @keyframes mcs-region-assemble{0%{opacity:0;transform:translate3d(var(--mcs-drift-x),var(--mcs-drift-y),0) rotate(var(--mcs-rotation)) scale(.2)}25%{opacity:.88}70%{opacity:.58;transform:translate3d(0,0,0) rotate(0) scale(1)}100%{opacity:0;transform:translate3d(0,0,0) rotate(0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.mcs-region-field{display:none}}
+
+/* Layout contracts for regions whose children already use absolute/flex positioning. */
+.mcs-chat-region{position:absolute;inset:75px 22px 190px;min-height:0}
+.mcs-chat-region>.chat-layer{inset:0}
+.mcs-ks3d-sidebar{display:flex;flex:0 0 340px;width:340px;max-width:38vw;min-height:0;min-width:0}
+.mcs-ks3d-sidebar>.ks3d-sidebar{width:100%;max-width:100%;min-height:0;flex:1}
