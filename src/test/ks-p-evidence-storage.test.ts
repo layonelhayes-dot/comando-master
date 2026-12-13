@@ -3,6 +3,7 @@ import {
   createPhantomEvidenceObjectPath,
   phantomEvidenceSha256,
   validatePhantomEvidenceObjectPath,
+  validatePhantomEvidenceStoredSize,
   validatePhantomEvidenceUploadDescriptor,
   verifyPhantomEvidenceBytes,
 } from "../lib/specialists/ks-p-evidence-storage";
@@ -18,6 +19,14 @@ describe("KS-P private evidence object controls", () => {
     expect(() => validatePhantomEvidenceUploadDescriptor({ fileName: "../report.pdf", contentType: "application/pdf", sizeBytes: 10 })).toThrow();
     expect(() => validatePhantomEvidenceUploadDescriptor({ fileName: "large.pdf", contentType: "application/pdf", sizeBytes: 50 * 1024 * 1024 + 1 })).toThrow();
     expect(() => validatePhantomEvidenceUploadDescriptor({ fileName: "page.html", contentType: "text/html", sizeBytes: 10 })).toThrow();
+  });
+
+  it("validates Storage metadata sizes before an object is downloaded", () => {
+    expect(validatePhantomEvidenceStoredSize(1)).toBe(1);
+    expect(validatePhantomEvidenceStoredSize("52428800")).toBe(50 * 1024 * 1024);
+    for (const size of [0, -1, 50 * 1024 * 1024 + 1, Number.NaN, Infinity, "not-a-size", ""]) {
+      expect(() => validatePhantomEvidenceStoredSize(size)).toThrow();
+    }
   });
 
   it("generates tenant/case-bound immutable paths and rejects traversal or cross-case paths", () => {
