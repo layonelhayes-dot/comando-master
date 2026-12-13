@@ -117,8 +117,8 @@ describe("MCS per-element molecular geometry", () => {
     const result = decorateMolecularTree(source, true);
     if (!isValidElement<Record<string, unknown>>(result)) throw new Error("Expected a decorated root element");
     const children = result.props.children as ReactElement<Record<string, unknown>>[];
-    expect(children[0].props["data-mcs-node-index"]).toBe(1);
-    expect(children[1].props["data-mcs-node-index"]).toBe(2);
+    expect(children[0].props["data-mcs-node-index"]).toBe(0);
+    expect(children[1].props["data-mcs-node-index"]).toBe(1);
     const style = children[0].props.style as CSSProperties & { "--mcs-node-clip"?: string };
     expect(style.opacity).toBe(0.7);
     expect(style["--mcs-node-clip"]).toContain("polygon(");
