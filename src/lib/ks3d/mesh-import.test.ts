@@ -10,7 +10,7 @@ describe("KS-3D OBJ import",()=>{
   it("accepts inline comments and rejects non-integer face indices",()=>{
     const result=parseOBJ("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3 # triangle\n");
     expect(result.triangleCount).toBe(1);
-    expect(()=>parseOBJ("v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1.5 2 3")).toThrow(/índice/);
+    expect(()=>parseOBJ("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1.5 2 3")).toThrow(/índice/);
   });
   it("rejects malformed faces and empty meshes",()=>{
     expect(()=>parseOBJ("v 0 0 0\nf 1 2 3")).toThrow(/índice/);
