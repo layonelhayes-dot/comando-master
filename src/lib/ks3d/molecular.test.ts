@@ -68,7 +68,7 @@ describe("buildVolumetricMolecularFragments", () => {
 
   it("validates thickness and protects the mobile geometry budget", () => {
     expect(() => buildVolumetricMolecularFragments([0,0,0,1,0,0,0,1,0], 0)).toThrow();
-    expect(() => buildVolumetricMolecularFragments(new Array(375_003).fill(0))).toThrow();
+    expect(() => buildVolumetricMolecularFragments(new Array(90_003).fill(0))).toThrow();
   });
 });
 
