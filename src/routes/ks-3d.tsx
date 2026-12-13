@@ -32,7 +32,7 @@ function KS3DWorkspace() {
   const [dragging, setDragging] = useState(false);
   const [lastPoint, setLastPoint] = useState({ x: 0, y: 0 });
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. O motor interno KS-3D está inicializado. Descreva uma primitiva para adicioná-la à cena." },
+    { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. O motor interno está sendo inicializado. Descreva uma primitiva para adicioná-la à cena." },
   ]);
   const viewportRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<KS3DEngine | null>(null);
@@ -55,6 +55,7 @@ function KS3DWorkspace() {
       { role: "user", text: value },
       { role: "assistant", text: !engineRef.current ? "O motor KS-3D não conseguiu inicializar. Nenhum objeto foi criado." : created ? `Objeto criado no motor KS-3D: ${created.name}. A geometria já está na cena.` : "Ainda não reconheço essa forma como primitiva. Por enquanto, posso criar cubo, esfera, cilindro, cone ou plano." },
     ]);
+    if (created) setSelectedObjectId(null);
     setObjectCount(engineRef.current?.listObjects().length ?? 0);
     setPrompt("");
     setActiveTab("Chat");
