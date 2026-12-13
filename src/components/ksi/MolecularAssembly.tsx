@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type MouseEventHandler } from "react";
 import { buildMolecularFragmentField } from "@/lib/ksi/molecular-construction";
 import { getMolecularAssemblyPlan, type MolecularAssemblyKind } from "@/lib/ksi/molecular-assembly-plan";
-import { decorateMolecularTree, getMolecularNodeGeometry } from "@/lib/ksi/molecular-tree";
+import { getMolecularNodeGeometry } from "@/lib/ksi/molecular-tree";
 
 type MolecularAssemblyProps = {
   children: ReactNode;
@@ -65,12 +65,11 @@ export function MolecularAssembly({ children, active = true, className = "", lab
     });
 
     const syncNodes = (addedRoots?: Element[]) => {
+      // Measure only elements entering this region. Walking every descendant
+      // of a large React panel creates unnecessary layout work on Android WebView.
       const candidates = addedRoots
-        ? Array.from(new Set(addedRoots.flatMap((candidate) => [
-            candidate,
-            ...Array.from(candidate.querySelectorAll<HTMLElement>("*")),
-          ])))
-        : Array.from(root.querySelectorAll<HTMLElement>("*"));
+        ? Array.from(new Set(addedRoots))
+        : Array.from(root.children);
       const nodes = candidates.filter((node) =>
         node.closest(".mcs-region") === root && !node.closest(".mcs-region-field")
       );
@@ -139,7 +138,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
 
   return (
     <div ref={rootRef} className={`mcs-region ${className}`} data-mcs-assembling={assembling ? "true" : "false"} data-mcs-kind={kind} aria-label={ariaLabel} aria-modal={ariaModal} aria-labelledby={ariaLabelledBy} role={role} onClick={onClick} style={{ "--mcs-duration": `${reducedMotion ? Math.min(plan.durationMs, 360) : plan.durationMs}ms` } as CSSProperties}>
-      {decorateMolecularTree(children, assembling)}
+      {children}
       {assembling && <div className="mcs-region-field" aria-hidden="true">
         <span className="mcs-region-label">{label ?? `MCS // ${plan.label} ASSEMBLY`}</span>
         {buildMolecularFragmentField(plan.columns, plan.rows).map((fragment) => (

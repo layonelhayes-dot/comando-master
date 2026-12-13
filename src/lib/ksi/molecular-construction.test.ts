@@ -171,3 +171,20 @@ describe("MCS layout safety contracts", () => {
     expect(stylesheet).toContain(".mcs-region-field *{pointer-events:none!important}");
   });
 });
+
+
+describe("MCS runtime performance and screen integration", () => {
+  const assemblySource = readFileSync(`${process.cwd()}/src/components/ksi/MolecularAssembly.tsx`, "utf8");
+  const rootSource = readFileSync(`${process.cwd()}/src/routes/__root.tsx`, "utf8");
+
+  it("does not traverse every descendant in an MCS region", () => {
+    expect(assemblySource).not.toContain('querySelectorAll<HTMLElement>("*")');
+    expect(assemblySource).not.toContain("decorateMolecularTree(children, assembling)");
+    expect(assemblySource).toContain("Array.from(root.children)");
+  });
+
+  it("mounts the screen MCS without wrapping the app in a DOM observer", () => {
+    expect(rootSource).toContain("<MolecularConstructionOverlay />");
+    expect(rootSource).not.toContain('<MolecularAssembly kind="screen"');
+  });
+});
