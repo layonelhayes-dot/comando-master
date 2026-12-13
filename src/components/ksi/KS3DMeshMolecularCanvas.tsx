@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
-  buildMolecularFilamentSegments,\n  buildMolecularBondSegments,
+  buildMolecularFilamentSegments,
+  buildMolecularBondSegments,
   fragmentMeshGeometry,
   subdivideMolecularGeometry,
 } from "@/lib/ks3d/molecular";
