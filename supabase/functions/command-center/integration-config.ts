@@ -35,7 +35,6 @@ export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
   { provider: "nvidia-nemotron", label: "NVIDIA Nemotron", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
   { provider: "groq", label: "Groq", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-only", scopes: ["ksi", "project"] },
   { provider: "openrouter", label: "OpenRouter", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-only", scopes: ["ksi", "project"] },
-  { provider: "claude", label: "Anthropic Claude", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
   { provider: "github", label: "GitHub", category: "development", credentialType: "personal-access-token", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
   { provider: "tavily", label: "Tavily", category: "research", credentialType: "api-key", healthCheck: "not-available", activation: "credential-only", scopes: ["ksi", "project"] },
   { provider: "vercel", label: "Vercel", category: "deployment", credentialType: "api-key", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
