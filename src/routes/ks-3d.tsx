@@ -34,6 +34,9 @@ function KS3DWorkspace() {
   const [selectedVertexIndex, setSelectedVertexIndex] = useState(0);
   const [selectedFaceIndex, setSelectedFaceIndex] = useState(0);
   const [extrudeDistance, setExtrudeDistance] = useState(1);
+  const [sculptMode, setSculptMode] = useState<"inflate"|"deflate"|"smooth">("inflate");
+  const [sculptRadius, setSculptRadius] = useState(0.75);
+  const [sculptStrength, setSculptStrength] = useState(0.35);
   const [engineStatus, setEngineStatus] = useState<"loading" | "ready" | "error">("loading");
   const handleEngineStatus = useCallback((status: "ready" | "error") => {
     setEngineStatus(status);
@@ -304,6 +307,14 @@ function KS3DWorkspace() {
               <label>ÍNDICE DA FACE<input type="number" min="0" max={(selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/9-1} value={selectedFaceIndex} onChange={(event)=>setSelectedFaceIndex(Math.max(0,Math.min((selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/9-1,Math.floor(Number(event.target.value)||0))))} /></label>
               <label>DISTÂNCIA<input type="number" min="-10000" max="10000" step="0.1" value={extrudeDistance} onChange={(event)=>setExtrudeDistance(Number(event.target.value))} /></label>
               <button disabled={!Number.isFinite(extrudeDistance)||extrudeDistance===0} onClick={()=>{if(engineRef.current?.extrudeFace(selectedObject.id,selectedFaceIndex,extrudeDistance)){setMaterialRevision(revision=>revision+1);setObjectCount(engineRef.current.listObjects().length);}}}>Extrudar face</button>
+            </div>}
+            {selectedObject && <div className="ks3d-sculpt-panel">
+              <strong>ESCULTURA DIGITAL · PINCEL</strong>
+              <label>MODO<select value={sculptMode} onChange={(event)=>setSculptMode(event.target.value as "inflate"|"deflate"|"smooth")}><option value="inflate">Inflar</option><option value="deflate">Rebaixar</option><option value="smooth">Suavizar</option></select></label>
+              <label>RAIO <span>{sculptRadius.toFixed(2)}</span><input type="range" min="0.05" max="5" step="0.05" value={sculptRadius} onChange={(event)=>setSculptRadius(Number(event.target.value))}/></label>
+              <label>FORÇA <span>{sculptStrength.toFixed(2)}</span><input type="range" min="0.05" max="1" step="0.05" value={sculptStrength} onChange={(event)=>setSculptStrength(Number(event.target.value))}/></label>
+              <button onClick={()=>{if(engineRef.current?.sculptBrush(selectedObject.id,selectedVertexIndex,sculptRadius,sculptStrength,sculptMode)){setMaterialRevision(revision=>revision+1);setObjectCount(engineRef.current.listObjects().length);}}}>Aplicar pincel no vértice {selectedVertexIndex}</button>
+              <span>O vértice selecionado define o centro do pincel. A operação pode ser desfeita.</span>
             </div>}
             <div className="ks3d-transform-row">
               <button onClick={() => transformSelected("move", "x", -0.25)}>X−</button><button onClick={() => transformSelected("move", "x", 0.25)}>X+</button>
