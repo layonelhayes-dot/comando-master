@@ -340,7 +340,7 @@ function KS3DWorkspace() {
 
   const exportScene = () => {
     if (!engineRef.current) return;
-    const blob = new Blob([serializeKS3DProject(engineRef.current.exportScene(),animationFrames)], { type: "application/json" });
+    const blob = new Blob([serializeKS3DProject(engineRef.current.exportScene(),animationFrames,timelineDuration)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
