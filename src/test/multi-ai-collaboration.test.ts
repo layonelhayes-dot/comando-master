@@ -195,4 +195,57 @@ describe("Multi-IA fixed collaboration teams", () => {
     expect(result.synthesisInput).toContain("claude=falhou");
     expect(result.reviews.claude).toBeUndefined();
   });
+  it("uses the exact explicit user roster instead of the mode defaults", async () => {
+    const calls: string[] = [];
+    const result = await runFixedTeamCollaboration(
+      { taskId: "task-custom-team-01", prompt: "Review a change.", mode: "planejar", team: ["deepseek", "claude"] },
+      async ({ provider, phase }) => {
+        calls.push(provider + ":" + phase);
+        return provider + " response";
+      },
+    );
+    expect(result.team).toEqual(["deepseek", "claude"]);
+    expect(result.complete).toBe(true);
+    expect(calls).toEqual(expect.arrayContaining([
+      "deepseek:independent", "claude:independent",
+      "deepseek:peer-review", "claude:peer-review",
+    ]));
+    expect(calls).toHaveLength(4);
+    expect(calls.some(call => call.startsWith("chatgpt:") || call.startsWith("gemini:"))).toBe(false);
+  });
+
+  it("rejects malformed explicit provider rosters before invoking any provider", async () => {
+    const invoke = vi.fn(async () => "unexpected");
+    const invalidTeams = [
+      [],
+      ["gemini", "gemini"],
+      ["gemini", "unknown"],
+      ["chatgpt", "gemini", "claude", "nemotron", "deepseek", "unknown"],
+    ];
+    for (const team of invalidTeams) {
+      await expect(runFixedTeamCollaboration(
+        { taskId: "task-invalid-roster", prompt: "Review this.", mode: "planejar", team: team as never },
+        invoke,
+      )).rejects.toThrow();
+    }
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("keeps every selected provider in the result when one selected provider is unavailable", async () => {
+    const result = await runFixedTeamCollaboration(
+      { taskId: "task-unavailable-roster", prompt: "Review this.", mode: "criar", team: ["deepseek", "claude"] },
+      async ({ provider }) => {
+        if (provider === "claude") throw new Error("provider timeout");
+        return "DeepSeek response";
+      },
+    );
+    expect(result.team).toEqual(["deepseek", "claude"]);
+    expect(result.complete).toBe(false);
+    expect(result.attempts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ provider: "deepseek", phase: "independent", status: "succeeded" }),
+      expect.objectContaining({ provider: "claude", phase: "independent", status: "failed" }),
+    ]));
+    expect(result.synthesisInput).toContain("claude=falhou");
+  });
+
 });
