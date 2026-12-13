@@ -126,7 +126,7 @@ export function buildVolumetricMolecularFragments(
     let nz = ab[0]*ac[1]-ab[1]*ac[0];
     const normalLength = Math.hypot(nx, ny, nz);
     if (normalLength < 1e-10) {
-      nx = 0; ny = 0; nz = 1;
+      throw new Error("Fragmento degenerado: não é possível fabricar um volume estável.");
     } else {
       nx /= normalLength; ny /= normalLength; nz /= normalLength;
     }
