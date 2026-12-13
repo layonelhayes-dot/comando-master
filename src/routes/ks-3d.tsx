@@ -154,7 +154,7 @@ function KS3DWorkspace() {
         setMessages(current=>[...current,{role:"assistant",text:`Cena KSI importada: ${count} objeto(s).`}]);
       }else if(extension==="obj"||extension==="stl"){
         const parsed=extension==="obj"?parseOBJ(await file.text()):parseSTL(await file.arrayBuffer());
-        const name=file.name.replace(/\\.[^.]+$/,"").slice(0,160)||"Malha importada";
+        const name=file.name.replace(/\.[^.]+$/,"").slice(0,160)||"Malha importada";
         const mesh=engine.addMesh(name,parsed.geometry);
         setObjectCount(engine.listObjects().length);setSelectedObjectId(mesh.id);
         setMessages(current=>[...current,{role:"assistant",text:`Malha ${extension.toUpperCase()} importada: ${parsed.triangleCount} triângulo(s), ${parsed.geometry.length/3} vértices.`}]);
