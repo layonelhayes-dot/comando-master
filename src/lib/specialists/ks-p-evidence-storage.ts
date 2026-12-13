@@ -43,15 +43,9 @@ export function validatePhantomEvidenceUploadDescriptor(value: unknown): Phantom
     && !(extension === "jpg" && item.fileName.toLowerCase().endsWith(".jpeg"))) {
     throw new Error("A extensão do arquivo não corresponde ao tipo declarado.");
   }
-  try {
-    validatePhantomEvidenceStoredSize(item.sizeBytes);
-  } catch {
-    throw new Error("O arquivo deve ter entre 1 byte e 50 MiB.");
-  }
-  if (!Number.isSafeInteger(item.sizeBytes) || typeof item.sizeBytes !== "number") {
-    throw new Error("O arquivo deve ter entre 1 byte e 50 MiB.");
-  }
-  return { fileName: item.fileName, contentType: item.contentType as PhantomEvidenceMediaType, sizeBytes: item.sizeBytes as number };
+  if (typeof item.sizeBytes !== "number") throw new Error("O arquivo deve ter entre 1 byte e 50 MiB.");
+  const sizeBytes = validatePhantomEvidenceStoredSize(item.sizeBytes);
+  return { fileName: item.fileName, contentType: item.contentType as PhantomEvidenceMediaType, sizeBytes };
 }
 
 export function createPhantomEvidenceObjectPath(tenantId: string, caseId: string, descriptor: PhantomEvidenceUploadDescriptor, objectId = crypto.randomUUID()): string {
