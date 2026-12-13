@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
-import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
+import { KS3DViewport } from "@/components/ksi/KS3DViewport";
 import { KS3DMeshMolecularCanvas } from "@/components/ksi/KS3DMeshMolecularCanvas";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
-import { buildMolecularFabricationGeometry, buildNanofabricatedPrimitiveGeometry, transformMeshGeometry, validateClosedMolecularMesh, type MolecularFabricationRecipe } from "@/lib/ks3d/molecular";
+import { buildMolecularFabricationGeometry, buildNanofabricatedPrimitiveGeometry, resolveNanofabricationPrimitiveKind, transformMeshGeometry, validateClosedMolecularMesh, type MolecularFabricationRecipe } from "@/lib/ks3d/molecular";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
 import { insertTransformKeyframe, parseAnimationStore, sampleTransformKeyframes, type KS3DKeyframe } from "@/lib/ks3d/animation";
@@ -67,7 +67,7 @@ function KS3DWorkspace() {
   const [dragging, setDragging] = useState(false);
   const [lastPoint, setLastPoint] = useState({ x: 0, y: 0 });
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: "assistant", text: "KS-3D pronta para receber sua ideia. Descreva o objeto ou ambiente que deseja criar. O motor interno está sendo inicializado. Descreva uma primitiva para adicioná-la à cena." },
+    { role: "assistant", text: "KS-3D pronta. Descreva uma forma base (cubo, esfera, cilindro, cone ou plano); a malha será construída pelo fluxo de nanotecnologia simulada." },
   ]);
   const viewportRef = useRef<HTMLDivElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -125,17 +125,17 @@ function KS3DWorkspace() {
       return;
     }
 
-    const primitive = createPrimitiveFromPrompt(engine, value);
-    if (!primitive) {
-      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: "Ainda não consegui interpretar a forma solicitada. A fabricação nanotecnológica automática desta versão reconhece cubo, esfera, cilindro, cone e plano. Nenhum objeto foi inserido; não vou substituir seu pedido por uma forma diferente." }]);
+    const kind = resolveNanofabricationPrimitiveKind(value);
+    if (!kind) {
+      setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: "Ainda não consegui interpretar a forma solicitada. A fabricação nanotecnológica automática desta versão reconhece cubo, esfera, cilindro, cone e plano, incluindo sinônimos. Nenhum objeto foi inserido; não vou substituir seu pedido por uma forma diferente." }]);
       setPrompt("");
       return;
     }
 
     try {
-      const geometry = Array.from(buildNanofabricatedPrimitiveGeometry(primitive.kind));
-      const created = engine.addMesh(value.slice(0, 80) || primitive.name, geometry);
-      engine.removeObject(primitive.id);
+      const geometry = Array.from(buildNanofabricatedPrimitiveGeometry(kind));
+      const objectName = value.replace(/\\s+/g, " ").slice(0, 80) || kind;
+      const created = engine.addMesh(objectName, geometry);
       setSelectedObjectId(created.id);
       setMolecularPreviewMode("selected");
       setMolecularPhase(0);
@@ -145,7 +145,6 @@ function KS3DWorkspace() {
       setObjectCount(engine.listObjects().length);
       setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: `Objeto convertido em malha e construído pela organização nanotecnológica simulada: ${created.name}. A animação de fragmentação e consolidação foi aberta; a malha final permanece editável na cena.` }]);
     } catch (error) {
-      engine.removeObject(primitive.id);
       const message = error instanceof Error ? error.message : "Falha na fabricação nanotecnológica.";
       setMessages(current => [...current, { role: "user", text: value }, { role: "assistant", text: `Não foi possível fabricar o objeto: ${message}. Nenhum objeto foi adicionado à cena.` }]);
     }
