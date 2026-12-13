@@ -16,8 +16,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - name: Clear npm metadata cache
+        run: npm cache clean --force
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: Run KS-3D tests
         run: npm test -- --reporter=dot
       - name: Build application
