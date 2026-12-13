@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildMolecularFragmentField } from "./molecular-construction";
 import { getMolecularAssemblyPlan } from "./molecular-assembly-plan";
-import { createElement, isValidElement } from "react";
+import { createElement, isValidElement, type CSSProperties } from "react";
 import { decorateMolecularTree } from "./molecular-tree";
 
 describe("MCS molecular fragment field", () => {
@@ -60,30 +60,31 @@ describe("MCS molecular element tree", () => {
     );
     const result = decorateMolecularTree(source, true);
     expect(isValidElement(result)).toBe(true);
-    if (!isValidElement(result)) return;
+    if (!isValidElement<Record<string, unknown>>(result)) return;
     expect(result.type).toBe("section");
     expect(result.props["data-mcs-node-active"]).toBe("true");
     const children = result.props.children as unknown[];
     expect(children).toHaveLength(2);
     expect(isValidElement(children[0])).toBe(true);
     expect(isValidElement(children[1])).toBe(true);
-    if (isValidElement(children[0]) && isValidElement(children[1])) {
+    if (isValidElement<Record<string, unknown>>(children[0]) && isValidElement<Record<string, unknown>>(children[1])) {
       expect(children[0].type).toBe("button");
       expect(children[0].props["data-mcs-node"]).toBe("true");
       expect(children[1].props["data-mcs-node"]).toBe("true");
       const nested = children[1].props.children;
       expect(isValidElement(nested)).toBe(true);
-      if (isValidElement(nested)) expect(nested.props["data-mcs-node"]).toBe("true");
+      if (isValidElement<Record<string, unknown>>(nested)) expect(nested.props["data-mcs-node"]).toBe("true");
     }
   });
 
   it("preserves original inline styles and disables assembly when inactive", () => {
     const result = decorateMolecularTree(createElement("button", { style: { opacity: 0.7 } }, "Save"), false);
     expect(isValidElement(result)).toBe(true);
-    if (isValidElement(result)) {
+    if (isValidElement<Record<string, unknown>>(result)) {
       expect(result.props["data-mcs-node-active"]).toBe("false");
-      expect(result.props.style.opacity).toBe(0.7);
-      expect(result.props.style["--mcs-node-delay"]).toBe("0ms");
+      const style = result.props.style as CSSProperties;
+      expect(style.opacity).toBe(0.7);
+      expect(style["--mcs-node-delay"]).toBe("0ms");
     }
   });
 });
