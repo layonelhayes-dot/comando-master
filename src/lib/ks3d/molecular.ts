@@ -656,6 +656,11 @@ export type MolecularDynamicsState = {
   positions: Float32Array;
   velocities: Float32Array;
   masses: Float32Array;
+  inertias: Float32Array;
+  collisionRadii: Float32Array;
+  angularVelocities: Float32Array;
+  angularRotations: Float32Array;
+  sourceNormals: Float32Array;
   neighbors: number[][];
   sourceCenters: Float32Array;
   cellSize: number;
@@ -682,6 +687,11 @@ export function createMolecularDynamicsState(
   const positions = new Float32Array(count * 3);
   const velocities = new Float32Array(count * 3);
   const masses = new Float32Array(count);
+  const inertias = new Float32Array(count);
+  const collisionRadii = new Float32Array(count);
+  const angularVelocities = new Float32Array(count * 3);
+  const angularRotations = new Float32Array(count * 3);
+  const sourceNormals = new Float32Array(count * 3);
   const sourceCenters = new Float32Array(count * 3);
   const neighbors: number[][] = Array.from({ length: count }, () => []);
   let edgeTotal = 0;
@@ -701,15 +711,24 @@ export function createMolecularDynamicsState(
     const cx = sourceGeometry[offset + 6]!, cy = sourceGeometry[offset + 7]!, cz = sourceGeometry[offset + 8]!;
     const ab = [bx - ax, by - ay, bz - az];
     const ac = [cx - ax, cy - ay, cz - az];
-    const area = Math.hypot(
-      ab[1]! * ac[2]! - ab[2]! * ac[1]!,
-      ab[2]! * ac[0]! - ab[0]! * ac[2]!,
-      ab[0]! * ac[1]! - ab[1]! * ac[0]!,
-    ) * 0.5;
-    masses[triangle] = Math.max(0.025, Math.min(25, area));
-    edgeTotal += Math.hypot(bx - ax, by - ay, bz - az) +
-      Math.hypot(cx - bx, cy - by, cz - bz) +
-      Math.hypot(ax - cx, ay - cy, az - cz);
+    let nx = ab[1]! * ac[2]! - ab[2]! * ac[1]!;
+    let ny = ab[2]! * ac[0]! - ab[0]! * ac[2]!;
+    let nz = ab[0]! * ac[1]! - ab[1]! * ac[0]!;
+    const normalLength = Math.hypot(nx, ny, nz);
+    if (normalLength > 1e-10) { nx /= normalLength; ny /= normalLength; nz /= normalLength; }
+    sourceNormals[base] = nx;
+    sourceNormals[base + 1] = ny;
+    sourceNormals[base + 2] = nz;
+    const area = normalLength * 0.5;
+    const mass = Math.max(0.025, Math.min(25, area));
+    masses[triangle] = mass;
+    const edgeA = Math.hypot(bx - ax, by - ay, bz - az);
+    const edgeB = Math.hypot(cx - bx, cy - by, cz - bz);
+    const edgeC = Math.hypot(ax - cx, ay - cy, az - cz);
+    const meanEdge = (edgeA + edgeB + edgeC) / 3;
+    inertias[triangle] = Math.max(0.001, mass * meanEdge * meanEdge / 6);
+    collisionRadii[triangle] = Math.max(0.005, Math.min(2, meanEdge * 0.12));
+    edgeTotal += edgeA + edgeB + edgeC;
     edgeCount += 3;
   }
 
@@ -726,6 +745,11 @@ export function createMolecularDynamicsState(
     positions,
     velocities,
     masses,
+    inertias,
+    collisionRadii,
+    angularVelocities,
+    angularRotations,
+    sourceNormals,
     neighbors,
     sourceCenters,
     cellSize: Math.max(0.01, (edgeTotal / Math.max(1, edgeCount)) * 0.4),
@@ -748,11 +772,21 @@ export function stepMolecularFragmentDynamics(
   if (!(state.positions instanceof Float32Array) ||
       !(state.velocities instanceof Float32Array) ||
       !(state.masses instanceof Float32Array) ||
+      !(state.inertias instanceof Float32Array) ||
+      !(state.collisionRadii instanceof Float32Array) ||
+      !(state.angularVelocities instanceof Float32Array) ||
+      !(state.angularRotations instanceof Float32Array) ||
+      !(state.sourceNormals instanceof Float32Array) ||
       !(state.sourceCenters instanceof Float32Array) ||
       state.positions.length < 3 || state.positions.length % 3 !== 0 ||
       state.velocities.length !== state.positions.length ||
       state.sourceCenters.length !== state.positions.length ||
-      state.masses.length !== count || state.neighbors.length !== count ||
+      state.masses.length !== count || state.inertias.length !== count ||
+      state.collisionRadii.length !== count ||
+      state.angularVelocities.length !== state.positions.length ||
+      state.angularRotations.length !== state.positions.length ||
+      state.sourceNormals.length !== state.positions.length ||
+      state.neighbors.length !== count ||
       !Number.isFinite(state.cellSize) || state.cellSize <= 0 ||
       targetGeometry.length !== count * 9 || !hasOnlyFiniteCoordinates(targetGeometry) ||
       !Number.isFinite(progress) || progress < 0 || progress > 1 ||
@@ -762,12 +796,13 @@ export function stepMolecularFragmentDynamics(
   if (progress === 1) {
     state.positions.set(state.sourceCenters);
     state.velocities.fill(0);
+    state.angularVelocities.fill(0);
+    state.angularRotations.fill(0);
     return new Float32Array(Array.from(targetGeometry));
   }
 
   const dt = Math.max(0.001, Math.min(1 / 30, deltaTime || 1 / 60));
   const cellSize = state.cellSize;
-  const collisionDistance = cellSize * 0.55;
   const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
   const cells = new Map<string, number[]>();
   for (let triangle = 0; triangle < count; triangle++) {
@@ -832,6 +867,7 @@ export function stepMolecularFragmentDynamics(
             let dy = py - state.positions[other + 1]!;
             let dz = pz - state.positions[other + 2]!;
             let distance = Math.hypot(dx, dy, dz);
+            const collisionDistance = Math.max(cellSize * 0.2, state.collisionRadii[triangle]! + state.collisionRadii[otherTriangle]!);
             if (distance >= collisionDistance) continue;
             if (distance < 1e-6) {
               const seed = (triangle + 1) * 12.9898 + (otherTriangle + 1) * 78.233;
@@ -847,6 +883,38 @@ export function stepMolecularFragmentDynamics(
         }
       }
     }
+
+    const targetA = [targetGeometry[offset]!, targetGeometry[offset + 1]!, targetGeometry[offset + 2]!];
+    const targetB = [targetGeometry[offset + 3]!, targetGeometry[offset + 4]!, targetGeometry[offset + 5]!];
+    const targetC = [targetGeometry[offset + 6]!, targetGeometry[offset + 7]!, targetGeometry[offset + 8]!];
+    const edgeAB = [targetB[0]! - targetA[0]!, targetB[1]! - targetA[1]!, targetB[2]! - targetA[2]!];
+    const edgeAC = [targetC[0]! - targetA[0]!, targetC[1]! - targetA[1]!, targetC[2]! - targetA[2]!];
+    let normalX = edgeAB[1]! * edgeAC[2]! - edgeAB[2]! * edgeAC[1]!;
+    let normalY = edgeAB[2]! * edgeAC[0]! - edgeAB[0]! * edgeAC[2]!;
+    let normalZ = edgeAB[0]! * edgeAC[1]! - edgeAB[1]! * edgeAC[0]!;
+    const targetNormalLength = Math.hypot(normalX, normalY, normalZ) || 1;
+    normalX /= targetNormalLength; normalY /= targetNormalLength; normalZ /= targetNormalLength;
+    const sourceNormalX = state.sourceNormals[base]!;
+    const sourceNormalY = state.sourceNormals[base + 1]!;
+    const sourceNormalZ = state.sourceNormals[base + 2]!;
+    const torqueX = (normalY * sourceNormalZ - normalZ * sourceNormalY) * (1 - progress) * 5;
+    const torqueY = (normalZ * sourceNormalX - normalX * sourceNormalZ) * (1 - progress) * 5;
+    const torqueZ = (normalX * sourceNormalY - normalY * sourceNormalX) * (1 - progress) * 5;
+    const inverseInertia = 1 / state.inertias[triangle]!;
+    let avx = (state.angularVelocities[base]! + torqueX * inverseInertia * dt) * damping;
+    let avy = (state.angularVelocities[base + 1]! + torqueY * inverseInertia * dt) * damping;
+    let avz = (state.angularVelocities[base + 2]! + torqueZ * inverseInertia * dt) * damping;
+    const angularSpeed = Math.hypot(avx, avy, avz);
+    if (angularSpeed > 8) {
+      const scale = 8 / angularSpeed;
+      avx *= scale; avy *= scale; avz *= scale;
+    }
+    state.angularVelocities[base] = avx;
+    state.angularVelocities[base + 1] = avy;
+    state.angularVelocities[base + 2] = avz;
+    state.angularRotations[base] += avx * dt;
+    state.angularRotations[base + 1] += avy * dt;
+    state.angularRotations[base + 2] += avz * dt;
 
     const inverseMass = 1 / state.masses[triangle]!;
     let vx = (state.velocities[base]! + fx * inverseMass * dt) * damping;
@@ -879,9 +947,24 @@ export function stepMolecularFragmentDynamics(
       targetGeometry[offset + 2]! + targetGeometry[offset + 5]! + targetGeometry[offset + 8]!) / 3;
     for (let vertex = 0; vertex < 3; vertex++) {
       const index = offset + vertex * 3;
-      output[index] = targetGeometry[index]! + dx;
-      output[index + 1] = targetGeometry[index + 1]! + dy;
-      output[index + 2] = targetGeometry[index + 2]! + dz;
+      let x = targetGeometry[index]! - targetX;
+      let y = targetGeometry[index + 1]! - targetY;
+      let z = targetGeometry[index + 2]! - targetZ;
+      const rx = state.angularRotations[base]!;
+      const ry = state.angularRotations[base + 1]!;
+      const rz = state.angularRotations[base + 2]!;
+      const cx = Math.cos(rx), sx = Math.sin(rx);
+      const cy = Math.cos(ry), sy = Math.sin(ry);
+      const cz = Math.cos(rz), sz = Math.sin(rz);
+      const xy = y * cx - z * sx, xz = y * sx + z * cx;
+      y = xy; z = xz;
+      const yx = x * cy + z * sy, yz = -x * sy + z * cy;
+      x = yx; z = yz;
+      const zx = x * cz - y * sz, zy = x * sz + y * cz;
+      x = zx; y = zy;
+      output[index] = targetX + x + dx;
+      output[index + 1] = targetY + y + dy;
+      output[index + 2] = targetZ + z + dz;
     }
   }
   return output;
