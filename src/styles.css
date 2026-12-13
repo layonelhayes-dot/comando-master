@@ -249,3 +249,16 @@
 
 /* Native WebView: decorative and form controls must not compete with tap handling. */
 button, input, textarea, select { touch-action: manipulation; }
+
+
+/* Android WebView hit-testing guard: decorative layers never receive taps. */
+.network,
+.circuit,
+.scanline,
+.mcs-construction-overlay,
+.mcs-region-field
+{
+  pointer-events: none !important;
+}
+
+/* Do not globally override pointer-events on controls; native hit testing remains component-owned. */

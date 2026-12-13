@@ -132,10 +132,9 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Screen MCS is a lightweight, pointer-transparent visual layer.
-          DOM measurement remains scoped to explicitly mounted regions. */}
-      <Outlet />
+      {/* Screen MCS remains mounted for route transitions; its decorative layer is pointer-transparent. */}
       <MolecularConstructionOverlay />
+      <Outlet />
     </QueryClientProvider>
   );
 }
