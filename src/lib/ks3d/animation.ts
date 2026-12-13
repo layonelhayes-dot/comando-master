@@ -4,8 +4,16 @@ export type KS3DTransform = { position: Vec3; rotation: Vec3; scale: Vec3 };
 export type KS3DKeyframe = KS3DTransform & { time: number };
 
 const lerp = (a:number,b:number,t:number) => a+(b-a)*t;
+const interpolateAngle = (a:number,b:number,t:number) => {
+  const fullTurn = Math.PI * 2;
+  const delta = ((b - a + Math.PI) % fullTurn + fullTurn) % fullTurn - Math.PI;
+  return a + delta * t;
+};
 const interpolateVec3 = (a:Vec3,b:Vec3,t:number):Vec3 => ({
   x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),z:lerp(a.z,b.z,t),
+});
+const interpolateRotation = (a:Vec3,b:Vec3,t:number):Vec3 => ({
+  x:interpolateAngle(a.x,b.x,t),y:interpolateAngle(a.y,b.y,t),z:interpolateAngle(a.z,b.z,t),
 });
 
 export function sampleTransformKeyframes(frames:KS3DKeyframe[],time:number):KS3DTransform|null {
@@ -25,7 +33,7 @@ export function sampleTransformKeyframes(frames:KS3DKeyframe[],time:number):KS3D
     const amount=span<=0?0:(time-from.time)/span;
     return {
       position:interpolateVec3(from.position,to.position,amount),
-      rotation:interpolateVec3(from.rotation,to.rotation,amount),
+      rotation:interpolateRotation(from.rotation,to.rotation,amount),
       scale:interpolateVec3(from.scale,to.scale,amount),
     };
   }
