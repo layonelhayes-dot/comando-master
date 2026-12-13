@@ -187,7 +187,7 @@ describe("MCS runtime performance and screen integration", () => {
 
   it("mounts the screen MCS only inside the authenticated command shell", () => {
     expect(rootSource).not.toContain("<MolecularConstructionOverlay />");
-    expect(appRouteSource).toMatch(/<main className="command-shell[^"]*">[\\s\\S]*?<MolecularConstructionOverlay \/>/);
+    expect(appRouteSource).toContain('<main className="command-shell relative h-[100dvh] min-h-[620px] w-full overflow-hidden text-white">\n      <MolecularConstructionOverlay />');
     expect(appRouteSource).toContain("return <KsiAuthGate><KsiApp /></KsiAuthGate>");
     expect(appRouteSource).not.toContain('<MolecularAssembly kind="screen"');
   });
