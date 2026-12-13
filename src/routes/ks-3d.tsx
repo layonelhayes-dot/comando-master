@@ -220,6 +220,20 @@ function KS3DWorkspace() {
     }
   };
 
+  const subdivideSelectedMesh = () => {
+    if(!selectedObjectId||!engineRef.current)return;
+    try{
+      if(engineRef.current.subdivideMesh(selectedObjectId,1)){
+        setMaterialRevision(revision=>revision+1);
+        const object=engineRef.current.listObjects().find(item=>item.id===selectedObjectId);
+        setMessages(current=>[...current,{role:"assistant",text:`Malha subdividida: ${object?.geometry?.length?object.geometry.length/9:0} triângulos. As coordenadas UV foram interpoladas e a operação pode ser desfeita.`}]);
+      }
+    }catch(error){
+      const message=error instanceof Error?error.message:"Não foi possível subdividir a malha.";
+      setMessages(current=>[...current,{role:"assistant",text:`Falha na subdivisão: ${message}`}]);
+    }
+  };
+
   const generateSelectedUVs = () => {
     if(!selectedObjectId||!engineRef.current)return;
     try{
@@ -395,6 +409,7 @@ function KS3DWorkspace() {
               <label>ÍNDICE DA FACE<input type="number" min="0" max={(selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/9-1} value={selectedFaceIndex} onChange={(event)=>setSelectedFaceIndex(Math.max(0,Math.min((selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/9-1,Math.floor(Number(event.target.value)||0))))} /></label>
               <label>DISTÂNCIA<input type="number" min="-10000" max="10000" step="0.1" value={extrudeDistance} onChange={(event)=>setExtrudeDistance(Number(event.target.value))} /></label>
               <button disabled={!Number.isFinite(extrudeDistance)||extrudeDistance===0} onClick={()=>{if(engineRef.current?.extrudeFace(selectedObject.id,selectedFaceIndex,extrudeDistance)){setMaterialRevision(revision=>revision+1);setObjectCount(engineRef.current.listObjects().length);}}}>Extrudar face</button>
+              <button onClick={subdivideSelectedMesh}>Subdividir malha ×4</button>
             </div>}
             {selectedObject && <div className="ks3d-sculpt-panel">
               <strong>ESCULTURA DIGITAL · PINCEL</strong>
