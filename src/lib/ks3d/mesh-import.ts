@@ -20,7 +20,7 @@ export function parseOBJ(text:string):ImportedMesh {
     }else if(parts[0]==="f"){
       const face=parts.slice(1).map(token=>{
         const indexToken=token.split("/")[0]??"";
-        if(!/^-?\\d+$/.test(indexToken))throw new Error("O OBJ contém índice de face inválido.");
+        if(!/^-?\d+$/.test(indexToken))throw new Error("O OBJ contém índice de face inválido.");
         const raw=Number.parseInt(indexToken,10);
         const index=raw<0?vertices.length+raw:raw-1;
         if(!Number.isInteger(raw)||raw===0||index<0||index>=vertices.length)throw new Error("O OBJ contém índice de face inválido.");
