@@ -11,8 +11,6 @@ import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { KsVaultPanel } from "@/components/ksi/KsVaultPanel";
 import { SpecialistCollaborationPanel } from "@/components/ksi/SpecialistCollaborationPanel";
-import { MolecularAssembly } from "@/components/ksi/MolecularAssembly";
-import { MolecularConstructionOverlay } from "@/components/ksi/MolecularConstructionOverlay";
 import type { MultiAiComponent } from "@/lib/command-executor";
 import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listIntegrationCatalog, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
@@ -894,7 +892,6 @@ export function KsiApp() {
 
   return (
     <main className="command-shell relative h-[100dvh] min-h-[620px] w-full overflow-hidden text-white">
-      <MolecularConstructionOverlay />
       <div className="circuit circuit-a"/><div className="circuit circuit-b"/>
       <div className="scanline"/>
       <svg className="network absolute inset-0 h-full w-full" viewBox="0 0 1000 820" preserveAspectRatio="xMidYMid meet" aria-hidden="true" pointerEvents="none">
@@ -1004,7 +1001,7 @@ export function KsiApp() {
 
 
       {vaultOpen && <KsVaultPanel project={project} onClose={() => setVaultOpen(false)} />}
-      {specialistWorkspace && <MolecularAssembly kind="modal" className="ksi-multi-ai-mcs" triggerKey={specialistWorkspace}><SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} /></MolecularAssembly>}
+      {specialistWorkspace && <div className="ksi-multi-ai-dialog-shell"><SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} /></div>}
 
       {taskHistoryOpen && <section className="task-history-panel">
         <div className="audit-alert-heading">
