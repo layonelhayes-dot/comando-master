@@ -50,15 +50,37 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
     Authorization: "Bearer " + config.serviceRoleKey,
     "Content-Type": "application/json",
   };
+  const now = new Date().toISOString();
   const queueUrl = new URL(config.supabaseUrl + "/rest/v1/stinger_tasks");
   queueUrl.searchParams.set("select", "user_id");
   queueUrl.searchParams.set("state", "in.(queued,retry_wait,checkpointed)");
-  queueUrl.searchParams.set("available_at", "lte." + new Date().toISOString());
+  queueUrl.searchParams.set("available_at", "lte." + now);
   queueUrl.searchParams.set("order", "available_at.asc,created_at.asc");
   queueUrl.searchParams.set("limit", String(MAX_USERS_PER_CYCLE));
-  const rows = await requestJson(fetchImpl, queueUrl, { headers: restHeaders, signal: AbortSignal.timeout(15000) }, "Queue read");
+
+  // Expired running tasks must also reach ksi_claim_stinger_task so its
+  // transaction can mark uncertain work as failed/review-required. Without
+  // this independent scan, a user's orphaned lease can remain "running"
+  // forever when that user has no other queued task.
+  const expiredLeaseUrl = new URL(config.supabaseUrl + "/rest/v1/stinger_tasks");
+  expiredLeaseUrl.searchParams.set("select", "user_id");
+  expiredLeaseUrl.searchParams.set("state", "eq.running");
+  expiredLeaseUrl.searchParams.set("or", "(lease_until.is.null,lease_until.lte." + now + ")");
+  expiredLeaseUrl.searchParams.set("order", "lease_until.asc,created_at.asc");
+  expiredLeaseUrl.searchParams.set("limit", String(MAX_USERS_PER_CYCLE));
+
+  const [queuedRows, expiredLeaseRows] = await Promise.all([
+    requestJson(fetchImpl, queueUrl, { headers: restHeaders, signal: AbortSignal.timeout(15000) }, "Queue read"),
+    requestJson(fetchImpl, expiredLeaseUrl, { headers: restHeaders, signal: AbortSignal.timeout(15000) }, "Expired lease read"),
+  ]);
+  const queuedUsers = Array.isArray(queuedRows) ? queuedRows : [];
+  const expiredLeaseUsers = Array.isArray(expiredLeaseRows) ? expiredLeaseRows : [];
+  // Process expired leases first, then normal queue users. The SQL claim RPC
+  // performs cleanup and claiming atomically for each user.
+  const userIds = uniqueUserIds([...expiredLeaseUsers, ...queuedUsers]);
+
   let processed = 0;
-  for (const userId of uniqueUserIds(rows)) {
+  for (const userId of userIds) {
     if (shouldStop()) break;
     const claimPayload = await requestJson(fetchImpl, config.supabaseUrl + "/rest/v1/rpc/ksi_claim_stinger_task", {
       method: "POST",
