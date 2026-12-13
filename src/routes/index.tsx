@@ -17,7 +17,7 @@ import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, History, Database,
-  Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
+  Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, KeyRound, MessageCircle,
   Mic, Paperclip, Plus, Send, Settings, ShieldCheck, Sparkles, Terminal,
   X, BarChart3, Zap, Bot, LockKeyhole
 } from "lucide-react";
