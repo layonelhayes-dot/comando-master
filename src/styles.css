@@ -163,3 +163,11 @@
 @keyframes mcs-fragment-assemble{0%{opacity:0;transform:translate3d(var(--mcs-drift-x),var(--mcs-drift-y),0) rotate(var(--mcs-rotation)) scale(.18)}24%{opacity:.9}68%{opacity:.62;transform:translate3d(0,0,0) rotate(0) scale(1)}100%{opacity:0;transform:translate3d(0,0,0) rotate(0) scale(1)}}
 @keyframes mcs-label-fade{0%,72%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.mcs-construction-overlay{display:none}.mcs-construction-fragment,.mcs-construction-label{animation:none}}
+
+/* Component-scoped molecular construction regions. */
+.mcs-region{position:relative;isolation:isolate;min-width:0;min-height:0}
+.mcs-region-field{position:absolute;inset:0;z-index:30;overflow:hidden;pointer-events:none;isolation:isolate}
+.mcs-region-fragment{position:absolute;display:block;border:1px solid rgba(194,139,84,.58);background:linear-gradient(135deg,rgba(218,177,128,.23),rgba(101,116,124,.12) 58%,rgba(194,139,84,.24));box-shadow:0 0 9px rgba(194,139,84,.16);opacity:0;transform:translate3d(var(--mcs-drift-x),var(--mcs-drift-y),0) rotate(var(--mcs-rotation)) scale(.2);animation:mcs-region-assemble 760ms cubic-bezier(.18,.72,.22,1) var(--mcs-delay) both}
+.mcs-region-label{position:absolute;z-index:2;top:8px;left:10px;padding:5px 7px;border:1px solid rgba(194,139,84,.42);background:rgba(12,15,17,.82);color:#d5ae83;font:8px/1.2 ui-monospace,monospace;letter-spacing:1.2px;animation:mcs-label-fade 900ms ease both}
+@keyframes mcs-region-assemble{0%{opacity:0;transform:translate3d(var(--mcs-drift-x),var(--mcs-drift-y),0) rotate(var(--mcs-rotation)) scale(.2)}25%{opacity:.88}70%{opacity:.58;transform:translate3d(0,0,0) rotate(0) scale(1)}100%{opacity:0;transform:translate3d(0,0,0) rotate(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.mcs-region-field{display:none}}
