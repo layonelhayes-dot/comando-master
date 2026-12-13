@@ -121,11 +121,11 @@ export class KS3DEngine {
     const object:KS3DObject={id:crypto.randomUUID(),name:name||kind[0]!.toUpperCase()+kind.slice(1),kind,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34],material:{metallic:0.15,roughness:0.62}};
     this.objects.push(object);return object;
   }
-  listObjects(){return this.objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale}}));}
+  listObjects(){return this.objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material}}));}
   updateObject(id:string,patch:Partial<Pick<KS3DObject,"name"|"position"|"rotation"|"scale"|"color"|"material">>){const object=this.objects.find(item=>item.id===id);if(!object)return false;Object.assign(object,patch);return true;}
   removeObject(id:string){this.objects=this.objects.filter(o=>o.id!==id);if(this.selectedId===id)this.selectedId=null;}
   setSelectedObject(id:string|null){this.selectedId=id&&this.objects.some(o=>o.id===id)?id:null;}
-  getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale}}:null;}
+  getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale},color:[...object.color],material:{...object.material}}:null;}
   pickObject(clientX:number,clientY:number):string|null{
     const rect=this.canvas.getBoundingClientRect();if(!rect.width||!rect.height)return null;
     const eye={x:this.target.x+Math.cos(this.pitch)*Math.sin(this.yaw)*this.distance,y:this.target.y+Math.sin(this.pitch)*this.distance,z:this.target.z+Math.cos(this.pitch)*Math.cos(this.yaw)*this.distance};
