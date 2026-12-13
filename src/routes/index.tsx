@@ -1298,6 +1298,10 @@ export function KsiApp() {
               return <div className="settings-plugin-card" key={"catalog-" + item.provider}>
                 <span>{item.label}<small style={{display:"block",opacity:.7,fontSize:10}}>{item.category.toUpperCase()} · {item.credentialType === "api-key" ? "API KEY" : item.credentialType === "personal-access-token" ? "ACCESS TOKEN" : "CREDENCIAIS DO PROJETO"}</small></span>
                 <span className="connection-status">{saved ? "CREDENCIAL SALVA" : readiness}</span>
+                {item.activation === "credential-only" && <button type="button" className="save-settings" onClick={() => {
+                  setCredentialsOpen(false);
+                  void send("STINGER: desenvolva o adaptador de integração para " + item.label + " (" + item.provider + ") no projeto " + project + ". Primeiro inspecione a arquitetura atual e consulte a documentação oficial do provedor. Implemente o adaptador no backend, registro no catálogo, configuração de endpoint/modelo quando aplicável, tratamento de erros, limites e custos, proteção de credenciais no backend e testes unitários/integrados com mocks. Não use nem solicite chaves pelo chat; não faça chamadas pagas reais, provisionamento, deploy, merge ou alterações externas. Mantenha a implementação em branch e PR Draft, e marque como operacional somente depois de testes aprovados.");
+                }}>SOLICITAR ADAPTADOR AO STINGER</button>}
               </div>;
             })}
           </div>
