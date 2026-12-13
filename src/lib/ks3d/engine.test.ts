@@ -195,3 +195,44 @@ describe("KS-3D undo and redo history", () => {
     expect(engine.redo()).toBe(false);
   });
 });
+
+
+describe("KS-3D editable vertex geometry",()=>{
+  const makeEngine=()=>{
+    const engine=Object.create(KS3DEngine.prototype) as KS3DEngine;
+    Object.assign(engine,{objects:[],selectedId:null,undoStack:[],redoStack:[],buffers:new Map()});
+    return engine;
+  };
+  it("converts a primitive to independent editable geometry and supports undo/redo",()=>{
+    const engine=makeEngine();
+    const object=engine.addPrimitive("cube");
+    const original=engine.listObjects()[0]!;
+    expect(original.geometry).toBeUndefined();
+    expect(engine.updateVertex(object.id,0,{x:-2,y:-1,z:1})).toBe(true);
+    expect(engine.listObjects()[0]?.geometry?.slice(0,3)).toEqual([-2,-1,1]);
+    const external=engine.listObjects()[0]!;
+    external.geometry![0]=999;
+    expect(engine.listObjects()[0]?.geometry?.[0]).toBe(-2);
+    expect(engine.undo()).toBe(true);
+    expect(engine.listObjects()[0]?.geometry).toBeUndefined();
+    expect(engine.redo()).toBe(true);
+    expect(engine.listObjects()[0]?.geometry?.[0]).toBe(-2);
+  });
+  it("rejects invalid vertex indices and non-finite coordinates",()=>{
+    const engine=makeEngine(),object=engine.addPrimitive("cube");
+    expect(()=>engine.updateVertex(object.id,-1,{x:0,y:0,z:0})).toThrow(/Índice/);
+    expect(()=>engine.updateVertex(object.id,999,{x:0,y:0,z:0})).toThrow(/fora da malha/);
+    expect(()=>engine.updateVertex(object.id,0,{x:NaN,y:0,z:0})).toThrow(/Posição/);
+  });
+  it("round-trips custom geometry and rejects malformed vertex arrays",()=>{
+    const engine=makeEngine(),object=engine.addPrimitive("plane");
+    engine.updateVertex(object.id,0,{x:-3,y:0,z:-1});
+    const serialized=engine.exportScene();
+    const restored=makeEngine();
+    restored.importScene(serialized);
+    expect(restored.listObjects()[0]?.geometry?.slice(0,3)).toEqual([-3,0,-1]);
+    const invalid=JSON.parse(serialized);
+    invalid.objects[0].geometry=[0,1,2,3];
+    expect(()=>makeEngine().importScene(JSON.stringify(invalid))).toThrow(/Malha/);
+  });
+});
