@@ -54,13 +54,25 @@ export function MolecularAssembly({ children, active = true, className = "", lab
     });
 
     const syncNodes = () => {
-      root.querySelectorAll<HTMLElement>("[data-mcs-node]").forEach((node) => {
+      const nodes = Array.from(root.querySelectorAll<HTMLElement>("*")).filter((node) =>
+        node.closest(".mcs-region") === root && !node.closest(".mcs-region-field")
+      );
+      let nextIndex = nodes.reduce((max, node) => {
+        const value = Number(node.getAttribute("data-mcs-node-index"));
+        return Number.isInteger(value) && value >= 0 ? Math.max(max, value + 1) : max;
+      }, 0);
+      for (const node of nodes) {
+        if (!node.hasAttribute("data-mcs-node")) {
+          node.setAttribute("data-mcs-node", "true");
+          node.setAttribute("data-mcs-node-index", String(nextIndex++));
+        }
+        node.setAttribute("data-mcs-node-active", root.dataset.mcsAssembling === "true" ? "true" : "false");
         applyMeasuredGeometry(node);
         if (resizeObserver && !observed.has(node)) {
           resizeObserver.observe(node);
           observed.add(node);
         }
-      });
+      }
     };
 
     syncNodes();
