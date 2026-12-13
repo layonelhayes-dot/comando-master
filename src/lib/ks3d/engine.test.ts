@@ -48,6 +48,16 @@ describe("KS-3D scene import", () => {
     expect(() => engine.importScene("{")).toThrow();
     expect(() => engine.importScene(scene(Array.from({ length: 5001 }, (_, i) => ({ id: String(i) }))))).toThrow(/5.000/);
   });
+
+  it("preserves valid material settings and supplies defaults for older scenes", () => {
+    const engine=makeEngine();
+    const base={id:"material-object",name:"Material",kind:"cube",position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.4,0.5,0.6]};
+    engine.importScene(scene([base]));
+    expect(engine.listObjects()[0]?.material).toEqual({metallic:0.15,roughness:0.62});
+    engine.importScene(scene([{...base,material:{metallic:0.9,roughness:0.12}}]));
+    expect(engine.listObjects()[0]?.material).toEqual({metallic:0.9,roughness:0.12});
+    expect(() => engine.importScene(scene([{...base,material:{metallic:2,roughness:0.5}}]))).toThrow(/Material/);
+  });
 });
 
 describe("KS-3D surface normals", () => {
