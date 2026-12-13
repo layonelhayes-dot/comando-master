@@ -106,6 +106,18 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "run-static-assessment": ["security:inspect", "security:authorize"],
     "run-synthetic-scenario": ["security:inspect", "security:authorize"],
     "list-synthetic-scenarios": ["security:inspect"],
+    "create-response-plan": ["security:inspect"],
+    "prepare-lab-job": ["security:lab-plan", "security:authorize"],
+    "evaluate-lab-run-transition": ["security:lab-plan"],
+    "recover-expired-lab-lease": ["security:lab-plan"],
+    "correlate-detections": ["security:inspect"],
+    "build-case-timeline": ["security:inspect"],
+    "create-case-report": ["security:inspect"],
+    "verify-case-report": ["security:inspect"],
+    "verify-signed-case-report": ["security:inspect"],
+    "evaluate-report-signer-trust": ["security:inspect"],
+    "verify-runtime-attestation": ["security:lab-plan"],
+    "verify-cleanup-receipt": ["security:lab-plan"],
   },
 };
 
