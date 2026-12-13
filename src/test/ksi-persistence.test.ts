@@ -217,4 +217,38 @@ describe("KSI snapshot persistence and offline outbox", () => {
     expect(loaded?.projectSessions).not.toHaveProperty("../private/repository");
     expect(loaded?.projectSessions).toHaveProperty("layonelhayes-dot/molde-master");
   });
+  it("round-trips user-selected Multi-IA teams and the Planejar mode", async () => {
+    const persistence = await loadPersistence();
+    await persistence.saveKsiSnapshot({
+      ...snapshot,
+      mode: "Planejar",
+      multiAiTeams: {
+        modes: { planejar: ["deepseek", "claude"], conversar: ["gemini", "chatgpt"] },
+        components: { stinger: ["deepseek", "chatgpt"], "ks-3d": ["nemotron", "claude"] },
+      },
+    });
+    const loaded = await persistence.loadKsiSnapshot();
+    expect(loaded?.mode).toBe("Planejar");
+    expect(loaded?.multiAiTeams).toEqual({
+      modes: { planejar: ["deepseek", "claude"], conversar: ["gemini", "chatgpt"] },
+      components: { stinger: ["deepseek", "chatgpt"], "ks-3d": ["nemotron", "claude"] },
+    });
+  });
+
+  it("discards invalid persisted model selections without losing valid teams", async () => {
+    const persistence = await loadPersistence();
+    await persistence.saveKsiSnapshot({
+      ...snapshot,
+      multiAiTeams: {
+        modes: { criar: ["chatgpt", "unknown"] as never, planejar: ["deepseek", "claude"] },
+        components: { stinger: ["chatgpt", "chatgpt"] as never, "ks-3d": ["nemotron", "gemini"] },
+      },
+    });
+    const loaded = await persistence.loadKsiSnapshot();
+    expect(loaded?.multiAiTeams).toEqual({
+      modes: { planejar: ["deepseek", "claude"] },
+      components: { "ks-3d": ["nemotron", "gemini"] },
+    });
+  });
+
 });
