@@ -113,9 +113,6 @@ export function KS3DMeshMolecularCanvas({
     let cachedGeometry: number[] | null = null;
     let cachedMolecularUnits: Float32Array | null = null;
     let cachedBondTopology: Uint32Array | null = null;
-    let cachedGeometry: number[] | null = null;
-    let cachedMolecularUnits: Float32Array | null = null;
-    let cachedBondTopology: Uint32Array | null = null;
     const positionBuffer = gl.createBuffer();
     const normalBuffer = gl.createBuffer();
     const vertex = compile(gl, gl.VERTEX_SHADER, vertexShader);
