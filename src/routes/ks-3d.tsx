@@ -198,7 +198,7 @@ function KS3DWorkspace() {
     anchor.href=url;
     anchor.download=`ksi-3d-scene.${format}`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     setMessages(current=>[...current,{role:"assistant",text:`Cena exportada em ${format.toUpperCase()} com ${objects.length} objeto(s).`}]);
   };
 
