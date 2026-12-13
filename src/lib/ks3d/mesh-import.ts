@@ -9,7 +9,7 @@ export function parseOBJ(text:string):ImportedMesh {
   const vertices:Array<[number,number,number]>=[];
   const geometry:number[]=[];
   for(const rawLine of text.split(/\r?\n/)){
-    const line=rawLine.trim();
+    const line=rawLine.split("#",1)[0]!.trim();
     if(!line||line.startsWith("#"))continue;
     const parts=line.split(/\s+/);
     if(parts[0]==="v"){
@@ -19,7 +19,9 @@ export function parseOBJ(text:string):ImportedMesh {
       if(vertices.length>3_000_000)throw new Error("O OBJ excede o limite de vértices.");
     }else if(parts[0]==="f"){
       const face=parts.slice(1).map(token=>{
-        const raw=Number.parseInt(token.split("/")[0]??"",10);
+        const indexToken=token.split("/")[0]??"";
+        if(!/^-?\\d+$/.test(indexToken))throw new Error("O OBJ contém índice de face inválido.");
+        const raw=Number.parseInt(indexToken,10);
         const index=raw<0?vertices.length+raw:raw-1;
         if(!Number.isInteger(raw)||raw===0||index<0||index>=vertices.length)throw new Error("O OBJ contém índice de face inválido.");
         return index;
