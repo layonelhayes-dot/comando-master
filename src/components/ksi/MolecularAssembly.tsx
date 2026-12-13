@@ -114,7 +114,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
       }
       if (added.length) syncNodes(added);
     });
-    mutationObserver?.observe(root, { childList: true, subtree: true });
+    mutationObserver?.observe(root, { childList: true, subtree: false });
 
     return () => {
       mutationObserver?.disconnect();

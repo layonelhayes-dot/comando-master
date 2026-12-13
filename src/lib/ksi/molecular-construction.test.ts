@@ -181,6 +181,7 @@ describe("MCS runtime performance and screen integration", () => {
     expect(assemblySource).not.toContain('querySelectorAll<HTMLElement>("*")');
     expect(assemblySource).not.toContain("decorateMolecularTree(children, assembling)");
     expect(assemblySource).toContain("Array.from(root.children)");
+    expect(assemblySource).toContain("subtree: false");
   });
 
   it("mounts the screen MCS without wrapping the app in a DOM observer", () => {
