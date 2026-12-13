@@ -305,3 +305,33 @@ describe("KS-3D face extrusion",()=>{
     expect(()=>engine.extrudeFace(object.id,0,0)).toThrow(/Distância/);
   });
 });
+
+
+describe("KS-3D sculpt brush",()=>{
+  const makeEngine=()=>{
+    const engine=Object.create(KS3DEngine.prototype) as KS3DEngine;
+    Object.assign(engine,{objects:[],selectedId:null,undoStack:[],redoStack:[],buffers:new Map()});
+    return engine;
+  };
+  it("inflates and deflates vertices within the brush radius",()=>{
+    const engine=makeEngine(),object=engine.addPrimitive("cube");
+    const before=engine.listObjects()[0]!;
+    expect(engine.sculptBrush(object.id,0,0.2,0.5,"inflate")).toBe(true);
+    const inflated=engine.listObjects()[0]!.geometry!;
+    expect(inflated[0]).not.toBe(before.geometry?.[0]??-1);
+    expect(engine.undo()).toBe(true);
+    expect(engine.listObjects()[0]?.geometry).toBeUndefined();
+    expect(engine.redo()).toBe(true);
+    expect(engine.listObjects()[0]?.geometry?.[0]).toBe(inflated[0]);
+    expect(engine.sculptBrush(object.id,0,0.2,0.5,"deflate")).toBe(true);
+  });
+  it("smooths a local triangle neighborhood and validates brush inputs",()=>{
+    const engine=makeEngine(),mesh=engine.addMesh("Sculpt mesh",[0,0,0,2,0,0,0,2,0]);
+    expect(engine.sculptBrush(mesh.id,0,3,0.5,"smooth")).toBe(true);
+    expect(engine.listObjects()[0]?.geometry?.[0]).toBeGreaterThan(0);
+    expect(()=>engine.sculptBrush(mesh.id,-1,1,0.5,"inflate")).toThrow(/Índice/);
+    expect(()=>engine.sculptBrush(mesh.id,0,0,0.5,"inflate")).toThrow(/Raio/);
+    expect(()=>engine.sculptBrush(mesh.id,0,1,2,"inflate")).toThrow(/Intensidade/);
+    expect(()=>engine.sculptBrush(mesh.id,99,1,0.5,"inflate")).toThrow(/fora da malha/);
+  });
+});
