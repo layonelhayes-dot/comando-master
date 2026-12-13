@@ -25,7 +25,7 @@ function KS3DWorkspace() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState({ x: 0, y: 0 });
-  const [objectCount, setObjectCount] = useState(0);\n  const [lightIntensity, setLightIntensity] = useState(1);
+  const [objectCount, setObjectCount] = useState(0);\n  const [lightIntensity, setLightIntensity] = useState(1);\n  const [, setMaterialRevision] = useState(0);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<"loading" | "ready" | "error">("loading");
   const handleEngineStatus = useCallback((status: "ready" | "error") => setEngineStatus(status), []);
@@ -199,9 +199,9 @@ function KS3DWorkspace() {
             </div>
             {selectedObject && <div className="ks3d-material-editor">
               <strong>MATERIAL DO OBJETO</strong>
-              <label>Cor base <input type="color" value={selectedColor} onChange={(event) => { const hex=event.target.value; engineRef.current?.updateObject(selectedObject.id,{color:[parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255]}); }} /></label>
-              <label>Metallicidade <span>{selectedObject.material.metallic.toFixed(2)}</span><input type="range" min="0" max="1" step="0.01" value={selectedObject.material.metallic} onChange={(event) => engineRef.current?.updateObject(selectedObject.id,{material:{...selectedObject.material,metallic:Number(event.target.value)}})} /></label>
-              <label>Rugosidade <span>{selectedObject.material.roughness.toFixed(2)}</span><input type="range" min="0.04" max="1" step="0.01" value={selectedObject.material.roughness} onChange={(event) => engineRef.current?.updateObject(selectedObject.id,{material:{...selectedObject.material,roughness:Number(event.target.value)}})} /></label>
+              <label>Cor base <input type="color" value={selectedColor} onChange={(event) => { const hex=event.target.value; engineRef.current?.updateObject(selectedObject.id,{color:[parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255]}); setMaterialRevision((revision) => revision + 1); }} /></label>
+              <label>Metallicidade <span>{selectedObject.material.metallic.toFixed(2)}</span><input type="range" min="0" max="1" step="0.01" value={selectedObject.material.metallic} onChange={(event) => { engineRef.current?.updateObject(selectedObject.id,{material:{...selectedObject.material,metallic:Number(event.target.value)}}); setMaterialRevision((revision) => revision + 1); }} /></label>
+              <label>Rugosidade <span>{selectedObject.material.roughness.toFixed(2)}</span><input type="range" min="0.04" max="1" step="0.01" value={selectedObject.material.roughness} onChange={(event) => { engineRef.current?.updateObject(selectedObject.id,{material:{...selectedObject.material,roughness:Number(event.target.value)}}); setMaterialRevision((revision) => revision + 1); }} /></label>
             </div>}
           </div>}
           {activeTab === "Chat" ? <>
