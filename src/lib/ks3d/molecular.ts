@@ -7,7 +7,7 @@ export function fragmentMeshGeometry(
   geometry: readonly number[],
   options: MolecularFragmentOptions,
 ): Float32Array {
-  if (sourceGeometry.length < 9 || sourceGeometry.length % 9 !== 0 || sourceGeometry.length > 3_000_000 || fragmentedGeometry.length !== sourceGeometry.length) {
+  if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
     throw new Error("A malha molecular precisa conter triângulos válidos dentro do limite.");
   }
   if (!geometry.every((value) => Number.isFinite(value))) {
@@ -114,9 +114,13 @@ export function buildMolecularFilamentSegments(
  * between neighboring fragment centroids through the shared-edge midpoint.
  * This is a deterministic mesh-adjacency scaffold, not a force simulation.
  */
-export function buildMolecularBondSegments(\n  sourceGeometry: readonly number[],\n  fragmentedGeometry: readonly number[] = sourceGeometry,\n): Float32Array {
-  if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
-    throw new Error("A geometria das conexões precisa conter triângulos válidos.");
+export function buildMolecularBondSegments(
+  sourceGeometry: readonly number[],
+  fragmentedGeometry: readonly number[] = sourceGeometry,
+): Float32Array {
+  if (sourceGeometry.length < 9 || sourceGeometry.length % 9 !== 0 ||
+      sourceGeometry.length > 3_000_000 || fragmentedGeometry.length !== sourceGeometry.length) {
+    throw new Error("A geometria das conexões precisa conter triângulos correspondentes.");
   }
   if (!sourceGeometry.every(Number.isFinite) || !fragmentedGeometry.every(Number.isFinite)) {
     throw new Error("A geometria das conexões contém coordenadas inválidas.");
@@ -135,10 +139,15 @@ export function buildMolecularBondSegments(\n  sourceGeometry: readonly number[]
       [sourceGeometry[offset + 3]!, sourceGeometry[offset + 4]!, sourceGeometry[offset + 5]!],
       [sourceGeometry[offset + 6]!, sourceGeometry[offset + 7]!, sourceGeometry[offset + 8]!],
     ];
+    const moved: [number, number, number][] = [
+      [fragmentedGeometry[offset]!, fragmentedGeometry[offset + 1]!, fragmentedGeometry[offset + 2]!],
+      [fragmentedGeometry[offset + 3]!, fragmentedGeometry[offset + 4]!, fragmentedGeometry[offset + 5]!],
+      [fragmentedGeometry[offset + 6]!, fragmentedGeometry[offset + 7]!, fragmentedGeometry[offset + 8]!],
+    ];
     const center: [number, number, number] = [
-      (points[0][0] + points[1][0] + points[2][0]) / 3,
-      (points[0][1] + points[1][1] + points[2][1]) / 3,
-      (points[0][2] + points[1][2] + points[2][2]) / 3,
+      (moved[0][0] + moved[1][0] + moved[2][0]) / 3,
+      (moved[0][1] + moved[1][1] + moved[2][1]) / 3,
+      (moved[0][2] + moved[1][2] + moved[2][2]) / 3,
     ];
 
     for (let edgeIndex = 0; edgeIndex < 3; edgeIndex++) {
@@ -147,17 +156,24 @@ export function buildMolecularBondSegments(\n  sourceGeometry: readonly number[]
       const aKey = pointKey(a[0], a[1], a[2]);
       const bKey = pointKey(b[0], b[1], b[2]);
       const key = aKey < bKey ? `${aKey}|${bKey}` : `${bKey}|${aKey}`;
+      const movedA = moved[edgeIndex]!;
+      const movedB = moved[(edgeIndex + 1) % 3]!;
       const midpoint: [number, number, number] = [
-        (a[0] + b[0]) / 2,
-        (a[1] + b[1]) / 2,
-        (a[2] + b[2]) / 2,
+        (movedA[0] + movedB[0]) / 2,
+        (movedA[1] + movedB[1]) / 2,
+        (movedA[2] + movedB[2]) / 2,
       ];
       const owner = edges.get(key);
       if (owner) {
+        const joint: [number, number, number] = [
+          (owner.midpoint[0] + midpoint[0]) / 2,
+          (owner.midpoint[1] + midpoint[1]) / 2,
+          (owner.midpoint[2] + midpoint[2]) / 2,
+        ];
         bonds.push(
           owner.center[0], owner.center[1], owner.center[2],
-          midpoint[0], midpoint[1], midpoint[2],
-          midpoint[0], midpoint[1], midpoint[2],
+          joint[0], joint[1], joint[2],
+          joint[0], joint[1], joint[2],
           center[0], center[1], center[2],
         );
         edges.delete(key);
