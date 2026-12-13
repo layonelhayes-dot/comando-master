@@ -1,0 +1,46 @@
+export type MolecularFragmentOptions = { progress: number; spread?: number };
+
+/** Produces a deterministic, reversible fragment pass over a triangle mesh.
+ * Input and output use local-space, non-indexed XYZ triangle positions.
+ */
+export function fragmentMeshGeometry(
+  geometry: readonly number[],
+  options: MolecularFragmentOptions,
+): Float32Array {
+  if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
+    throw new Error("A malha molecular precisa conter triângulos válidos dentro do limite.");
+  }
+  if (!geometry.every((value) => Number.isFinite(value))) {
+    throw new Error("A malha molecular contém coordenadas inválidas.");
+  }
+  if (!Number.isFinite(options.progress) || options.progress < 0 || options.progress > 1) {
+    throw new Error("O progresso molecular deve estar entre 0 e 1.");
+  }
+  const spread = options.spread ?? 2.4;
+  if (!Number.isFinite(spread) || spread < 0 || spread > 100) {
+    throw new Error("A dispersão molecular está fora do limite.");
+  }
+  const scatter = Math.sin(options.progress * Math.PI);
+  const result = new Float32Array(geometry.length);
+  for (let offset = 0, triangle = 0; offset < geometry.length; offset += 9, triangle++) {
+    const cx = (geometry[offset]! + geometry[offset + 3]! + geometry[offset + 6]!) / 3;
+    const cy = (geometry[offset + 1]! + geometry[offset + 4]! + geometry[offset + 7]!) / 3;
+    const cz = (geometry[offset + 2]! + geometry[offset + 5]! + geometry[offset + 8]!) / 3;
+    const seed = (Math.sin((triangle + 1) * 91.731) * 43758.5453) % 1;
+    const angle = Math.abs(seed) * Math.PI * 2;
+    const vertical = Math.sin((triangle + 1) * 17.17);
+    const directionLength = Math.hypot(Math.cos(angle), vertical, Math.sin(angle)) || 1;
+    const distance = scatter * spread * (0.55 + Math.abs(Math.sin((triangle + 1) * 7.13)) * 0.9);
+    const dx = Math.cos(angle) / directionLength * distance;
+    const dy = vertical / directionLength * distance;
+    const dz = Math.sin(angle) / directionLength * distance;
+    const shrink = 1 - scatter * 0.12;
+    for (let vertex = 0; vertex < 3; vertex++) {
+      const index = offset + vertex * 3;
+      result[index] = cx + (geometry[index]! - cx) * shrink + dx;
+      result[index + 1] = cy + (geometry[index + 1]! - cy) * shrink + dy;
+      result[index + 2] = cz + (geometry[index + 2]! - cz) * shrink + dz;
+    }
+  }
+  return result;
+}
