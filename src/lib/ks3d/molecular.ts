@@ -825,8 +825,9 @@ export function stepMolecularFragmentDynamics(
             if (distance >= collisionDistance) continue;
             if (distance < 1e-6) {
               const seed = (triangle + 1) * 12.9898 + (otherTriangle + 1) * 78.233;
-              dx = Math.cos(seed); dy = Math.sin(seed * 0.73); dz = Math.cos(seed * 1.31);
-              distance = Math.hypot(dx, dy, dz) || 1;
+              const directionLength = Math.hypot(dx = Math.cos(seed), dy = Math.sin(seed * 0.73), dz = Math.cos(seed * 1.31)) || 1;
+              dx /= directionLength; dy /= directionLength; dz /= directionLength;
+              distance = 1e-6;
             }
             const repulsion = ((collisionDistance - distance) * 8) / distance;
             fx += dx * repulsion;
