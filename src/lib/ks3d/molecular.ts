@@ -939,12 +939,12 @@ export function stepMolecularFragmentDynamics(
   for (let triangle = 0; triangle < count; triangle++) {
     const offset = triangle * 9;
     const base = triangle * 3;
-    const dx = state.positions[base]! - (
-      targetGeometry[offset]! + targetGeometry[offset + 3]! + targetGeometry[offset + 6]!) / 3;
-    const dy = state.positions[base + 1]! - (
-      targetGeometry[offset + 1]! + targetGeometry[offset + 4]! + targetGeometry[offset + 7]!) / 3;
-    const dz = state.positions[base + 2]! - (
-      targetGeometry[offset + 2]! + targetGeometry[offset + 5]! + targetGeometry[offset + 8]!) / 3;
+    const targetX = (targetGeometry[offset]! + targetGeometry[offset + 3]! + targetGeometry[offset + 6]!) / 3;
+    const targetY = (targetGeometry[offset + 1]! + targetGeometry[offset + 4]! + targetGeometry[offset + 7]!) / 3;
+    const targetZ = (targetGeometry[offset + 2]! + targetGeometry[offset + 5]! + targetGeometry[offset + 8]!) / 3;
+    const dx = state.positions[base]! - targetX;
+    const dy = state.positions[base + 1]! - targetY;
+    const dz = state.positions[base + 2]! - targetZ;
     for (let vertex = 0; vertex < 3; vertex++) {
       const index = offset + vertex * 3;
       let x = targetGeometry[index]! - targetX;
