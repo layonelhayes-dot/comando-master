@@ -111,6 +111,8 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "verify-case-report": ["security:inspect"],
     "verify-signed-case-report": ["security:inspect"],
     "evaluate-report-signer-trust": ["security:inspect"],
+    "verify-runtime-attestation": ["security:lab-plan"],
+    "verify-cleanup-receipt": ["security:lab-plan"],
   },
 };
 
