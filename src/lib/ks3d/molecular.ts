@@ -20,6 +20,7 @@ export function fragmentMeshGeometry(
   if (!Number.isFinite(spread) || spread < 0 || spread > 100) {
     throw new Error("A dispersão molecular está fora do limite.");
   }
+
   const scatter = 1 - options.progress;
   const result = new Float32Array(geometry.length);
   for (let offset = 0, triangle = 0; offset < geometry.length; offset += 9, triangle++) {
@@ -35,6 +36,7 @@ export function fragmentMeshGeometry(
     const dy = vertical / directionLength * distance;
     const dz = Math.sin(angle) / directionLength * distance;
     const shrink = 1 - scatter * 0.12;
+
     for (let vertex = 0; vertex < 3; vertex++) {
       const index = offset + vertex * 3;
       result[index] = cx + (geometry[index]! - cx) * shrink + dx;
@@ -45,21 +47,69 @@ export function fragmentMeshGeometry(
   return result;
 }
 
-export type MolecularTransform = { position: {x:number;y:number;z:number}; rotation: {x:number;y:number;z:number}; scale: {x:number;y:number;z:number} };
+/**
+ * Builds three temporary molecular tendrils per triangle: each tendril runs
+ * from the fragment centroid to one of its vertices. They are a visual
+ * scaffold, not physical bonds or a topology-aware molecular simulation.
+ */
+export function buildMolecularFilamentSegments(
+  fragmentedGeometry: readonly number[],
+): Float32Array {
+  if (fragmentedGeometry.length < 9 || fragmentedGeometry.length % 9 !== 0 || fragmentedGeometry.length > 3_000_000) {
+    throw new Error("A geometria dos filamentos precisa conter triângulos válidos.");
+  }
+  if (!fragmentedGeometry.every(Number.isFinite)) {
+    throw new Error("A geometria dos filamentos contém coordenadas inválidas.");
+  }
+
+  const segments = new Float32Array((fragmentedGeometry.length / 9) * 18);
+  let cursor = 0;
+  for (let offset = 0; offset < fragmentedGeometry.length; offset += 9) {
+    const cx = (fragmentedGeometry[offset]! + fragmentedGeometry[offset + 3]! + fragmentedGeometry[offset + 6]!) / 3;
+    const cy = (fragmentedGeometry[offset + 1]! + fragmentedGeometry[offset + 4]! + fragmentedGeometry[offset + 7]!) / 3;
+    const cz = (fragmentedGeometry[offset + 2]! + fragmentedGeometry[offset + 5]! + fragmentedGeometry[offset + 8]!) / 3;
+    for (let vertex = 0; vertex < 3; vertex++) {
+      const index = offset + vertex * 3;
+      segments[cursor++] = cx;
+      segments[cursor++] = cy;
+      segments[cursor++] = cz;
+      segments[cursor++] = fragmentedGeometry[index]!;
+      segments[cursor++] = fragmentedGeometry[index + 1]!;
+      segments[cursor++] = fragmentedGeometry[index + 2]!;
+    }
+  }
+  return segments;
+}
+
+export type MolecularTransform = {
+  position: { x: number; y: number; z: number };
+  rotation: { x: number; y: number; z: number };
+  scale: { x: number; y: number; z: number };
+};
 
 /** Applies the selected KS-3D object's local transform before molecular fragmentation. */
 export function transformMeshGeometry(geometry: readonly number[], transform: MolecularTransform): number[] {
-  if (geometry.length % 3 !== 0 || !geometry.every(Number.isFinite)) throw new Error("Geometria inválida para transformação molecular.");
-  const {position:p,rotation:r,scale:s}=transform;
-  if (![p.x,p.y,p.z,r.x,r.y,r.z,s.x,s.y,s.z].every(Number.isFinite)) throw new Error("Transformação molecular inválida.");
-  const cx=Math.cos(r.x),sx=Math.sin(r.x),cy=Math.cos(r.y),sy=Math.sin(r.y),cz=Math.cos(r.z),sz=Math.sin(r.z);
-  const output:number[]=[];
-  for(let i=0;i<geometry.length;i+=3){
-    let x=geometry[i]!*s.x,y=geometry[i+1]!*s.y,z=geometry[i+2]!*s.z;
-    const rzX=x*cz-y*sz,rzY=x*sz+y*cz; x=rzX;y=rzY;
-    const rxY=y*cx-z*sx,rxZ=y*sx+z*cx; y=rxY;z=rxZ;
-    const ryX=x*cy+z*sy,ryZ=-x*sy+z*cy; x=ryX;z=ryZ;
-    output.push(x+p.x,y+p.y,z+p.z);
+  if (geometry.length % 3 !== 0 || !geometry.every(Number.isFinite)) {
+    throw new Error("Geometria inválida para transformação molecular.");
+  }
+  const { position: p, rotation: r, scale: s } = transform;
+  if (![p.x, p.y, p.z, r.x, r.y, r.z, s.x, s.y, s.z].every(Number.isFinite)) {
+    throw new Error("Transformação molecular inválida.");
+  }
+
+  const cx = Math.cos(r.x), sx = Math.sin(r.x);
+  const cy = Math.cos(r.y), sy = Math.sin(r.y);
+  const cz = Math.cos(r.z), sz = Math.sin(r.z);
+  const output: number[] = [];
+  for (let i = 0; i < geometry.length; i += 3) {
+    let x = geometry[i]! * s.x, y = geometry[i + 1]! * s.y, z = geometry[i + 2]! * s.z;
+    const rzX = x * cz - y * sz, rzY = x * sz + y * cz;
+    x = rzX; y = rzY;
+    const rxY = y * cx - z * sx, rxZ = y * sx + z * cx;
+    y = rxY; z = rxZ;
+    const ryX = x * cy + z * sy, ryZ = -x * sy + z * cy;
+    x = ryX; z = ryZ;
+    output.push(x + p.x, y + p.y, z + p.z);
   }
   return output;
 }
