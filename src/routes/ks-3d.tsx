@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
-import { KS3DMolecularLabCanvas } from "@/components/ksi/KS3DMolecularWebGL";
+import { KS3DMeshMolecularCanvas } from "@/components/ksi/KS3DMeshMolecularCanvas";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
@@ -520,17 +520,17 @@ function KS3DWorkspace() {
       {molecularLabOpen && <div className="ks3d-molecular-backdrop" role="presentation">
         <section className="ks3d-molecular-lab" role="dialog" aria-modal="true" aria-labelledby="ks3d-molecular-title">
           <header className="ks3d-molecular-header">
-            <div><span className="ks3d-molecular-kicker">KS-3D // R&D MODULE 01</span><h2 id="ks3d-molecular-title">Laboratório Molecular</h2><p>Fragmentação · filamentos · reorganização · consolidação</p></div>
+            <div><span className="ks3d-molecular-kicker">KS-3D // R&D MODULE 01</span><h2 id="ks3d-molecular-title">Laboratório Molecular</h2><p>Fragmentação de malha real · dispersão · reconstrução geométrica</p><span className="ks3d-molecular-kicker">{selectedObject ? `OBJETO: ${selectedObject.name}` : "SEM SELEÇÃO · CUBO DE DEMONSTRAÇÃO"}</span></div>
             <button className="ks3d-icon-button" onClick={() => { setMolecularPlaying(false); setMolecularLabOpen(false); }} aria-label="Fechar laboratório"><X /></button>
           </header>
-          <div className="ks3d-molecular-stage"><KS3DMolecularLabCanvas phase={molecularPhase} density={molecularDensity} animated={molecularPlaying} /></div>
-          <div className="ks3d-molecular-controls">
+          <div className="ks3d-molecular-stage"><KS3DMeshMolecularCanvas geometry={selectedObject ? (selectedObject.geometry ?? Array.from(buildPrimitiveGeometry(selectedObject.kind))) : Array.from(buildPrimitiveGeometry("cube"))} objectName={selectedObject?.name ?? "Cubo de demonstração"} phase={molecularPhase} density={molecularDensity} animated={molecularPlaying} /></div>
+          <div className="ks3d-molecular-controls"><p className="ks3d-molecular-disclaimer">{selectedObject ? "O objeto selecionado está sendo fragmentado visualmente a partir de sua geometria local. A cena original permanece intacta." : "Selecione um objeto no KS-3D para simular sua malha real. Sem seleção, é usado um cubo demonstrativo."}</p>
             <div className="ks3d-molecular-control-head"><strong>ESTADO DA MATÉRIA</strong><span>{molecularPhase < 20 ? "Fragmentação" : molecularPhase < 38 ? "Fluxo de filamentos" : molecularPhase < 62 ? "Deformação" : molecularPhase < 82 ? "Reorganização" : "Consolidação"}</span></div>
             <input aria-label="Progresso da transformação molecular" type="range" min="0" max="100" value={molecularPhase} disabled={molecularPlaying} onChange={(event) => setMolecularPhase(Number(event.target.value))} />
             <div className="ks3d-molecular-phases"><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Fragmentar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(25); }}>Filamentos</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(50); }}>Deformar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(75); }}>Reorganizar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(100); }}>Consolidar</button></div>
             <label className="ks3d-molecular-density">DENSIDADE DE FRAGMENTOS <strong>{molecularDensity}</strong><input type="range" min="8" max="100" value={molecularDensity} onChange={(event) => setMolecularDensity(Number(event.target.value))} /></label>
             <div className="ks3d-molecular-actions"><button onClick={() => setMolecularPlaying(value => !value)}>{molecularPlaying ? "Pausar simulação" : "Reproduzir ciclo"}</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Reiniciar</button></div>
-            <p className="ks3d-molecular-disclaimer">SIMULAÇÃO VOLUMÉTRICA WEBGL 2 · FRAGMENTOS CÚBICOS E FILAMENTOS 3D · NÃO ALTERA A GEOMETRIA DA CENA</p>
+            <p className="ks3d-molecular-disclaimer">MALHA REAL DO KS-3D · TRIÂNGULOS FRAGMENTADOS EM ESPAÇO 3D · SIMULAÇÃO NÃO DESTRUTIVA</p>
           </div>
         </section>
       </div>}
