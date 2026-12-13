@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 import {
   buildMolecularFilamentSegments,
   buildVolumetricMolecularFragments,
+  createMolecularDynamicsState,
+  stepMolecularFragmentDynamics,
+  type MolecularDynamicsState,
   relaxMolecularFragments,
   buildMolecularBondTopology,
   buildMolecularAssemblySchedule,
@@ -123,6 +126,10 @@ export function KS3DMeshMolecularCanvas({
     let cachedMolecularUnits: Float32Array | null = null;
     let cachedBondTopology: Uint32Array | null = null;
     let cachedAssemblyOrder: Uint32Array | null = null;
+    let dynamicsState: MolecularDynamicsState | null = null;
+    let previousProgress = -1;
+    let previousPhase = -1;
+    let previousAnimated = false;
     const positionBuffer = gl.createBuffer();
     const normalBuffer = gl.createBuffer();
     const vertex = compile(gl, gl.VERTEX_SHADER, vertexShader);
@@ -195,7 +202,16 @@ export function KS3DMeshMolecularCanvas({
       }
       const molecularUnits = cachedMolecularUnits;
       const displaced = fragmentMeshGeometry(molecularUnits, { progress, spread, assemblyOrder: cachedAssemblyOrder ?? undefined });
-      const relaxedSurface = relaxMolecularFragments(molecularUnits, displaced, cachedBondTopology!, progress, 3);
+      const modeChanged = previousAnimated !== state.current.animated;
+      const cycleRestarted = state.current.animated && previousProgress > 0.9 && progress < 0.1;
+      const manualTargetChanged = !state.current.animated && previousPhase !== state.current.phase;
+      if (!dynamicsState || modeChanged || cycleRestarted || manualTargetChanged) {
+        dynamicsState = createMolecularDynamicsState(molecularUnits, displaced, cachedBondTopology!);
+      }
+      const relaxedSurface = stepMolecularFragmentDynamics(displaced, dynamicsState, progress, dt);
+      previousProgress = progress;
+      previousPhase = state.current.phase;
+      previousAnimated = state.current.animated;
       let mesh: Float32Array;
       if (progress >= 0.999) {
         // The fully consolidated state returns to the exact source surface.
