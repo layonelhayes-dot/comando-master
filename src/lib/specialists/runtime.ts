@@ -109,6 +109,7 @@ const OPERATION_PERMISSIONS: Partial<Record<SpecialistId, OperationPermissionMap
     "build-case-timeline": ["security:inspect"],
     "create-case-report": ["security:inspect"],
     "verify-case-report": ["security:inspect"],
+    "verify-signed-case-report": ["security:inspect"],
   },
 };
 
