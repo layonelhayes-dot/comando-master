@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMolecularFilamentSegments,
-  buildMolecularBondSegments,\n  buildMolecularBondTopology,\n  buildMolecularBondSegmentsFromTopology,
+  buildMolecularBondSegments,
+  buildMolecularBondTopology,
+  buildMolecularBondSegmentsFromTopology,
   fragmentMeshGeometry,
   transformMeshGeometry,
   subdivideMolecularGeometry,
