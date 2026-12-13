@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, type CSSProperties, type ReactElement, type ReactNode } from "react";
 
 type Sequence = { current: number };
 
