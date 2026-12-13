@@ -1,7 +1,11 @@
+import { fingerprintPhantomAuthorizationPublicKey } from "./ks-p-authorization";
 import { buildPhantomCaseTimeline, type PhantomCaseTimelineEvent } from "./ks-p-timeline";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256 = /^[a-f0-9]{64}$/;
+const SAFE_KEY_ID = /^[a-f0-9]{64}$/;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const SIGNATURE_DOMAIN = "KSI-KS-P-PHANTOM-CASE-REPORT-v1";
 
 export type PhantomCaseReport = Readonly<{
   schemaVersion: "ks-p-case-report/v1";
@@ -13,6 +17,16 @@ export type PhantomCaseReport = Readonly<{
   duplicateCount: number;
   timeline: readonly PhantomCaseTimelineEvent[];
   integrity: Readonly<{ algorithm: "SHA-256"; digest: string }>;
+}>;
+
+export type SignedPhantomCaseReport = Readonly<{
+  version: 1;
+  report: PhantomCaseReport;
+  signature: Readonly<{
+    algorithm: "ECDSA-P256-SHA256";
+    keyId: string;
+    value: string;
+  }>;
 }>;
 
 type PhantomCaseBundle = Parameters<typeof buildPhantomCaseTimeline>[0];
@@ -42,6 +56,17 @@ async function sha256(value: string): Promise<string> {
   const bytes = new TextEncoder().encode(value);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function signaturePayload(report: PhantomCaseReport): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(JSON.stringify({
+    domain: SIGNATURE_DOMAIN,
+    version: 1,
+    tenantId: report.tenantId,
+    caseId: report.caseId,
+    generatedAt: report.generatedAt,
+    reportDigest: report.integrity.digest,
+  }));
 }
 
 /**
@@ -102,5 +127,94 @@ export async function verifyPhantomCaseReport(report: PhantomCaseReport): Promis
     return { valid: errors.length === 0, expectedDigest: report.integrity.digest, actualDigest, errors };
   } catch {
     return { valid: false, expectedDigest: report.integrity.digest, actualDigest: null, errors: ["Case report could not be canonicalized."] };
+  }
+}
+
+/**
+ * Signs a verified case report with a non-exportable ECDSA P-256 private key.
+ * The caller is responsible for key custody and independent signer identity approval.
+ */
+export async function signPhantomCaseReport(
+  report: PhantomCaseReport,
+  keyPair: CryptoKeyPair,
+): Promise<SignedPhantomCaseReport> {
+  if (!globalThis.crypto?.subtle || !keyPair?.privateKey || !keyPair?.publicKey
+    || keyPair.privateKey.algorithm.name !== "ECDSA"
+    || !("namedCurve" in keyPair.privateKey.algorithm) || keyPair.privateKey.algorithm.namedCurve !== "P-256"
+    || keyPair.privateKey.extractable || !keyPair.privateKey.usages.includes("sign")
+    || keyPair.publicKey.algorithm.name !== "ECDSA"
+    || !("namedCurve" in keyPair.publicKey.algorithm) || keyPair.publicKey.algorithm.namedCurve !== "P-256"
+    || !keyPair.publicKey.usages.includes("verify")) {
+    throw new Error("A non-exportable ECDSA P-256 private key and matching public key are required.");
+  }
+  const integrity = await verifyPhantomCaseReport(report);
+  if (!integrity.valid) throw new Error("Only a case report with valid SHA-256 integrity can be signed.");
+  const challenge = new TextEncoder().encode("KSI-KS-P-REPORT-KEY-PAIR-CHECK-v1");
+  const challengeSignature = await globalThis.crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" }, keyPair.privateKey, challenge,
+  );
+  if (!await globalThis.crypto.subtle.verify(
+    { name: "ECDSA", hash: "SHA-256" }, keyPair.publicKey, challengeSignature, challenge,
+  )) throw new Error("The supplied ECDSA private and public keys do not form a matching pair.");
+  const publicJwk = await globalThis.crypto.subtle.exportKey("jwk", keyPair.publicKey);
+  const keyId = await fingerprintPhantomAuthorizationPublicKey(publicJwk);
+  const signature = await globalThis.crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" }, keyPair.privateKey, signaturePayload(report),
+  );
+  const value = btoa(Array.from(new Uint8Array(signature), byte => String.fromCharCode(byte)).join(""));
+  return Object.freeze({
+    version: 1,
+    report,
+    signature: Object.freeze({ algorithm: "ECDSA-P256-SHA256", keyId, value }),
+  });
+}
+
+/**
+ * Verifies the report digest and detached signature against a separately trusted
+ * public key. The public key embedded in an untrusted package is never trusted.
+ */
+export async function verifySignedPhantomCaseReport(
+  value: unknown,
+  trustedPublicKey: JsonWebKey,
+): Promise<{
+  valid: boolean;
+  integrityValid: boolean;
+  signatureValid: boolean;
+  keyId: string | null;
+  errors: readonly string[];
+}> {
+  const errors: string[] = [];
+  try {
+    if (!globalThis.crypto?.subtle || !value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error("Signed case report package is malformed or Web Crypto is unavailable.");
+    }
+    const signed = value as Record<string, unknown>;
+    if (signed.version !== 1 || !signed.report || typeof signed.report !== "object"
+      || Array.isArray(signed.report) || !signed.signature || typeof signed.signature !== "object"
+      || Array.isArray(signed.signature)) throw new Error("Signed case report metadata is invalid.");
+    const report = signed.report as PhantomCaseReport;
+    const integrity = await verifyPhantomCaseReport(report);
+    if (!integrity.valid) throw new Error("Case report SHA-256 integrity verification failed.");
+    const signature = signed.signature as Record<string, unknown>;
+    if (signature.algorithm !== "ECDSA-P256-SHA256" || typeof signature.keyId !== "string"
+      || !SAFE_KEY_ID.test(signature.keyId) || typeof signature.value !== "string"
+      || signature.value.length > 128 || !BASE64.test(signature.value)) {
+      throw new Error("Case report signature metadata is invalid.");
+    }
+    const signatureBytes = Uint8Array.from(atob(signature.value), character => character.charCodeAt(0));
+    if (signatureBytes.byteLength !== 64) throw new Error("Case report ECDSA signature must be 64 bytes.");
+    const keyId = await fingerprintPhantomAuthorizationPublicKey(trustedPublicKey);
+    if (keyId !== signature.keyId) throw new Error("Case report signer does not match the independently trusted key.");
+    const key = await globalThis.crypto.subtle.importKey(
+      "jwk", trustedPublicKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"],
+    );
+    const signatureValid = await globalThis.crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" }, key, signatureBytes, signaturePayload(report),
+    );
+    if (!signatureValid) throw new Error("Case report signature verification failed.");
+    return { valid: true, integrityValid: true, signatureValid: true, keyId, errors: [] };
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : "Signed case report could not be verified.");
+    return { valid: false, integrityValid: false, signatureValid: false, keyId: null, errors };
   }
 }
