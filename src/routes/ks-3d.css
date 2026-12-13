@@ -37,3 +37,7 @@
 .ks3d-material-editor label input[type="range"]{grid-column:1/-1;width:100%;accent-color:#c28b54}
 .ks3d-material-editor label input[type="color"]{width:34px;height:22px;border:1px solid #ffffff2a;border-radius:5px;background:transparent;padding:1px}
 .ks3d-material-editor label span{color:#b99a78;font:9px ui-monospace,monospace}
+
+.ks3d-material-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.ks3d-material-presets button{padding:5px 2px;border:1px solid #ffffff20;border-radius:5px;background:#ffffff08;color:#c8c2b9;font-size:8px}
+.ks3d-material-presets button:active{border-color:#c28b54;background:#c28b5422}
