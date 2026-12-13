@@ -1128,7 +1128,7 @@ export function KsiApp() {
           </div>
           <textarea value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Escrever..." rows={1}/>
           {attachments.length > 0 && <span className="attachment-count"><Paperclip size={13}/>{attachments.length}</span>}
-          <button className="mic-button" title="Entrada por voz (em breve)" onClick={() => setMessages(m => [...m, {role:"assistant",agent:"STINGER",text:"A entrada por voz ainda precisa de integração com o serviço de reconhecimento de fala."}])}><Mic size={25}/></button>
+          <button className="mic-button" type="button" title="Entrada por voz indisponível: reconhecimento de fala ainda não integrado" aria-label="Entrada por voz indisponível" disabled><Mic size={25}/></button>
           <button className="send-button" onClick={send} aria-label="Enviar"><Send size={21}/></button>
           <div className="relative mode-picker">
             <button className="mode-pill" type="button" aria-expanded={modeOpen} aria-label="Selecionar modo de operação" onClick={() => setModeOpen(!modeOpen)}>
