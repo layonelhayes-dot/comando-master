@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportSceneOBJ, exportSceneSTL } from "./mesh-export";
+import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "./mesh-export";
 import type { KS3DObject } from "./engine";
 
 const cube=(overrides:Partial<KS3DObject>={}):KS3DObject=>({
@@ -28,7 +28,18 @@ describe("KS-3D mesh export",()=>{
     expect(output.trim().split("\n").filter(line=>line.trim().startsWith("vertex "))).toHaveLength(36);
     expect(output.trim().endsWith("endsolid ksi_ks3d")).toBe(true);
   });
-  it("exports empty scenes as valid empty files",()=>{
+  it("exports glTF 2.0 with embedded geometry buffers and PBR material values",()=>{
+    const gltf=JSON.parse(exportSceneGLTF([cube({material:{metallic:0.8,roughness:0.25}})]));
+    expect(gltf.asset.version).toBe("2.0");
+    expect(gltf.nodes).toHaveLength(1);
+    expect(gltf.meshes[0].primitives[0].attributes).toHaveProperty("POSITION");
+    expect(gltf.meshes[0].primitives[0].attributes).toHaveProperty("NORMAL");
+    expect(gltf.materials[0].pbrMetallicRoughness).toMatchObject({metallicFactor:0.8,roughnessFactor:0.25});
+    expect(gltf.buffers[0].uri).toMatch(/^data:application\\/octet-stream;base64,/);
+    expect(gltf.buffers[0].byteLength).toBeGreaterThan(0);
+    expect(gltf.bufferViews.every((view:{byteOffset:number})=>view.byteOffset%4===0)).toBe(true);
+  });
+  it("exports empty scenes as valid empty files",{
     expect(exportSceneOBJ([])).toBe("# KSI KS-3D Wavefront OBJ export\n");
     expect(exportSceneSTL([])).toContain("endsolid ksi_ks3d");
   });
