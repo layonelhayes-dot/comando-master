@@ -4,6 +4,7 @@ import { getCommandCenterFailure } from "@/lib/stinger-response-guard";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 import { requiresProviderCostConsent } from "@/lib/stinger-cost-consent";
 import { invokeSpecialistThroughRuntime } from "@/lib/specialists/runtime";
+import type { AiProviderId, CollaborationMode, CollaborationComponent } from "@/lib/specialists/multi-ai-teams";
 
 type Project = string;
 
@@ -202,8 +203,8 @@ export async function converseWithStinger({ data }: { data: { message: string; c
   return invokeCommandCenter<{reply: string}>({ action: "chat", ...data });
 }
 
-export type MultiAiMode = "conversar" | "planejar" | "analisar" | "criar" | "ks-3d";
-export type MultiAiComponent = "stinger" | "ks-c" | "ks-bt" | "ks-3d" | "ks-t" | "ks-s" | "ks-v" | "ks-i" | "ks-n" | "ks-ts" | "ks-f" | "ks-db" | "ks-p";
+export type MultiAiMode = CollaborationMode;
+export type MultiAiComponent = CollaborationComponent;
 export type MultiAiResult = {
   taskId: string;
   team: string[];
@@ -219,12 +220,14 @@ export type MultiAiResult = {
   synthesisInput: string;
 };
 
-/** Invokes every provider in the fixed roster selected by a mode or component. */
+/** Invokes every provider in the exact user-selected roster or the saved default roster. */
 export async function collaborateWithFixedTeam(input: {
   prompt: string;
   context?: string;
   mode?: MultiAiMode;
   component?: MultiAiComponent;
+  /** Exact provider roster selected by the user; never reduced or substituted. */
+  team?: AiProviderId[];
 }): Promise<MultiAiResult> {
   return invokeCommandCenter<MultiAiResult>({
     action: "multi-ai-collaborate",
@@ -368,7 +371,7 @@ export async function buildKsiIntelligenceReport(limit = 500) {
  * The deterministic local report and read permission gate run before any
  * external provider is called. The collaboration output is advisory only.
  */
-export async function buildKsiIntelligenceReportWithCollaboration(limit = 500, prompt = "Analise o relatório operacional do KS-I. Identifique padrões, gargalos, riscos, anomalias e recomendações fundamentadas. Diferencie evidência observada de hipótese e preserve divergências.") {
+export async function buildKsiIntelligenceReportWithCollaboration(limit = 500, prompt = "Analise o relatório operacional do KS-I. Identifique padrões, gargalos, riscos, anomalias e recomendações fundamentadas. Diferencie evidência observada de hipótese e preserve divergências.", team?: AiProviderId[]) {
   const { events } = await listKsiOperationalEvents(limit);
   const specialist = await invokeSpecialistThroughRuntime({
     requestId: crypto.randomUUID(),
@@ -387,6 +390,7 @@ export async function buildKsiIntelligenceReportWithCollaboration(limit = 500, p
   const collaboration = await collaborateWithFixedTeam({
     component: "ks-i",
     prompt,
+    ...(team ? { team } : {}),
     context: JSON.stringify({ events, deterministicReport: specialist.data }).slice(0, 24_000),
   });
   return { specialist, collaboration } as const;
