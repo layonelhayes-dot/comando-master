@@ -206,3 +206,53 @@ describe("transformMeshGeometry", () => {
     })).toEqual([6,11,18]);
   });
 });
+
+
+describe("mass-aware molecular fragment dynamics", () => {
+  const source = [
+    0,0,0, 1,0,0, 0,1,0,
+    1,0,0, 1,1,0, 0,1,0,
+  ];
+
+  it("creates finite positive fragment masses and persistent velocity state", async () => {
+    const {
+      createMolecularDynamicsState,
+      buildMolecularBondTopology,
+    } = await import("./molecular");
+    const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
+    const state = createMolecularDynamicsState(source, initial, buildMolecularBondTopology(source));
+    expect(state.positions).toHaveLength(6);
+    expect(state.velocities).toHaveLength(6);
+    expect(Array.from(state.masses).every((mass) => Number.isFinite(mass) && mass > 0)).toBe(true);
+  });
+
+  it("advances fragments with bounded inertial motion and restores the exact source at consolidation", async () => {
+    const {
+      createMolecularDynamicsState,
+      stepMolecularFragmentDynamics,
+      buildMolecularBondTopology,
+    } = await import("./molecular");
+    const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
+    const state = createMolecularDynamicsState(source, initial, buildMolecularBondTopology(source));
+    const before = Array.from(state.positions);
+    const first = stepMolecularFragmentDynamics(initial, state, 0.2, 1 / 60);
+    expect(Array.from(first).every(Number.isFinite)).toBe(true);
+    expect(Array.from(state.positions)).not.toEqual(before);
+    const consolidated = stepMolecularFragmentDynamics(source, state, 1, 1 / 60);
+    expect(Array.from(consolidated)).toEqual(source);
+    expect(Array.from(state.positions)).toEqual(Array.from(state.sourceCenters));
+    expect(Array.from(state.velocities)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it("rejects invalid state and time-step inputs", async () => {
+    const {
+      createMolecularDynamicsState,
+      stepMolecularFragmentDynamics,
+    } = await import("./molecular");
+    expect(() => createMolecularDynamicsState(source, source, new Uint32Array([9, 0, 0, 0]))).toThrow();
+    const initial = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
+    const state = createMolecularDynamicsState(source, initial, new Uint32Array());
+    expect(() => stepMolecularFragmentDynamics(initial, state, 0.5, -1)).toThrow();
+    expect(() => stepMolecularFragmentDynamics(initial, state, 2, 0.016)).toThrow();
+  });
+});
