@@ -8,16 +8,25 @@ export function MolecularConstructionOverlay() {
   const plan = getMolecularAssemblyPlan("screen");
   const fragments = buildMolecularFragmentField(plan.columns, plan.rows);
   const [active, setActive] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updatePreference = () => setReducedMotion(media.matches);
+    updatePreference();
+    media.addEventListener?.("change", updatePreference);
+    return () => media.removeEventListener?.("change", updatePreference);
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion) {
       setActive(false);
       return;
     }
     setActive(true);
     const timeout = window.setTimeout(() => setActive(false), plan.durationMs + 180);
     return () => window.clearTimeout(timeout);
-  }, [pathname, plan.durationMs]);
+  }, [pathname, plan.durationMs, reducedMotion]);
 
   if (!active) return null;
 
