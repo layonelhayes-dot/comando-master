@@ -166,6 +166,11 @@ export class KS3DEngine {
     if(patch.material&&(!Number.isFinite(patch.material.metallic)||patch.material.metallic<0||patch.material.metallic>1||!Number.isFinite(patch.material.roughness)||patch.material.roughness<0.04||patch.material.roughness>1))throw new Error("Material inválido.");
     Object.assign(object,patch);return true;
   }
+  duplicateObject(id:string):KS3DObject|null{
+    const source=this.objects.find(object=>object.id===id);if(!source)return null;
+    const copy:KS3DObject={...source,id:crypto.randomUUID(),name:`${source.name} (cópia)`,position:{...source.position,x:source.position.x+1.5},rotation:{...source.rotation},scale:{...source.scale},color:[...source.color] as [number,number,number],material:{...source.material}};
+    this.objects.push(copy);this.selectedId=copy.id;return {...copy,position:{...copy.position},rotation:{...copy.rotation},scale:{...copy.scale},color:[...copy.color],material:{...copy.material}};
+  }
   removeObject(id:string){this.objects=this.objects.filter(o=>o.id!==id);if(this.selectedId===id)this.selectedId=null;}
   setSelectedObject(id:string|null){this.selectedId=id&&this.objects.some(o=>o.id===id)?id:null;}
   getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale},color:[...object.color],material:{...object.material}}:null;}
