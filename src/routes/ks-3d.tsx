@@ -61,6 +61,7 @@ function KS3DWorkspace() {
   const engineRef = useRef<KS3DEngine | null>(null);
   const activePointers = useRef(new Map<number, { x: number; y: number }>());
   const previousPinchDistance = useRef<number | null>(null);
+  const timelineTimeRef = useRef(0);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -83,10 +84,11 @@ function KS3DWorkspace() {
     const frames=selectedObjectId?animationFrames[selectedObjectId]:undefined;
     if(!isPlaying||!selectedObjectId||!frames?.length)return;
     let request=0,start=0;
-    const initialTime=timelineTime;
+    const initialTime=timelineTimeRef.current;
     const tick=(now:number)=>{
       if(!start)start=now;
       const nextTime=(initialTime+(now-start)/1000)%Math.max(0.1,timelineDuration);
+      timelineTimeRef.current=nextTime;
       setTimelineTime(nextTime);
       const transform=sampleTransformKeyframes(frames,nextTime);
       if(transform&&engineRef.current?.applyAnimationTransform(selectedObjectId,transform))setMaterialRevision(revision=>revision+1);
@@ -411,7 +413,7 @@ function KS3DWorkspace() {
             {selectedObject && <div className="ks3d-animation-panel">
               <strong>ANIMAÇÃO · QUADROS-CHAVE</strong>
               <label>DURAÇÃO <span>{timelineDuration.toFixed(1)}s</span><input type="range" min="1" max="30" step="0.5" value={timelineDuration} onChange={(event)=>setTimelineDuration(Number(event.target.value))}/></label>
-              <label>LINHA DO TEMPO <span>{timelineTime.toFixed(2)}s</span><input type="range" min="0" max={timelineDuration} step="0.01" value={Math.min(timelineTime,timelineDuration)} onChange={(event)=>{setTimelineTime(Number(event.target.value));setIsPlaying(false);}}/></label>
+              <label>LINHA DO TEMPO <span>{timelineTime.toFixed(2)}s</span><input type="range" min="0" max={timelineDuration} step="0.01" value={Math.min(timelineTime,timelineDuration)} onChange={(event)=>{const next=Number(event.target.value);timelineTimeRef.current=next;setTimelineTime(next);setIsPlaying(false);}}/></label>
               <div className="ks3d-animation-actions">
                 <button onClick={captureAnimationKeyframe}><KeyRound size={13}/> Registrar quadro</button>
                 <button onClick={()=>setIsPlaying(value=>!value)} disabled={!animationFrames[selectedObject.id]?.length}>{isPlaying?<Pause size={13}/>:<Play size={13}/>} {isPlaying?"Pausar":"Reproduzir"}</button>
