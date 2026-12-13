@@ -1,4 +1,4 @@
-export type TestableApiProvider = "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "vercel" | "render";
+export type TestableApiProvider = "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "groq" | "openrouter" | "github" | "vercel" | "render";
 
 export type ProviderHealthRequest = {
   url: string;
@@ -41,6 +41,16 @@ export function buildProviderHealthRequest(
     },
     "nvidia-nemotron": {
       url: "https://integrate.api.nvidia.com/v1/models",
+      method: "GET",
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+    },
+    groq: {
+      url: "https://api.groq.com/openai/v1/models",
+      method: "GET",
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+    },
+    openrouter: {
+      url: "https://openrouter.ai/api/v1/models",
       method: "GET",
       headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
     },
