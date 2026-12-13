@@ -43,6 +43,12 @@ describe("subdivideMolecularGeometry", () => {
     expect(Array.from(subdivideMolecularGeometry(Array.from(subdivided)))).toHaveLength(144);
   });
 
+  it("keeps oversized source meshes within the mobile subdivision budget", () => {
+    const largeMesh = new Array(250_002).fill(0);
+    const result = subdivideMolecularGeometry(largeMesh);
+    expect(result).toHaveLength(largeMesh.length);
+  });
+
   it("rejects malformed source geometry", () => {
     expect(() => subdivideMolecularGeometry([0, 1, 2])).toThrow();
   });
