@@ -1,5 +1,10 @@
 project_id = "yhesbpspjprmeuehxwyp"
 
+# The KS-P SQL proposal creates a private ksi_private schema and a restricted
+# ksi_api RPC schema. Do not add ksi_api to [api].schemas until the versioned
+# migrations, grants, pgTAP tenant-isolation tests and security review are approved.
+# These function entries only configure JWT verification; they do not deploy the functions.
+
 [functions.command-center]
 verify_jwt = true
 
