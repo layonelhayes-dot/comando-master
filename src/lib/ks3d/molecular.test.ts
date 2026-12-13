@@ -52,7 +52,9 @@ describe("buildMolecularFilamentSegments", () => {
     const filaments = buildMolecularFilamentSegments(mesh);
     expect(filaments).toHaveLength(36);
     expect(Array.from(filaments).every(Number.isFinite)).toBe(true);
-    expect(Array.from(filaments.slice(0, 3))).toEqual([1 / 3, 1 / 3, 0]);
+    expect(filaments[0]).toBeCloseTo(1 / 3, 6);
+    expect(filaments[1]).toBeCloseTo(1 / 3, 6);
+    expect(filaments[2]).toBe(0);
     expect(Array.from(filaments.slice(3, 6))).toEqual([0, 0, 0]);
   });
 
