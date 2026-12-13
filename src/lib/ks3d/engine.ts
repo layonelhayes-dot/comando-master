@@ -61,8 +61,12 @@ export function buildPrimitiveGeometry(kind: PrimitiveKind): Float32Array {
     for(let i=0;i<segments;i++){const a=i*2*Math.PI/segments,b=(i+1)*2*Math.PI/segments;
       const p1=[Math.cos(a),-1,Math.sin(a)],p2=[Math.cos(b),-1,Math.sin(b)];
       const top=[0,1,0], q1=kind==="cone"?top:[Math.cos(a),1,Math.sin(a)],q2=kind==="cone"?top:[Math.cos(b),1,Math.sin(b)];
-      out.push(...p1,...p2,...q2,...p1,...q2,...q1,...p1,0,-1,0,...p2,0,-1,0);
-      if(kind==="cylinder") out.push(...q1,...q2,...top);
+      if(kind==="cone") {
+        out.push(...p1,...p2,...top, 0,-1,0,...p2,...p1);
+      } else {
+        out.push(...p1,...p2,...q2, ...p1,...q2,...q1);
+        out.push(0,-1,0,...p2,...p1, ...top,...q1,...q2);
+      }
     }
   }
   return new Float32Array(out);
