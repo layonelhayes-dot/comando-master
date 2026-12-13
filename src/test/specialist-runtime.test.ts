@@ -27,7 +27,21 @@ describe("central specialist runtime", () => {
     expect(listSpecialistRuntimeOperations("ks-t").map(item => item.operation)).toEqual(expect.arrayContaining(["evaluate", "rank", "report"]));
     expect(listSpecialistRuntimeOperations("ks-n").map(item => item.operation)).toContain("validate-pinned-target");
     expect(listSpecialistRuntimeOperations("ks-ts").find(item => item.operation === "create-entry")?.requiredPermissions).toEqual(["finance:write"]);
-    expect(listSpecialistRuntimeOperations("ks-p").map(item => item.operation)).toContain("run-synthetic-scenario");
+    expect(listSpecialistRuntimeOperations("ks-p").map(item => item.operation)).toEqual(expect.arrayContaining([
+      "run-synthetic-scenario",
+      "create-response-plan",
+      "prepare-lab-job",
+      "evaluate-lab-run-transition",
+      "recover-expired-lab-lease",
+      "correlate-detections",
+      "build-case-timeline",
+      "create-case-report",
+      "verify-case-report",
+      "verify-signed-case-report",
+      "evaluate-report-signer-trust",
+      "verify-runtime-attestation",
+      "verify-cleanup-receipt",
+    ]));
     expect(listSpecialistRuntimeOperations("ks-f")).toEqual([]);
     expect(listSpecialistRuntimeOperations("ks-db")).toEqual([]);
   });
