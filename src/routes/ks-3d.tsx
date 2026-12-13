@@ -6,7 +6,7 @@ import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DVi
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
-import { insertTransformKeyframe, sampleTransformKeyframes, type KS3DKeyframe } from "@/lib/ks3d/animation";
+import { insertTransformKeyframe, parseAnimationStore, sampleTransformKeyframes, type KS3DKeyframe } from "@/lib/ks3d/animation";
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Brush, Camera, ChevronDown, CircleHelp, Undo2, Redo2, Save, Play, Pause, KeyRound,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
@@ -39,7 +39,10 @@ function KS3DWorkspace() {
   const [sculptRadius, setSculptRadius] = useState(0.75);
   const [sculptStrength, setSculptStrength] = useState(0.35);
   const [uvProjection, setUvProjection] = useState<"planar"|"box"|"sphere"|"cylinder">("box");
-  const [animationFrames,setAnimationFrames] = useState<Record<string,KS3DKeyframe[]>>({});
+  const [animationFrames,setAnimationFrames] = useState<Record<string,KS3DKeyframe[]>>(()=>{
+    if(typeof window==="undefined")return {};
+    try{return parseAnimationStore(localStorage.getItem("ksi-ks3d-animation-v1"));}catch(error){console.warn("Não foi possível ler a linha do tempo KS-3D.",error);return {};}
+  });
   const [timelineTime,setTimelineTime] = useState(0);
   const [timelineDuration,setTimelineDuration] = useState(5);
   const [isPlaying,setIsPlaying] = useState(false);
@@ -70,12 +73,6 @@ function KS3DWorkspace() {
     return () => { root.style.overflow = previous; };
   }, []);
 
-  useEffect(()=>{
-    try{
-      const saved=localStorage.getItem("ksi-ks3d-animation-v1");
-      if(saved){const parsed=JSON.parse(saved) as Record<string,KS3DKeyframe[]>;if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))setAnimationFrames(parsed);}
-    }catch(error){console.warn("Não foi possível restaurar a linha do tempo KS-3D.",error);}
-  },[]);
   useEffect(()=>{
     try{localStorage.setItem("ksi-ks3d-animation-v1",JSON.stringify(animationFrames));}
     catch(error){console.warn("Não foi possível salvar os quadros da animação localmente.",error);}
