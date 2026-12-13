@@ -2,7 +2,6 @@ import React, { type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 import { getRouter } from "../../src/router";
-import { bootKsCRuntime } from "../../src/lib/ks-c";
 import "../../src/styles.css";
 
 class StartupErrorBoundary extends React.Component<
@@ -39,11 +38,6 @@ if (!rootElement) throw new Error("KSI root element was not found.");
 // Use the same TanStack Router tree as the web application. This is required
 // for native navigation to /ks-3d and for the root MCS MolecularAssembly layer.
 const router = getRouter();
-
-// Initialize the platform-owned KS-C runtime boundary before the UI starts.
-void bootKsCRuntime()
-  .then((info) => console.info("[KS-C] Runtime pronto.", info))
-  .catch((error) => console.error("[KS-C] Runtime iniciou em modo degradado.", error));
 
 window.addEventListener("error", (event) => {
   console.error("[KSI startup] Erro global.", event.error || event.message);
