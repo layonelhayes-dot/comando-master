@@ -121,7 +121,7 @@ jobs:
                   continue
               content = path.read_text()
               if mirror not in content and "mavenCentral()" in content:
-                  content = content.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+                  content = content.replace("mavenCentral()", mirror + "\n        mavenCentral()")
                   path.write_text(content)
           print("Google-hosted Maven Central mirror configured where Maven Central is declared.")
           PY
