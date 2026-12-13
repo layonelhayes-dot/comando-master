@@ -53,4 +53,15 @@ describe("KS-3D mesh export",()=>{
     expect(exportSceneOBJ([])).toBe("# KSI KS-3D Wavefront OBJ export\n");
     expect(exportSceneSTL([])).toContain("endsolid ksi_ks3d");
   });
+
+  it("exports UV texture coordinates in OBJ and glTF",()=>{
+    const mapped=cube({geometry:[0,0,0,1,0,0,0,1,0],uv:[0,0,1,0,0,1]});
+    const obj=exportSceneOBJ([mapped]);
+    expect(obj).toContain("vt 0.0000000 0.0000000");
+    expect(obj).toContain("f 1/1 2/2 3/3");
+    const gltf=JSON.parse(exportSceneGLTF([mapped]));
+    expect(gltf.meshes[0].primitives[0].attributes).toHaveProperty("TEXCOORD_0");
+    const uvAccessor=gltf.accessors[gltf.meshes[0].primitives[0].attributes.TEXCOORD_0];
+    expect(uvAccessor.count).toBe(3);
+  });
 });
