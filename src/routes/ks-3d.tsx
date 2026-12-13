@@ -516,10 +516,12 @@ function KS3DWorkspace() {
 
         <section className="ks3d-stage">
           {!chatOpen && <button className="ks3d-reopen-panel" onClick={() => setChatOpen(true)} title="Abrir painel" aria-label="Abrir painel"><PanelLeftOpen /></button>}
+          <MolecularAssembly kind="widget" triggerKey="ks3d-viewport-head" className="mcs-ks3d-viewport-head" label="MCS // VIEWPORT HEADER">
           <div className="ks3d-viewport-head">
             <div><span className="ks3d-eyebrow">CENA ATUAL</span><strong>Projeto sem título</strong><span className="ks3d-unsaved">· Não salvo</span></div>
             <div className="ks3d-viewport-actions"><button title="Salvar rascunho neste dispositivo (Ctrl+S)" onClick={saveLocalScene}><Save/><span>Salvar</span></button><button title="Desfazer (Ctrl+Z)" disabled={!engineRef.current?.canUndo()} onClick={()=>{if(engineRef.current?.undo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Undo2/><span>Desfazer</span></button><button title="Refazer (Ctrl+Y)" disabled={!engineRef.current?.canRedo()} onClick={()=>{if(engineRef.current?.redo()){setObjectCount(engineRef.current.listObjects().length);setSelectedObjectId(null);}}}><Redo2/><span>Refazer</span></button><button title="Visualização em perspectiva"><Grid2X2 /> <span>Perspectiva</span><ChevronDown /></button><button title="Configurações de visualização"><SlidersHorizontal /></button></div>
           </div>
+          </MolecularAssembly>
 
           <div className="ks3d-viewport" ref={viewportRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={stopDragging} onPointerCancel={stopDragging} onWheel={(event) => zoomBy(event.deltaY < 0 ? 0.08 : -0.08)} style={{ touchAction: "none", cursor: dragging ? "grabbing" : tool === "pan" ? "grab" : "crosshair" }}>
             <KS3DViewport className="ks3d-render-surface" engineRef={engineRef} onStatusChange={handleEngineStatus} />
@@ -548,7 +550,9 @@ function KS3DWorkspace() {
             <button title="Importar cena JSON ou malha OBJ/STL" onClick={() => importInputRef.current?.click()}><ArrowUpFromLine /><span>Importar</span></button><input ref={importInputRef} type="file" accept="application/json,.json,.obj,.stl" hidden onChange={(event) => void importScene(event.target.files?.[0])} />
             <button title="Exportar cena em JSON" onClick={exportScene}><ArrowDownToLine /><span>JSON</span></button><button title="Exportar malha Wavefront OBJ" onClick={()=>downloadMesh("obj")}><ArrowDownToLine /><span>OBJ</span></button><button title="Exportar malha STL para impressão 3D" onClick={()=>downloadMesh("stl")}><ArrowDownToLine /><span>STL</span></button><button title="Exportar cena no formato glTF 2.0" onClick={()=>downloadMesh("gltf")}><ArrowDownToLine /><span>glTF</span></button>
           </MolecularAssembly>
+          <MolecularAssembly kind="widget" triggerKey="ks3d-statusbar" className="mcs-ks3d-statusbar" label="MCS // ENGINE STATUS">
           <div className="ks3d-statusbar"><span><i /> {engineStatus === "ready" ? "MOTOR KS-3D ATIVO" : engineStatus === "error" ? "MOTOR KS-3D COM FALHA" : "MOTOR KS-3D INICIANDO"}</span><span>UNIDADES: METROS</span><span>OBJETOS: {objectCount}</span></div>
+          </MolecularAssembly>
         </section>
       </div>
 
