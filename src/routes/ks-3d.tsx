@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
-import { KS3DMolecularLabCanvas } from "@/components/ksi/KS3DMolecularLabCanvas";
+import { KS3DMolecularLabCanvas } from "@/components/ksi/KS3DMolecularWebGL";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
@@ -530,7 +530,7 @@ function KS3DWorkspace() {
             <div className="ks3d-molecular-phases"><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Fragmentar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(25); }}>Filamentos</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(50); }}>Deformar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(75); }}>Reorganizar</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(100); }}>Consolidar</button></div>
             <label className="ks3d-molecular-density">DENSIDADE DE FRAGMENTOS <strong>{molecularDensity}</strong><input type="range" min="8" max="100" value={molecularDensity} onChange={(event) => setMolecularDensity(Number(event.target.value))} /></label>
             <div className="ks3d-molecular-actions"><button onClick={() => setMolecularPlaying(value => !value)}>{molecularPlaying ? "Pausar simulação" : "Reproduzir ciclo"}</button><button onClick={() => { setMolecularPlaying(false); setMolecularPhase(0); }}>Reiniciar</button></div>
-            <p className="ks3d-molecular-disclaimer">SIMULAÇÃO VISUAL EXPERIMENTAL · NÃO ALTERA A GEOMETRIA DA CENA</p>
+            <p className="ks3d-molecular-disclaimer">SIMULAÇÃO VOLUMÉTRICA WEBGL 2 · FRAGMENTOS CÚBICOS E FILAMENTOS 3D · NÃO ALTERA A GEOMETRIA DA CENA</p>
           </div>
         </section>
       </div>}
