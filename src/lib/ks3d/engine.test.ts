@@ -65,4 +65,15 @@ describe("KS-3D surface normals", () => {
   it("rejects incomplete triangle data", () => {
     expect(() => buildPrimitiveNormals(new Float32Array([0, 0, 0, 1, 0, 0]))).toThrow(/triângulos/);
   });
+
+  it.each(["cube", "sphere", "cylinder", "cone"] as PrimitiveKind[])("keeps solid faces oriented outward for %s", (kind) => {
+    const positions=buildPrimitiveGeometry(kind), normals=buildPrimitiveNormals(positions);
+    for(let i=0;i<positions.length;i+=9){
+      const cx=(positions[i]!+positions[i+3]!+positions[i+6]!)/3;
+      const cy=(positions[i+1]!+positions[i+4]!+positions[i+7]!)/3;
+      const cz=(positions[i+2]!+positions[i+5]!+positions[i+8]!)/3;
+      const dot=cx*normals[i]!+cy*normals[i+1]!+cz*normals[i+2]!;
+      expect(dot).toBeGreaterThan(-0.00001);
+    }
+  });
 });
