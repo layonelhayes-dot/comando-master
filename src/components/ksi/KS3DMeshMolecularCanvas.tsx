@@ -176,7 +176,11 @@ export function KS3DMeshMolecularCanvas({
       const mesh = fragmentMeshGeometry(molecularUnits, { progress, spread });
       const meshNormals = normalsFor(mesh);
       const filaments = buildMolecularFilamentSegments(mesh);
-      const filamentNormals = new Float32Array(filaments.length);
+      const bonds = progress < .995 ? buildMolecularBondSegments(molecularUnits, mesh) : new Float32Array(0);
+      const connectionLines = new Float32Array(filaments.length + bonds.length);
+      connectionLines.set(filaments);
+      connectionLines.set(bonds, filaments.length);
+      const filamentNormals = new Float32Array(connectionLines.length);
       for (let i = 2; i < filamentNormals.length; i += 3) filamentNormals[i] = 1;
 
       gl.clearColor(.025,.04,.052,1);
