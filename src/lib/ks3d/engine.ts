@@ -329,6 +329,33 @@ export class KS3DEngine {
     }
     this.setSelectedObject(picked);return picked;
   }
+  pickVertex(clientX:number,clientY:number,objectId:string):number|null {
+    const object=this.objects.find(item=>item.id===objectId);
+    if(!object)return null;
+    const rect=this.canvas.getBoundingClientRect();
+    if(!rect.width||!rect.height)return null;
+    const forwardRaw={x:-Math.cos(this.pitch)*Math.sin(this.yaw),y:-Math.sin(this.pitch),z:-Math.cos(this.pitch)*Math.cos(this.yaw)};
+    const normalize=(v:Vec3):Vec3=>{const length=Math.hypot(v.x,v.y,v.z)||1;return{x:v.x/length,y:v.y/length,z:v.z/length};};
+    const cross=(a:Vec3,b:Vec3):Vec3=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
+    const forward=normalize(forwardRaw),right=normalize(cross(forward,{x:0,y:1,z:0})),up=normalize(cross(right,forward));
+    const ndcX=((clientX-rect.left)/rect.width)*2-1,ndcY=1-((clientY-rect.top)/rect.height)*2;
+    const tangent=Math.tan(Math.PI/8),aspect=rect.width/rect.height;
+    const direction=normalize({x:forward.x+right.x*ndcX*tangent*aspect+up.x*ndcY*tangent,y:forward.y+right.y*ndcX*tangent*aspect+up.y*ndcY*tangent,z:forward.z+right.z*ndcX*tangent*aspect+up.z*ndcY*tangent});
+    const origin={x:this.target.x-forward.x*this.distance,y:this.target.y-forward.y*this.distance,z:this.target.z-forward.z*this.distance};
+    const model=modelMatrix(object),vertices=getObjectGeometry(object);
+    const threshold=Math.max(0.08,this.distance*0.018);
+    let selected:number|null=null,best=threshold;
+    for(let i=0;i<vertices.length;i+=3){
+      const x=vertices[i]!,y=vertices[i+1]!,z=vertices[i+2]!;
+      const point={x:model[0]!*x+model[4]!*y+model[8]!*z+model[12]!,y:model[1]!*x+model[5]!*y+model[9]!*z+model[13]!,z:model[2]!*x+model[6]!*y+model[10]!*z+model[14]!};
+      const delta={x:point.x-origin.x,y:point.y-origin.y,z:point.z-origin.z};
+      const along=delta.x*direction.x+delta.y*direction.y+delta.z*direction.z;
+      if(along<=0)continue;
+      const distance=Math.hypot(delta.x-direction.x*along,delta.y-direction.y*along,delta.z-direction.z*along);
+      if(distance<best){best=distance;selected=i/3;}
+    }
+    return selected;
+  }
   setLighting(intensity:number){this.lightIntensity=Math.max(0,Math.min(2,intensity));}
   setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
   zoom(factor:number){this.distance=Math.max(2,Math.min(40,this.distance*factor));}
