@@ -8,7 +8,7 @@ export type SupabaseCredentialBundle = {
 };
 
 export type ApiCredentialBundle = { apiKey: string };
-export type IntegrationProvider = "supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
+export type IntegrationProvider = "supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "groq" | "openrouter" | "github" | "tavily" | "vercel" | "render" | "browserless";
 export type ParsedIntegrationMessage =
   | { provider: "supabase"; credentials: SupabaseCredentialBundle; sanitizedMessage: string; missingFields: string[] }
   | { provider: Exclude<IntegrationProvider, "supabase">; credentials: ApiCredentialBundle; sanitizedMessage: string; missingFields: string[] };
@@ -71,12 +71,14 @@ export function extractIntegrationCredentials(message: string): ParsedIntegratio
   const supabaseCredentials = extractSupabaseCredentials(message);
   if (supabaseCredentials) return supabaseCredentials;
 
-  const providers: Array<{provider: "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"; label: RegExp; token: RegExp}> = [
-    { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/ },
+  const providers: Array<{provider: Exclude<IntegrationProvider, "supabase">; label: RegExp; token: RegExp}> = [
+    { provider: "openai", label: /(?:OPENAI[_\s-]*API[_\s-]*KEY|OPENAI[_\s-]*KEY|CHAVE[_\s-]*OPENAI)\s*[:=]\s*(sk-(?!or-v1-)(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,})/i, token: /\bsk-(?!or-v1-)(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/ },
     { provider: "nvidia-nemotron", label: /(?:NVIDIA[_\s-]*NEMOTRON[_\s-]*(?:API[_\s-]*)?KEY|NEMOTRON[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*NEMOTRON)\s*[:=]\s*(nvapi-[A-Za-z0-9_-]{20,512})/i, token: /\bnvapi-[A-Za-z0-9_-]{20,512}\b/i },
     { provider: "claude", label: /(?:ANTHROPIC[_\s-]*(?:API[_\s-]*)?KEY|CLAUDE[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*CLAUDE)\s*[:=]\s*(sk-ant-[A-Za-z0-9_-]{20,512})/i, token: /\bsk-ant-[A-Za-z0-9_-]{20,512}\b/ },
     { provider: "deepseek", label: /(?:DEEPSEEK[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*DEEPSEEK)\s*[:=]\s*(sk-[A-Za-z0-9_-]{20,512})/i, token: /(?!)/ },
     { provider: "gemini", label: /(?:GEMINI[_\s-]*(?:API[_\s-]*)?KEY|GOOGLE[_\s-]*AI[_\s-]*KEY|CHAVE[_\s-]*GEMINI)\s*[:=]\s*(AIza[0-9A-Za-z_-]{30,})/i, token: /\bAIza[0-9A-Za-z_-]{30,}\b/ },
+    { provider: "groq", label: /(?:GROQ[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*GROQ)\s*[:=]\s*(gsk_[A-Za-z0-9_-]{20,512})/i, token: /\bgsk_[A-Za-z0-9_-]{20,512}\b/ },
+    { provider: "openrouter", label: /(?:OPENROUTER[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*OPENROUTER)\s*[:=]\s*(sk-or-v1-[a-f0-9]{64})/i, token: /\bsk-or-v1-[a-f0-9]{64}\b/i },
     { provider: "github", label: /(?:GITHUB[_\s-]*(?:PERSONAL[_\s-]*)?ACCESS[_\s-]*TOKEN|GITHUB[_\s-]*TOKEN|GH[_\s-]*TOKEN|CHAVE[_\s-]*GITHUB)\s*[:=]\s*((?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}))/i, token: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/ },
     { provider: "tavily", label: /(?:TAVILY[_\s-]*(?:API[_\s-]*)?KEY|CHAVE[_\s-]*TAVILY)\s*[:=]\s*(tvly-[A-Za-z0-9_-]{20,})/i, token: /\btvly-[A-Za-z0-9_-]{20,}\b/ },
     { provider: "vercel", label: /(?:VERCEL[_\s-]*(?:API[_\s-]*)?TOKEN|CHAVE[_\s-]*VERCEL)\s*[:=]\s*([A-Za-z0-9._-]{20,512})/i, token: /\bvercel_[A-Za-z0-9_-]{20,}\b/ },
@@ -159,13 +161,22 @@ export async function revokeProjectIntegration(project: string, provider: Integr
   return data as { success: boolean; provider: string; project: string; scope: string; revoked: boolean };
 }
 
+export async function listIntegrationCatalog() {
+  const { data, error } = await supabase.functions.invoke("command-center", {
+    body: { action: "integration-catalog" },
+  });
+  if (error) throw new Error("Não foi possível carregar o catálogo de integrações.");
+  if (!data || data.error) throw new Error(String(data?.error || "Falha ao carregar o catálogo."));
+  return data as { integrations: Array<{ provider: IntegrationProvider; label: string; category: string; credentialType: string; healthCheck: string; activation: string; scopes: Array<"ksi" | "project"> }> };
+}
+
 export async function listProjectIntegrations(project: string, scope: "ksi" | "project" = "project") {
   const { data, error } = await supabase.functions.invoke("command-center", {
     body: { action: "integration-list", project, scope },
   });
   if (error) throw new Error("Não foi possível consultar as integrações deste projeto.");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao consultar integrações."));
-  return data as { integrations: Array<{ provider: string; project: string; configured: boolean; updatedAt: string; fields: string[] }>; availableProviders?: string[] };
+  return data as { integrations: Array<{ provider: string; project: string; configured: boolean; updatedAt: string; fields: string[]; activation?: string; healthCheck?: string }>; availableProviders?: string[] };
 }
 
 export async function testProjectProviderIntegration(

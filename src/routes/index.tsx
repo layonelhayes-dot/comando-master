@@ -12,12 +12,12 @@ import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { KsVaultPanel } from "@/components/ksi/KsVaultPanel";
 import { SpecialistCollaborationPanel } from "@/components/ksi/SpecialistCollaborationPanel";
 import type { MultiAiComponent } from "@/lib/command-executor";
-import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
+import { configureProjectIntegrations, configureProjectPlatform, extractIntegrationCredentials, listIntegrationCatalog, listProjectIntegrations, revokeProjectIntegration, saveProjectIntegration, testProjectProviderIntegration, type IntegrationProvider } from "@/lib/ksi-integrations";
 import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { STINGER_PLUGIN_CATALOG, isStingerPluginConnected, detectStingerCredentialNeed, STINGER_PROVIDER_SETUP } from "@/lib/stinger-plugin-registry";
 import {
   Activity, AlertCircle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, History, Database,
-  Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, MessageCircle,
+  Code2, Eye, EyeOff, FilePlus2, Folder, Github, Heart, KeyRound, MessageCircle,
   Mic, Paperclip, Plus, Send, Settings, ShieldCheck, Sparkles, Terminal,
   X, BarChart3, Zap, Bot, LockKeyhole
 } from "lucide-react";
@@ -103,7 +103,9 @@ export function KsiApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   const [credentialScope, setCredentialScope] = useState<"ksi" | "project">("project");
-  const [credentialIntegrations, setCredentialIntegrations] = useState<Array<{provider:string;project:string;scope?:string;configured:boolean;updatedAt:string;fields:string[]}>>([]);
+  const [credentialIntegrations, setCredentialIntegrations] = useState<Array<{provider:string;project:string;scope?:string;configured:boolean;updatedAt:string;fields:string[];activation?:string;healthCheck?:string}>>([]);
+  const [integrationCatalog, setIntegrationCatalog] = useState<Array<{provider:IntegrationProvider;label:string;category:string;credentialType:string;healthCheck:string;activation:string;scopes:Array<"ksi"|"project">}>>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
   const [credentialProvider, setCredentialProvider] = useState<Exclude<IntegrationProvider, "supabase">>("openai");
   const [credentialValue, setCredentialValue] = useState("");
   const [credentialBusy, setCredentialBusy] = useState(false);
@@ -144,7 +146,13 @@ export function KsiApp() {
     if (!credentialsOpen) return;
     let active = true;
     setCredentialBusy(true);
+    setCatalogLoading(true);
     setCredentialMessage("");
+    void listIntegrationCatalog().then(result => {
+      if (active) setIntegrationCatalog(result.integrations);
+    }).catch(error => {
+      if (active) setCredentialMessage(error instanceof Error ? error.message : "Não foi possível carregar o catálogo de integrações.");
+    }).finally(() => { if (active) setCatalogLoading(false); });
     void listProjectIntegrations(project, credentialScope).then(result => {
       if (active) setCredentialIntegrations(result.integrations);
     }).catch(error => {
@@ -1281,28 +1289,53 @@ export function KsiApp() {
             ? "Cofre exclusivo do núcleo KSI. Estas chaves são usadas pelos serviços internos da KSI e nunca são herdadas por repositórios."
             : "Cofre isolado do repositório selecionado. As chaves cadastradas aqui pertencem somente a este projeto."}</p>
           {credentialScope === "project" && <div className="connection-row"><span>REPOSITÓRIO</span><strong>{project}</strong></div>}
+          <div className="settings-section-heading"><strong>CATÁLOGO UNIVERSAL</strong><span>{catalogLoading ? "Carregando..." : integrationCatalog.filter(item => item.scopes.includes(credentialScope)).length + " serviços"}</span></div>
+          <p className="settings-copy">A KSI identifica o tipo de serviço, separa o escopo da credencial e informa se já existe adaptador de execução. Cadastrar uma chave não ativa automaticamente um serviço sem adaptador.</p>
+          <div className="settings-plugin-grid">
+            {integrationCatalog.filter(item => item.scopes.includes(credentialScope)).map(item => {
+              const saved = credentialIntegrations.some(entry => entry.provider === item.provider);
+              const readiness = item.activation === "credential-and-adapter" ? "ADAPTADOR DISPONÍVEL" : item.activation === "project-specific" ? "CONFIGURAÇÃO POR PROJETO" : "ADAPTADOR PENDENTE";
+              return <div className="settings-plugin-card" key={"catalog-" + item.provider}>
+                <span>{item.label}<small style={{display:"block",opacity:.7,fontSize:10}}>{item.category.toUpperCase()} · {item.credentialType === "api-key" ? "API KEY" : item.credentialType === "personal-access-token" ? "ACCESS TOKEN" : "CREDENCIAIS DO PROJETO"}</small></span>
+                <span className="connection-status">{saved ? "CREDENCIAL SALVA · " + readiness : readiness}</span>
+                {item.activation === "credential-only" && <button type="button" className="save-settings" onClick={() => {
+                  setCredentialsOpen(false);
+                  void send("STINGER: desenvolva o adaptador de integração para " + item.label + " (" + item.provider + ") no projeto " + project + ". Primeiro inspecione a arquitetura atual e consulte a documentação oficial do provedor. Implemente o adaptador no backend, registro no catálogo, configuração de endpoint/modelo quando aplicável, tratamento de erros, limites e custos, proteção de credenciais no backend e testes unitários/integrados com mocks. Não use nem solicite chaves pelo chat; não faça chamadas pagas reais, provisionamento, deploy, merge ou alterações externas. Mantenha a implementação em branch e PR Draft, e marque como operacional somente depois de testes aprovados.");
+                }}>SOLICITAR ADAPTADOR AO STINGER</button>}
+              </div>;
+            })}
+          </div>
           <div className="settings-section-heading"><strong>ADICIONAR CREDENCIAL</strong><span>Criptografia AES-GCM</span></div>
           <label className="credential-label">SERVIÇO EXTERNO
-            <select className="credential-input" value={credentialProvider} onChange={(e) => setCredentialProvider(e.target.value as Exclude<IntegrationProvider, "supabase">)}>
-              <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="deepseek">DeepSeek</option><option value="nvidia-nemotron">NVIDIA Nemotron</option><option value="github">GitHub</option><option value="tavily">Tavily</option><option value="vercel">Vercel</option><option value="render">Render</option><option value="browserless">Browserless</option>
+            <select className="credential-input" value={credentialProvider} disabled={catalogLoading || credentialBusy} onChange={(e) => setCredentialProvider(e.target.value as Exclude<IntegrationProvider, "supabase">)}>
+              {integrationCatalog.filter(item => item.provider !== "supabase" && item.scopes.includes(credentialScope)).map(item => <option key={item.provider} value={item.provider}>{item.label}</option>)}
             </select>
           </label>
           <label className="credential-label">CHAVE / TOKEN
-            <input className="credential-input" type="password" autoComplete="new-password" value={credentialValue} onChange={(e) => setCredentialValue(e.target.value)} placeholder="Cole a chave secreta aqui" spellCheck={false}/>
+            <input className="credential-input" type="password" autoComplete="new-password" value={credentialValue} onChange={(e) => {
+              const value = e.target.value;
+              setCredentialValue(value);
+              const detected = extractIntegrationCredentials(value);
+              if (detected && detected.provider !== "supabase") {
+                setCredentialProvider(detected.provider);
+                setCredentialMessage("Serviço identificado automaticamente: " + detected.provider.toUpperCase() + ". Confirme o serviço antes de salvar.");
+              }
+            }} placeholder="Cole a chave secreta aqui" spellCheck={false}/>
           </label>
-          <button className="save-settings" disabled={credentialBusy || !credentialValue.trim()} onClick={() => void saveCredential()}>{credentialBusy ? "SALVANDO..." : "SALVAR NO COFRE"}</button>
+          <button className="save-settings" disabled={credentialBusy || catalogLoading || integrationCatalog.length === 0 || !credentialValue.trim()} onClick={() => void saveCredential()}>{credentialBusy ? "SALVANDO..." : "SALVAR NO COFRE"}</button>
           {credentialMessage && <p className="settings-copy" role="status">{credentialMessage}</p>}
           <div className="settings-section-heading"><strong>CREDENCIAIS CADASTRADAS</strong><span>{credentialIntegrations.length}</span></div>
           {credentialIntegrations.map(item => <div className="connection-row" key={item.provider}>
             <span>{item.provider.toUpperCase()}<small style={{display:"block",opacity:.7,fontSize:10}}>•••••••• · {item.fields.join(" · ")} · {new Date(item.updatedAt).toLocaleDateString("pt-BR")}</small></span>
-            {(["openai","gemini","claude","deepseek","nvidia-nemotron","github","vercel","render"] as string[]).includes(item.provider) && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
+            {item.healthCheck === "read-only" && item.provider !== "supabase" && <button className="save-settings" disabled={credentialBusy} onClick={async () => {
               setCredentialBusy(true); setCredentialMessage("");
               try {
                 const result = await testProjectProviderIntegration(project, item.provider as Exclude<IntegrationProvider, "supabase" | "tavily" | "browserless">, credentialScope);
                 setCredentialMessage((result.success ? "CONEXÃO VALIDADA" : "FALHA NA CONEXÃO") + " · " + item.provider.toUpperCase() + " · HTTP " + result.status + " · " + result.message);
               } catch(error) { setCredentialMessage(error instanceof Error ? error.message : "Não foi possível testar a conexão."); }
               finally { setCredentialBusy(false); }
-            }}>TESTAR</button>}
+            }}>TESTAR CONEXÃO</button>}
+            <span className="connection-status">{item.activation === "credential-only" ? "ADAPTADOR AINDA NÃO IMPLEMENTADO" : item.activation === "project-specific" ? "ESCOPO EXCLUSIVO DO PROJETO" : "ADAPTADOR REGISTRADO"}</span>
             <button className="save-settings" disabled={credentialBusy} onClick={async () => {
               const scopeLabel = credentialScope === "ksi" ? "cofre da KSI" : "projeto " + project;
               if (!window.confirm("Revogar a credencial " + item.provider.toUpperCase() + " do " + scopeLabel + "? Esta ação remove o segredo armazenado e não pode ser desfeita.")) return;
@@ -1317,6 +1350,7 @@ export function KsiApp() {
             }}>REVOGAR</button>
           </div>)}
           {!credentialBusy && credentialIntegrations.length === 0 && <p className="settings-copy">Nenhuma credencial cadastrada neste escopo.</p>}
+          <p className="settings-copy">As integrações com adaptador pendente permanecem armazenadas com segurança, mas não são consideradas operacionais. O teste de conexão consulta apenas endpoints de leitura; ele não configura serviços externos, não cria recursos e não ativa cobranças.</p>
           <button className="save-settings" onClick={() => setCredentialsOpen(false)}>FECHAR</button>
         </div>
       </div>}

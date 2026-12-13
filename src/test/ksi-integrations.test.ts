@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, planSupabaseSecretSync } from "../../supabase/functions/command-center/integration-config";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, planSupabaseSecretSync, INTEGRATION_CATALOG } from "../../supabase/functions/command-center/integration-config";
 import { extractIntegrationCredentials, extractSupabaseCredentials } from "../lib/ksi-integrations";
 import { buildProviderHealthRequest } from "../../supabase/functions/command-center/provider-health";
 
@@ -72,6 +72,22 @@ describe("STINGER model API key intake", () => {
     expect(parsed?.sanitizedMessage).not.toContain(key);
   });
 
+  it("recognizes Groq and OpenRouter keys and redacts them before persistence", () => {
+    const groqKey = "gsk_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const groq = extractIntegrationCredentials("GROQ_API_KEY=" + groqKey);
+    expect(groq?.provider).toBe("groq");
+    expect(groq?.sanitizedMessage).not.toContain(groqKey);
+
+    const openRouterKey = "sk-or-v1-" + "a".repeat(64);
+    const openRouter = extractIntegrationCredentials("OPENROUTER_API_KEY=" + openRouterKey);
+    expect(openRouter?.provider).toBe("openrouter");
+    expect(openRouter?.sanitizedMessage).not.toContain(openRouterKey);
+
+    // The credentials UI accepts a raw pasted key and uses the same detector.
+    expect(extractIntegrationCredentials(groqKey)?.provider).toBe("groq");
+    expect(extractIntegrationCredentials(openRouterKey)?.provider).toBe("openrouter");
+  });
+
   it("recognizes and redacts a labeled NVIDIA Nemotron API key", () => {
     const key = "nvapi-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
     const parsed = extractIntegrationCredentials("NVIDIA_NEMOTRON_API_KEY=" + key);
@@ -136,6 +152,17 @@ describe("STINGER model API key intake", () => {
     expect(render?.sanitizedMessage).not.toContain(renderKey);
   });
 
+describe("universal integration catalog", () => {
+  it("exposes Groq and OpenRouter as credential-ready but not yet runtime-adapted", () => {
+    const groq = INTEGRATION_CATALOG.find(item => item.provider === "groq");
+    const openRouter = INTEGRATION_CATALOG.find(item => item.provider === "openrouter");
+    expect(groq?.activation).toBe("credential-only");
+    expect(openRouter?.activation).toBe("credential-only");
+    expect(groq?.scopes).toEqual(["ksi", "project"]);
+    expect(INTEGRATION_CATALOG.some(item => item.label.includes("Claude"))).toBe(false);
+  });
+});
+
 describe("provider secret provisioning", () => {
   it("maps each supported API credential to its server-side environment name", () => {
     const entries = buildProviderSecretEntries({
@@ -144,6 +171,8 @@ describe("provider secret provisioning", () => {
       claude: "claude-secret",
       deepseek: "deepseek-secret",
       "nvidia-nemotron": "nemotron-secret",
+      groq: "groq-secret",
+      openrouter: "openrouter-secret",
       github: "github-secret",
       tavily: "tavily-secret",
       vercel: "vercel-secret",
@@ -156,6 +185,8 @@ describe("provider secret provisioning", () => {
       "ANTHROPIC_API_KEY",
       "DEEPSEEK_API_KEY",
       "KSI_NEMOTRON_API_KEY",
+      "GROQ_API_KEY",
+      "OPENROUTER_API_KEY",
       "COMMAND_CENTER_GITHUB_TOKEN",
       "TAVILY_API_KEY",
       "VERCEL_TOKEN",
@@ -225,6 +256,8 @@ describe("provider secret provisioning", () => {
       claude: "claude-control-plane-key",
       deepseek: "deepseek-control-plane-key",
       "nvidia-nemotron": "nemotron-control-plane-key",
+      groq: "groq-control-plane-key",
+      openrouter: "openrouter-control-plane-key",
       github: "github-control-plane-token",
       vercel: "vercel-admin-token",
       render: "render-admin-token",
@@ -282,6 +315,8 @@ describe("STINGER read-only provider health checks", () => {
     ["claude", "https://api.anthropic.com/v1/models?limit=1", "x-api-key"],
     ["deepseek", "https://api.deepseek.com/models", "Authorization"],
     ["nvidia-nemotron", "https://integrate.api.nvidia.com/v1/models", "Authorization"],
+    ["groq", "https://api.groq.com/openai/v1/models", "Authorization"],
+    ["openrouter", "https://openrouter.ai/api/v1/models", "Authorization"],
     ["github", "https://api.github.com/user", "Authorization"],
     ["vercel", "https://api.vercel.com/v2/user", "Authorization"],
     ["render", "https://api.render.com/v1/services?limit=1", "Authorization"],

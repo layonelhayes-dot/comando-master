@@ -22,7 +22,7 @@ import { buildProviderHealthRequest, type TestableApiProvider } from "./provider
 import { COMPONENT_TEAMS, resolveCollaborationTeam, runFixedTeamCollaboration, validateCollaborationRequest, type AiProviderId, type CollaborationComponent, type CollaborationMode, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
 import { inspectArchive, createArchive, extractOfficeText, createOfficeFile } from "./file-processing.ts";
-import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
+import { buildDeploymentSecretEntries, buildProviderSecretEntries, getNextRenderServiceCursor, normalizeRenderServicePage, INTEGRATION_CATALOG, INTEGRATION_PROVIDER_ENV, planSupabaseSecretSync, type ApiProvider, type RenderServiceListEntry } from "./integration-config.ts";
 
 
 const corsHeaders = {
@@ -895,14 +895,14 @@ async function ensureIntegrationBucket(url: string, serviceKey: string) {
 
 type IntegrationVaultObject = {
   version:number;
-  provider:"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
+  provider:"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "groq" | "openrouter" | "github" | "tavily" | "vercel" | "render" | "browserless";
   encrypted_payload:string;
   encryption_iv:string;
   metadata:Record<string,unknown>;
   updated_at:string;
 };
 
-async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
+async function readIntegrationVaultObject(userId:string, projectKey:string, provider:"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "groq" | "openrouter" | "github" | "tavily" | "vercel" | "render" | "browserless" = "supabase"):Promise<IntegrationVaultObject|null> {
   const {url,serviceKey} = integrationStorageConfig();
   await ensureIntegrationBucket(url,serviceKey);
   const path = provider === "supabase" ? `${userId}/${projectKey}.json` : `${userId}/${projectKey}.${provider}.json`;
@@ -921,7 +921,7 @@ async function readIntegrationVaultObject(userId:string, projectKey:string, prov
 }
 
 async function revokeIntegration(userId:string, projectValue:unknown, providerValue:unknown, scopeValue:unknown = "project") {
-  const supported = ["supabase", "openai", "gemini", "claude", "deepseek", "nvidia-nemotron", "github", "tavily", "vercel", "render", "browserless"];
+  const supported = ["supabase", "openai", "gemini", "claude", "deepseek", "nvidia-nemotron", "groq", "openrouter", "github", "tavily", "vercel", "render", "browserless"];
   if (typeof providerValue !== "string" || !supported.includes(providerValue)) {
     throw new Error("Provedor inválido para revogação.");
   }
@@ -964,7 +964,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   if (!rawCredentials || typeof rawCredentials !== "object") {
     throw new Error("Credenciais inválidas.");
   }
-  if (provider === "openai" || provider === "gemini" || provider === "claude" || provider === "deepseek" || provider === "nvidia-nemotron" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
+  if (provider === "openai" || provider === "gemini" || provider === "claude" || provider === "deepseek" || provider === "nvidia-nemotron" || provider === "groq" || provider === "openrouter" || provider === "github" || provider === "tavily" || provider === "vercel" || provider === "render" || provider === "browserless") {
     const input = rawCredentials as Record<string, unknown>;
     const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
     const valid = provider === "nvidia-nemotron"
@@ -977,7 +977,11 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
           ? /^sk-ant-[A-Za-z0-9_-]{20,512}$/.test(apiKey)
           : provider === "deepseek"
             ? /^sk-(?!ant-)[A-Za-z0-9_-]{20,512}$/.test(apiKey)
-            : provider === "github"
+            : provider === "groq"
+              ? /^gsk_[A-Za-z0-9_-]{20,512}$/.test(apiKey)
+              : provider === "openrouter"
+                ? /^sk-or-v1-[a-f0-9]{64}$/i.test(apiKey)
+                : provider === "github"
           ? /^(?:gh[pousr]_[A-Za-z0-9]{20,500}|github_pat_[A-Za-z0-9_]{20,500})$/.test(apiKey)
           : provider === "tavily"
             ? /^tvly-[A-Za-z0-9_-]{20,200}$/.test(apiKey)
@@ -1036,7 +1040,7 @@ async function saveIntegration(userId: string, projectValue: unknown, provider: 
   return { success: true, provider: "supabase", project: project.display, stored: ["URL", "chave pública", ...(secretKey ? ["chave secreta"] : []), ...(managementToken ? ["token de gerenciamento"] : [])], note: "Credenciais criptografadas com AES-GCM em bucket privado do Supabase Storage, vinculadas ao usuário e projeto. Nenhuma credencial foi enviada ao modelo de IA ou incluída no APK." };
 }
 
-async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
+async function readProviderApiKey(userId:string, projectValue:unknown, provider:"openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "groq" | "openrouter" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const project = await validateIntegrationProject(projectValue);
   const item = await readIntegrationVaultObject(userId, project.key, provider);
   if (!item) return "";
@@ -1048,7 +1052,7 @@ async function readProviderApiKey(userId:string, projectValue:unknown, provider:
   if (typeof payload.apiKey !== "string" || !payload.apiKey) throw new Error("A chave de IA armazenada está inválida.");
   return payload.apiKey;
 }
-async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
+async function readKsiProviderApiKey(userId:string, provider:"openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "groq" | "openrouter" | "github" | "tavily" | "vercel" | "render" | "browserless"):Promise<string> {
   const item = await readIntegrationVaultObject(userId, "global", provider);
   if (!item) return "";
   const key = await integrationVaultKey();
@@ -1088,7 +1092,7 @@ async function testProviderIntegration(
   providerValue: unknown,
   scopeValue: unknown = "project",
 ) {
-  const supported = ["openai", "gemini", "claude", "deepseek", "nvidia-nemotron", "github", "vercel", "render"] as const;
+  const supported = ["openai", "gemini", "claude", "deepseek", "nvidia-nemotron", "groq", "openrouter", "github", "vercel", "render"] as const;
   if (typeof providerValue !== "string" || !supported.includes(providerValue as TestableApiProvider)) {
     throw new Error("Provedor inválido ou sem endpoint de verificação somente leitura.");
   }
@@ -1366,7 +1370,7 @@ async function configureExternalPlatformIntegration(
 async function listIntegrations(userId: string, projectValue: unknown, scopeValue: unknown = "project") {
   const project = await resolveIntegrationScope(scopeValue, projectValue);
   const scope = project.scope;
-  const providers:Array<"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","claude","deepseek","nvidia-nemotron","github","tavily","vercel","render","browserless"];
+  const providers:Array<"supabase" | "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "groq" | "openrouter" | "github" | "tavily" | "vercel" | "render" | "browserless"> = ["supabase","openai","gemini","claude","deepseek","nvidia-nemotron","groq","openrouter","github","tavily","vercel","render","browserless"];
   const items = await Promise.all(providers.map(async provider => {
     if (scope === "ksi" && provider === "supabase") return null;
     return readIntegrationVaultObject(userId, project.key, provider);
@@ -1377,6 +1381,8 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
     ...(scope === "ksi" && Deno.env.get("ANTHROPIC_API_KEY") ? ["claude"] : []),
     ...(scope === "ksi" && Deno.env.get("DEEPSEEK_API_KEY") ? ["deepseek"] : []),
     ...(scope === "ksi" && (Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY")) ? ["nvidia-nemotron"] : []),
+    ...(scope === "ksi" && Deno.env.get("GROQ_API_KEY") ? ["groq"] : []),
+    ...(scope === "ksi" && Deno.env.get("OPENROUTER_API_KEY") ? ["openrouter"] : []),
     ...(scope === "ksi" && (Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN")) ? ["github"] : []),
     ...(scope === "ksi" && Deno.env.get("TAVILY_API_KEY") ? ["tavily"] : []),
     ...(scope === "ksi" && Deno.env.get("BROWSERLESS_API_KEY") ? ["browserless"] : []),
@@ -1385,6 +1391,8 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
     integrations: items.flatMap((item,index) => item ? [{
       provider:providers[index], project:typeof item.metadata.projectName==="string"?item.metadata.projectName:project.display, scope,
       configured:true, updatedAt:item.updated_at,
+      activation:INTEGRATION_CATALOG.find(entry => entry.provider === providers[index])?.activation ?? "legacy-unlisted",
+      healthCheck:INTEGRATION_CATALOG.find(entry => entry.provider === providers[index])?.healthCheck ?? "not-available",
       fields:providers[index] === "supabase"
         ? ["URL",...(item.metadata.hasPublishableKey?["chave pública"]:[]),...(item.metadata.hasSecretKey?["chave secreta"]:[]),...(item.metadata.hasManagementToken?["token de gerenciamento"]:[])]
         : ["chave de API"],
@@ -1736,6 +1744,9 @@ Deno.serve(async (req) => {
     }
     if (action === "integration-list") {
       return json(await listIntegrations(user.id, body.project, body.scope));
+    }
+    if (action === "integration-catalog") {
+      return json({ integrations: INTEGRATION_CATALOG });
     }
     if (action === "integration-test") {
       return json(await testIntegration(user.id, body.project));

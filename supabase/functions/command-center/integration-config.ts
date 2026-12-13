@@ -1,4 +1,4 @@
-export type ApiProvider = "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "github" | "tavily" | "vercel" | "render" | "browserless";
+export type ApiProvider = "openai" | "gemini" | "claude" | "deepseek" | "nvidia-nemotron" | "groq" | "openrouter" | "github" | "tavily" | "vercel" | "render" | "browserless";
 
 export const INTEGRATION_PROVIDER_ENV: Record<ApiProvider, string> = {
   openai: "OPENAI_API_KEY",
@@ -6,6 +6,8 @@ export const INTEGRATION_PROVIDER_ENV: Record<ApiProvider, string> = {
   claude: "ANTHROPIC_API_KEY",
   deepseek: "DEEPSEEK_API_KEY",
   "nvidia-nemotron": "KSI_NEMOTRON_API_KEY",
+  groq: "GROQ_API_KEY",
+  openrouter: "OPENROUTER_API_KEY",
   github: "COMMAND_CENTER_GITHUB_TOKEN",
   tavily: "TAVILY_API_KEY",
   vercel: "VERCEL_TOKEN",
@@ -14,6 +16,32 @@ export const INTEGRATION_PROVIDER_ENV: Record<ApiProvider, string> = {
 };
 
 export type ProviderSecretEntry = { name: string; value: string };
+
+export type IntegrationCatalogEntry = {
+  provider: ApiProvider | "supabase";
+  label: string;
+  category: "ai" | "development" | "research" | "deployment" | "database" | "automation";
+  credentialType: "api-key" | "personal-access-token" | "project-credentials";
+  healthCheck: "read-only" | "not-available";
+  activation: "credential-and-adapter" | "credential-only" | "project-specific";
+  scopes: Array<"ksi" | "project">;
+};
+
+/** Registry status is explicit: storing a key never claims its adapter is active. */
+export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
+  { provider: "openai", label: "OpenAI", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
+  { provider: "gemini", label: "Google Gemini", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
+  { provider: "deepseek", label: "DeepSeek", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
+  { provider: "nvidia-nemotron", label: "NVIDIA Nemotron", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
+  { provider: "groq", label: "Groq", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-only", scopes: ["ksi", "project"] },
+  { provider: "openrouter", label: "OpenRouter", category: "ai", credentialType: "api-key", healthCheck: "read-only", activation: "credential-only", scopes: ["ksi", "project"] },
+  { provider: "github", label: "GitHub", category: "development", credentialType: "personal-access-token", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
+  { provider: "tavily", label: "Tavily", category: "research", credentialType: "api-key", healthCheck: "not-available", activation: "credential-only", scopes: ["ksi", "project"] },
+  { provider: "vercel", label: "Vercel", category: "deployment", credentialType: "api-key", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
+  { provider: "render", label: "Render", category: "deployment", credentialType: "api-key", healthCheck: "read-only", activation: "credential-and-adapter", scopes: ["ksi", "project"] },
+  { provider: "browserless", label: "Browserless", category: "automation", credentialType: "api-key", healthCheck: "not-available", activation: "credential-only", scopes: ["ksi", "project"] },
+  { provider: "supabase", label: "Supabase", category: "database", credentialType: "project-credentials", healthCheck: "read-only", activation: "project-specific", scopes: ["project"] },
+];
 
 /** Maps encrypted KSI provider credentials to Supabase Edge Function secrets. */
 export function buildProviderSecretEntries(
@@ -38,6 +66,8 @@ export function buildDeploymentSecretEntries(
   // These credentials belong to KSI's control plane, never to an app runtime.
   // Nemotron is a KSI control-plane model, not an application runtime dependency.
   delete runtimeCredentials["nvidia-nemotron"];
+  delete runtimeCredentials.groq;
+  delete runtimeCredentials.openrouter;
   delete runtimeCredentials.claude;
   delete runtimeCredentials.deepseek;
   delete runtimeCredentials.github;
