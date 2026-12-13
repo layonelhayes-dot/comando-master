@@ -14,7 +14,13 @@ export function KS3DViewport({engineRef:externalEngineRef,className}:Props){
 }
 export function createPrimitiveFromPrompt(engine:KS3DEngine,prompt:string){
  const text=prompt.toLowerCase();
- const choices:PrimitiveKind[]=["sphere","cylinder","cone","plane","cube"];
- const kind=choices.find(item=>text.includes(item==="sphere"?"esfera":item==="cylinder"?"cilindro":item==="cone"?"cone":item==="plane"?"plano":"cubo")||text.includes(item))||"cube";
- return engine.addPrimitive(kind);
+ const choices:Array<{kind:PrimitiveKind;terms:string[]}>= [
+  {kind:"sphere",terms:["esfera","sphere"]},
+  {kind:"cylinder",terms:["cilindro","cylinder"]},
+  {kind:"cone",terms:["cone"]},
+  {kind:"plane",terms:["plano","plane"]},
+  {kind:"cube",terms:["cubo","cube"]},
+ ];
+ const selected=choices.find(choice=>choice.terms.some(term=>text.includes(term)));
+ return selected ? engine.addPrimitive(selected.kind) : null;
 }
