@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
-import type { KS3DEngine } from "@/lib/ks3d/engine";
+import type { KS3DEngine, KS3DObject } from "@/lib/ks3d/engine";
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp,
   Focus, Grid2X2, ImagePlus, Layers3, Lightbulb, Menu, MessageSquare,
@@ -189,7 +189,7 @@ function KS3DWorkspace() {
             {(["Chat", "Projetos", "Assistente 3D"] as const).map((tab) => <button key={tab} role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab === "Chat" ? <MessageSquare /> : tab === "Projetos" ? <Layers3 /> : <Sparkles />}{tab}</button>)}
           </div>
           {selectedObjectId && <div className="ks3d-selection-panel">
-            <div><strong>Objeto selecionado</strong><button onClick={deleteSelected} title="Excluir objeto">Excluir</button></div>
+            <div><strong>Objeto selecionado</strong><div className="ks3d-object-actions"><button onClick={() => { const copy=engineRef.current?.duplicateObject(selectedObjectId); if(copy){setSelectedObjectId(copy.id);setObjectCount(engineRef.current?.listObjects().length ?? 0);} }} title="Duplicar objeto">Duplicar</button><button onClick={deleteSelected} title="Excluir objeto">Excluir</button></div></div>
             <span>Transformação rápida · unidades da cena</span>
             <div className="ks3d-transform-row">
               <button onClick={() => transformSelected("move", "x", -0.25)}>X−</button><button onClick={() => transformSelected("move", "x", 0.25)}>X+</button>
@@ -226,7 +226,7 @@ function KS3DWorkspace() {
               <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendPrompt(); } }} placeholder="Ex.: Crie um veículo futurista com..." rows={3} />
               <div className="ks3d-prompt-bottom"><span>ENTER PARA ENVIAR</span><button onClick={sendPrompt} disabled={!prompt.trim()} aria-label="Enviar solicitação"><Send size={17} /></button></div>
             </div>
-          </> : activeTab === "Projetos" ? <div className="ks3d-empty-panel"><Layers3 /><strong>Nenhum projeto 3D aberto</strong><span>Os projetos serão listados aqui quando a persistência da KS-3D estiver conectada.</span></div> : <div className="ks3d-empty-panel"><Sparkles /><strong>Assistente 3D</strong><span>O assistente será conectado ao STINGER e aos modelos Multi-IA designados na configuração da KSI.</span></div>}
+          </> : activeTab === "Projetos" ? <div className="ks3d-project-objects"><div className="ks3d-object-list-head"><strong>OBJETOS DA CENA</strong><span>{engineRef.current?.listObjects().length ?? 0} itens</span></div>{(engineRef.current?.listObjects() ?? []).length===0 ? <div className="ks3d-empty-panel"><Layers3 /><strong>Cena vazia</strong><span>Crie uma primitiva pelo chat para começar a organizar sua cena.</span></div> : (engineRef.current?.listObjects() ?? []).map((object:KS3DObject)=><button key={object.id} className={selectedObjectId===object.id?"ks3d-object-row selected":"ks3d-object-row"} onClick={()=>{engineRef.current?.setSelectedObject(object.id);setSelectedObjectId(object.id);setActiveTab("Chat");}}><Box size={14}/><span><strong>{object.name}</strong><small>{object.kind.toUpperCase()}</small></span></button>)}</div> : <div className="ks3d-empty-panel"><Sparkles /><strong>Assistente 3D</strong><span>O assistente será conectado ao STINGER e aos modelos Multi-IA designados na configuração da KSI.</span></div>}
         </aside>}
 
         <section className="ks3d-stage">
