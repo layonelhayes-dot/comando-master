@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildMolecularFilamentSegments,\n  buildVolumetricMolecularFragments,
+  buildMolecularFilamentSegments,\n  buildVolumetricMolecularFragments,\n  relaxMolecularFragments,
   buildMolecularBondSegments,
   buildMolecularBondTopology,
   buildMolecularBondSegmentsFromTopology,
@@ -67,6 +67,24 @@ describe("buildVolumetricMolecularFragments", () => {
   it("validates thickness and protects the mobile geometry budget", () => {
     expect(() => buildVolumetricMolecularFragments([0,0,0,1,0,0,0,1,0], 0)).toThrow();
     expect(() => buildVolumetricMolecularFragments(new Array(375_003).fill(0))).toThrow();
+  });
+});
+
+describe("relaxMolecularFragments", () => {
+  it("uses spring attraction and short-range repulsion while keeping coordinates finite", () => {
+    const source = [0,0,0, 1,0,0, 0,1,0, 1,0,0, 1,1,0, 0,1,0];
+    const topology = buildMolecularBondTopology(source);
+    const scattered = fragmentMeshGeometry(source, { progress: 0, spread: 2 });
+    const relaxed = relaxMolecularFragments(source, scattered, topology, 0.6, 6);
+    expect(relaxed).toHaveLength(source.length);
+    expect(Array.from(relaxed).every(Number.isFinite)).toBe(true);
+    expect(Array.from(relaxMolecularFragments(source, scattered, topology, 1))).toEqual(source);
+  });
+
+  it("rejects invalid solver settings and incompatible topology", () => {
+    const source = [0,0,0, 1,0,0, 0,1,0];
+    expect(() => relaxMolecularFragments(source, source, new Uint32Array([2,0,0,0]), 0.5)).toThrow();
+    expect(() => relaxMolecularFragments(source, source, new Uint32Array(), 2)).toThrow();
   });
 });
 
