@@ -953,7 +953,7 @@ export function KsiApp() {
           <button onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }}><Zap/><span><strong>Plugins</strong><small>Catálogo de ferramentas externas</small></span></button>
           <button onClick={() => { setSidebarOpen(false); openCredentials("ksi"); }}><KeyRound/><span><strong>Credenciais da KSI</strong><small>Chaves exclusivas do núcleo KSI</small></span></button>
           <button onClick={() => { setSidebarOpen(false); void navigate({ to: "/ks-3d" }); }}><Code2/><span><strong>KS-3D · Laboratório 3D</strong><small>Workspace, viewport e motor de geometria</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-3d"); }}><Bot/><span><strong>Equipe Multi-IA · KS-3D</strong><small>Colaboração e revisão técnica 3D</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-3d"); }}><Bot/><span><strong>KS-3D · Revisão Multi-IA</strong><small>Abre somente a equipe consultiva; não é o laboratório 3D</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-ts"); }}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Análise financeira consultiva</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento · em desenvolvimento</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><ShieldCheck/><span><strong>KS-S · Sentinel</strong><small>Segurança e monitoramento</small></span></button>
