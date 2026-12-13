@@ -22,7 +22,7 @@ class StartupErrorBoundary extends React.Component<
     if (this.state.error) {
       return (
         <main style={{ minHeight: "100vh", background: "#050a07", color: "#fff", padding: 24, fontFamily: "system-ui, sans-serif" }}>
-          <h1 style={{ color: "#00ff66" }}>KSI — falha na inicialização</h1>
+          <h1 style={{ color: "#B8C5CC" }}>KSI — falha na inicialização</h1>
           <p>O aplicativo encontrou um erro ao abrir. Envie esta mensagem ao suporte:</p>
           <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", background: "#101a13", padding: 16, borderRadius: 8 }}>{this.state.error.message || String(this.state.error)}</pre>
         </main>
@@ -35,8 +35,8 @@ class StartupErrorBoundary extends React.Component<
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("KSI root element was not found.");
 
-// Use the same TanStack Router tree as the web application. This is required
-// for native navigation to /ks-3d and for the root MCS MolecularAssembly layer.
+// Use the same TanStack Router tree as the web application so native
+// navigation and the KS-3D editor use the same route definitions.
 const router = getRouter();
 
 window.addEventListener("error", (event) => {
