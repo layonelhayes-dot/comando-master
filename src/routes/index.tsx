@@ -1307,7 +1307,7 @@ export function KsiApp() {
           </div>
           <div className="settings-section-heading"><strong>ADICIONAR CREDENCIAL</strong><span>Criptografia AES-GCM</span></div>
           <label className="credential-label">SERVIÇO EXTERNO
-            <select className="credential-input" value={credentialProvider} onChange={(e) => setCredentialProvider(e.target.value as Exclude<IntegrationProvider, "supabase">)}>
+            <select className="credential-input" value={credentialProvider} disabled={catalogLoading || credentialBusy} onChange={(e) => setCredentialProvider(e.target.value as Exclude<IntegrationProvider, "supabase">)}>
               {integrationCatalog.filter(item => item.provider !== "supabase" && item.scopes.includes(credentialScope)).map(item => <option key={item.provider} value={item.provider}>{item.label}</option>)}
             </select>
           </label>
@@ -1322,7 +1322,7 @@ export function KsiApp() {
               }
             }} placeholder="Cole a chave secreta aqui" spellCheck={false}/>
           </label>
-          <button className="save-settings" disabled={credentialBusy || !credentialValue.trim()} onClick={() => void saveCredential()}>{credentialBusy ? "SALVANDO..." : "SALVAR NO COFRE"}</button>
+          <button className="save-settings" disabled={credentialBusy || catalogLoading || integrationCatalog.length === 0 || !credentialValue.trim()} onClick={() => void saveCredential()}>{credentialBusy ? "SALVANDO..." : "SALVAR NO COFRE"}</button>
           {credentialMessage && <p className="settings-copy" role="status">{credentialMessage}</p>}
           <div className="settings-section-heading"><strong>CREDENCIAIS CADASTRADAS</strong><span>{credentialIntegrations.length}</span></div>
           {credentialIntegrations.map(item => <div className="connection-row" key={item.provider}>
