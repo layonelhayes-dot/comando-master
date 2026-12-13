@@ -1,4 +1,4 @@
-export type MolecularFragmentOptions = { progress: number; spread?: number };
+export type MolecularFragmentOptions = { progress: number; spread?: number; assemblyOrder?: Uint32Array };
 
 type NumericGeometry = ArrayLike<number>;
 
@@ -30,11 +30,19 @@ export function fragmentMeshGeometry(
     throw new Error("A dispersão molecular está fora do limite.");
   }
 
+  const assemblyOrder = options.assemblyOrder;
+  if (assemblyOrder && (assemblyOrder.length !== geometry.length / 9 || new Set(assemblyOrder).size !== assemblyOrder.length || Array.from(assemblyOrder).some(index => index >= assemblyOrder.length))) {
+    throw new Error("Cronograma molecular incompatível com a malha.");
+  }
   const easedProgress = options.progress * options.progress * (3 - 2 * options.progress);
-  const scatter = 1 - easedProgress;
-  if (scatter === 0) return new Float32Array(Array.from(geometry));
+  if (easedProgress === 1) return new Float32Array(Array.from(geometry));
+  const rank = assemblyOrder ? new Uint32Array(assemblyOrder.length) : null;
+  if (rank && assemblyOrder) assemblyOrder.forEach((triangle, order) => { rank[triangle] = order; });
   const result = new Float32Array(geometry.length);
   for (let offset = 0, triangle = 0; offset < geometry.length; offset += 9, triangle++) {
+    const delay = rank ? (rank[triangle]! / Math.max(1, rank.length - 1)) * 0.42 : 0;
+    const localProgress = Math.max(0, Math.min(1, (easedProgress - delay) / (1 - delay)));
+    const scatter = 1 - localProgress;
     const cx = (geometry[offset]! + geometry[offset + 3]! + geometry[offset + 6]!) / 3;
     const cy = (geometry[offset + 1]! + geometry[offset + 4]! + geometry[offset + 7]!) / 3;
     const cz = (geometry[offset + 2]! + geometry[offset + 5]! + geometry[offset + 8]!) / 3;
@@ -318,6 +326,34 @@ export function buildMolecularBondTopology(sourceGeometry: NumericGeometry): Uin
   return new Uint32Array(pairs);
 }
 
+/** Creates a deterministic breadth-first assembly order from mesh adjacency. */
+export function buildMolecularAssemblySchedule(topology: Uint32Array, fragmentCount: number): Uint32Array {
+  if (!Number.isInteger(fragmentCount) || fragmentCount < 1 || fragmentCount > 333_333 || topology.length % 4 !== 0) {
+    throw new Error("Parâmetros inválidos para o cronograma molecular.");
+  }
+  const neighbors: number[][] = Array.from({ length: fragmentCount }, () => []);
+  for (let index = 0; index < topology.length; index += 4) {
+    const a = topology[index]!, b = topology[index + 2]!;
+    if (a >= fragmentCount || b >= fragmentCount || a === b) throw new Error("Topologia incompatível com o cronograma molecular.");
+    neighbors[a]!.push(b); neighbors[b]!.push(a);
+  }
+  const visited = new Uint8Array(fragmentCount);
+  const order: number[] = [];
+  while (order.length < fragmentCount) {
+    let seed = -1, degree = -1;
+    for (let index = 0; index < fragmentCount; index++) {
+      if (!visited[index] && neighbors[index]!.length > degree) { seed = index; degree = neighbors[index]!.length; }
+    }
+    if (seed < 0) break;
+    const queue = [seed]; visited[seed] = 1;
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      const current = queue[cursor]!; order.push(current);
+      const adjacent = [...neighbors[current]!].sort((a, b) => a - b);
+      for (const next of adjacent) if (!visited[next]) { visited[next] = 1; queue.push(next); }
+    }
+  }
+  return new Uint32Array(order);
+}
 export function buildMolecularBondSegmentsFromTopology(
   fragmentedGeometry: NumericGeometry,
   topology: Uint32Array,
