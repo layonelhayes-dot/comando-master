@@ -80,7 +80,7 @@ export function fragmentMeshGeometry(
  * scaffold, not physical bonds or a topology-aware molecular simulation.
  */
 export function buildMolecularFilamentSegments(
-  fragmentedGeometry: readonly number[],
+  fragmentedGeometry: NumericGeometry,
 ): Float32Array {
   if (fragmentedGeometry.length < 9 || fragmentedGeometry.length % 9 !== 0 || fragmentedGeometry.length > 3_000_000) {
     throw new Error("A geometria dos filamentos precisa conter triângulos válidos.");
@@ -131,7 +131,7 @@ export function buildMolecularBondSegments(
       sourceGeometry.length > 3_000_000 || fragmentedGeometry.length !== sourceGeometry.length) {
     throw new Error("A geometria das conexões precisa conter triângulos correspondentes.");
   }
-  if (!hasOnlyFiniteCoordinates(sourceGeometry) || !fragmentedGeometry.every(Number.isFinite)) {
+  if (!hasOnlyFiniteCoordinates(sourceGeometry) || !hasOnlyFiniteCoordinates(fragmentedGeometry)) {
     throw new Error("A geometria das conexões contém coordenadas inválidas.");
   }
 
@@ -194,11 +194,11 @@ export function buildMolecularBondSegments(
   return new Float32Array(bonds);
 }
 
-export function subdivideMolecularGeometry(geometry: readonly number[]): Float32Array {
+export function subdivideMolecularGeometry(geometry: NumericGeometry): Float32Array {
   if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
     throw new Error("A malha precisa conter triângulos válidos para microfragmentação.");
   }
-  if (!geometry.every(Number.isFinite)) {
+  if (!hasOnlyFiniteCoordinates(geometry)) {
     throw new Error("A malha contém coordenadas inválidas para microfragmentação.");
   }
   if (geometry.length > 750_000) return new Float32Array(geometry);
@@ -231,8 +231,8 @@ export type MolecularTransform = {
 };
 
 /** Applies the selected KS-3D object's local transform before molecular fragmentation. */
-export function transformMeshGeometry(geometry: readonly number[], transform: MolecularTransform): number[] {
-  if (geometry.length % 3 !== 0 || !geometry.every(Number.isFinite)) {
+export function transformMeshGeometry(geometry: NumericGeometry, transform: MolecularTransform): number[] {
+  if (geometry.length % 3 !== 0 || !hasOnlyFiniteCoordinates(geometry)) {
     throw new Error("Geometria inválida para transformação molecular.");
   }
   const { position: p, rotation: r, scale: s } = transform;
