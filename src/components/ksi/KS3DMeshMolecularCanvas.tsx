@@ -23,7 +23,7 @@ export function KS3DMeshMolecularCanvas({geometry,phase,density,animated,objectN
   const resize=()=>{const rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.5);canvas.width=Math.max(1,Math.floor(rect.width*dpr));canvas.height=Math.max(1,Math.floor(rect.height*dpr));gl.viewport(0,0,canvas.width,canvas.height);};
   const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
   const draw=(now:number)=>{const dt=last?Math.min((now-last)/1000,.05):0;last=now;if(state.current.animated)elapsed+=dt*.18;
-   const progress=state.current.animated?(Math.sin(elapsed*Math.PI*2-Math.PI/2)+1)/2:state.current.phase/100;
+   const progress=state.current.animated?(elapsed%1):state.current.phase/100;
    const mesh=fragmentMeshGeometry(state.current.geometry,{progress,spread:Math.min(7,1.2+state.current.density*.045)});
    const meshNormals=normalsFor(mesh);
    gl.clearColor(.025,.04,.052,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.uniform1f(angle,now*.00012);gl.uniform1f(aspect,canvas.width/Math.max(1,canvas.height));
