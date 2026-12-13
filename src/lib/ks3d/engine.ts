@@ -306,6 +306,33 @@ export class KS3DEngine {
     const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
     return true;
   }
+  subdivideMesh(id:string,iterations=1){
+    const object=this.objects.find(item=>item.id===id);if(!object)return false;
+    if(!Number.isInteger(iterations)||iterations<1||iterations>3)throw new Error("A subdivisão aceita de 1 a 3 níveis por operação.");
+    let geometry=object.geometry?[...object.geometry]:Array.from(buildPrimitiveGeometry(object.kind));
+    let uv=object.uv?[...object.uv]:undefined;
+    for(let level=0;level<iterations;level++){
+      const triangleCount=geometry.length/9;
+      if(!Number.isInteger(triangleCount)||triangleCount===0||triangleCount*36>3000000)throw new Error("A subdivisão excederia o limite de 3 milhões de coordenadas da malha.");
+      const next:number[]=[];const nextUV:number[]=[];
+      const midpoint=(a:number[],b:number[])=>a.map((value,index)=>(value+b[index]!)/2);
+      for(let i=0;i<geometry.length;i+=9){
+        const p0=geometry.slice(i,i+3),p1=geometry.slice(i+3,i+6),p2=geometry.slice(i+6,i+9);
+        const ab=midpoint(p0,p1),bc=midpoint(p1,p2),ca=midpoint(p2,p0);
+        next.push(...p0,...ab,...ca, ...ab,...p1,...bc, ...ca,...bc,...p2, ...ab,...bc,...ca);
+        if(uv){
+          const offset=i/3*2;
+          const t0=uv.slice(offset,offset+2),t1=uv.slice(offset+2,offset+4),t2=uv.slice(offset+4,offset+6);
+          const tab=midpoint(t0,t1),tbc=midpoint(t1,t2),tca=midpoint(t2,t0);
+          nextUV.push(...t0,...tab,...tca, ...tab,...t1,...tbc, ...tca,...tbc,...t2, ...tab,...tbc,...tca);
+        }
+      }
+      geometry=next;if(uv)uv=nextUV;
+    }
+    this.recordHistory();object.geometry=geometry;if(uv)object.uv=uv;
+    const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
+    return true;
+  }
   duplicateObject(id:string):KS3DObject|null{
     const source=this.objects.find(object=>object.id===id);if(!source)return null;
     const copy:KS3DObject={...source,id:crypto.randomUUID(),name:`${source.name} (cópia)`,position:{...source.position,x:source.position.x+1.5},rotation:{...source.rotation},scale:{...source.scale},color:[...source.color] as [number,number,number],material:{...source.material},...(source.geometry?{geometry:[...source.geometry]}:{}),...(source.uv?{uv:[...source.uv]}:{})};
