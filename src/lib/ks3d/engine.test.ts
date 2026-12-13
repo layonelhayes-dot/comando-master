@@ -280,3 +280,28 @@ describe("KS-3D custom mesh insertion",()=>{
     expect(()=>engine.importScene(invalidScene)).toThrow(/vértices/);
   });
 });
+
+
+describe("KS-3D face extrusion",()=>{
+  const makeEngine=()=>{
+    const engine=Object.create(KS3DEngine.prototype) as KS3DEngine;
+    Object.assign(engine,{objects:[],selectedId:null,undoStack:[],redoStack:[],buffers:new Map()});
+    return engine;
+  };
+  it("extrudes a triangle into a closed prism-like section and supports history",()=>{
+    const engine=makeEngine(),object=engine.addPrimitive("cube");
+    const original=buildPrimitiveGeometry("cube").length;
+    expect(engine.extrudeFace(object.id,0,1)).toBe(true);
+    expect(engine.listObjects()[0]?.geometry).toHaveLength(original+18*3);
+    expect(engine.undo()).toBe(true);
+    expect(engine.listObjects()[0]?.geometry).toBeUndefined();
+    expect(engine.redo()).toBe(true);
+    expect(engine.listObjects()[0]?.geometry).toHaveLength(original+18*3);
+  });
+  it("rejects invalid face indices and extrusion distances",()=>{
+    const engine=makeEngine(),object=engine.addPrimitive("cube");
+    expect(()=>engine.extrudeFace(object.id,-1,1)).toThrow(/Índice/);
+    expect(()=>engine.extrudeFace(object.id,999,1)).toThrow(/fora da malha/);
+    expect(()=>engine.extrudeFace(object.id,0,0)).toThrow(/Distância/);
+  });
+});
