@@ -176,7 +176,7 @@ export async function listProjectIntegrations(project: string, scope: "ksi" | "p
   });
   if (error) throw new Error("Não foi possível consultar as integrações deste projeto.");
   if (!data || data.error) throw new Error(String(data?.error || "Falha ao consultar integrações."));
-  return data as { integrations: Array<{ provider: string; project: string; configured: boolean; updatedAt: string; fields: string[] }>; availableProviders?: string[] };
+  return data as { integrations: Array<{ provider: string; project: string; configured: boolean; updatedAt: string; fields: string[]; activation?: string; healthCheck?: string }>; availableProviders?: string[] };
 }
 
 export async function testProjectProviderIntegration(
