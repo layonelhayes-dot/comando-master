@@ -16,7 +16,6 @@ import ksiLogo from "../../branding/ksi-logo.svg";
 import "../lib/ks-c/bootstrap";
 import { bootKsCRuntime } from "../lib/ks-c";
 import { MolecularAssembly } from "../components/ksi/MolecularAssembly";
-import { MolecularConstructionOverlay } from "../components/ksi/MolecularConstructionOverlay";
 
 function NotFoundComponent() {
   return (
@@ -139,7 +138,6 @@ function RootComponent() {
       <MolecularAssembly kind="screen" className="mcs-route-stage" triggerKey={pathname}>
         <Outlet />
       </MolecularAssembly>
-      <MolecularConstructionOverlay />
     </QueryClientProvider>
   );
 }
