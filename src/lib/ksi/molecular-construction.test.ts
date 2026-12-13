@@ -155,7 +155,7 @@ describe("MCS geometry calibrated to measured element bounds", () => {
 
 
 describe("MCS layout safety contracts", () => {
-  const stylesheet = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+  const stylesheet = readFileSync(`${process.cwd()}/src/styles.css`, "utf8");
 
   it("clears transform and clipping after the fragment assembly completes", () => {
     expect(stylesheet).toMatch(/@keyframes mcs-node-fragment-assemble[\s\S]*?100%\{opacity:1;filter:none;clip-path:none;transform:none\}/);
