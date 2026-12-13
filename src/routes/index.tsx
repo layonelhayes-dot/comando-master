@@ -179,7 +179,7 @@ function Index() {
         </div>
       </header>
 
-      {alertsOpen && <section className="audit-alert-panel">
+      {alertsOpen && <MolecularAssembly kind="panel" triggerKey="audit-alerts" className="audit-alert-panel" label="MCS // ALERT PANEL">
         <div className="audit-alert-heading">
           <div><Bell size={16} /> ALERTAS DE ERROS</div>
           <button onClick={() => setAlertsOpen(false)} aria-label="Fechar alertas"><X size={17} /></button>
@@ -193,7 +193,7 @@ function Index() {
           <small>#{alert.number} · {new Date(alert.updatedAt).toLocaleString("pt-BR")}</small>
         </a>)}
         <p className="audit-alert-footer">Os detalhes completos e o histórico ficam no GitHub.</p>
-      </section>}
+      </MolecularAssembly>}
 
 
       <section className="agent-layer" aria-label="Rede de agentes">
@@ -235,7 +235,7 @@ function Index() {
             <button className="project-pill" onClick={() => setProjectOpen(!projectOpen)}>
               <Folder size={21}/><span>{project === "comando-master" ? "Selecionar projeto" : project}</span><ChevronRight size={21}/>
             </button>
-            {projectOpen && <div className="floating-menu project-menu">
+            {projectOpen && <MolecularAssembly kind="menu" triggerKey={projectOpen ? "project-open" : "project-closed"} className="floating-menu project-menu" label="MCS // PROJECT SELECTOR">
               <div className="menu-heading">REPOSITÓRIOS CONECTADOS</div>
               {projects.map((p) => <button key={p} onClick={() => { setProject(p); setProjectOpen(false); }}><Github size={16}/><span>{p}</span>{project === p && <Check size={16}/>}</button>)}
               <p className="menu-note">Lista demonstrativa. A busca real de repositórios requer autenticação GitHub no servidor.</p>
@@ -243,9 +243,9 @@ function Index() {
           </div>
           <div className="relative">
             <button className="mode-pill is-selected" onClick={() => setModeOpen(!modeOpen)}><Sparkles size={20}/>{mode}<ChevronDown size={17}/></button>
-            {modeOpen && <div className="floating-menu mode-menu">
+            {modeOpen && <MolecularAssembly kind="menu" triggerKey={modeOpen ? "mode-open" : "mode-closed"} className="floating-menu mode-menu" label="MCS // MODE SELECTOR">
               {(["Criar","Conversar","Analisar"] as Mode[]).map((m) => <button key={m} onClick={() => { setMode(m); setModeOpen(false); }}>{m === "Criar" ? <Sparkles/> : m === "Conversar" ? <MessageCircle/> : <BarChart3/>}<span>{m}</span>{mode === m && <Check size={16}/>}</button>)}
-            </div>}
+            </MolecularAssembly>}
           </div>
         </div>
         <div className="composer">
@@ -259,7 +259,7 @@ function Index() {
       </section>
 
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
-        <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
+        <MolecularAssembly kind="modal" triggerKey="settings-open" className="settings-modal" label="MCS // SETTINGS MODAL" onClick={(e) => e.stopPropagation()}>
           <div className="modal-title"><div><Settings size={19}/> CONFIGURAÇÕES</div><button onClick={() => setSettingsOpen(false)}><X/></button></div>
           <p className="settings-copy">O executor roda no servidor. Configure COMMAND_CENTER_EXECUTION_KEY, GITHUB_TOKEN, GEMINI_API_KEY e OPENAI_API_KEY nas variáveis de ambiente do deploy. A chave abaixo funciona como autorização adicional; os tokens das integrações nunca devem ser colados aqui.</p>
           <label>CHAVE DE AUTORIZAÇÃO<input type="password" value={executionKey} onChange={(e) => setExecutionKey(e.target.value)} placeholder="Chave COMMAND_CENTER_EXECUTION_KEY"/></label>
@@ -267,7 +267,7 @@ function Index() {
           <div className="connection-row"><span><span className="online-dot"/> Gemini</span><span className="connection-status">Requer GEMINI_API_KEY no servidor</span></div>
           <div className="connection-row"><span><span className="online-dot"/> ChatGPT</span><span className="connection-status">Requer OPENAI_API_KEY no servidor</span></div>
           <button className="save-settings" onClick={() => setSettingsOpen(false)}>FECHAR</button>
-        </div>
+        </MolecularAssembly>
       </div>}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap');
