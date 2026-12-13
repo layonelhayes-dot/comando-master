@@ -73,7 +73,7 @@ export function exportSceneGLTF(objects:KS3DObject[]):string {
     align();const byteOffset=binary.length,bytes=values.length*componentBytes;
     const buffer=new ArrayBuffer(bytes),view=new DataView(buffer);
     values.forEach((value,index)=>write(view,index*componentBytes,value));
-    binary.push(...new Uint8Array(buffer));
+    for(const byte of new Uint8Array(buffer))binary.push(byte);
     const viewIndex=bufferViews.push({buffer:0,byteOffset,byteLength:bytes})-1;
     return viewIndex;
   };
