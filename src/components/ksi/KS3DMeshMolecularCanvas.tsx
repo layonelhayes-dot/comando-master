@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
-  buildMolecularFilamentSegments,\n  buildVolumetricMolecularFragments,
+  buildMolecularFilamentSegments,\n  buildVolumetricMolecularFragments,\n  relaxMolecularFragments,
   buildMolecularBondTopology,
   buildMolecularBondSegmentsFromTopology,
   fragmentMeshGeometry,
@@ -196,7 +196,8 @@ export function KS3DMeshMolecularCanvas({
         cachedBondTopology = buildMolecularBondTopology(cachedMolecularUnits);
       }
       const molecularUnits = cachedMolecularUnits;
-      const mesh = fragmentMeshGeometry(molecularUnits, { progress, spread });
+      const displaced = fragmentMeshGeometry(molecularUnits, { progress, spread });
+      const mesh = relaxMolecularFragments(molecularUnits, displaced, cachedBondTopology!, progress, 3);
       const meshNormals = normalsFor(mesh);
       const filaments = buildMolecularFilamentSegments(mesh);
       const bonds = progress < .995 ? buildMolecularBondSegmentsFromTopology(mesh, cachedBondTopology!) : new Float32Array(0);
