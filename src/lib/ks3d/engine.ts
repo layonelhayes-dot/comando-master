@@ -1,7 +1,7 @@
 export type PrimitiveKind = "cube" | "sphere" | "cylinder" | "cone" | "plane" | "mesh";
 export type Vec3 = { x: number; y: number; z: number };
 export type KS3DMaterial = { metallic: number; roughness: number };
-export type KS3DObject = { id: string; name: string; kind: PrimitiveKind; position: Vec3; rotation: Vec3; scale: Vec3; color: [number, number, number]; material: KS3DMaterial; geometry?: number[] };
+export type KS3DObject = { id: string; name: string; kind: PrimitiveKind; position: Vec3; rotation: Vec3; scale: Vec3; color: [number, number, number]; material: KS3DMaterial; geometry?: number[]; uv?: number[] };
 
 const vertexShader = `#version 300 es
 in vec3 aPosition;
@@ -117,7 +117,7 @@ export class KS3DEngine {
   private selectedId: string | null = null;
   private undoStack: KS3DObject[][]=[];
   private redoStack: KS3DObject[][]=[];
-  private cloneObjects(objects:KS3DObject[]){return objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material},...(o.geometry?{geometry:[...o.geometry]}:{})}));}
+  private cloneObjects(objects:KS3DObject[]){return objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material},...(o.geometry?{geometry:[...o.geometry]}:{}),...(o.uv?{uv:[...o.uv]}:{})}));}
   private recordHistory(){const stack=this.undoStack??(this.undoStack=[]);stack.push(this.cloneObjects(this.objects??[]));if(stack.length>100)stack.shift();this.redoStack=[];}
   private clearBuffers(){if(!this.buffers)return;for(const item of this.buffers.values()){if(this.gl){this.gl.deleteBuffer(item.buffer);this.gl.deleteBuffer(item.normalBuffer);}}this.buffers.clear();}
   canUndo(){return (this.undoStack?.length??0)>0;}
@@ -214,6 +214,37 @@ export class KS3DEngine {
     const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
     return true;
   }
+  generateUVs(id:string,projection:"planar"|"box"|"sphere"|"cylinder"){
+    const object=this.objects.find(item=>item.id===id);if(!object)return false;
+    const geometry=object.geometry?[...object.geometry]:Array.from(buildPrimitiveGeometry(object.kind));
+    const count=geometry.length/3;if(!count||count>450000)throw new Error("Malha fora do limite para geração de UV.");
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<geometry.length;i+=3)for(let axis=0;axis<3;axis++){const value=geometry[i+axis]!;min[axis]=Math.min(min[axis]!,value);max[axis]=Math.max(max[axis]!,value);}
+    const span=max.map((value,axis)=>Math.max(value-min[axis]!,1e-8));
+    const uv:number[]=[];
+    for(let i=0;i<count;i+=3){
+      const points=[0,1,2].map(vertex=>({x:geometry[(i+vertex)*3]!,y:geometry[(i+vertex)*3+1]!,z:geometry[(i+vertex)*3+2]!}));
+      const ab={x:points[1]!.x-points[0]!.x,y:points[1]!.y-points[0]!.y,z:points[1]!.z-points[0]!.z};
+      const ac={x:points[2]!.x-points[0]!.x,y:points[2]!.y-points[0]!.y,z:points[2]!.z-points[0]!.z};
+      const normal={x:ab.y*ac.z-ab.z*ac.y,y:ab.z*ac.x-ab.x*ac.z,z:ab.x*ac.y-ab.y*ac.x};
+      const dominant=Math.abs(normal.x)>Math.abs(normal.y)?(Math.abs(normal.x)>Math.abs(normal.z)?0:2):(Math.abs(normal.y)>Math.abs(normal.z)?1:2);
+      for(const point of points){
+        let u=0,v=0;
+        if(projection==="sphere"){
+          const length=Math.hypot(point.x,point.y,point.z)||1;
+          u=Math.atan2(point.z,point.x)/(2*Math.PI)+0.5;v=Math.asin(Math.max(-1,Math.min(1,point.y/length)))/Math.PI+0.5;
+        }else if(projection==="cylinder"){
+          u=Math.atan2(point.z,point.x)/(2*Math.PI)+0.5;v=(point.y-min[1]!)/span[1]!;
+        }else if(projection==="box"){
+          if(dominant===0){u=(point.z-min[2]!)/span[2]!;v=(point.y-min[1]!)/span[1]!;}
+          else if(dominant===1){u=(point.x-min[0]!)/span[0]!;v=(point.z-min[2]!)/span[2]!;}
+          else{u=(point.x-min[0]!)/span[0]!;v=(point.y-min[1]!)/span[1]!;}
+        }else{u=(point.x-min[0]!)/span[0]!;v=(point.y-min[1]!)/span[1]!;}
+        uv.push(Math.max(0,Math.min(1,u)),Math.max(0,Math.min(1,v)));
+      }
+    }
+    this.recordHistory();object.uv=uv;return true;
+  }
   sculptBrush(id:string,centerIndex:number,radius:number,strength:number,mode:"inflate"|"deflate"|"smooth"){
     const object=this.objects.find(item=>item.id===id);if(!object)return false;
     if(!Number.isInteger(centerIndex)||centerIndex<0)throw new Error("Índice central de escultura inválido.");
@@ -263,12 +294,12 @@ export class KS3DEngine {
   }
   duplicateObject(id:string):KS3DObject|null{
     const source=this.objects.find(object=>object.id===id);if(!source)return null;
-    const copy:KS3DObject={...source,id:crypto.randomUUID(),name:`${source.name} (cópia)`,position:{...source.position,x:source.position.x+1.5},rotation:{...source.rotation},scale:{...source.scale},color:[...source.color] as [number,number,number],material:{...source.material},...(source.geometry?{geometry:[...source.geometry]}:{})};
-    this.recordHistory();this.objects.push(copy);this.selectedId=copy.id;return {...copy,position:{...copy.position},rotation:{...copy.rotation},scale:{...copy.scale},color:[...copy.color],material:{...copy.material},...(copy.geometry?{geometry:[...copy.geometry]}:{})};
+    const copy:KS3DObject={...source,id:crypto.randomUUID(),name:`${source.name} (cópia)`,position:{...source.position,x:source.position.x+1.5},rotation:{...source.rotation},scale:{...source.scale},color:[...source.color] as [number,number,number],material:{...source.material},...(source.geometry?{geometry:[...source.geometry]}:{}),...(source.uv?{uv:[...source.uv]}:{})};
+    this.recordHistory();this.objects.push(copy);this.selectedId=copy.id;return {...copy,position:{...copy.position},rotation:{...copy.rotation},scale:{...copy.scale},color:[...copy.color],material:{...copy.material},...(copy.geometry?{geometry:[...copy.geometry]}:{}),...(copy.uv?{uv:[...copy.uv]}:{})};
   }
   removeObject(id:string){if(!this.objects.some(o=>o.id===id))return;this.recordHistory();this.objects=this.objects.filter(o=>o.id!==id);const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}if(this.selectedId===id)this.selectedId=null;}
   setSelectedObject(id:string|null){this.selectedId=id&&this.objects.some(o=>o.id===id)?id:null;}
-  getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale},color:[...object.color],material:{...object.material},...(object.geometry?{geometry:[...object.geometry]}:{})}:null;}
+  getSelectedObject(){const object=this.objects.find(o=>o.id===this.selectedId);return object?{...object,position:{...object.position},rotation:{...object.rotation},scale:{...object.scale},color:[...object.color],material:{...object.material},...(object.geometry?{geometry:[...object.geometry]}:{}),...(object.uv?{uv:[...object.uv]}:{})}:null;}
   pickObject(clientX:number,clientY:number):string|null{
     const rect=this.canvas.getBoundingClientRect();if(!rect.width||!rect.height)return null;
     const forwardRaw={x:this.target.x-(this.target.x+Math.cos(this.pitch)*Math.sin(this.yaw)*this.distance),y:this.target.y-(this.target.y+Math.sin(this.pitch)*this.distance),z:this.target.z-(this.target.z+Math.cos(this.pitch)*Math.cos(this.yaw)*this.distance)};
@@ -324,13 +355,15 @@ export class KS3DEngine {
       let geometry:number[]|undefined;
       if(item.geometry!==undefined){if(!Array.isArray(item.geometry)||item.geometry.length<9||item.geometry.length%9!==0||item.geometry.length>3000000||!item.geometry.every(value=>typeof value==="number"&&Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("Malha de vértices inválida ou acima do limite.");geometry=[...item.geometry] as number[];}
       if(item.kind==="mesh"&&!geometry)throw new Error("Uma malha personalizada precisa conter vértices.");
+      let uv:number[]|undefined;
+      if(item.uv!==undefined){if(!Array.isArray(item.uv)||!geometry||item.uv.length!==geometry.length/3*2||!item.uv.every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1))throw new Error("Coordenadas UV inválidas.");uv=[...item.uv] as number[];}
       if(!vector(item.position)||!vector(item.rotation)||!vector(item.scale))throw new Error("Transformação de objeto inválida.");
       if([item.scale.x,item.scale.y,item.scale.z].some(value=>value<=0||value>10000))throw new Error("Escala de objeto fora do limite permitido.");
       if(!Array.isArray(item.color)||item.color.length!==3||!item.color.every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1))throw new Error("Cor de objeto inválida.");
       const rawMaterial=item.material&&typeof item.material==="object"?item.material as Record<string,unknown>:{metallic:0.15,roughness:0.62};
       if(typeof rawMaterial.metallic!=="number"||!Number.isFinite(rawMaterial.metallic)||rawMaterial.metallic<0||rawMaterial.metallic>1||typeof rawMaterial.roughness!=="number"||!Number.isFinite(rawMaterial.roughness)||rawMaterial.roughness<0.04||rawMaterial.roughness>1)throw new Error("Material inválido.");
       ids.add(item.id);
-      next.push({id:item.id,name:item.name,kind:item.kind as PrimitiveKind,position:{...item.position},rotation:{...item.rotation},scale:{...item.scale},color:[item.color[0],item.color[1],item.color[2]],material:{metallic:rawMaterial.metallic,roughness:rawMaterial.roughness},...(geometry?{geometry}:{})});
+      next.push({id:item.id,name:item.name,kind:item.kind as PrimitiveKind,position:{...item.position},rotation:{...item.rotation},scale:{...item.scale},color:[item.color[0],item.color[1],item.color[2]],material:{metallic:rawMaterial.metallic,roughness:rawMaterial.roughness},...(geometry?{geometry}:{}),...(uv?{uv}:{})});
     }
     this.recordHistory();
     this.objects=next;
