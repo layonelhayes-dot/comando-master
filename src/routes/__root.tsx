@@ -15,8 +15,6 @@ import appCss from "../styles.css?url";
 import ksiLogo from "../../branding/ksi-logo.svg";
 import "../lib/ks-c/bootstrap";
 import { bootKsCRuntime } from "../lib/ks-c";
-import { MolecularAssembly } from "../components/ksi/MolecularAssembly";
-import { MolecularConstructionOverlay } from "../components/ksi/MolecularConstructionOverlay";
 
 function NotFoundComponent() {
   return (
@@ -135,12 +133,10 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <MolecularAssembly kind="screen" className="mcs-route-stage" triggerKey={pathname}>
-        <Outlet />
-      </MolecularAssembly>
-      {/* Dedicated full-screen fragment layer: the component existed but was never mounted. */}
-      <MolecularConstructionOverlay />
+      {/* Keep the route tree free of global DOM observers/animations.
+          MCS runs inside targeted components; wrapping the entire app caused
+          excessive Android WebView work and could starve touch interactions. */}
+      <Outlet />
     </QueryClientProvider>
   );
 }
