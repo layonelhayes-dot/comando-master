@@ -650,3 +650,228 @@ export function transformMeshGeometry(geometry: NumericGeometry, transform: Mole
   }
   return output;
 }
+
+
+export type MolecularDynamicsState = {
+  positions: Float32Array;
+  velocities: Float32Array;
+  masses: Float32Array;
+  neighbors: number[][];
+  sourceCenters: Float32Array;
+  cellSize: number;
+};
+
+/**
+ * Creates persistent fragment state for a damped, mass-aware molecular
+ * dynamics pass. Positions are fragment centroids; source triangles remain
+ * immutable and are translated around those centroids during rendering.
+ */
+export function createMolecularDynamicsState(
+  sourceGeometry: NumericGeometry,
+  initialGeometry: NumericGeometry,
+  topology: Uint32Array,
+): MolecularDynamicsState {
+  if (sourceGeometry.length < 9 || sourceGeometry.length % 9 !== 0 ||
+      sourceGeometry.length !== initialGeometry.length ||
+      !hasOnlyFiniteCoordinates(sourceGeometry) || !hasOnlyFiniteCoordinates(initialGeometry) ||
+      topology.length % 4 !== 0) {
+    throw new Error("Geometrias ou topologia inválidas para iniciar a dinâmica molecular.");
+  }
+  const count = sourceGeometry.length / 9;
+  const positions = new Float32Array(count * 3);
+  const velocities = new Float32Array(count * 3);
+  const masses = new Float32Array(count);
+  const sourceCenters = new Float32Array(count * 3);
+  const neighbors: number[][] = Array.from({ length: count }, () => []);
+  let edgeTotal = 0;
+  let edgeCount = 0;
+
+  for (let triangle = 0; triangle < count; triangle++) {
+    const offset = triangle * 9;
+    const base = triangle * 3;
+    for (let axis = 0; axis < 3; axis++) {
+      sourceCenters[base + axis] = (sourceGeometry[offset + axis]! +
+        sourceGeometry[offset + 3 + axis]! + sourceGeometry[offset + 6 + axis]!) / 3;
+      positions[base + axis] = (initialGeometry[offset + axis]! +
+        initialGeometry[offset + 3 + axis]! + initialGeometry[offset + 6 + axis]!) / 3;
+    }
+    const ax = sourceGeometry[offset]!, ay = sourceGeometry[offset + 1]!, az = sourceGeometry[offset + 2]!;
+    const bx = sourceGeometry[offset + 3]!, by = sourceGeometry[offset + 4]!, bz = sourceGeometry[offset + 5]!;
+    const cx = sourceGeometry[offset + 6]!, cy = sourceGeometry[offset + 7]!, cz = sourceGeometry[offset + 8]!;
+    const ab = [bx - ax, by - ay, bz - az];
+    const ac = [cx - ax, cy - ay, cz - az];
+    const area = Math.hypot(
+      ab[1]! * ac[2]! - ab[2]! * ac[1]!,
+      ab[2]! * ac[0]! - ab[0]! * ac[2]!,
+      ab[0]! * ac[1]! - ab[1]! * ac[0]!,
+    ) * 0.5;
+    masses[triangle] = Math.max(0.025, Math.min(25, area));
+    edgeTotal += Math.hypot(bx - ax, by - ay, bz - az) +
+      Math.hypot(cx - bx, cy - by, cz - bz) +
+      Math.hypot(ax - cx, ay - cy, az - cz);
+    edgeCount += 3;
+  }
+
+  for (let index = 0; index < topology.length; index += 4) {
+    const a = topology[index]!, b = topology[index + 2]!;
+    if (a >= count || b >= count || a === b) {
+      throw new Error("Topologia incompatível com a dinâmica molecular.");
+    }
+    if (!neighbors[a]!.includes(b)) neighbors[a]!.push(b);
+    if (!neighbors[b]!.includes(a)) neighbors[b]!.push(a);
+  }
+
+  return {
+    positions,
+    velocities,
+    masses,
+    neighbors,
+    sourceCenters,
+    cellSize: Math.max(0.01, (edgeTotal / Math.max(1, edgeCount)) * 0.4),
+  };
+}
+
+/**
+ * Advances one bounded semi-implicit Euler step using fragment mass,
+ * velocity, damping, adjacency springs, anchor attraction and spatial-hash
+ * collision avoidance. The returned surface preserves each target triangle's
+ * local shape while moving its centroid through the persistent simulation.
+ */
+export function stepMolecularFragmentDynamics(
+  targetGeometry: NumericGeometry,
+  state: MolecularDynamicsState,
+  progress: number,
+  deltaTime: number,
+): Float32Array {
+  const count = state.positions.length / 3;
+  if (targetGeometry.length !== count * 9 || !hasOnlyFiniteCoordinates(targetGeometry) ||
+      !Number.isFinite(progress) || progress < 0 || progress > 1 ||
+      !Number.isFinite(deltaTime) || deltaTime < 0 || deltaTime > 1) {
+    throw new Error("Parâmetros inválidos para avançar a dinâmica molecular.");
+  }
+  if (progress === 1) {
+    state.positions.set(state.sourceCenters);
+    state.velocities.fill(0);
+    return new Float32Array(Array.from(targetGeometry));
+  }
+
+  const dt = Math.max(0.001, Math.min(1 / 30, deltaTime || 1 / 60));
+  const cellSize = state.cellSize;
+  const collisionDistance = cellSize * 0.55;
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  const cells = new Map<string, number[]>();
+  for (let triangle = 0; triangle < count; triangle++) {
+    const base = triangle * 3;
+    const cell = key(
+      Math.floor(state.positions[base]! / cellSize),
+      Math.floor(state.positions[base + 1]! / cellSize),
+      Math.floor(state.positions[base + 2]! / cellSize),
+    );
+    const bucket = cells.get(cell);
+    if (bucket) bucket.push(triangle);
+    else cells.set(cell, [triangle]);
+  }
+
+  const nextPositions = new Float32Array(state.positions);
+  const nextVelocities = new Float32Array(state.velocities);
+  const anchorStiffness = 2.5 + progress * 34;
+  const springStiffness = 2.2;
+  const damping = Math.exp(-5.5 * dt);
+
+  for (let triangle = 0; triangle < count; triangle++) {
+    const base = triangle * 3;
+    const offset = triangle * 9;
+    const targetX = (targetGeometry[offset]! + targetGeometry[offset + 3]! + targetGeometry[offset + 6]!) / 3;
+    const targetY = (targetGeometry[offset + 1]! + targetGeometry[offset + 4]! + targetGeometry[offset + 7]!) / 3;
+    const targetZ = (targetGeometry[offset + 2]! + targetGeometry[offset + 5]! + targetGeometry[offset + 8]!) / 3;
+    const px = state.positions[base]!, py = state.positions[base + 1]!, pz = state.positions[base + 2]!;
+    let fx = (targetX - px) * anchorStiffness;
+    let fy = (targetY - py) * anchorStiffness;
+    let fz = (targetZ - pz) * anchorStiffness;
+
+    for (const neighbor of state.neighbors[triangle]!) {
+      const other = neighbor * 3;
+      const dx = state.positions[other]! - px;
+      const dy = state.positions[other + 1]! - py;
+      const dz = state.positions[other + 2]! - pz;
+      const distance = Math.hypot(dx, dy, dz) || 1e-6;
+      const sx = state.sourceCenters[other]! - state.sourceCenters[base]!;
+      const sy = state.sourceCenters[other + 1]! - state.sourceCenters[base + 1]!;
+      const sz = state.sourceCenters[other + 2]! - state.sourceCenters[base + 2]!;
+      const restLength = Math.hypot(sx, sy, sz);
+      const force = ((distance - restLength) * springStiffness) / distance;
+      fx += dx * force;
+      fy += dy * force;
+      fz += dz * force;
+    }
+
+    const cellX = Math.floor(px / cellSize);
+    const cellY = Math.floor(py / cellSize);
+    const cellZ = Math.floor(pz / cellSize);
+    let checks = 0;
+    for (let ox = -1; ox <= 1 && checks < 32; ox++) {
+      for (let oy = -1; oy <= 1 && checks < 32; oy++) {
+        for (let oz = -1; oz <= 1 && checks < 32; oz++) {
+          const bucket = cells.get(key(cellX + ox, cellY + oy, cellZ + oz));
+          if (!bucket) continue;
+          for (const otherTriangle of bucket) {
+            if (otherTriangle === triangle || checks >= 32) continue;
+            checks++;
+            const other = otherTriangle * 3;
+            let dx = px - state.positions[other]!;
+            let dy = py - state.positions[other + 1]!;
+            let dz = pz - state.positions[other + 2]!;
+            let distance = Math.hypot(dx, dy, dz);
+            if (distance >= collisionDistance) continue;
+            if (distance < 1e-6) {
+              const seed = (triangle + 1) * 12.9898 + (otherTriangle + 1) * 78.233;
+              dx = Math.cos(seed); dy = Math.sin(seed * 0.73); dz = Math.cos(seed * 1.31);
+              distance = Math.hypot(dx, dy, dz) || 1;
+            }
+            const repulsion = ((collisionDistance - distance) * 8) / distance;
+            fx += dx * repulsion;
+            fy += dy * repulsion;
+            fz += dz * repulsion;
+          }
+        }
+      }
+    }
+
+    const inverseMass = 1 / state.masses[triangle]!;
+    let vx = (state.velocities[base]! + fx * inverseMass * dt) * damping;
+    let vy = (state.velocities[base + 1]! + fy * inverseMass * dt) * damping;
+    let vz = (state.velocities[base + 2]! + fz * inverseMass * dt) * damping;
+    const speed = Math.hypot(vx, vy, vz);
+    if (speed > 12) {
+      const scale = 12 / speed;
+      vx *= scale; vy *= scale; vz *= scale;
+    }
+    nextVelocities[base] = vx;
+    nextVelocities[base + 1] = vy;
+    nextVelocities[base + 2] = vz;
+    nextPositions[base] = px + vx * dt;
+    nextPositions[base + 1] = py + vy * dt;
+    nextPositions[base + 2] = pz + vz * dt;
+  }
+
+  state.positions.set(nextPositions);
+  state.velocities.set(nextVelocities);
+  const output = new Float32Array(targetGeometry.length);
+  for (let triangle = 0; triangle < count; triangle++) {
+    const offset = triangle * 9;
+    const base = triangle * 3;
+    const dx = state.positions[base]! - (
+      targetGeometry[offset]! + targetGeometry[offset + 3]! + targetGeometry[offset + 6]!) / 3;
+    const dy = state.positions[base + 1]! - (
+      targetGeometry[offset + 1]! + targetGeometry[offset + 4]! + targetGeometry[offset + 7]!) / 3;
+    const dz = state.positions[base + 2]! - (
+      targetGeometry[offset + 2]! + targetGeometry[offset + 5]! + targetGeometry[offset + 8]!) / 3;
+    for (let vertex = 0; vertex < 3; vertex++) {
+      const index = offset + vertex * 3;
+      output[index] = targetGeometry[index]! + dx;
+      output[index + 1] = targetGeometry[index + 1]! + dy;
+      output[index + 2] = targetGeometry[index + 2]! + dz;
+    }
+  }
+  return output;
+}
