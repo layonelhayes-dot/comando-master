@@ -39,6 +39,16 @@ describe("KS-3D mesh export",()=>{
     expect(gltf.buffers[0].byteLength).toBeGreaterThan(0);
     expect(gltf.bufferViews.every((view:{byteOffset:number})=>view.byteOffset%4===0)).toBe(true);
   });
+
+  it("exports edited vertex positions instead of regenerating the original primitive",()=>{
+    const edited=cube({geometry:[-2,-1,1,1,-1,1,1,1,1]});
+    const obj=exportSceneOBJ([edited]);
+    expect(obj).toContain("v -2.0000000 -1.0000000 1.0000000");
+    const stl=exportSceneSTL([edited]);
+    expect(stl).toContain("vertex -2.0000000 -1.0000000 1.0000000");
+    const gltf=JSON.parse(exportSceneGLTF([edited]));
+    expect(gltf.accessors[0].count).toBe(3);
+  });
   it("exports empty scenes as valid empty files",()=>{
     expect(exportSceneOBJ([])).toBe("# KSI KS-3D Wavefront OBJ export\n");
     expect(exportSceneSTL([])).toContain("endsolid ksi_ks3d");
