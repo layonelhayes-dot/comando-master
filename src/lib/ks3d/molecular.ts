@@ -36,12 +36,29 @@ export function fragmentMeshGeometry(
     const dy = vertical / directionLength * distance;
     const dz = Math.sin(angle) / directionLength * distance;
     const shrink = 1 - scatter * 0.12;
+    const rx = Math.sin((triangle + 1) * 4.71) * scatter * 1.1;
+    const ry = Math.cos((triangle + 1) * 8.13) * scatter * 1.3;
+    const rz = Math.sin((triangle + 1) * 2.37) * scatter * 0.9;
+    const cosX = Math.cos(rx), sinX = Math.sin(rx);
+    const cosY = Math.cos(ry), sinY = Math.sin(ry);
+    const cosZ = Math.cos(rz), sinZ = Math.sin(rz);
 
     for (let vertex = 0; vertex < 3; vertex++) {
       const index = offset + vertex * 3;
-      result[index] = cx + (geometry[index]! - cx) * shrink + dx;
-      result[index + 1] = cy + (geometry[index + 1]! - cy) * shrink + dy;
-      result[index + 2] = cz + (geometry[index + 2]! - cz) * shrink + dz;
+      let x = (geometry[index]! - cx) * shrink;
+      let y = (geometry[index + 1]! - cy) * shrink;
+      let z = (geometry[index + 2]! - cz) * shrink;
+
+      const xY = y * cosX - z * sinX, xZ = y * sinX + z * cosX;
+      y = xY; z = xZ;
+      const yX = x * cosY + z * sinY, yZ = -x * sinY + z * cosY;
+      x = yX; z = yZ;
+      const zX = x * cosZ - y * sinZ, zY = x * sinZ + y * cosZ;
+      x = zX; y = zY;
+
+      result[index] = cx + x + dx;
+      result[index + 1] = cy + y + dy;
+      result[index + 2] = cz + z + dz;
     }
   }
   return result;
