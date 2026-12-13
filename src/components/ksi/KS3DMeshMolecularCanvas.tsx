@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
   buildMolecularFilamentSegments,
-  buildMolecularBondSegments,
+  buildMolecularBondTopology,\n  buildMolecularBondSegmentsFromTopology,
   fragmentMeshGeometry,
   subdivideMolecularGeometry,
 } from "@/lib/ks3d/molecular";
@@ -108,7 +108,7 @@ export function KS3DMeshMolecularCanvas({
     let program: WebGLProgram | null = null;
     let raf = 0;
     let last = 0;
-    let elapsed = 0;
+    let elapsed = 0;\n    let cachedGeometry: number[] | null = null;\n    let cachedMolecularUnits: Float32Array | null = null;\n    let cachedBondTopology: Uint32Array | null = null;
     const positionBuffer = gl.createBuffer();
     const normalBuffer = gl.createBuffer();
     const vertex = compile(gl, gl.VERTEX_SHADER, vertexShader);
@@ -176,7 +176,7 @@ export function KS3DMeshMolecularCanvas({
       const mesh = fragmentMeshGeometry(molecularUnits, { progress, spread });
       const meshNormals = normalsFor(mesh);
       const filaments = buildMolecularFilamentSegments(mesh);
-      const bonds = progress < .995 ? buildMolecularBondSegments(molecularUnits, mesh) : new Float32Array(0);
+      const bonds = progress < .995 ? buildMolecularBondSegmentsFromTopology(mesh, cachedBondTopology!) : new Float32Array(0);
       const connectionLines = new Float32Array(filaments.length + bonds.length);
       connectionLines.set(filaments);
       connectionLines.set(bonds, filaments.length);
