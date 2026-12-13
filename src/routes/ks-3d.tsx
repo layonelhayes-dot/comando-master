@@ -32,6 +32,8 @@ function KS3DWorkspace() {
   const [, setMaterialRevision] = useState(0);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [selectedVertexIndex, setSelectedVertexIndex] = useState(0);
+  const [selectedFaceIndex, setSelectedFaceIndex] = useState(0);
+  const [extrudeDistance, setExtrudeDistance] = useState(1);
   const [engineStatus, setEngineStatus] = useState<"loading" | "ready" | "error">("loading");
   const handleEngineStatus = useCallback((status: "ready" | "error") => {
     setEngineStatus(status);
@@ -296,6 +298,12 @@ function KS3DWorkspace() {
                 }} /></label>;
               })}
               <span>{(selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/3} vértices · malha editável</span>
+            </div>}
+            {selectedObject && <div className="ks3d-face-extrude">
+              <strong>EXTRUSÃO DE FACE</strong>
+              <label>ÍNDICE DA FACE<input type="number" min="0" max={(selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/9-1} value={selectedFaceIndex} onChange={(event)=>setSelectedFaceIndex(Math.max(0,Math.min((selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/9-1,Math.floor(Number(event.target.value)||0))))} /></label>
+              <label>DISTÂNCIA<input type="number" min="-10000" max="10000" step="0.1" value={extrudeDistance} onChange={(event)=>setExtrudeDistance(Number(event.target.value))} /></label>
+              <button onClick={()=>{if(engineRef.current?.extrudeFace(selectedObject.id,selectedFaceIndex,extrudeDistance)){setMaterialRevision(revision=>revision+1);setObjectCount(engineRef.current.listObjects().length);}}}>Extrudar face</button>
             </div>}
             <div className="ks3d-transform-row">
               <button onClick={() => transformSelected("move", "x", -0.25)}>X−</button><button onClick={() => transformSelected("move", "x", 0.25)}>X+</button>
