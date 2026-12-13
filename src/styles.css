@@ -204,3 +204,25 @@
 
 .mcs-composer-region,.mcs-caption-region{width:100%;min-width:0}
 .mcs-ks3d-viewport-head,.mcs-ks3d-statusbar{flex:0 0 auto;min-width:0}
+
+
+/* MCS 70% — each real DOM node receives an independent fragment silhouette and assembly vector. */
+.mcs-region [data-mcs-node][data-mcs-node-active="true"]{
+  animation:mcs-node-fragment-assemble var(--mcs-duration,920ms) cubic-bezier(.18,.72,.22,1) var(--mcs-node-delay,0ms) both;
+  will-change:opacity,filter,clip-path,transform;
+  transform-origin:center;
+}
+.mcs-region [data-mcs-node][data-mcs-node-active="false"]{animation:none;will-change:auto}
+@keyframes mcs-node-fragment-assemble{
+  0%{
+    opacity:.08;
+    filter:blur(3px) saturate(.55);
+    clip-path:var(--mcs-node-clip,polygon(10% 0,100% 12%,86% 100%,0 82%));
+    transform:translate3d(var(--mcs-node-drift-x,0px),var(--mcs-node-drift-y,0px),0) rotate(var(--mcs-node-rotation,0deg)) scale(.985);
+  }
+  58%{opacity:.82;filter:blur(.7px) saturate(.82)}
+  100%{opacity:1;filter:blur(0) saturate(1);clip-path:inset(0);transform:translate3d(0,0,0) rotate(0) scale(1)}
+}
+@media(prefers-reduced-motion:reduce){
+  .mcs-region [data-mcs-node]{animation:none!important;clip-path:none!important;filter:none!important;transform:none!important;will-change:auto}
+}
