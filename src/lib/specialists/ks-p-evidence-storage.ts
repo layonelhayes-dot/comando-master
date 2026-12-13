@@ -6,7 +6,7 @@ const MAX_BYTES = PHANTOM_EVIDENCE_MAX_BYTES;
 export function validatePhantomEvidenceStoredSize(value: unknown): number {
   const size = typeof value === "number"
     ? value
-    : typeof value === "string" && /^\\d+$/.test(value)
+    : typeof value === "string" && /^\d+$/.test(value)
       ? Number(value)
       : Number.NaN;
   if (!Number.isSafeInteger(size) || size < 1 || size > MAX_BYTES) {
