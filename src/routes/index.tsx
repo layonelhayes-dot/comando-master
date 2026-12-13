@@ -1308,7 +1308,15 @@ export function KsiApp() {
             </select>
           </label>
           <label className="credential-label">CHAVE / TOKEN
-            <input className="credential-input" type="password" autoComplete="new-password" value={credentialValue} onChange={(e) => setCredentialValue(e.target.value)} placeholder="Cole a chave secreta aqui" spellCheck={false}/>
+            <input className="credential-input" type="password" autoComplete="new-password" value={credentialValue} onChange={(e) => {
+              const value = e.target.value;
+              setCredentialValue(value);
+              const detected = extractIntegrationCredentials(value);
+              if (detected && detected.provider !== "supabase") {
+                setCredentialProvider(detected.provider);
+                setCredentialMessage("Serviço identificado automaticamente: " + detected.provider.toUpperCase() + ". Confirme o serviço antes de salvar.");
+              }
+            }} placeholder="Cole a chave secreta aqui" spellCheck={false}/>
           </label>
           <button className="save-settings" disabled={credentialBusy || !credentialValue.trim()} onClick={() => void saveCredential()}>{credentialBusy ? "SALVANDO..." : "SALVAR NO COFRE"}</button>
           {credentialMessage && <p className="settings-copy" role="status">{credentialMessage}</p>}
