@@ -39,7 +39,7 @@ describe("KS-3D mesh export",()=>{
     expect(gltf.buffers[0].byteLength).toBeGreaterThan(0);
     expect(gltf.bufferViews.every((view:{byteOffset:number})=>view.byteOffset%4===0)).toBe(true);
   });
-  it("exports empty scenes as valid empty files",{
+  it("exports empty scenes as valid empty files",()=>{
     expect(exportSceneOBJ([])).toBe("# KSI KS-3D Wavefront OBJ export\n");
     expect(exportSceneSTL([])).toContain("endsolid ksi_ks3d");
   });
