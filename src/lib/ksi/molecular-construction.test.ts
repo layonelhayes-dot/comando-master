@@ -124,3 +124,30 @@ describe("MCS per-element molecular geometry", () => {
     expect(style["--mcs-node-clip"]).toContain("polygon(");
   });
 });
+
+
+describe("MCS geometry calibrated to measured element bounds", () => {
+  it("selects fragment density from actual element area", async () => {
+    const { getMolecularNodeGeometry } = await import("./molecular-tree");
+    expect(getMolecularNodeGeometry(2, 20, 20).fragmentCount).toBe(4);
+    expect(getMolecularNodeGeometry(2, 80, 60).fragmentCount).toBe(6);
+    expect(getMolecularNodeGeometry(2, 180, 120).fragmentCount).toBe(8);
+    expect(getMolecularNodeGeometry(2, 420, 240).fragmentCount).toBe(10);
+  });
+
+  it("classifies element size and adjusts assembly duration", async () => {
+    const { classifyMolecularNodeSize, getMolecularNodeGeometry } = await import("./molecular-tree");
+    expect(classifyMolecularNodeSize(20, 20)).toBe("micro");
+    expect(classifyMolecularNodeSize(80, 60)).toBe("compact");
+    expect(classifyMolecularNodeSize(180, 120)).toBe("regular");
+    expect(classifyMolecularNodeSize(420, 240)).toBe("large");
+    expect(getMolecularNodeGeometry(1, 20, 20).durationFactor).toBeLessThan(1);
+    expect(getMolecularNodeGeometry(1, 420, 240).durationFactor).toBeGreaterThan(1);
+  });
+
+  it("rejects invalid dimensions rather than producing unstable fragment geometry", async () => {
+    const { getMolecularNodeGeometry, classifyMolecularNodeSize } = await import("./molecular-tree");
+    expect(() => getMolecularNodeGeometry(0, Number.NaN, 20)).toThrow(RangeError);
+    expect(() => classifyMolecularNodeSize(-1, 20)).toThrow(RangeError);
+  });
+});
