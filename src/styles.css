@@ -180,3 +180,13 @@
 
 .mcs-region[data-mcs-assembling="true"]>.chat-layer,.mcs-region[data-mcs-assembling="true"]>.ks3d-sidebar{animation:mcs-content-reveal 860ms cubic-bezier(.2,.7,.25,1) both}
 @keyframes mcs-content-reveal{0%,42%{opacity:0;filter:blur(5px)}78%{opacity:.82;filter:blur(1px)}100%{opacity:1;filter:blur(0)}}
+
+
+/* MCS 40% — per-component assembly timing and semantic classes. */
+.mcs-region[data-mcs-kind="menu"] .mcs-region-fragment,
+.mcs-region[data-mcs-kind="modal"] .mcs-region-fragment,
+.mcs-region[data-mcs-kind="toolbar"] .mcs-region-fragment,
+.mcs-region[data-mcs-kind="widget"] .mcs-region-fragment{animation-duration:var(--mcs-duration,760ms)}
+.mcs-region[data-mcs-kind="menu"]>.mcs-region-field{border-radius:inherit}
+.mcs-region[data-mcs-kind="modal"]>.mcs-region-field{border-radius:inherit}
+.mcs-region[data-mcs-kind="toolbar"]>.mcs-region-field{border-radius:inherit}
