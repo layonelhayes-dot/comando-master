@@ -154,3 +154,27 @@ Atualização após a rodada final do commit 908d62625641d3ae2190f390e25c145ffc5
 - Nenhum merge, deploy, migração remota ou alteração de dados de produção.
 - Não houve validação em dispositivo físico Android durante esta operação.
 - Não se declara conclusão total do ecossistema: esta PR é a base de correção e revisão; os itens acima continuam como trabalho explícito.
+
+## Ordem executável de conclusão — prioridade consolidada
+
+A ordem abaixo considera dependências técnicas, risco de bloquear o uso e a sequência oficial KSI/STINGER/KS-C → KS-BT → KS-T → KS-3D. Um item só pode ser marcado como concluído com evidência de teste correspondente.
+
+| Prioridade | Entrega | Estado / bloqueio |
+|---|---|---|
+| P0 | Login Android, teclado, foco, toque e redimensionamento | Correção e telemetria adicionadas; aguarda CI e teste no SM-A266B |
+| P0 | Regressão de navegação e toque nos painéis principais (KSI, Multi-IA, KS-3D, MCS ausente) | Requer teste integrado em dispositivo; não há prova física nesta sessão |
+| P1 | Reconciliar migrações Supabase e schema remoto | Requer aprovação explícita para alteração do banco de produção |
+| P1 | Ativar worker STINGER com fila durável, leases, secrets e recuperação | Depende de P1/schema e provisionamento controlado |
+| P1 | Validar seleção Multi-IA ponta a ponta, chaves reais, falhas e persistência | Código/testes base presentes; falta validação real de credenciais e todos os fluxos |
+| P2 | KS-C: empacotamento de projetos arbitrários, assinatura e proveniência de release | Atual gera wrappers KSI; release assinada e generic packaging pendentes |
+| P2 | KS-BT: conectar sandbox isolado ao fluxo real de execução e relatórios | Sandbox existe, integração de produção pendente |
+| P3 | KS-T: pesquisa/retrieval externo, evidências atuais e aprovação antes de integrar | Ranking local existe; retrieval completo pendente |
+| P3 | KS-3D: geração além de primitivas, edição e testes de modelos complexos | Editor existe; geração textual complexa pendente |
+| P4 | Segurança global: rate limiting por usuário, mitigação DNS rebinding/SSRF, proteção de credenciais, SAST/DAST | Revisão/hardening pendentes; sem evidência de exploração confirmada |
+| P4 | KS-S e KS-V: monitoramento dinâmico/contínuo, resposta e cofre remoto com recuperação/versionamento | Bases parciais; serviços completos pendentes |
+| P5 | KS-I e KS-Ts: persistência operacional e livro financeiro | Dependem de schema aprovado e integração |
+| P5 | KS-F e KS-DB: infraestrutura, isolamento, quotas, backup, adaptadores e custo operacional | Fundação de código; produto de infraestrutura ainda não operacional |
+| P5 | KS-P: persistência privada, pgTAP, isolamento, retenção e provisionamento de Cyber Range | SQL é proposta; revisão de segurança e aprovação de produção necessárias |
+| P6 | Decompor monólitos e ampliar testes E2E/contratos | Refatoração deve ocorrer após estabilizar fluxos críticos para evitar regressões |
+
+**Regra de encerramento:** nenhum módulo recebe status de “pronto” só por compilar ou por ter uma tela. Exigir teste de fluxo real, estados de erro, permissões, persistência, recuperação e validação de segurança. Builds de debug não equivalem a release assinada.
