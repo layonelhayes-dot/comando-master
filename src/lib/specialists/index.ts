@@ -15,6 +15,7 @@ import * as KSPResponse from "./ks-p-response";
 import * as KSPQueue from "./ks-p-queue";
 import * as KSPCorrelation from "./ks-p-correlation";
 import * as KSPTimeline from "./ks-p-timeline";
+import * as KSPReport from "./ks-p-report";
 export { SPECIALIST_CATALOG, getSpecialist } from "./registry";
 export { validateSpecialistDescriptor } from "./contracts";
 export type { SpecialistDescriptor, SpecialistId, SpecialistPermission, SpecialistResult } from "./contracts";
@@ -36,6 +37,7 @@ export * from "./ks-p-response";
 export * from "./ks-p-queue";
 export * from "./ks-p-correlation";
 export * from "./ks-p-timeline";
+export * from "./ks-p-report";
 export * from "./ks-db";
 export * from "./ks-f";
 export function listStingerSpecialists(){return SPECIALIST_CATALOG;}
@@ -139,6 +141,8 @@ export async function invokeSpecialistLocalOperation(id:SpecialistId,operation:s
         else if(operation==="recover-expired-lab-lease")result=KSPQueue.recoverExpiredPhantomLabLease(data as Parameters<typeof KSPQueue.recoverExpiredPhantomLabLease>[0]);
         else if(operation==="correlate-detections")result=KSPCorrelation.correlatePhantomDetections(data as Parameters<typeof KSPCorrelation.correlatePhantomDetections>[0]);
         else if(operation==="build-case-timeline")result=KSPTimeline.buildPhantomCaseTimeline(data as Parameters<typeof KSPTimeline.buildPhantomCaseTimeline>[0]);
+        else if(operation==="create-case-report")result=await KSPReport.createPhantomCaseReport(data as Parameters<typeof KSPReport.createPhantomCaseReport>[0]);
+        else if(operation==="verify-case-report")result=await KSPReport.verifyPhantomCaseReport(data.report as Parameters<typeof KSPReport.verifyPhantomCaseReport>[0]);
         else throw new Error("Unsupported KS-P operation."); break;
     }
     return {ok:true,data:result};
