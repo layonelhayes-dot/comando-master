@@ -5,7 +5,7 @@ import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
 import { KS3DMeshMolecularCanvas } from "@/components/ksi/KS3DMeshMolecularCanvas";
 import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
-import { buildMolecularFabricationGeometry, transformMeshGeometry, type MolecularFabricationRecipe } from "@/lib/ks3d/molecular";
+import { buildMolecularFabricationGeometry, transformMeshGeometry, validateClosedMolecularMesh, type MolecularFabricationRecipe } from "@/lib/ks3d/molecular";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import { parseOBJ, parseSTL } from "@/lib/ks3d/mesh-import";
 import { insertTransformKeyframe, parseAnimationStore, sampleTransformKeyframes, type KS3DKeyframe } from "@/lib/ks3d/animation";
@@ -365,7 +365,10 @@ function KS3DWorkspace() {
       return;
     }
     try {
-      const geometry = Array.from(buildMolecularFabricationGeometry(molecularRecipe, molecularResolution));
+      const generatedGeometry = buildMolecularFabricationGeometry(molecularRecipe, molecularResolution);
+      const validation = validateClosedMolecularMesh(generatedGeometry);
+      if (!validation.valid) throw new Error(`Malha gerada não passou na validação de fechamento: ${validation.boundaryEdges} bordas abertas, ${validation.nonManifoldEdges} arestas não-manifold e ${validation.degenerateTriangles} triângulos degenerados.`);
+      const geometry = Array.from(generatedGeometry);
       const names: Record<MolecularFabricationRecipe, string> = {
         core: "Núcleo molecular",
         spindle: "Eixo molecular",
@@ -378,7 +381,7 @@ function KS3DWorkspace() {
       setMaterialRevision(revision => revision + 1);
       setMolecularPlaying(false);
       setMolecularPhase(100);
-      setMessages(current => [...current, { role: "assistant", text: `${created.name} fabricado pelo laboratório molecular e inserido na cena KS-3D como malha editável.` }]);
+      setMessages(current => [...current, { role: "assistant", text: `${created.name} fabricado e validado pelo laboratório molecular (${validation.triangleCount} triângulos, resolução radial ${molecularResolution}) e inserido na cena KS-3D como malha editável.` }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha ao fabricar a geometria.";
       setMessages(current => [...current, { role: "assistant", text: `Falha na fabricação molecular: ${message}` }]);
