@@ -28,7 +28,8 @@ function KS3DWorkspace() {
   const [molecularLabOpen, setMolecularLabOpen] = useState(false);
   const [molecularPhase, setMolecularPhase] = useState(50);
   const [molecularDensity, setMolecularDensity] = useState(42);
-  const [molecularPlaying, setMolecularPlaying] = useState(false);\n  const [molecularRecipe, setMolecularRecipe] = useState<MolecularFabricationRecipe>("core");
+  const [molecularPlaying, setMolecularPlaying] = useState(false);
+  const [molecularRecipe, setMolecularRecipe] = useState<MolecularFabricationRecipe>("core");
   const [activeTab, setActiveTab] = useState<"Chat" | "Projetos" | "Assistente 3D">("Chat");
   const [tool, setTool] = useState<ToolName>("orbit");
   const [prompt, setPrompt] = useState("");
