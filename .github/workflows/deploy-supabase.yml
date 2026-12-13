@@ -74,7 +74,7 @@ jobs:
           # "secrets list" is a read-only human-readable table in the pinned CLI;
           # parse only the first column (secret names), never values or digests.
           has_secret() {
-            printf '%s\\n' "$existing_secrets" | grep -Eq "^[[:space:]|]*$1([[:space:]|]|$)"
+            printf '%s\n' "$existing_secrets" | grep -Eq "^[[:space:]|]*$1([[:space:]|]|$)"
           }
 
           has_service_role() {
@@ -100,7 +100,7 @@ jobs:
             value="$2"
             if ! has_secret "$name"; then
               [ -n "$value" ] || { echo "::error::Missing value for Supabase secret $name."; exit 1; }
-              printf '%s=%s\\n' "$name" "$value" >> "$secret_file"
+              printf '%s=%s\n' "$name" "$value" >> "$secret_file"
             fi
           }
 
