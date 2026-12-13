@@ -84,16 +84,18 @@ function KS3DWorkspace() {
       const centerY = (points[0]!.y + points[1]!.y) / 2;
       if (previousPinchDistance.current !== null) {
         const ratio = distance / Math.max(previousPinchDistance.current, 1);
-        setZoom((current) => Math.min(2.8, Math.max(0.45, current * ratio)));\n        engineRef.current?.zoom(1 / Math.max(ratio, 0.01));
+        setZoom((current) => Math.min(2.8, Math.max(0.45, current * ratio)));
+        engineRef.current?.zoom(1 / Math.max(ratio, 0.01));
       }
       previousPinchDistance.current = distance;
       setPan((current) => ({ x: current.x + dx, y: current.y + dy }));
+      engineRef.current?.pan(-dx * 0.01, dy * 0.01);
       setLastPoint({ x: centerX, y: centerY });
       return;
     }
 
-    if (tool === "pan") setPan((current) => ({ x: current.x + dx, y: current.y + dy }));
-    if (tool === "orbit") setRotation((current) => ({ x: current.x + dy * 0.35, y: current.y + dx * 0.35 }));
+    if (tool === "pan") { setPan((current) => ({ x: current.x + dx, y: current.y + dy })); engineRef.current?.pan(-dx * 0.01, dy * 0.01); }
+    if (tool === "orbit") { setRotation((current) => ({ x: current.x + dy * 0.35, y: current.y + dx * 0.35 })); engineRef.current?.setCamera(dx * 0.008, dy * 0.008); }
     setLastPoint({ x: event.clientX, y: event.clientY });
   };
 
