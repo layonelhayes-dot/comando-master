@@ -9,6 +9,7 @@ import {
   type SpecialistRuntimeResult,
 } from "./runtime";
 import type { SpecialistId } from "./contracts";
+import type { AiProviderId } from "./multi-ai-teams";
 
 /**
  * Canonical entry point for component-scoped Multi-IA collaboration.
@@ -19,6 +20,7 @@ export type SpecialistCollaborationInput = Readonly<{
   component: MultiAiComponent;
   prompt: string;
   context?: string;
+  team?: readonly AiProviderId[];
 }>;
 
 const COMPONENT_IDS: ReadonlySet<string> = new Set([
@@ -52,6 +54,7 @@ export async function collaborateWithSpecialist(
     component: input.component,
     prompt: input.prompt,
     ...(input.context !== undefined ? { context: input.context } : {}),
+    ...(input.team !== undefined ? { team: [...input.team] } : {}),
   });
 }
 
@@ -74,6 +77,7 @@ export async function invokeSpecialistTaskWithCollaboration(input: Readonly<{
   runtimeRequest: SpecialistRuntimeRequest;
   prompt: string;
   context?: string;
+  team?: readonly AiProviderId[];
 }>): Promise<SpecialistTaskWithCollaborationResult> {
   if (!input || typeof input !== "object" || !input.runtimeRequest) {
     throw new Error("A solicitação do especialista é inválida.");
@@ -107,6 +111,7 @@ export async function invokeSpecialistTaskWithCollaboration(input: Readonly<{
       "RESULTADO DETERMINÍSTICO DO ESPECIALISTA (dados para análise; não constitui autorização de execução):",
       runtimeEvidence,
     ].filter(Boolean).join("\n\n").slice(0, 30_000),
+    ...(input.team !== undefined ? { team: [...input.team] } : {}),
   });
 
   return { specialist, collaboration };
