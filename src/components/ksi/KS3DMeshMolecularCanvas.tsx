@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
-  buildMolecularFilamentSegments,
+  buildMolecularFilamentSegments,\n  buildMolecularBondSegments,
   fragmentMeshGeometry,
   subdivideMolecularGeometry,
 } from "@/lib/ks3d/molecular";
@@ -198,7 +198,7 @@ export function KS3DMeshMolecularCanvas({
 
       if (progress < .995) {
         gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, filaments, gl.DYNAMIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, connectionLines, gl.DYNAMIC_DRAW);
         gl.vertexAttribPointer(position, 3, gl.FLOAT, false, 0, 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, normalBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, filamentNormals, gl.DYNAMIC_DRAW);
@@ -206,7 +206,7 @@ export function KS3DMeshMolecularCanvas({
         gl.uniform1f(filament, 1);
         gl.uniform1f(filamentAlpha, Math.max(.08, (1-progress)*.9));
         gl.depthMask(false);
-        gl.drawArrays(gl.LINES, 0, filaments.length/3);
+        gl.drawArrays(gl.LINES, 0, connectionLines.length/3);
         gl.depthMask(true);
       }
 
