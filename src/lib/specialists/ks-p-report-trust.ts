@@ -61,7 +61,7 @@ export async function evaluatePhantomReportSignerTrust(input: {
     const report = input.signedReport?.report;
     if (!report || typeof report.tenantId !== "string" || !UUID_SHAPE.test(report.tenantId)
       || typeof report.caseId !== "string" || !UUID_SHAPE.test(report.caseId)) {
-      throw new Error(`Signed report scope is malformed (tenantId: ${String(report?.tenantId)}, caseId: ${String(report?.caseId)}).`);
+      throw new Error("Signed report scope is malformed.");
     }
     const now = input.now ?? Date.now();
     if (!Number.isSafeInteger(now) || now < 0) throw new Error("Trusted signer evaluation time is invalid.");
