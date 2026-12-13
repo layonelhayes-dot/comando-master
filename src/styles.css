@@ -261,18 +261,4 @@ button, input, textarea, select { touch-action: manipulation; }
   pointer-events: none !important;
 }
 
-/* Keep real interactive controls in the native app explicitly tappable. */
-button,
-a,
-input,
-textarea,
-select,
-[role="button"],
-[role="menuitem"],
-[role="tab"],
-[role="checkbox"],
-[role="radio"] {
-  pointer-events: auto;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
+/* Do not globally override pointer-events on controls; native hit testing remains component-owned. */
