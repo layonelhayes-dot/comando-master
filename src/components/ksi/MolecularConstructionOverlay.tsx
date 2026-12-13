@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { DEFAULT_MCS_FRAGMENT_FIELD } from "@/lib/ksi/molecular-construction";
 
@@ -35,7 +35,7 @@ export function MolecularConstructionOverlay() {
             "--mcs-drift-y": `${fragment.driftY}px`,
             "--mcs-rotation": `${fragment.rotation}deg`,
             "--mcs-delay": `${fragment.delay}ms`,
-          } as React.CSSProperties}
+          } as CSSProperties}
         />
       ))}
     </div>
