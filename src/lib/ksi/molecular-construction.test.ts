@@ -176,6 +176,7 @@ describe("MCS layout safety contracts", () => {
 describe("MCS runtime performance and screen integration", () => {
   const assemblySource = readFileSync(`${process.cwd()}/src/components/ksi/MolecularAssembly.tsx`, "utf8");
   const rootSource = readFileSync(`${process.cwd()}/src/routes/__root.tsx`, "utf8");
+  const appRouteSource = readFileSync(`${process.cwd()}/src/routes/index.tsx`, "utf8");
 
   it("does not traverse every descendant in an MCS region", () => {
     expect(assemblySource).not.toContain('querySelectorAll<HTMLElement>("*")');
@@ -184,9 +185,11 @@ describe("MCS runtime performance and screen integration", () => {
     expect(assemblySource).toContain("subtree: false");
   });
 
-  it("mounts the screen MCS without wrapping the app in a DOM observer", () => {
-    expect(rootSource).toContain("<MolecularConstructionOverlay />");
-    expect(rootSource).not.toContain('<MolecularAssembly kind="screen"');
+  it("mounts the screen MCS only inside the authenticated command shell", () => {
+    expect(rootSource).not.toContain("<MolecularConstructionOverlay />");
+    expect(appRouteSource).toMatch(/<main className="command-shell[^"]*">[\\s\\S]*?<MolecularConstructionOverlay \/>/);
+    expect(appRouteSource).toContain("return <KsiAuthGate><KsiApp /></KsiAuthGate>");
+    expect(appRouteSource).not.toContain('<MolecularAssembly kind="screen"');
   });
 });
 
