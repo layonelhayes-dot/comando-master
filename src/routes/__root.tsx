@@ -12,7 +12,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { MolecularConstructionOverlay } from "../components/ksi/MolecularConstructionOverlay";\nimport { MolecularAssembly } from "../components/ksi/MolecularAssembly";
+import { MolecularConstructionOverlay } from "../components/ksi/MolecularConstructionOverlay";
+import { MolecularAssembly } from "../components/ksi/MolecularAssembly";
 
 function NotFoundComponent() {
   return (
