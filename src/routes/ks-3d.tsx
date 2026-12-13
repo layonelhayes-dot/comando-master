@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { MolecularAssembly } from "@/components/ksi/MolecularAssembly";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
@@ -408,7 +409,7 @@ function KS3DWorkspace() {
       </header>
 
       <div className="ks3d-layout">
-        {chatOpen && <aside className="ks3d-sidebar">
+        {chatOpen && <MolecularAssembly className="mcs-ks3d-sidebar" label="MCS // WORKSPACE PANEL"><aside className="ks3d-sidebar">
           <div className="ks3d-sidebar-head">
             <div><span className="ks3d-eyebrow">AMBIENTE DE CRIAÇÃO</span><h1>Workspace</h1></div>
             <button className="ks3d-icon-button" onClick={() => setChatOpen(false)} title="Recolher painel" aria-label="Recolher painel"><PanelLeftClose /></button>
@@ -511,7 +512,7 @@ function KS3DWorkspace() {
               <div className="ks3d-prompt-bottom"><span>ENTER PARA ENVIAR</span><button onClick={sendPrompt} disabled={!prompt.trim()} aria-label="Enviar solicitação"><Send size={17} /></button></div>
             </div>
           </> : activeTab === "Projetos" ? <div className="ks3d-project-objects"><div className="ks3d-object-list-head"><strong>OBJETOS DA CENA</strong><span>{engineRef.current?.listObjects().length ?? 0} itens</span></div>{(engineRef.current?.listObjects() ?? []).length===0 ? <div className="ks3d-empty-panel"><Layers3 /><strong>Cena vazia</strong><span>Crie uma primitiva pelo chat para começar a organizar sua cena.</span></div> : (engineRef.current?.listObjects() ?? []).map((object:KS3DObject)=><button key={object.id} className={selectedObjectId===object.id?"ks3d-object-row selected":"ks3d-object-row"} onClick={()=>{engineRef.current?.setSelectedObject(object.id);setSelectedObjectId(object.id);setActiveTab("Chat");}}><Box size={14}/><span><strong>{object.name}</strong><small>{object.kind.toUpperCase()}</small></span></button>)}</div> : <div className="ks3d-empty-panel"><Sparkles /><strong>Assistente 3D</strong><span>O assistente será conectado ao STINGER e aos modelos Multi-IA designados na configuração da KSI.</span></div>}
-        </aside>}
+        </aside></MolecularAssembly>}
 
         <section className="ks3d-stage">
           {!chatOpen && <button className="ks3d-reopen-panel" onClick={() => setChatOpen(true)} title="Abrir painel" aria-label="Abrir painel"><PanelLeftOpen /></button>}
