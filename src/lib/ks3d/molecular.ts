@@ -81,6 +81,45 @@ export function buildMolecularFilamentSegments(
   return segments;
 }
 
+
+/**
+ * Splits each source triangle into four smaller surface fragments. The
+ * original surface is preserved exactly; the extra pieces create finer
+ * independently moving units for the molecular pass.
+ *
+ * Very large inputs are left untouched to keep the expanded geometry under
+ * the renderer's 3-million-float safety ceiling.
+ */
+export function subdivideMolecularGeometry(geometry: readonly number[]): Float32Array {
+  if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
+    throw new Error("A malha precisa conter triângulos válidos para microfragmentação.");
+  }
+  if (!geometry.every(Number.isFinite)) {
+    throw new Error("A malha contém coordenadas inválidas para microfragmentação.");
+  }
+  if (geometry.length > 750_000) return new Float32Array(geometry);
+
+  const output = new Float32Array((geometry.length / 9) * 36);
+  let cursor = 0;
+  for (let offset = 0; offset < geometry.length; offset += 9) {
+    const ax = geometry[offset]!, ay = geometry[offset + 1]!, az = geometry[offset + 2]!;
+    const bx = geometry[offset + 3]!, by = geometry[offset + 4]!, bz = geometry[offset + 5]!;
+    const cx = geometry[offset + 6]!, cy = geometry[offset + 7]!, cz = geometry[offset + 8]!;
+    const abx = (ax + bx) / 2, aby = (ay + by) / 2, abz = (az + bz) / 2;
+    const bcx = (bx + cx) / 2, bcy = (by + cy) / 2, bcz = (bz + cz) / 2;
+    const cax = (cx + ax) / 2, cay = (cy + ay) / 2, caz = (cz + az) / 2;
+    const pieces = [
+      ax,ay,az, abx,aby,abz, cax,cay,caz,
+      abx,aby,abz, bx,by,bz, bcx,bcy,bcz,
+      cax,cay,caz, bcx,bcy,bcz, cx,cy,cz,
+      abx,aby,abz, bcx,bcy,bcz, cax,cay,caz,
+    ];
+    output.set(pieces, cursor);
+    cursor += pieces.length;
+  }
+  return output;
+}
+
 export type MolecularTransform = {
   position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number };
