@@ -98,6 +98,7 @@ function KS3DWorkspace() {
     if (tool === "select") {
       const selected = engineRef.current?.pickObject(event.clientX, event.clientY) ?? null;
       setSelectedObjectId(selected);
+      setSelectedVertexIndex(0);
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -162,6 +163,33 @@ function KS3DWorkspace() {
     setSelectedObjectId(null);
     setObjectCount(engineRef.current.listObjects().length);
   };
+  const applySculpt = () => {
+    if(!selectedObjectId||!engineRef.current)return;
+    try{
+      const changed=engineRef.current.sculptBrush(selectedObjectId,selectedVertexIndex,sculptRadius,sculptStrength,sculptMode);
+      if(!changed){setMessages(current=>[...current,{role:"assistant",text:"O pincel não encontrou vértices dentro do raio selecionado."}]);return;}
+      setMaterialRevision(revision=>revision+1);
+      setObjectCount(engineRef.current.listObjects().length);
+      setMessages(current=>[...current,{role:"assistant",text:`Escultura aplicada: ${sculptMode} no vértice ${selectedVertexIndex}. A operação pode ser desfeita.`}]);
+    }catch(error){
+      const message=error instanceof Error?error.message:"Não foi possível aplicar o pincel.";
+      setMessages(current=>[...current,{role:"assistant",text:`Falha na escultura: ${message}`}]);
+    }
+  };
+
+  const generateSelectedUVs = () => {
+    if(!selectedObjectId||!engineRef.current)return;
+    try{
+      if(engineRef.current.generateUVs(selectedObjectId,uvProjection)){
+        setMaterialRevision(revision=>revision+1);
+        setMessages(current=>[...current,{role:"assistant",text:`UV ${uvProjection} gerado para o objeto selecionado. As coordenadas serão preservadas no projeto e nas exportações OBJ/glTF.`}]);
+      }
+    }catch(error){
+      const message=error instanceof Error?error.message:"Não foi possível gerar as coordenadas UV.";
+      setMessages(current=>[...current,{role:"assistant",text:`Falha no mapeamento UV: ${message}`}]);
+    }
+  };
+
 
   const importScene = async (file?: File) => {
     const engine=engineRef.current;
@@ -328,13 +356,13 @@ function KS3DWorkspace() {
               <label>MODO<select value={sculptMode} onChange={(event)=>setSculptMode(event.target.value as "inflate"|"deflate"|"smooth")}><option value="inflate">Inflar</option><option value="deflate">Rebaixar</option><option value="smooth">Suavizar</option></select></label>
               <label>RAIO <span>{sculptRadius.toFixed(2)}</span><input type="range" min="0.05" max="5" step="0.05" value={sculptRadius} onChange={(event)=>setSculptRadius(Number(event.target.value))}/></label>
               <label>FORÇA <span>{sculptStrength.toFixed(2)}</span><input type="range" min="0.05" max="1" step="0.05" value={sculptStrength} onChange={(event)=>setSculptStrength(Number(event.target.value))}/></label>
-              <button onClick={()=>{if(engineRef.current?.sculptBrush(selectedObject.id,selectedVertexIndex,sculptRadius,sculptStrength,sculptMode)){setMaterialRevision(revision=>revision+1);setObjectCount(engineRef.current.listObjects().length);}}}>Aplicar pincel no vértice {selectedVertexIndex}</button>
+              <button onClick={applySculpt}>Aplicar pincel no vértice {selectedVertexIndex}</button>
               <span>O vértice selecionado define o centro do pincel. A operação pode ser desfeita.</span>
             </div>}
             {selectedObject && <div className="ks3d-uv-panel">
               <strong>UV MAPPING · COORDENADAS DE TEXTURA</strong>
               <label>PROJEÇÃO<select value={uvProjection} onChange={(event)=>setUvProjection(event.target.value as "planar"|"box"|"sphere"|"cylinder")}><option value="planar">Planar</option><option value="box">Box / Cúbica</option><option value="sphere">Esférica</option><option value="cylinder">Cilíndrica</option></select></label>
-              <button onClick={()=>{if(engineRef.current?.generateUVs(selectedObject.id,uvProjection)){setMaterialRevision(revision=>revision+1);setMessages(current=>[...current,{role:"assistant",text:`UV ${uvProjection} gerado para ${selectedObject.name}. As coordenadas serão preservadas no projeto e nas exportações OBJ/glTF.`}]);}}}>Gerar coordenadas UV</button>
+              <button onClick={generateSelectedUVs}>Gerar coordenadas UV</button>
               <span>{selectedObject.uv?selectedObject.uv.length/2+" coordenadas UV geradas":"Malha sem mapeamento UV"}</span>
             </div>}
             <div className="ks3d-transform-row">
