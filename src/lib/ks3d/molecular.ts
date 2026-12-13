@@ -478,6 +478,53 @@ export function buildMolecularFabricationGeometry(
   return new Float32Array(output);
 }
 
+export type MolecularMeshValidation = {
+  valid: boolean;
+  triangleCount: number;
+  boundaryEdges: number;
+  nonManifoldEdges: number;
+  inconsistentWindingEdges: number;
+  degenerateTriangles: number;
+};
+
+/** Checks whether a triangle mesh is closed, manifold and consistently wound. */
+export function validateClosedMolecularMesh(geometry: NumericGeometry): MolecularMeshValidation {
+  if (geometry.length < 9 || geometry.length % 9 !== 0 || !hasOnlyFiniteCoordinates(geometry)) {
+    throw new Error("Malha inválida para validação molecular.");
+  }
+  type EdgeRecord = { count: number; orientation: number };
+  const edges = new Map<string, EdgeRecord>();
+  const quantize = (value: number) => Math.round(value * 1_000_000);
+  const pointKey = (x: number, y: number, z: number) => `${quantize(x)},${quantize(y)},${quantize(z)}`;
+  let degenerateTriangles = 0;
+  for (let offset = 0; offset < geometry.length; offset += 9) {
+    const a = [geometry[offset]!, geometry[offset + 1]!, geometry[offset + 2]!];
+    const b = [geometry[offset + 3]!, geometry[offset + 4]!, geometry[offset + 5]!];
+    const c = [geometry[offset + 6]!, geometry[offset + 7]!, geometry[offset + 8]!];
+    const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+    const ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+    const area2 = Math.hypot(ab[1]*ac[2]-ab[2]*ac[1], ab[2]*ac[0]-ab[0]*ac[2], ab[0]*ac[1]-ab[1]*ac[0]);
+    if (area2 < 1e-10) degenerateTriangles++;
+    const points = [a,b,c];
+    for (let edge = 0; edge < 3; edge++) {
+      const from = pointKey(...points[edge]!);
+      const to = pointKey(...points[(edge + 1) % 3]!);
+      const forward = from < to;
+      const key = forward ? `${from}|${to}` : `${to}|${from}`;
+      const record = edges.get(key) ?? { count: 0, orientation: 0 };
+      record.count++;
+      record.orientation += forward ? 1 : -1;
+      edges.set(key, record);
+    }
+  }
+  let boundaryEdges = 0, nonManifoldEdges = 0, inconsistentWindingEdges = 0;
+  for (const edge of edges.values()) {
+    if (edge.count === 1) boundaryEdges++;
+    else if (edge.count > 2) nonManifoldEdges++;
+    else if (edge.orientation !== 0) inconsistentWindingEdges++;
+  }
+  return { valid: boundaryEdges === 0 && nonManifoldEdges === 0 && inconsistentWindingEdges === 0 && degenerateTriangles === 0, triangleCount: geometry.length / 9, boundaryEdges, nonManifoldEdges, inconsistentWindingEdges, degenerateTriangles };
+}
 export type MolecularTransform = {
   position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number };
