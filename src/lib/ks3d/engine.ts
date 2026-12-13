@@ -39,7 +39,7 @@ function modelMatrix(o: KS3DObject) {
   s[0]=o.scale.x;s[5]=o.scale.y;s[10]=o.scale.z;
   return multiply(t,multiply(ry,multiply(rx,multiply(rz,s))));
 }
-function geometry(kind: PrimitiveKind): Float32Array {
+export function buildPrimitiveGeometry(kind: PrimitiveKind): Float32Array {
   if (kind==="cube") return new Float32Array([
     -1,-1,1, 1,-1,1, 1,1,1, -1,-1,1, 1,1,1, -1,1,1,
     1,-1,-1, -1,-1,-1, -1,1,-1, 1,-1,-1, -1,1,-1, 1,1,-1,
@@ -121,7 +121,7 @@ export class KS3DEngine {
     gl.bindBuffer(gl.ARRAY_BUFFER,this.gridBuffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);
     gl.uniformMatrix4fv(mvp,false,new Float32Array(vp));gl.uniform4fv(color,[.22,.25,.27,.8]);
     gl.disable(gl.CULL_FACE);gl.drawArrays(gl.LINES,0,164);gl.enable(gl.CULL_FACE);
-    for(const o of this.objects){let g=this.buffers.get(o.kind);if(!g){const data=geometry(o.kind),b=gl.createBuffer();if(!b)continue;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);g={buffer:b,count:data.length/3};this.buffers.set(o.kind,g);}
+    for(const o of this.objects){let g=this.buffers.get(o.kind);if(!g){const data=buildPrimitiveGeometry(o.kind),b=gl.createBuffer();if(!b)continue;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);g={buffer:b,count:data.length/3};this.buffers.set(o.kind,g);}
       gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(mvp,false,new Float32Array(multiply(vp,modelMatrix(o))));gl.uniform4fv(color,[...o.color,1]);gl.drawArrays(gl.TRIANGLES,0,g.count);
     }
   };
