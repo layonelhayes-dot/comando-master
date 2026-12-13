@@ -147,3 +147,51 @@ describe("KS-3D object duplication", () => {
     expect(engine.duplicateObject("missing")).toBeNull();
   });
 });
+
+
+describe("KS-3D undo and redo history", () => {
+  const makeEngine = () => {
+    const engine=Object.create(KS3DEngine.prototype) as KS3DEngine;
+    Object.assign(engine,{objects:[],selectedId:null,undoStack:[],redoStack:[]});
+    return engine;
+  };
+  it("undoes and redoes primitive creation", () => {
+    const engine=makeEngine();
+    const created=engine.addPrimitive("cube");
+    expect(engine.listObjects()).toHaveLength(1);
+    expect(engine.canUndo()).toBe(true);
+    expect(engine.undo()).toBe(true);
+    expect(engine.listObjects()).toHaveLength(0);
+    expect(engine.canRedo()).toBe(true);
+    expect(engine.redo()).toBe(true);
+    expect(engine.listObjects()[0]?.id).toBe(created.id);
+  });
+  it("records object changes and clears redo after a new operation", () => {
+    const engine=makeEngine();
+    const created=engine.addPrimitive("sphere");
+    engine.updateObject(created.id,{position:{x:3,y:0,z:0}});
+    expect(engine.undo()).toBe(true);
+    expect(engine.listObjects()[0]?.position.x).toBe(0);
+    expect(engine.redo()).toBe(true);
+    expect(engine.listObjects()[0]?.position.x).toBe(3);
+    engine.undo();
+    engine.addPrimitive("cone");
+    expect(engine.canRedo()).toBe(false);
+  });
+  it("restores scene import and deletion as reversible operations", () => {
+    const engine=makeEngine();
+    const object=engine.addPrimitive("cube");
+    engine.removeObject(object.id);
+    expect(engine.undo()).toBe(true);
+    expect(engine.listObjects()).toHaveLength(1);
+    const imported=JSON.stringify({format:"ksi-3d-scene",version:1,objects:[]});
+    engine.importScene(imported);
+    expect(engine.undo()).toBe(true);
+    expect(engine.listObjects()).toHaveLength(1);
+  });
+  it("returns false when history is empty", () => {
+    const engine=makeEngine();
+    expect(engine.undo()).toBe(false);
+    expect(engine.redo()).toBe(false);
+  });
+});
