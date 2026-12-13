@@ -248,6 +248,7 @@ function Index() {
             </MolecularAssembly>}
           </div>
         </MolecularAssembly>
+        <MolecularAssembly kind="widget" triggerKey="command-composer" className="mcs-composer-region" label="MCS // INPUT INTERFACE">
         <div className="composer">
           <label className="attach-button" title="Anexar arquivos"><Plus size={34}/><input type="file" multiple accept=".json,.sql,.ts,.tsx,.js,.jsx,.png,.jpg,.jpeg,.webp,.pdf" onChange={(e) => setAttachments(Array.from(e.target.files || []).map(f => f.name))}/></label>
           <textarea value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Escrever..." rows={1}/>
@@ -255,7 +256,10 @@ function Index() {
           <button className="mic-button" title="Entrada por voz (em breve)" onClick={() => setMessages(m => [...m, {role:"assistant",agent:"CHATGPT",text:"A entrada por voz ainda precisa de integração com o serviço de reconhecimento de fala."}])}><Mic size={25}/></button>
           <button className="send-button" onClick={send} aria-label="Enviar"><Send size={21}/></button>
         </div>
+        </MolecularAssembly>
+        <MolecularAssembly kind="widget" triggerKey="command-dock-caption" className="mcs-caption-region" label="MCS // STATUS INDICATOR">
         <div className="dock-caption"><span><LockKeyhole size={11}/> PROJETO: {project}</span><span><Activity size={11}/> AMBIENTE DE ORQUESTRAÇÃO</span></div>
+        </MolecularAssembly>
       </section>
 
       {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
