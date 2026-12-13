@@ -204,6 +204,6 @@ describe("KSI mobile hit-testing safety", () => {
   });
 
   it("does not globally force pointer events onto every interactive control", () => {
-    expect(stylesheet).not.toMatch(/button,\\s*a,\\s*input,\\s*textarea,\\s*select,[\\s\\S]*?pointer-events:\\s*auto/);
+    expect(stylesheet).not.toMatch(/button,\s*a,\s*input,\s*textarea,\s*select,[\s\S]*?pointer-events:\s*auto/);
   });
 });
