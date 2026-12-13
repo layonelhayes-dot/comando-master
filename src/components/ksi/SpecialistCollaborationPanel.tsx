@@ -5,8 +5,19 @@ import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { invokeSpecialistTaskWithCollaboration } from "@/lib/specialists/collaboration";
 import { listSpecialistRuntimeOperations } from "@/lib/specialists/runtime";
 import type { SpecialistId, SpecialistPermission } from "@/lib/specialists/contracts";
+import { DEFAULT_COMPONENT_TEAMS, type AiProviderId } from "@/lib/specialists/multi-ai-teams";
+import { MultiAiTeamSelector } from "@/components/ksi/MultiAiTeamSelector";
 
-type Props = { component: MultiAiComponent; onClose: () => void; initialPrompt?: string; initialContext?: string };
+type Props = {
+  component: MultiAiComponent;
+  onClose: () => void;
+  initialPrompt?: string;
+  initialContext?: string;
+  initialTeam?: readonly AiProviderId[];
+  initialStingerTeam?: readonly AiProviderId[];
+  onTeamChange?: (team: AiProviderId[]) => void;
+  onStingerTeamChange?: (team: AiProviderId[]) => void;
+};
 
 const LABELS: Record<MultiAiComponent, string> = {
   stinger: "STINGER",
@@ -40,7 +51,7 @@ const RUNTIME_COMPONENTS: Partial<Record<MultiAiComponent, SpecialistId>> = {
   "ks-p": "ks-p",
 };
 
-export function SpecialistCollaborationPanel({ component, onClose, initialPrompt, initialContext }: Props) {
+export function SpecialistCollaborationPanel({ component, onClose, initialPrompt, initialContext, initialTeam, initialStingerTeam, onTeamChange, onStingerTeamChange }: Props) {
   const [prompt, setPrompt] = useState("");
   const [context, setContext] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,6 +67,8 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
   const [synthesisBusy, setSynthesisBusy] = useState(false);
   const [stingerSynthesis, setStingerSynthesis] = useState<MultiAiResult | null>(null);
   const runtimeComponent = RUNTIME_COMPONENTS[component];
+  const selectedTeam = initialTeam ?? DEFAULT_COMPONENT_TEAMS[component];
+  const selectedStingerTeam = initialStingerTeam ?? DEFAULT_COMPONENT_TEAMS.stinger;
   const runtimeOperations = useMemo(
     () => runtimeComponent ? listSpecialistRuntimeOperations(runtimeComponent) : [],
     [runtimeComponent],
@@ -141,6 +154,7 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
         },
         prompt: redactSensitiveValues(prompt),
         ...(context.trim() ? { context: redactSensitiveValues(context) } : {}),
+        team: [...selectedTeam],
       });
       if (!task.specialist.ok) throw new Error(task.specialist.error);
       setDeterministicSummary(JSON.stringify(task.specialist.data, null, 2).slice(0, 12_000));
@@ -167,6 +181,7 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
         component: "stinger",
         prompt: "Atue como STINGER, executor e consolidador central da KSI. Produza uma síntese final objetiva da colaboração recebida: decisão recomendada, fatos sustentados, pontos de concordância, divergências não resolvidas, riscos, lacunas de evidência e próximos passos. Não invente consenso, não trate saída de IA como autorização e não execute nenhuma operação. Se houver incerteza, declare-a explicitamente.",
         context: result.synthesisInput,
+        team: [...selectedStingerTeam],
       });
       setStingerSynthesis(synthesis);
     } catch (reason) {
@@ -188,6 +203,7 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
         const report = await buildKsiIntelligenceReportWithCollaboration(
           500,
           redactSensitiveValues([prompt, context.trim() ? "CONTEXTO ADICIONAL:\n" + context : ""].filter(Boolean).join("\n\n")),
+          [...selectedTeam],
         );
         if (!report.specialist.ok) throw new Error(report.specialist.error);
         setDeterministicSummary(JSON.stringify(report.specialist.data, null, 2).slice(0, 8_000));
@@ -198,6 +214,7 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
           component,
           prompt: redactSensitiveValues(prompt),
           ...(context.trim() ? { context: redactSensitiveValues(context) } : {}),
+          team: [...selectedTeam],
         });
         setResult(collaboration);
       }
@@ -214,7 +231,7 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
       <div className="ksi-multi-ai-dialog flex flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
         <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div>
-            <div className="text-xs font-bold tracking-[0.16em] text-muted-foreground">EQUIPE FIXA · MULTI-IA</div>
+            <div className="text-xs font-bold tracking-[0.16em] text-muted-foreground">EQUIPE SELECIONADA · MULTI-IA</div>
             <h2 className="mt-1 text-lg font-semibold">{label}</h2>
             <p className="text-xs text-muted-foreground">Contribuições independentes, revisão cruzada e divergências explícitas.</p>
           </div>
@@ -223,8 +240,22 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
 
         <div className="ksi-multi-ai-content space-y-3 overflow-y-auto p-4">
           <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-            Este painel convoca exclusivamente a equipe cadastrada para {label}. É uma consulta colaborativa: não executa comandos, não altera arquivos, não faz deploy e não autoriza operações. Não envie senhas, tokens, dados pessoais ou informações confidenciais desnecessárias.
+            Este painel convoca os modelos selecionados para {label}. Cada modelo selecionado é obrigatório; indisponibilidades aparecem como falhas e não são substituídas. A consulta não executa comandos, não altera arquivos, não faz deploy e não autoriza operações. Não envie credenciais ou dados confidenciais desnecessários.
           </div>
+          <MultiAiTeamSelector
+            team={selectedTeam}
+            onChange={team => onTeamChange?.(team)}
+            label={"Modelos obrigatórios · " + label}
+            disabled={busy || runtimeBusy || synthesisBusy}
+          />
+          {component !== "stinger" && (
+            <MultiAiTeamSelector
+              team={selectedStingerTeam}
+              onChange={team => onStingerTeamChange?.(team)}
+              label="Modelos obrigatórios · síntese STINGER"
+              disabled={busy || runtimeBusy || synthesisBusy}
+            />
+          )}
           <label className="block space-y-1">
             <span className="text-sm font-medium">Tarefa para a equipe</span>
             <textarea value={prompt} onChange={event => setPrompt(event.target.value)} rows={4} maxLength={30000}
@@ -277,7 +308,7 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={runCollaboration} disabled={busy || !prompt.trim()}
               className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">
-              {busy ? "Convocando equipe..." : "Convocar equipe fixa"}
+              {busy ? "Convocando equipe..." : "Convocar equipe selecionada"}
             </button>
             {result && <span className="text-xs text-muted-foreground">{successful}/{total} membros responderam na primeira rodada.</span>}
           </div>
