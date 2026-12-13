@@ -51,3 +51,7 @@
 .ks3d-vector-editor>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .ks3d-vector-editor label{display:flex;align-items:center;gap:4px;min-width:0;color:#c49b74;font-size:8px}
 .ks3d-vector-editor input{height:26px;padding:3px;width:100%}
+
+/* Keep the expanded export toolbar usable on narrow mobile viewports. */
+.ks3d-bottom-tools{max-width:calc(100% - 20px);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;}
+.ks3d-bottom-tools button{flex:0 0 auto;}
