@@ -88,6 +88,18 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
     });
     return () => { active = false; };
   }, [component]);
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy && !runtimeBusy && !synthesisBusy) onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [busy, runtimeBusy, synthesisBusy, onClose]);
   const label = LABELS[component];
   const successful = useMemo(() => result?.attempts.filter(item => item.status === "succeeded").length ?? 0, [result]);
   const total = result?.team.length ?? 0;
@@ -197,18 +209,18 @@ export function SpecialistCollaborationPanel({ component, onClose, initialPrompt
 
   return (
     <section role="dialog" aria-modal="true" aria-label={"Colaboração Multi-IA " + label}
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3">
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
+      className="ksi-multi-ai-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3">
+      <div className="ksi-multi-ai-dialog flex flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
         <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div>
             <div className="text-xs font-bold tracking-[0.16em] text-muted-foreground">EQUIPE FIXA · MULTI-IA</div>
             <h2 className="mt-1 text-lg font-semibold">{label}</h2>
             <p className="text-xs text-muted-foreground">Contribuições independentes, revisão cruzada e divergências explícitas.</p>
           </div>
-          <button type="button" onClick={onClose} disabled={busy} className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent disabled:opacity-50">Fechar</button>
+          <button type="button" onClick={onClose} disabled={busy || runtimeBusy || synthesisBusy} className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent disabled:opacity-50">Fechar</button>
         </header>
 
-        <div className="space-y-3 overflow-y-auto p-4">
+        <div className="ksi-multi-ai-content space-y-3 overflow-y-auto p-4">
           <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
             Este painel convoca exclusivamente a equipe cadastrada para {label}. É uma consulta colaborativa: não executa comandos, não altera arquivos, não faz deploy e não autoriza operações. Não envie senhas, tokens, dados pessoais ou informações confidenciais desnecessárias.
           </div>
