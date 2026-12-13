@@ -1,0 +1,1 @@
+drop index if exists public.ksi_operation_approvals_user_expiry_idx;

@@ -1,0 +1,6 @@
+# Confirmed synthetic test fixtures only; all other findings remain blocking.
+36b86d6d564291266343ec5047e1d6f0c61548bb:src/test/secret-redaction.test.ts:aws-access-token:30
+36b86d6d564291266343ec5047e1d6f0c61548bb:src/test/secret-redaction.test.ts:stripe-access-token:7
+36b86d6d564291266343ec5047e1d6f0c61548bb:src/test/secret-redaction.test.ts:stripe-access-token:13
+36b86d6d564291266343ec5047e1d6f0c61548bb:src/test/secret-redaction.test.ts:stripe-access-token:28
+cdde252b90591ec5cafd5911f01f5f384ea32deb:src/test/ksi-integrations.test.ts:generic-api-key:10
