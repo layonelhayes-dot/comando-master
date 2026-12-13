@@ -5,7 +5,7 @@ import { normalizeMultiAiTeamPreferences, type MultiAiTeamPreferences } from "@/
 
 export type KsiMessage = { role: "user" | "assistant"; text: string; agent?: string };
 export type KsiProjectSession = { messages: KsiMessage[]; pendingRequest: string; attachments: string[]; pendingSetupRequest?: string };
-export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession>; pendingSetupRequest?: string; multiAiTeams?: MultiAiTeamPreferences };
+export type KsiSnapshot = { version: 2; updatedAt: string; mode: "Criar" | "Conversar" | "Analisar" | "Planejar"; project: string; chatVisible: boolean; messages: KsiMessage[]; pendingRequest: string; projectSessions: Record<string, KsiProjectSession>; pendingSetupRequest?: string; multiAiTeams?: MultiAiTeamPreferences };
 
 const STORAGE_KEY = "snapshot.v1";
 const OUTBOX_KEY = "outbox.v1";
@@ -50,7 +50,7 @@ function normalizeSnapshot(value: unknown): KsiSnapshot | null {
   const raw = value as Record<string, unknown>;
   if ((raw.version !== 1 && raw.version !== 2) || typeof raw.updatedAt !== "string" ||
       !Number.isFinite(Date.parse(raw.updatedAt))) return null;
-  const mode = raw.mode === "Conversar" || raw.mode === "Analisar" ? raw.mode : "Criar";
+  const mode = raw.mode === "Conversar" || raw.mode === "Analisar" || raw.mode === "Planejar" ? raw.mode : "Criar";
   const project = isValidKsiProjectKey(raw.project) ? raw.project : "layonelhayes-dot/comando-master";
   const messages = normalizeMessages(raw.messages, MAX_MESSAGES, MAX_MESSAGE_LENGTH);
   const projectSessions: Record<string, KsiProjectSession> = {};
