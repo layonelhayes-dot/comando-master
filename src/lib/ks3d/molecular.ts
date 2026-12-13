@@ -671,7 +671,8 @@ export function createMolecularDynamicsState(
   initialGeometry: NumericGeometry,
   topology: Uint32Array,
 ): MolecularDynamicsState {
-  if (sourceGeometry.length < 9 || sourceGeometry.length % 9 !== 0 ||
+  if (sourceGeometry.length < 9 || sourceGeometry.length > 3_000_000 ||
+      sourceGeometry.length % 9 !== 0 ||
       sourceGeometry.length !== initialGeometry.length ||
       !hasOnlyFiniteCoordinates(sourceGeometry) || !hasOnlyFiniteCoordinates(initialGeometry) ||
       topology.length % 4 !== 0) {
@@ -744,7 +745,20 @@ export function stepMolecularFragmentDynamics(
   deltaTime: number,
 ): Float32Array {
   const count = state.positions.length / 3;
-  if (targetGeometry.length !== count * 9 || !hasOnlyFiniteCoordinates(targetGeometry) ||
+  if (!(state.positions instanceof Float32Array) ||
+      !(state.velocities instanceof Float32Array) ||
+      !(state.masses instanceof Float32Array) ||
+      !(state.sourceCenters instanceof Float32Array) ||
+      state.positions.length < 3 || state.positions.length % 3 !== 0 ||
+      state.velocities.length !== state.positions.length ||
+      state.sourceCenters.length !== state.positions.length ||
+      state.masses.length !== count || state.neighbors.length !== count ||
+      !Number.isFinite(state.cellSize) || state.cellSize <= 0 ||
+      !hasOnlyFiniteCoordinates(state.positions) ||
+      !hasOnlyFiniteCoordinates(state.velocities) ||
+      !hasOnlyFiniteCoordinates(state.sourceCenters) ||
+      Array.from(state.masses).some((mass) => !Number.isFinite(mass) || mass <= 0) ||
+      targetGeometry.length !== count * 9 || !hasOnlyFiniteCoordinates(targetGeometry) ||
       !Number.isFinite(progress) || progress < 0 || progress > 1 ||
       !Number.isFinite(deltaTime) || deltaTime < 0 || deltaTime > 1) {
     throw new Error("Parâmetros inválidos para avançar a dinâmica molecular.");
