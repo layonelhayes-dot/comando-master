@@ -194,6 +194,26 @@ export class KS3DEngine {
     const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
     return true;
   }
+  extrudeFace(id:string,faceIndex:number,distance:number){
+    const object=this.objects.find(item=>item.id===id);if(!object)return false;
+    if(!Number.isInteger(faceIndex)||faceIndex<0)throw new Error("Índice de face inválido.");
+    if(!Number.isFinite(distance)||distance===0||Math.abs(distance)>1e4)throw new Error("Distância de extrusão inválida.");
+    const geometry=object.geometry?[...object.geometry]:Array.from(buildPrimitiveGeometry(object.kind));
+    const offset=faceIndex*9;if(offset+8>=geometry.length)throw new Error("Índice de face fora da malha.");
+    const a={x:geometry[offset]!,y:geometry[offset+1]!,z:geometry[offset+2]!};
+    const b={x:geometry[offset+3]!,y:geometry[offset+4]!,z:geometry[offset+5]!};
+    const c={x:geometry[offset+6]!,y:geometry[offset+7]!,z:geometry[offset+8]!};
+    const n=buildPrimitiveNormals(new Float32Array(geometry.slice(offset,offset+9)));
+    const move=(p:Vec3):Vec3=>({x:p.x+n[0]!*distance,y:p.y+n[1]!*distance,z:p.z+n[2]!*distance});
+    const a2=move(a),b2=move(b),c2=move(c);
+    const next=[...geometry.slice(0,offset),...geometry.slice(offset+9)];
+    const tri=(p:Vec3,q:Vec3,r:Vec3)=>next.push(p.x,p.y,p.z,q.x,q.y,q.z,r.x,r.y,r.z);
+    tri(a2,b2,c2);tri(a,b,b2);tri(a,b2,a2);tri(b,c,c2);tri(b,c2,b2);tri(c,a,a2);tri(c,a2,c2);
+    if(!next.every(value=>Number.isFinite(value)&&Math.abs(value)<=1e7))throw new Error("A extrusão excede os limites da malha.");
+    this.recordHistory();object.geometry=next;
+    const cached=this.buffers?.get(id);if(cached){this.gl.deleteBuffer(cached.buffer);this.gl.deleteBuffer(cached.normalBuffer);this.buffers.delete(id);}
+    return true;
+  }
   duplicateObject(id:string):KS3DObject|null{
     const source=this.objects.find(object=>object.id===id);if(!source)return null;
     const copy:KS3DObject={...source,id:crypto.randomUUID(),name:`${source.name} (cópia)`,position:{...source.position,x:source.position.x+1.5},rotation:{...source.rotation},scale:{...source.scale},color:[...source.color] as [number,number,number],material:{...source.material},...(source.geometry?{geometry:[...source.geometry]}:{})};
