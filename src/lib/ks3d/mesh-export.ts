@@ -89,15 +89,16 @@ export function exportSceneGLTF(objects:KS3DObject[]):string {
       for(let vertex=0;vertex<3;vertex++)normals.push(n.x,n.y,n.z);
       indices.push(base,base+1,base+2);
     }
-    const min=[0,1,2].map(axis=>Math.min(...positions.filter((_,i)=>i%3===axis)));
-    const max=[0,1,2].map(axis=>Math.max(...positions.filter((_,i)=>i%3===axis)));
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<positions.length;i+=3)for(let axis=0;axis<3;axis++){const value=positions[i+axis]!;min[axis]=Math.min(min[axis]!,value);max[axis]=Math.max(max[axis]!,value);}
     const posView=append(positions,4,(v,o,n)=>v.setFloat32(o,n,true));
     const normView=append(normals,4,(v,o,n)=>v.setFloat32(o,n,true));
     const indexView=append(indices,4,(v,o,n)=>v.setUint32(o,n,true));
     const posAccessor=accessors.push({bufferView:posView,componentType:5126,count:positions.length/3,type:"VEC3",min,max})-1;
     const normAccessor=accessors.push({bufferView:normView,componentType:5126,count:normals.length/3,type:"VEC3"})-1;
     const indexAccessor=accessors.push({bufferView:indexView,componentType:5125,count:indices.length,type:"SCALAR",min:[0],max:[indices.length-1]})-1;
-    const uvAccessor=object.uv?append(object.uv,4,(v,o,n)=>v.setFloat32(o,n,true)):null;
+    const uvView=object.uv?append(object.uv,4,(v,o,n)=>v.setFloat32(o,n,true)):null;
+    const uvAccessor=uvView!==null?accessors.push({bufferView:uvView,componentType:5126,count:object.uv!.length/2,type:"VEC2"})-1:null;
     const material=materials.push({name:object.name, pbrMetallicRoughness:{baseColorFactor:[...object.color,1],metallicFactor:object.material.metallic,roughnessFactor:object.material.roughness}})-1;
     const mesh=meshes.push({name:object.name,primitives:[{attributes:{POSITION:posAccessor,NORMAL:normAccessor,...(uvAccessor!==null?{TEXCOORD_0:uvAccessor}:{})},indices:indexAccessor,material,mode:4}]})-1;
     nodes.push({name:object.name,mesh});
