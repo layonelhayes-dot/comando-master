@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildMolecularFilamentSegments,
+  buildMolecularFilamentSegments,\n  buildMolecularBondSegments,
   fragmentMeshGeometry,
   transformMeshGeometry,
   subdivideMolecularGeometry,
@@ -42,6 +42,28 @@ describe("subdivideMolecularGeometry", () => {
 
   it("rejects malformed source geometry", () => {
     expect(() => subdivideMolecularGeometry([0, 1, 2])).toThrow();
+  });
+});
+
+describe("buildMolecularBondSegments", () => {
+  const square = [0,0,0, 1,0,0, 0,1,0, 1,0,0, 1,1,0, 0,1,0];
+
+  it("connects neighboring triangles through their shared edge", () => {
+    const bonds = buildMolecularBondSegments(square);
+    expect(bonds).toHaveLength(18);
+    expect(Array.from(bonds).every(Number.isFinite)).toBe(true);
+  });
+
+  it("keeps bridges attached to fragments while they move", () => {
+    const scattered = fragmentMeshGeometry(square, { progress: 0, spread: 2 });
+    const bonds = buildMolecularBondSegments(square, scattered);
+    expect(bonds).toHaveLength(18);
+    expect(Array.from(bonds).every(Number.isFinite)).toBe(true);
+    expect(Array.from(bonds)).not.toEqual(Array.from(buildMolecularBondSegments(square)));
+  });
+
+  it("rejects mismatched source and fragment geometry", () => {
+    expect(() => buildMolecularBondSegments(square, [0, 1, 2])).toThrow();
   });
 });
 
