@@ -32,6 +32,7 @@ export function fragmentMeshGeometry(
 
   const easedProgress = options.progress * options.progress * (3 - 2 * options.progress);
   const scatter = 1 - easedProgress;
+  if (scatter === 0) return new Float32Array(Array.from(geometry));
   const result = new Float32Array(geometry.length);
   for (let offset = 0, triangle = 0; offset < geometry.length; offset += 9, triangle++) {
     const cx = (geometry[offset]! + geometry[offset + 3]! + geometry[offset + 6]!) / 3;
