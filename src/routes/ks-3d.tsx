@@ -410,10 +410,10 @@ function KS3DWorkspace() {
             {selectedObject && <div className="ks3d-animation-panel">
               <strong>ANIMAÇÃO · QUADROS-CHAVE</strong>
               <label>DURAÇÃO <span>{timelineDuration.toFixed(1)}s</span><input type="range" min="1" max="30" step="0.5" value={timelineDuration} onChange={(event)=>setTimelineDuration(Number(event.target.value))}/></label>
-              <label>LINHA DO TEMPO <span>{timelineTime.toFixed(2)}s</span><input type="range" min="0" max={timelineDuration} step="0.01" value={Math.min(timelineTime,timelineDuration)} onChange={(event)=>{const next=Number(event.target.value);timelineTimeRef.current=next;setTimelineTime(next);setIsPlaying(false);}}/></label>
+              <label>LINHA DO TEMPO <span>{timelineTime.toFixed(2)}s</span><input type="range" min="0" max={timelineDuration} step="0.01" value={Math.min(timelineTime,timelineDuration)} onChange={(event)=>{const next=Number(event.target.value);timelineTimeRef.current=next;setTimelineTime(next);setIsPlaying(false);const sampled=sampleTransformKeyframes(animationFrames[selectedObject.id]??[],next);if(sampled&&engineRef.current?.applyAnimationTransform(selectedObject.id,sampled))setMaterialRevision(revision=>revision+1);}}/></label>
               <div className="ks3d-animation-actions">
                 <button onClick={captureAnimationKeyframe}><KeyRound size={13}/> Registrar quadro</button>
-                <button onClick={()=>setIsPlaying(value=>!value)} disabled={!animationFrames[selectedObject.id]?.length}>{isPlaying?<Pause size={13}/>:<Play size={13}/>} {isPlaying?"Pausar":"Reproduzir"}</button>
+                <button onClick={()=>setIsPlaying(value=>!value)} disabled={(animationFrames[selectedObject.id]?.length??0)<2}>{isPlaying?<Pause size={13}/>:<Play size={13}/>} {isPlaying?"Pausar":"Reproduzir"}</button>
               </div>
               <span>{animationFrames[selectedObject.id]?.length??0} quadro(s) salvo(s) neste dispositivo. A reprodução interpola posição, rotação e escala.</span>
             </div>}
