@@ -63,3 +63,13 @@
 .ks3d-sculpt-panel{display:grid;gap:7px;padding:10px;border:1px solid #b8875b55;border-radius:7px;background:linear-gradient(135deg,#1c2022,#141719)}.ks3d-sculpt-panel>strong{font-size:8px;letter-spacing:1px;color:#d1a77e}.ks3d-sculpt-panel label{display:grid;grid-template-columns:1fr auto;gap:4px;color:#b9c0c1;font-size:8px}.ks3d-sculpt-panel label select,.ks3d-sculpt-panel label input[type=range]{grid-column:1/-1;width:100%;min-width:0}.ks3d-sculpt-panel select{height:28px;padding:4px 7px;border:1px solid #ffffff22;border-radius:5px;background:#0e1215;color:#e5e7e7;font-size:10px}.ks3d-sculpt-panel input[type=range]{accent-color:#b8875b}.ks3d-sculpt-panel button{min-height:30px;border:1px solid #b8875b80;border-radius:5px;background:#b8875b22;color:#e4c6a6;font-size:9px}.ks3d-sculpt-panel>span{color:#8d9699;font-size:8px;line-height:1.4}
 
 .ks3d-uv-panel{display:grid;gap:7px;padding:10px;border:1px solid #8d9da755;border-radius:7px;background:#151b1e}.ks3d-uv-panel>strong{font-size:8px;letter-spacing:.9px;color:#a9bec6}.ks3d-uv-panel label{display:grid;gap:4px;color:#aeb9bc;font-size:8px}.ks3d-uv-panel select{height:28px;padding:4px 7px;border:1px solid #ffffff22;border-radius:5px;background:#0e1215;color:#e5e7e7;font-size:10px}.ks3d-uv-panel button{min-height:30px;border:1px solid #8d9da780;border-radius:5px;background:#8d9da722;color:#c5d5da;font-size:9px}.ks3d-uv-panel>span{color:#89979c;font-size:8px}
+
+
+.ks3d-animation-panel{display:grid;gap:8px;padding:10px;border:1px solid #b28c6b55;border-radius:7px;background:#1a1b1c}
+.ks3d-animation-panel>strong{font-size:8px;letter-spacing:1px;color:#d2b08e}
+.ks3d-animation-panel label{display:grid;grid-template-columns:1fr auto;gap:5px;color:#b9c0c1;font-size:8px}
+.ks3d-animation-panel input[type=range]{grid-column:1/-1;width:100%;accent-color:#c28b54}
+.ks3d-animation-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.ks3d-animation-actions button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:4px;border:1px solid #b8875b66;border-radius:5px;background:#b8875b18;color:#e1c3a3;font-size:9px}
+.ks3d-animation-actions button:disabled{opacity:.4;cursor:not-allowed}
+.ks3d-animation-panel>span{color:#8d9699;font-size:8px;line-height:1.4}
