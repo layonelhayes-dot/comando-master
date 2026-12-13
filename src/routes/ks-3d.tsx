@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./ks-3d.css";
 import { KS3DViewport, createPrimitiveFromPrompt } from "@/components/ksi/KS3DViewport";
-import type { KS3DEngine, KS3DObject } from "@/lib/ks3d/engine";
+import { buildPrimitiveGeometry, type KS3DEngine, type KS3DObject } from "@/lib/ks3d/engine";
 import { exportSceneGLTF, exportSceneOBJ, exportSceneSTL } from "@/lib/ks3d/mesh-export";
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChevronDown, CircleHelp, Undo2, Redo2, Save,
@@ -30,6 +30,7 @@ function KS3DWorkspace() {
   const [lightIntensity, setLightIntensity] = useState(1);
   const [, setMaterialRevision] = useState(0);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
+  const [selectedVertexIndex, setSelectedVertexIndex] = useState(0);
   const [engineStatus, setEngineStatus] = useState<"loading" | "ready" | "error">("loading");
   const handleEngineStatus = useCallback((status: "ready" | "error") => {
     setEngineStatus(status);
@@ -269,6 +270,23 @@ function KS3DWorkspace() {
               </div>)}
             </div>}
 
+            {selectedObject && <div className="ks3d-vertex-editor">
+              <strong>EDIÇÃO DIRETA DE VÉRTICES</strong>
+              <label>ÍNDICE DO VÉRTICE<input type="number" min="0" max={(selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/3-1} value={selectedVertexIndex} onChange={(event)=>setSelectedVertexIndex(Math.max(0,Math.min((selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/3-1,Math.floor(Number(event.target.value)||0))))} /></label>
+              {(["x","y","z"] as const).map((axis,axisIndex)=>{
+                const geometry=selectedObject.geometry??Array.from(buildPrimitiveGeometry(selectedObject.kind));
+                const vertexOffset=selectedVertexIndex*3;
+                return <label key={axis}>{axis.toUpperCase()} <input type="number" step="0.01" value={geometry[vertexOffset+axisIndex]??0} onChange={(event)=>{
+                  const value=Number(event.target.value);if(!Number.isFinite(value))return;
+                  const current=selectedObject.geometry??Array.from(buildPrimitiveGeometry(selectedObject.kind));
+                  const next={x:current[vertexOffset]??0,y:current[vertexOffset+1]??0,z:current[vertexOffset+2]??0};
+                  next[axis]=value;
+                  engineRef.current?.updateVertex(selectedObject.id,selectedVertexIndex,next);
+                  setMaterialRevision(revision=>revision+1);
+                }} /></label>;
+              })}
+              <span>{(selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/3} vértices · malha editável</span>
+            </div>}
             <div className="ks3d-transform-row">
               <button onClick={() => transformSelected("move", "x", -0.25)}>X−</button><button onClick={() => transformSelected("move", "x", 0.25)}>X+</button>
               <button onClick={() => transformSelected("move", "y", -0.25)}>Y−</button><button onClick={() => transformSelected("move", "y", 0.25)}>Y+</button>
