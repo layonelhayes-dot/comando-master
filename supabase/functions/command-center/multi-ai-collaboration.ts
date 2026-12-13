@@ -83,8 +83,20 @@ const MAX_PEER_CONTEXT_PER_PROVIDER = 10_000;
 
 export function resolveCollaborationTeam(request: Pick<CollaborationRequest, "component" | "mode" | "team">): readonly AiProviderId[] {
   if (request.team !== undefined) return validateAiProviderTeam(request.team);
-  if (request.component) return COMPONENT_TEAMS[request.component];
-  if (request.mode) return MODE_TEAMS[request.mode];
+  if (request.component) {
+    const team = Object.prototype.hasOwnProperty.call(COMPONENT_TEAMS, request.component)
+      ? COMPONENT_TEAMS[request.component]
+      : undefined;
+    if (!team) throw new Error("Componente inválido para colaboração Multi-IA.");
+    return team;
+  }
+  if (request.mode) {
+    const team = Object.prototype.hasOwnProperty.call(MODE_TEAMS, request.mode)
+      ? MODE_TEAMS[request.mode]
+      : undefined;
+    if (!team) throw new Error("Modo inválido para colaboração Multi-IA.");
+    return team;
+  }
   throw new Error("A colaboração precisa identificar um componente ou modo.");
 }
 
