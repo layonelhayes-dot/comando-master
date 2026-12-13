@@ -57,6 +57,8 @@ describe("Multi-IA fixed collaboration teams", () => {
   it("rejects unknown modes and components instead of resolving an undefined team", () => {
     expect(() => validateCollaborationRequest({ taskId: "task-123456", prompt: "x", mode: "unknown" as never })).toThrow(/Modo inválido/);
     expect(() => validateCollaborationRequest({ taskId: "task-123456", prompt: "x", component: "unknown" as never })).toThrow(/Componente inválido/);
+    expect(() => resolveCollaborationTeam({ component: "unknown" as never })).toThrow(/Componente inválido/);
+    expect(() => resolveCollaborationTeam({ mode: "unknown" as never })).toThrow(/Modo inválido/);
   });
 
   it("convokes every member, runs peer review and reports full participation", async () => {
