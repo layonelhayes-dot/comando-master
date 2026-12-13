@@ -1,3 +1,5 @@
+import { buildPrimitiveGeometry, type PrimitiveKind } from "./engine";
+
 export type MolecularFragmentOptions = { progress: number; spread?: number; assemblyOrder?: Uint32Array };
 
 type NumericGeometry = ArrayLike<number>;
@@ -493,6 +495,11 @@ export function subdivideMolecularGeometry(geometry: NumericGeometry): Float32Ar
     cursor += pieces.length;
   }
   return output;
+}
+
+/** Builds a KS-3D primitive as a refined mesh through the molecular fabrication pipeline. */
+export function buildNanofabricatedPrimitiveGeometry(kind: Exclude<PrimitiveKind, "mesh">): Float32Array {
+  return subdivideMolecularGeometry(buildPrimitiveGeometry(kind));
 }
 
 export type MolecularFabricationRecipe = "core" | "spindle" | "turbine";
