@@ -81,7 +81,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
       for (const node of nodes) {
         if (!node.hasAttribute("data-mcs-node")) node.setAttribute("data-mcs-node", "true");
         if (!node.hasAttribute("data-mcs-node-index")) node.setAttribute("data-mcs-node-index", String(nextIndex++));
-        const shouldReveal = !reducedMotion && (root.dataset.mcsAssembling === "true" || Boolean(addedRoots));
+        const shouldReveal = root.dataset.mcsAssembling === "true" || Boolean(addedRoots);
         node.setAttribute("data-mcs-node-active", shouldReveal ? "true" : "false");
         applyMeasuredGeometry(node);
         if (resizeObserver && !observed.has(node)) {
@@ -122,17 +122,18 @@ export function MolecularAssembly({ children, active = true, className = "", lab
   }, [assembling, reducedMotion, plan.durationMs]);
 
   useEffect(() => {
-    if (!active || reducedMotion) {
+    if (!active) {
       setAssembling(false);
       return;
     }
     setAssembling(true);
-    const timeout = window.setTimeout(() => setAssembling(false), plan.durationMs + 180);
+    const duration = reducedMotion ? Math.min(plan.durationMs, 360) : plan.durationMs;
+    const timeout = window.setTimeout(() => setAssembling(false), duration + 100);
     return () => window.clearTimeout(timeout);
   }, [active, triggerKey, plan.durationMs, reducedMotion]);
 
   return (
-    <div ref={rootRef} className={`mcs-region ${className}`} data-mcs-assembling={assembling ? "true" : "false"} data-mcs-kind={kind} aria-label={ariaLabel} aria-modal={ariaModal} aria-labelledby={ariaLabelledBy} role={role} onClick={onClick} style={{ "--mcs-duration": `${plan.durationMs}ms` } as CSSProperties}>
+    <div ref={rootRef} className={`mcs-region ${className}`} data-mcs-assembling={assembling ? "true" : "false"} data-mcs-kind={kind} aria-label={ariaLabel} aria-modal={ariaModal} aria-labelledby={ariaLabelledBy} role={role} onClick={onClick} style={{ "--mcs-duration": `${reducedMotion ? Math.min(plan.durationMs, 360) : plan.durationMs}ms` } as CSSProperties}>
       {decorateMolecularTree(children, assembling)}
       {assembling && <div className="mcs-region-field" aria-hidden="true">
         <span className="mcs-region-label">{label ?? `MCS // ${plan.label} ASSEMBLY`}</span>
