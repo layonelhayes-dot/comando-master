@@ -87,3 +87,43 @@ describe("KS-3D surface normals", () => {
     }
   });
 });
+
+
+describe("KS-3D object picking", () => {
+  const makeEngine = (objects: ReturnType<KS3DEngine["listObjects"]>) => {
+    const engine = Object.create(KS3DEngine.prototype) as KS3DEngine;
+    Object.assign(engine, {
+      canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }) },
+      objects, selectedId: null, target: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, distance: 8,
+    });
+    return engine;
+  };
+  const object = (id: string, position: {x:number;y:number;z:number}) => ({
+    id, name:id, kind:"cube" as const, position, rotation:{x:0,y:0,z:0}, scale:{x:1,y:1,z:1},
+    color:[0.5,0.5,0.5] as [number,number,number], material:{metallic:0.1,roughness:0.5},
+  });
+  it("selects the frontmost actual triangle hit, not merely the closest projected center", () => {
+    const engine=makeEngine([object("back",{x:0,y:0,z:-1}),object("front",{x:0,y:0,z:1})]);
+    expect(engine.pickObject(200,200)).toBe("front");
+  });
+  it("does not select an object when the pointer ray misses its geometry", () => {
+    const engine=makeEngine([object("offscreen",{x:5,y:0,z:0})]);
+    expect(engine.pickObject(200,200)).toBeNull();
+  });
+});
+
+describe("KS-3D object update validation", () => {
+  const makeEngine = () => {
+    const engine=Object.create(KS3DEngine.prototype) as KS3DEngine;
+    Object.assign(engine,{objects:[{id:"valid",name:"Cube",kind:"cube",position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.5,0.5,0.5],material:{metallic:0.1,roughness:0.5}}]});
+    return engine;
+  };
+  it("rejects invalid transforms, colors, and materials without mutating the object", () => {
+    const engine=makeEngine();
+    expect(()=>engine.updateObject("valid",{scale:{x:0,y:1,z:1}})).toThrow(/Escala/);
+    expect(()=>engine.updateObject("valid",{position:{x:NaN,y:0,z:0}})).toThrow(/Transformação/);
+    expect(()=>engine.updateObject("valid",{color:[2,0,0]})).toThrow(/Cor/);
+    expect(()=>engine.updateObject("valid",{material:{metallic:2,roughness:0.5}})).toThrow(/Material/);
+    expect(engine.listObjects()[0]?.position).toEqual({x:0,y:0,z:0});
+  });
+});
