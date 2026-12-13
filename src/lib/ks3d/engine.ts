@@ -370,6 +370,16 @@ export class KS3DEngine {
     }
     return selected;
   }
+  applyAnimationTransform(id:string,transform:Pick<KS3DObject,"position"|"rotation"|"scale">){
+    const object=this.objects.find(item=>item.id===id);if(!object)return false;
+    for(const key of ["position","rotation","scale"] as const){
+      const value=transform[key];
+      if(!value||![value.x,value.y,value.z].every(Number.isFinite))throw new Error("Quadro de animação contém transformação inválida.");
+      if(key==="scale"&&[value.x,value.y,value.z].some(axis=>axis<=0||axis>10000))throw new Error("Quadro de animação contém escala inválida.");
+    }
+    object.position={...transform.position};object.rotation={...transform.rotation};object.scale={...transform.scale};
+    return true;
+  }
   setLighting(intensity:number){this.lightIntensity=Math.max(0,Math.min(2,intensity));}
   setCamera(deltaYaw:number,deltaPitch:number){this.yaw+=deltaYaw;this.pitch=Math.max(-1.45,Math.min(1.45,this.pitch+deltaPitch));}
   zoom(factor:number){this.distance=Math.max(2,Math.min(40,this.distance*factor));}
