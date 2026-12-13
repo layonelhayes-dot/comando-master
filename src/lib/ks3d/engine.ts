@@ -117,7 +117,7 @@ export class KS3DEngine {
   private selectedId: string | null = null;
   private undoStack: KS3DObject[][]=[];
   private redoStack: KS3DObject[][]=[];
-  private cloneObjects(objects:KS3DObject[]){return objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material},...(o.geometry?{geometry:[...o.geometry]}:{}),...(o.uv?{uv:[...o.uv]}:{}),...(o.uv?{uv:[...o.uv]}:{})}));}
+  private cloneObjects(objects:KS3DObject[]){return objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material},...(o.geometry?{geometry:[...o.geometry]}:{}),...(o.uv?{uv:[...o.uv]}:{})}));}
   private recordHistory(){const stack=this.undoStack??(this.undoStack=[]);stack.push(this.cloneObjects(this.objects??[]));if(stack.length>100)stack.shift();this.redoStack=[];}
   private clearBuffers(){if(!this.buffers)return;for(const item of this.buffers.values()){if(this.gl){this.gl.deleteBuffer(item.buffer);this.gl.deleteBuffer(item.normalBuffer);}}this.buffers.clear();}
   canUndo(){return (this.undoStack?.length??0)>0;}
@@ -174,7 +174,7 @@ export class KS3DEngine {
     const object:KS3DObject={id:crypto.randomUUID(),name:name||kind[0]!.toUpperCase()+kind.slice(1),kind,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:[0.72,0.53,0.34],material:{metallic:0.15,roughness:0.62}};
     this.recordHistory();this.objects.push(object);return object;
   }
-  listObjects(){return this.objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material},...(o.geometry?{geometry:[...o.geometry]}:{})}));}
+  listObjects(){return this.objects.map(o=>({...o,position:{...o.position},rotation:{...o.rotation},scale:{...o.scale},color:[...o.color] as [number,number,number],material:{...o.material},...(o.geometry?{geometry:[...o.geometry]}:{}),...(o.uv?{uv:[...o.uv]}:{})}));}
   updateObject(id:string,patch:Partial<Pick<KS3DObject,"name"|"position"|"rotation"|"scale"|"color"|"material">>){
     const object=this.objects.find(item=>item.id===id);if(!object)return false;
     if(patch.name!==undefined&&(!patch.name.trim()||patch.name.length>160))throw new Error("Nome de objeto inválido.");
