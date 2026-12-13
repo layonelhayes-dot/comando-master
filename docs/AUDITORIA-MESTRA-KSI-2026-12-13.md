@@ -132,7 +132,7 @@ A CI da PR #62 já confirmou em uma das rodadas posteriores às correções:
 - Type-check da Edge Function STINGER: sucesso.
 - Security scan de histórico (Gitleaks): sucesso.
 
-No momento em que este documento foi escrito, havia novos jobs Android, KS-C e validação PR em execução/espera. Portanto, build multiplataforma completo, APK e iOS não são declarados aprovados nesta auditoria.
+Atualização após a rodada final do commit 908d62625641d3ae2190f390e25c145ffc534f0e: todos os workflows associados à PR #62 concluíram com sucesso. Web tests/production build, type-check STINGER, template Android KS-C, APK Android, empacotamento iOS não assinado, MSI Windows e varredura Gitleaks foram aprovados. O APK debug foi baixado e a presença de app-debug.apk (7.254.528 bytes) foi verificada; SHA-256: 068674559d5f9550b818d4f402d49be026cbd6d8dbed34437d739134b2fd5039. Isso valida os artefatos e checks automatizados, não autenticação em dispositivo físico, assinatura de release, publicação em lojas ou funcionamento de todos os módulos.
 
 ## Estado de entrega
 
