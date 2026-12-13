@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import assert from "node:assert/strict";
 import { validateStingerGeneratedFiles } from "./generated-files.ts";
 
 Deno.test("STINGER may create a new TypeScript module directly in command-center", () => {
@@ -6,8 +6,8 @@ Deno.test("STINGER may create a new TypeScript module directly in command-center
     [{ path: "supabase/functions/command-center/new-helper.ts", content: "export const answer = 42;" }],
     { existingPaths: [], suppliedPaths: [], allowNewSourceFiles: true },
   );
-  assertEquals(files.length, 1);
-  assertEquals(files[0].path, "supabase/functions/command-center/new-helper.ts");
+  assert.equal(files.length, 1);
+  assert.equal(files[0].path, "supabase/functions/command-center/new-helper.ts");
 });
 
 Deno.test("STINGER may still create new application source files", () => {
@@ -15,7 +15,7 @@ Deno.test("STINGER may still create new application source files", () => {
     [{ path: "src/lib/new-helper.ts", content: "export const answer = 42;" }],
     { existingPaths: [], suppliedPaths: [], allowNewSourceFiles: true },
   );
-  assertEquals(files.length, 1);
+  assert.equal(files.length, 1);
 });
 
 Deno.test("STINGER cannot create backend modules in other functions or nested folders", async () => {
@@ -23,24 +23,16 @@ Deno.test("STINGER cannot create backend modules in other functions or nested fo
     "supabase/functions/other-function/new-helper.ts",
     "supabase/functions/command-center/internal/new-helper.ts",
   ]) {
-    await assertRejects(
-      async () => validateStingerGeneratedFiles(
-        [{ path, content: "export const answer = 42;" }],
-        { existingPaths: [], suppliedPaths: [], allowNewSourceFiles: true },
-      ),
-      Error,
-      "Arquivo gerado não permitido",
-    );
+    await assert.rejects(async () => validateStingerGeneratedFiles(
+      [{ path, content: "export const answer = 42;" }],
+      { existingPaths: [], suppliedPaths: [], allowNewSourceFiles: true },
+    ), /Arquivo gerado não permitido/);
   }
 });
 
 Deno.test("STINGER still cannot create package manifests or dependency files", async () => {
-  await assertRejects(
-    async () => validateStingerGeneratedFiles(
-      [{ path: "src/package.json", content: '{"scripts":{"test":"echo unsafe"}}' }],
-      { existingPaths: [], suppliedPaths: [], allowNewSourceFiles: true },
-    ),
-    Error,
-    "Arquivo gerado não permitido",
-  );
+  await assert.rejects(async () => validateStingerGeneratedFiles(
+    [{ path: "src/package.json", content: '{"scripts":{"test":"echo unsafe"}}' }],
+    { existingPaths: [], suppliedPaths: [], allowNewSourceFiles: true },
+  ), /Arquivo gerado não permitido/);
 });
