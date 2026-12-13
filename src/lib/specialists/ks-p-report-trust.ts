@@ -49,13 +49,14 @@ export async function evaluatePhantomReportSignerTrust(input: {
     }
     const signer = input.trustedSigner;
     const allowedKeys = new Set(["keyId", "publicKey", "status", "validFrom", "validUntil", "tenantIds", "caseIds"]);
-    if (Object.keys(signer).some((key) => !allowedKeys.has(key))
-      || !KEY_ID.test(signer.keyId) || !["active", "revoked"].includes(signer.status)
-      || !validTimestamp(signer.validFrom) || !validTimestamp(signer.validUntil)
-      || Date.parse(signer.validUntil) <= Date.parse(signer.validFrom)
-      || !uniqueUuidList(signer.tenantIds) || !uniqueUuidList(signer.caseIds)) {
-      throw new Error("Trusted signer record is malformed or has invalid scope.");
-    }
+    if (Object.keys(signer).some((key) => !allowedKeys.has(key))) throw new Error("Trusted signer record contains unknown fields.");
+    if (typeof signer.keyId !== "string" || !KEY_ID.test(signer.keyId)) throw new Error("Trusted signer key ID is malformed.");
+    if (signer.status !== "active" && signer.status !== "revoked") throw new Error("Trusted signer status is invalid.");
+    if (!validTimestamp(signer.validFrom)) throw new Error("Trusted signer validFrom timestamp is invalid.");
+    if (!validTimestamp(signer.validUntil)) throw new Error("Trusted signer validUntil timestamp is invalid.");
+    if (Date.parse(signer.validUntil) <= Date.parse(signer.validFrom)) throw new Error("Trusted signer validity interval is empty or reversed.");
+    if (!uniqueUuidList(signer.tenantIds)) throw new Error("Trusted signer tenant scope is invalid.");
+    if (!uniqueUuidList(signer.caseIds)) throw new Error("Trusted signer case scope is invalid.");
     const report = input.signedReport?.report;
     if (!report || !UUID.test(report.tenantId) || !UUID.test(report.caseId)) {
       throw new Error("Signed report scope is malformed.");
