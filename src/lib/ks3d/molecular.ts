@@ -44,3 +44,22 @@ export function fragmentMeshGeometry(
   }
   return result;
 }
+
+export type MolecularTransform = { position: {x:number;y:number;z:number}; rotation: {x:number;y:number;z:number}; scale: {x:number;y:number;z:number} };
+
+/** Applies the selected KS-3D object's local transform before molecular fragmentation. */
+export function transformMeshGeometry(geometry: readonly number[], transform: MolecularTransform): number[] {
+  if (geometry.length % 3 !== 0 || !geometry.every(Number.isFinite)) throw new Error("Geometria inválida para transformação molecular.");
+  const {position:p,rotation:r,scale:s}=transform;
+  if (![p.x,p.y,p.z,r.x,r.y,r.z,s.x,s.y,s.z].every(Number.isFinite)) throw new Error("Transformação molecular inválida.");
+  const cx=Math.cos(r.x),sx=Math.sin(r.x),cy=Math.cos(r.y),sy=Math.sin(r.y),cz=Math.cos(r.z),sz=Math.sin(r.z);
+  const output:number[]=[];
+  for(let i=0;i<geometry.length;i+=3){
+    let x=geometry[i]!*s.x,y=geometry[i+1]!*s.y,z=geometry[i+2]!*s.z;
+    const rzX=x*cz-y*sz,rzY=x*sz+y*cz; x=rzX;y=rzY;
+    const rxY=y*cx-z*sx,rxZ=y*sx+z*cx; y=rxY;z=rxZ;
+    const ryX=x*cy+z*sy,ryZ=-x*sy+z*cy; x=ryX;z=ryZ;
+    output.push(x+p.x,y+p.y,z+p.z);
+  }
+  return output;
+}
