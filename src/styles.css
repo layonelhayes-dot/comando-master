@@ -226,3 +226,18 @@
 @media(prefers-reduced-motion:reduce){
   .mcs-region [data-mcs-node]{animation:none!important;clip-path:none!important;filter:none!important;transform:none!important;will-change:auto}
 }
+
+
+/* MCS 85% — measured DOM bounds control per-element fragment density and assembly timing. */
+.mcs-region [data-mcs-node][data-mcs-node-active="true"]{
+  animation-duration:calc(var(--mcs-duration,920ms) * var(--mcs-node-duration-factor,1));
+}
+.mcs-region [data-mcs-node-size="micro"]{transform-origin:center;filter:contrast(1.04)}
+.mcs-region [data-mcs-node-size="compact"]{transform-origin:center}
+.mcs-region [data-mcs-node-size="large"]{transform-origin:center;backface-visibility:hidden}
+.mcs-region [data-mcs-node][data-mcs-node-active="true"]{
+  contain:paint;
+}
+@media(prefers-reduced-motion:reduce){
+  .mcs-region [data-mcs-node]{contain:none!important}
+}
