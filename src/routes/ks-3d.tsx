@@ -303,7 +303,7 @@ function KS3DWorkspace() {
               <strong>EXTRUSÃO DE FACE</strong>
               <label>ÍNDICE DA FACE<input type="number" min="0" max={(selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/9-1} value={selectedFaceIndex} onChange={(event)=>setSelectedFaceIndex(Math.max(0,Math.min((selectedObject.geometry?.length??buildPrimitiveGeometry(selectedObject.kind).length)/9-1,Math.floor(Number(event.target.value)||0))))} /></label>
               <label>DISTÂNCIA<input type="number" min="-10000" max="10000" step="0.1" value={extrudeDistance} onChange={(event)=>setExtrudeDistance(Number(event.target.value))} /></label>
-              <button onClick={()=>{if(engineRef.current?.extrudeFace(selectedObject.id,selectedFaceIndex,extrudeDistance)){setMaterialRevision(revision=>revision+1);setObjectCount(engineRef.current.listObjects().length);}}}>Extrudar face</button>
+              <button disabled={!Number.isFinite(extrudeDistance)||extrudeDistance===0} onClick={()=>{if(engineRef.current?.extrudeFace(selectedObject.id,selectedFaceIndex,extrudeDistance)){setMaterialRevision(revision=>revision+1);setObjectCount(engineRef.current.listObjects().length);}}}>Extrudar face</button>
             </div>}
             <div className="ks3d-transform-row">
               <button onClick={() => transformSelected("move", "x", -0.25)}>X−</button><button onClick={() => transformSelected("move", "x", 0.25)}>X+</button>
