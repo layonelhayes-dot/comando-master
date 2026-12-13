@@ -243,7 +243,7 @@ export class KS3DEngine {
         uv.push(Math.max(0,Math.min(1,u)),Math.max(0,Math.min(1,v)));
       }
     }
-    this.recordHistory();object.uv=uv;return true;
+    this.recordHistory();object.geometry=geometry;object.uv=uv;return true;
   }
   sculptBrush(id:string,centerIndex:number,radius:number,strength:number,mode:"inflate"|"deflate"|"smooth"){
     const object=this.objects.find(item=>item.id===id);if(!object)return false;
