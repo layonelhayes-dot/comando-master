@@ -7,7 +7,7 @@ export function fragmentMeshGeometry(
   geometry: readonly number[],
   options: MolecularFragmentOptions,
 ): Float32Array {
-  if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
+  if (sourceGeometry.length < 9 || sourceGeometry.length % 9 !== 0 || sourceGeometry.length > 3_000_000 || fragmentedGeometry.length !== sourceGeometry.length) {
     throw new Error("A malha molecular precisa conter triângulos válidos dentro do limite.");
   }
   if (!geometry.every((value) => Number.isFinite(value))) {
@@ -114,11 +114,11 @@ export function buildMolecularFilamentSegments(
  * between neighboring fragment centroids through the shared-edge midpoint.
  * This is a deterministic mesh-adjacency scaffold, not a force simulation.
  */
-export function buildMolecularBondSegments(geometry: readonly number[]): Float32Array {
+export function buildMolecularBondSegments(\n  sourceGeometry: readonly number[],\n  fragmentedGeometry: readonly number[] = sourceGeometry,\n): Float32Array {
   if (geometry.length < 9 || geometry.length % 9 !== 0 || geometry.length > 3_000_000) {
     throw new Error("A geometria das conexões precisa conter triângulos válidos.");
   }
-  if (!geometry.every(Number.isFinite)) {
+  if (!sourceGeometry.every(Number.isFinite) || !fragmentedGeometry.every(Number.isFinite)) {
     throw new Error("A geometria das conexões contém coordenadas inválidas.");
   }
 
@@ -129,11 +129,11 @@ export function buildMolecularBondSegments(geometry: readonly number[]): Float32
   const pointKey = (x: number, y: number, z: number) => `${quantize(x)},${quantize(y)},${quantize(z)}`;
   const maxBonds = 120_000;
 
-  for (let offset = 0; offset < geometry.length && bonds.length < maxBonds * 18; offset += 9) {
+  for (let offset = 0; offset < sourceGeometry.length && bonds.length < maxBonds * 18; offset += 9) {
     const points: [number, number, number][] = [
-      [geometry[offset]!, geometry[offset + 1]!, geometry[offset + 2]!],
-      [geometry[offset + 3]!, geometry[offset + 4]!, geometry[offset + 5]!],
-      [geometry[offset + 6]!, geometry[offset + 7]!, geometry[offset + 8]!],
+      [sourceGeometry[offset]!, sourceGeometry[offset + 1]!, sourceGeometry[offset + 2]!],
+      [sourceGeometry[offset + 3]!, sourceGeometry[offset + 4]!, sourceGeometry[offset + 5]!],
+      [sourceGeometry[offset + 6]!, sourceGeometry[offset + 7]!, sourceGeometry[offset + 8]!],
     ];
     const center: [number, number, number] = [
       (points[0][0] + points[1][0] + points[2][0]) / 3,
