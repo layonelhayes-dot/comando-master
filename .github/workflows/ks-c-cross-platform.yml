@@ -78,11 +78,14 @@ jobs:
           VITE_SUPABASE_URL: https://yhesbpspjprmeuehxwyp.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run android:bundle
-      - name: Generate and sync Capacitor iOS project
+      - name: Generate Capacitor iOS project
         working-directory: android-wrapper
-        run: |
-          npx cap add ios
-          npx cap sync ios
+        run: npx cap add ios
+      - name: Refresh CocoaPods specifications
+        run: pod repo update
+      - name: Sync Capacitor iOS dependencies
+        working-directory: android-wrapper
+        run: npx cap sync ios
       - name: Configure iOS camera privacy description
         run: |
           PLIST="android-wrapper/ios/App/App/Info.plist"
