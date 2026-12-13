@@ -73,3 +73,29 @@
 .ks3d-animation-actions button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:4px;border:1px solid #b8875b66;border-radius:5px;background:#b8875b18;color:#e1c3a3;font-size:9px}
 .ks3d-animation-actions button:disabled{opacity:.4;cursor:not-allowed}
 .ks3d-animation-panel>span{color:#8d9699;font-size:8px;line-height:1.4}
+
+
+/* KS-3D Molecular Simulation Lab */
+.ks3d-molecular-backdrop{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:16px;background:#030608dc;backdrop-filter:blur(12px)}
+.ks3d-molecular-lab{width:min(900px,100%);max-height:min(92dvh,900px);overflow:auto;border:1px solid #5b829566;border-radius:14px;background:linear-gradient(145deg,#151d22,#090e12 72%);box-shadow:0 28px 100px #000b;color:#e3edf1;display:flex;flex-direction:column}
+.ks3d-molecular-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px;border-bottom:1px solid #8db6c022}
+.ks3d-molecular-kicker{font:8px ui-monospace,monospace;letter-spacing:1.7px;color:#73b6d5}
+.ks3d-molecular-header h2{margin:6px 0 3px;font-size:18px;font-weight:600;letter-spacing:.4px}
+.ks3d-molecular-header p{margin:0;color:#82959e;font-size:10px}
+.ks3d-molecular-stage{height:clamp(250px,44vh,440px);min-height:220px;position:relative;overflow:hidden;background:#080d11}
+.ks3d-molecular-canvas{display:block;width:100%;height:100%}
+.ks3d-molecular-controls{padding:15px 20px 13px;display:grid;gap:11px}
+.ks3d-molecular-control-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ks3d-molecular-control-head strong,.ks3d-molecular-density{font-size:8px;letter-spacing:1.1px;color:#8ca7b2}
+.ks3d-molecular-control-head span{font-size:10px;color:#a9d6e8}
+.ks3d-molecular-controls input[type=range]{width:100%;accent-color:#68b8df}
+.ks3d-molecular-phases{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ks3d-molecular-phases button,.ks3d-molecular-actions button{min-height:32px;border:1px solid #75a9c344;border-radius:6px;background:#15232b;color:#bdd7e2;font-size:9px}
+.ks3d-molecular-phases button:active,.ks3d-molecular-actions button:active{background:#244354}
+.ks3d-molecular-density{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
+.ks3d-molecular-density strong{font:10px ui-monospace,monospace;color:#b8ddeb}
+.ks3d-molecular-density input{grid-column:1/-1}
+.ks3d-molecular-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ks3d-molecular-actions button:first-child{border-color:#75b9dc88;background:linear-gradient(110deg,#1d4052,#162b36);color:#d5effa}
+.ks3d-molecular-disclaimer{margin:0;text-align:center;font:7px ui-monospace,monospace;letter-spacing:1px;color:#607985}
+@media(max-width:560px){.ks3d-molecular-backdrop{padding:8px}.ks3d-molecular-header{padding:14px}.ks3d-molecular-header h2{font-size:16px}.ks3d-molecular-stage{height:36vh;min-height:220px}.ks3d-molecular-controls{padding:12px 14px}.ks3d-molecular-phases{grid-template-columns:repeat(2,minmax(0,1fr))}}
