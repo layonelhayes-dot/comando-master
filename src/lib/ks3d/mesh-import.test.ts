@@ -8,7 +8,7 @@ describe("KS-3D OBJ import",()=>{
     expect(result.geometry.slice(0,9)).toEqual([0,0,0,1,0,0,1,1,0]);
   });
   it("accepts inline comments and rejects non-integer face indices",()=>{
-    const result=parseOBJ("v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3 # triangle\\n");
+    const result=parseOBJ("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3 # triangle\n");
     expect(result.triangleCount).toBe(1);
     expect(()=>parseOBJ("v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1.5 2 3")).toThrow(/índice/);
   });
