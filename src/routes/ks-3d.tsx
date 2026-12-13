@@ -26,6 +26,7 @@ function KS3DWorkspace() {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState({ x: 0, y: 0 });
   const [objectCount, setObjectCount] = useState(0);
+  const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<"loading" | "ready" | "error">("loading");
   const handleEngineStatus = useCallback((status: "ready" | "error") => setEngineStatus(status), []);
   const [dragging, setDragging] = useState(false);
@@ -61,6 +62,11 @@ function KS3DWorkspace() {
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (tool === "select") {
+      const selected = engineRef.current?.pickObject(event.clientX, event.clientY) ?? null;
+      setSelectedObjectId(selected);
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     setDragging(true);
@@ -108,6 +114,22 @@ function KS3DWorkspace() {
     const remaining = [...activePointers.current.values()][0];
     if (remaining) setLastPoint(remaining);
   };
+  const transformSelected = (kind: "move" | "rotate" | "scale", axis: "x" | "y" | "z", amount: number) => {
+    if (!selectedObjectId || !engineRef.current) return;
+    const object = engineRef.current.listObjects().find((item) => item.id === selectedObjectId);
+    if (!object) { setSelectedObjectId(null); return; }
+    if (kind === "move") engineRef.current.updateObject(selectedObjectId, { position: { ...object.position, [axis]: object.position[axis] + amount } });
+    if (kind === "rotate") engineRef.current.updateObject(selectedObjectId, { rotation: { ...object.rotation, [axis]: object.rotation[axis] + amount } });
+    if (kind === "scale") engineRef.current.updateObject(selectedObjectId, { scale: { ...object.scale, [axis]: Math.max(0.1, object.scale[axis] + amount) } });
+  };
+
+  const deleteSelected = () => {
+    if (!selectedObjectId || !engineRef.current) return;
+    engineRef.current.removeObject(selectedObjectId);
+    setSelectedObjectId(null);
+    setObjectCount(engineRef.current.listObjects().length);
+  };
+
   const exportScene = () => {
     if (!engineRef.current) return;
     const blob = new Blob([engineRef.current.exportScene()], { type: "application/json" });
@@ -145,6 +167,20 @@ function KS3DWorkspace() {
           <div className="ks3d-tabs" role="tablist" aria-label="Painel KS-3D">
             {(["Chat", "Projetos", "Assistente 3D"] as const).map((tab) => <button key={tab} role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab === "Chat" ? <MessageSquare /> : tab === "Projetos" ? <Layers3 /> : <Sparkles />}{tab}</button>)}
           </div>
+          {selectedObjectId && <div className="ks3d-selection-panel">
+            <div><strong>Objeto selecionado</strong><button onClick={deleteSelected} title="Excluir objeto">Excluir</button></div>
+            <span>Transformação rápida · unidades da cena</span>
+            <div className="ks3d-transform-row">
+              <button onClick={() => transformSelected("move", "x", -0.25)}>X−</button><button onClick={() => transformSelected("move", "x", 0.25)}>X+</button>
+              <button onClick={() => transformSelected("move", "y", -0.25)}>Y−</button><button onClick={() => transformSelected("move", "y", 0.25)}>Y+</button>
+              <button onClick={() => transformSelected("move", "z", -0.25)}>Z−</button><button onClick={() => transformSelected("move", "z", 0.25)}>Z+</button>
+            </div>
+            <div className="ks3d-transform-row">
+              <button onClick={() => transformSelected("rotate", "y", -0.15)}>Girar −</button><button onClick={() => transformSelected("rotate", "y", 0.15)}>Girar +</button>
+              <button onClick={() => { (["x","y","z"] as const).forEach((axis) => transformSelected("scale", axis, 0.1)); }}>Escala +</button>
+              <button onClick={() => { (["x","y","z"] as const).forEach((axis) => transformSelected("scale", axis, -0.1)); }}>Escala −</button>
+            </div>
+          </div>}
           {activeTab === "Chat" ? <>
             <div className="ks3d-conversation">
               {messages.map((message, index) => <article key={index} className={message.role === "user" ? "ks3d-message user" : "ks3d-message assistant"}>
