@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode, type MouseEventHandler } from "react";
 import { buildMolecularFragmentField } from "@/lib/ksi/molecular-construction";
 import { getMolecularAssemblyPlan, type MolecularAssemblyKind } from "@/lib/ksi/molecular-assembly-plan";
+import { decorateMolecularTree } from "@/lib/ksi/molecular-tree";
 
 type MolecularAssemblyProps = {
   children: ReactNode;
@@ -32,7 +33,7 @@ export function MolecularAssembly({ children, active = true, className = "", lab
 
   return (
     <div className={`mcs-region ${className}`} data-mcs-assembling={assembling ? "true" : "false"} data-mcs-kind={kind} aria-label={ariaLabel} aria-modal={ariaModal} aria-labelledby={ariaLabelledBy} role={role} onClick={onClick} style={{ "--mcs-duration": `${plan.durationMs}ms` } as CSSProperties}>
-      {children}
+      {decorateMolecularTree(children, assembling)}
       {assembling && <div className="mcs-region-field" aria-hidden="true">
         <span className="mcs-region-label">{label ?? `MCS // ${plan.label} ASSEMBLY`}</span>
         {buildMolecularFragmentField(plan.columns, plan.rows).map((fragment) => (
