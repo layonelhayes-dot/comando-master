@@ -134,6 +134,32 @@ export class KS3DEngine {
   pan(x:number,y:number){this.target={...this.target,x:this.target.x+x,y:this.target.y+y};}
   resetCamera(){this.yaw=.7;this.pitch=.45;this.distance=8;this.target={x:0,y:0,z:0};}
   exportScene(){return JSON.stringify({format:"ksi-3d-scene",version:1,objects:this.objects},null,2);}
+  importScene(serialized:string){
+    const parsed:unknown=JSON.parse(serialized);
+    if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Arquivo de cena inválido.");
+    const data=parsed as Record<string,unknown>;
+    if(data.format!=="ksi-3d-scene"||data.version!==1||!Array.isArray(data.objects))throw new Error("Formato de cena KS-3D não reconhecido.");
+    if(data.objects.length>5000)throw new Error("A cena excede o limite de 5.000 objetos.");
+    const ids=new Set<string>();
+    const next:KS3DObject[]=[];
+    for(const raw of data.objects){
+      if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("Objeto inválido na cena.");
+      const item=raw as Record<string,unknown>;
+      const vector=(value:unknown):value is Vec3=>!!value&&typeof value==="object"&&!Array.isArray(value)
+        &&["x","y","z"].every(axis=>typeof (value as Record<string,unknown>)[axis]==="number"&&Number.isFinite((value as Record<string,number>)[axis]));
+      if(typeof item.id!=="string"||!item.id||item.id.length>128||ids.has(item.id))throw new Error("Identificador de objeto inválido ou duplicado.");
+      if(typeof item.name!=="string"||!item.name.trim()||item.name.length>160)throw new Error("Nome de objeto inválido.");
+      if(!["cube","sphere","cylinder","cone","plane"].includes(String(item.kind)))throw new Error("Tipo de geometria não suportado.");
+      if(!vector(item.position)||!vector(item.rotation)||!vector(item.scale))throw new Error("Transformação de objeto inválida.");
+      if([item.scale.x,item.scale.y,item.scale.z].some(value=>value<=0||value>10000))throw new Error("Escala de objeto fora do limite permitido.");
+      if(!Array.isArray(item.color)||item.color.length!==3||!item.color.every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1))throw new Error("Cor de objeto inválida.");
+      ids.add(item.id);
+      next.push({id:item.id,name:item.name,kind:item.kind as PrimitiveKind,position:{...item.position},rotation:{...item.rotation},scale:{...item.scale},color:[item.color[0],item.color[1],item.color[2]]});
+    }
+    this.objects=next;
+    this.selectedId=null;
+    return this.objects.length;
+  }
   dispose(){cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();for(const item of this.buffers.values())this.gl.deleteBuffer(item.buffer);this.buffers.clear();this.gl.deleteBuffer(this.gridBuffer);this.gl.deleteProgram(this.program);this.gl.getExtension("WEBGL_lose_context")?.loseContext();}
   private resize=()=>{const r=this.canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);this.canvas.width=Math.max(1,Math.floor(r.width*d));this.canvas.height=Math.max(1,Math.floor(r.height*d));this.gl.viewport(0,0,this.canvas.width,this.canvas.height);};
   private render=()=>{const gl=this.gl;this.frame=requestAnimationFrame(this.render);gl.clearColor(.043,.055,.065,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
