@@ -181,8 +181,20 @@ jobs:
           """)
           else:
               raise SystemExit("MainActivity Android não encontrada para registrar o KSIC.")
+          import re
           manifest = Path("android-wrapper/android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
+          # Ensure the Android window resizes around the IME instead of covering
+          # the focused WebView field on devices with edge-to-edge keyboard layouts.
+          def configure_soft_input(match):
+              tag = match.group(0)
+              setting = 'android:windowSoftInputMode="adjustResize"'
+              if "android:windowSoftInputMode=" in tag:
+                  return re.sub(r'android:windowSoftInputMode="[^"]*"', setting, tag)
+              return tag[:-1] + " " + setting + ">"
+          xml, activity_count = re.subn(r"<activity\b[^>]*>", configure_soft_input, xml, count=1)
+          if activity_count != 1 or 'android:windowSoftInputMode="adjustResize"' not in xml:
+              raise SystemExit("Não foi possível configurar adjustResize na Activity principal.")
           permission = '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'
           camera_permission = '<uses-permission android:name="android.permission.CAMERA" />'
           if camera_permission not in xml:
