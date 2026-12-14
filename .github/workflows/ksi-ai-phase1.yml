@@ -1,0 +1,28 @@
+name: KSI AI Phase 1
+
+on:
+  push:
+    branches:
+      - "ksi-ai/phase-1-foundation"
+  pull_request:
+    paths:
+      - "ksi-ai/**"
+      - ".github/workflows/ksi-ai-phase1.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ksi-ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: ksi-ai/requirements-dev.txt
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Run tests
+        run: pytest -q
