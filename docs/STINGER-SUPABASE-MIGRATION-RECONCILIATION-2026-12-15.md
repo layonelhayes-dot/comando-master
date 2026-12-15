@@ -31,6 +31,13 @@ Os três arquivos SQL originais tinham prefixos de versão `20261211...`, ausent
 - Nenhum segredo foi lido, alterado ou exibido.
 - Nenhum merge foi realizado; a PR #62 permanece draft.
 
-## Verificação pendente
+## Verificação concluída
 
-Confirmar após os commits que a branch contém somente os três arquivos com versões remotas, que os SQLs são idênticos aos arquivos anteriores e que o histórico remoto continua com exatamente uma ocorrência de cada versão. A execução de `supabase migration list` local/CI ainda não foi realizada nesta etapa.
+- Os três arquivos com versões remotas existem na branch.
+- Os três arquivos antigos foram removidos.
+- Os hashes dos blobs dos três arquivos novos são idênticos aos hashes dos arquivos antigos, comprovando que o SQL não foi alterado.
+- O histórico remoto continua contendo exatamente uma ocorrência de cada uma das três versões.
+- O histórico total retornado pelo Supabase contém 16 migrações; as três versões reconciliadas aparecem uma única vez.
+- O schema remoto foi consultado novamente e mantém as colunas, funções, índices, restrições, RLS e política descritos acima.
+
+A execução de `supabase migration list` local/CI e a validação de um `supabase db push --dry-run` não foram realizadas nesta etapa. Não houve push de migrações.
