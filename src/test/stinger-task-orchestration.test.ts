@@ -3,7 +3,7 @@ import {
   buildStingerTaskTransition, canTransitionStingerTask, sanitizeStingerProjectMemory,
   validateStingerCheckpoint, validateStingerTaskInput, isStingerTaskLeaseExpired,
   buildStingerProgressCheckpoint, buildStingerTaskFailureEvidence,
-  buildStingerTaskBranchName, isStingerIdempotentReplay,
+  buildStingerTaskBranchName, isStingerIdempotentReplay, canSafelyCancelStingerTask,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -139,6 +139,16 @@ describe("STINGER durable task contracts", () => {
     expect(isStingerIdempotentReplay({ ...scope, requestDigest: "d".repeat(64) })).toBe(false);
     expect(isStingerIdempotentReplay({ ...scope, approvalId: "22222222-2222-4222-8222-222222222222" })).toBe(false);
     expect(isStingerIdempotentReplay({ ...scope, task: null })).toBe(false);
+  });
+
+
+  it("allows cancellation only before a worker owns the task lease", () => {
+    expect(canSafelyCancelStingerTask("queued", null)).toBe(true);
+    expect(canSafelyCancelStingerTask("retry_wait", null)).toBe(true);
+    expect(canSafelyCancelStingerTask("checkpointed", null)).toBe(true);
+    expect(canSafelyCancelStingerTask("running", null)).toBe(false);
+    expect(canSafelyCancelStingerTask("queued", "11111111-1111-4111-8111-111111111111")).toBe(false);
+    expect(canSafelyCancelStingerTask("completed", null)).toBe(false);
   });
 
 });
