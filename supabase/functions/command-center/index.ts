@@ -2574,8 +2574,35 @@ Deno.serve(async (req) => {
         })) {
           return json({ error: "A chave desta aprovação já está vinculada a outra operação. A execução foi bloqueada." }, 409);
         }
+        if (priorTask.state === "completed") {
+          const evidence = priorTask.evidence && typeof priorTask.evidence === "object" && !Array.isArray(priorTask.evidence)
+            ? priorTask.evidence as Record<string, unknown>
+            : {};
+          return json({
+            success: true,
+            idempotentReplay: true,
+            taskId: priorTask.id,
+            state: "completed",
+            commitSha: evidence.commitSha ?? null,
+            pullRequestUrl: evidence.pullRequestUrl ?? null,
+            pullRequestNumber: evidence.pullRequestNumber ?? null,
+            changedFiles: Array.isArray(evidence.changedFiles) ? evidence.changedFiles : [],
+            summary: typeof evidence.summary === "string" ? evidence.summary : "A tarefa já foi concluída.",
+            analysis: typeof evidence.analysis === "string" ? evidence.analysis : "",
+            note: typeof evidence.note === "string" ? evidence.note : "Resultado recuperado do histórico persistente do STINGER.",
+          }, 200);
+        }
+        if (priorTask.state === "failed" || priorTask.state === "cancelled") {
+          return json({
+            error: priorTask.state === "cancelled" ? "Esta tarefa já foi cancelada." : "Esta tarefa já terminou com falha e não será repetida automaticamente.",
+            idempotentReplay: true,
+            taskId: priorTask.id,
+            state: priorTask.state,
+            evidence: priorTask.evidence,
+          }, 409);
+        }
         return json({
-          queued: ["queued", "retry_wait", "running", "checkpointed"].includes(priorTask.state),
+          queued: true,
           idempotentReplay: true,
           taskId: priorTask.id,
           state: priorTask.state,
