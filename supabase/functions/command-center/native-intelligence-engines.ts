@@ -122,7 +122,7 @@ export function createNemotronIntelligenceEngine(
         },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      }, REQUEST_TIMEOUT_MS);
+      });
       if (!response.ok) {
         await response.text();
         throw new Error("NVIDIA Nemotron recusou a solicitação do agente KSI (HTTP " + response.status + ").");
