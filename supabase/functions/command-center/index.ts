@@ -1425,76 +1425,171 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
     .gt("lease_until", now)
     .maybeSingle();
   if (taskError) return json({ error: "Não foi possível validar a lease da tarefa STINGER." }, 503);
-  if (!task) return json({ error: "A tarefa não possui uma lease ativa para este worker." }, 409);
-
-  const checkpoint = task.checkpoint && typeof task.checkpoint === "object" && !Array.isArray(task.checkpoint)
-    ? task.checkpoint as Record<string, unknown>
-    : {};
-  const approvalId = typeof checkpoint.approvalId === "string" ? checkpoint.approvalId : "";
-  const requestDigest = typeof checkpoint.requestDigest === "string" ? checkpoint.requestDigest : "";
-  const branch = typeof checkpoint.branch === "string" ? checkpoint.branch : "";
-  const headSha = typeof checkpoint.headSha === "string" ? checkpoint.headSha : "";
-  if (!/^[0-9a-f-]{36}$/i.test(approvalId) || !/^[0-9a-f]{64}$/i.test(requestDigest) ||
-      !branch || branch.length > 255 || !/^[0-9a-f]{40}$/i.test(headSha) ||
-      typeof task.project !== "string" || typeof task.request !== "string" || task.request.length < 3 ||
-      task.request.length > 40_000 || typeof task.context !== "string" || task.context.length > 24_000) {
-    return json({ error: "O envelope persistido da tarefa STINGER está inválido." }, 409);
-  }
-
-  const { data: approval, error: approvalError } = await service.from("ksi_operation_approvals")
-    .select("approval_id")
-    .eq("approval_id", approvalId)
-    .eq("user_id", task.user_id)
-    .eq("action", "execute")
-    .eq("project", task.project)
-    .eq("branch", branch)
-    .eq("head_sha", headSha)
-    .eq("request_digest", requestDigest)
-    .not("consumed_at", "is", null)
-    .maybeSingle();
-  if (approvalError) return json({ error: "Não foi possível conferir a aprovação consumida da tarefa." }, 503);
-  if (!approval) return json({ error: "A tarefa não possui uma aprovação consumida correspondente ao SHA e ao pedido." }, 409);
-
-  const githubToken = await readKsiProviderApiKey(task.user_id, "github") ||
-    Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
-  const openai = await readKsiProviderApiKey(task.user_id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
-  const gemini = await readKsiProviderApiKey(task.user_id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-  const nemotron = await readKsiProviderApiKey(task.user_id, "nvidia-nemotron") || Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
-  if (!githubToken || (!openai && !gemini && !nemotron)) {
-    return json({ error: "Credenciais de execução do STINGER não estão disponíveis no cofre ou no servidor." }, 503);
-  }
+  if (!task) return json({ error: "A tarefa não possui uma lease ativa para este executor." }, 409);
 
   let leaseLost = false;
+  let heartbeatInFlight: Promise<void> | null = null;
   const heartbeat = setInterval(() => {
-    void Promise.resolve(service.rpc("ksi_heartbeat_stinger_task", {
-      p_task_id: task.id,
-      p_user_id: task.user_id,
-      p_lease_token: leaseToken,
-      p_lease_seconds: 300,
-    }).then(({ error }) => {
+    if (heartbeatInFlight) return;
+    heartbeatInFlight = (async () => {
+      const { error } = await service.rpc("ksi_heartbeat_stinger_task", {
+        p_task_id: task.id,
+        p_user_id: task.user_id,
+        p_lease_token: leaseToken,
+        p_lease_seconds: 300,
+      });
       if (error) leaseLost = true;
-    })).catch(() => { leaseLost = true; });
+    })().catch(() => {
+      leaseLost = true;
+    }).finally(() => {
+      heartbeatInFlight = null;
+    });
   }, 60_000);
+  let heartbeatStopped = false;
+  const stopHeartbeat = async () => {
+    if (!heartbeatStopped) {
+      heartbeatStopped = true;
+      clearInterval(heartbeat);
+    }
+    if (heartbeatInFlight) await heartbeatInFlight;
+  };
 
   const startedAt = Date.now();
-  let latestCheckpoint = checkpoint;
-  const persistProgress = async (stage: StingerProgressStage, progress: number) => {
-    const nextCheckpoint = buildStingerProgressCheckpoint(latestCheckpoint, stage, progress, new Date().toISOString());
-    const { data: renewedUntil, error: checkpointError } = await service.rpc("ksi_checkpoint_stinger_task", {
+  let latestCheckpoint = task.checkpoint && typeof task.checkpoint === "object" && !Array.isArray(task.checkpoint)
+    ? task.checkpoint as Record<string, unknown>
+    : {};
+  const approvalId = typeof latestCheckpoint.approvalId === "string" ? latestCheckpoint.approvalId : "";
+  const requestDigest = typeof latestCheckpoint.requestDigest === "string" ? latestCheckpoint.requestDigest : "";
+  const branch = typeof latestCheckpoint.branch === "string" ? latestCheckpoint.branch : "";
+  const headSha = typeof latestCheckpoint.headSha === "string" ? latestCheckpoint.headSha : "";
+  let executionStarted = false;
+
+  const finalizeTask = async (
+    state: "completed" | "failed" | "retry_wait",
+    step: string,
+    evidence: Record<string, unknown>,
+    retryDelaySeconds = 0,
+  ) => {
+    await stopHeartbeat();
+    if (leaseLost) return false;
+    const { data, error } = await service.rpc("ksi_finalize_stinger_task", {
       p_task_id: task.id,
       p_user_id: task.user_id,
       p_lease_token: leaseToken,
-      p_step: stage,
-      p_checkpoint: nextCheckpoint,
-      p_lease_seconds: 300,
+      p_state: state,
+      p_step: step,
+      p_evidence: evidence,
+      p_retry_delay_seconds: retryDelaySeconds,
     });
-    if (checkpointError || !renewedUntil) {
-      leaseLost = true;
-      throw new Error("Não foi possível persistir o progresso seguro da tarefa STINGER.");
-    }
-    latestCheckpoint = nextCheckpoint;
+    return !error && data === true;
   };
+
+  const recordTelemetry = async (outcome: "succeeded" | "failed", errorCode: string | null) => {
+    const { error } = await service.rpc("ksi_record_operational_event", {
+      p_user_id: task.user_id,
+      p_request_id: /^[0-9a-f-]{36}$/i.test(approvalId) ? approvalId : task.id,
+      p_component: "stinger",
+      p_operation: "execute",
+      p_outcome: outcome,
+      p_duration_ms: Math.min(86_400_000, Math.max(0, Date.now() - startedAt)),
+      p_error_code: errorCode,
+      p_occurred_at: new Date().toISOString(),
+    });
+    if (error) console.warn("[command-center] STINGER worker telemetry could not be persisted.");
+  };
+
+  const failBeforeExecution = async (
+    failureCode: string,
+    message: string,
+    retryable = false,
+  ): Promise<Response> => {
+    const failedAt = new Date().toISOString();
+    const evidence = buildStingerTaskFailureEvidence({ failureCode, failedAt, executionStarted: false });
+    const finalized = await finalizeTask(
+      retryable ? "retry_wait" : "failed",
+      retryable ? "preflight-retry-wait" : "preflight-failed",
+      evidence,
+      retryable ? 60 : 0,
+    );
+    if (finalized) await recordTelemetry("failed", failureCode);
+    return json({
+      error: finalized
+        ? message
+        : "A tarefa não pôde ser finalizada com segurança. Consulte o histórico antes de tentar novamente.",
+      taskId: task.id,
+      state: finalized ? (retryable ? "retry_wait" : "failed") : "running",
+    }, finalized ? (retryable ? 503 : 409) : 503);
+  };
+
   try {
+    if (!/^[0-9a-f-]{36}$/i.test(approvalId) || !/^[0-9a-f]{64}$/i.test(requestDigest) ||
+        !branch || branch.length > 255 || !/^[0-9a-f]{40}$/i.test(headSha) ||
+        typeof task.project !== "string" || typeof task.request !== "string" || task.request.length < 3 ||
+        task.request.length > 40_000 || typeof task.context !== "string" || task.context.length > 24_000) {
+      return await failBeforeExecution("invalid_task_envelope", "O envelope persistido da tarefa STINGER está inválido.");
+    }
+
+    const { data: approval, error: approvalError } = await service.from("ksi_operation_approvals")
+      .select("approval_id")
+      .eq("approval_id", approvalId)
+      .eq("user_id", task.user_id)
+      .eq("action", "execute")
+      .eq("project", task.project)
+      .eq("branch", branch)
+      .eq("head_sha", headSha)
+      .eq("request_digest", requestDigest)
+      .not("consumed_at", "is", null)
+      .maybeSingle();
+    if (approvalError) {
+      return await failBeforeExecution("approval_lookup_unavailable", "Não foi possível conferir a aprovação consumida. A tarefa aguardará uma nova tentativa segura.", true);
+    }
+    if (!approval) {
+      return await failBeforeExecution("approval_not_found", "A tarefa não possui uma aprovação consumida correspondente ao SHA e ao pedido.");
+    }
+
+    let githubToken = "";
+    let openai = "";
+    let gemini = "";
+    let nemotron = "";
+    try {
+      [githubToken, openai, gemini, nemotron] = await Promise.all([
+        readKsiProviderApiKey(task.user_id, "github"),
+        readKsiProviderApiKey(task.user_id, "openai"),
+        readKsiProviderApiKey(task.user_id, "gemini"),
+        readKsiProviderApiKey(task.user_id, "nvidia-nemotron"),
+      ]);
+    } catch {
+      return await failBeforeExecution("credential_vault_unavailable", "O cofre de credenciais está temporariamente indisponível. A tarefa aguardará uma nova tentativa segura.", true);
+    }
+    githubToken ||= Deno.env.get("COMMAND_CENTER_GITHUB_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "";
+    openai ||= Deno.env.get("OPENAI_API_KEY") || "";
+    gemini ||= Deno.env.get("GEMINI_API_KEY") || "";
+    nemotron ||= Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
+    if (!githubToken || (!openai && !gemini && !nemotron)) {
+      return await failBeforeExecution("execution_credentials_unavailable", "Credenciais de execução do STINGER não estão disponíveis. Configure-as no cofre e consulte o histórico para a nova tentativa.");
+    }
+    if (leaseLost) {
+      return json({ error: "A lease STINGER foi perdida antes do início da execução. O resultado exige reconciliação." }, 409);
+    }
+
+    const persistProgress = async (stage: StingerProgressStage, progress: number) => {
+      const nextCheckpoint = buildStingerProgressCheckpoint(latestCheckpoint, stage, progress, new Date().toISOString());
+      const { data: renewedUntil, error: checkpointError } = await service.rpc("ksi_checkpoint_stinger_task", {
+        p_task_id: task.id,
+        p_user_id: task.user_id,
+        p_lease_token: leaseToken,
+        p_step: stage,
+        p_checkpoint: nextCheckpoint,
+        p_lease_seconds: 300,
+      });
+      if (checkpointError || !renewedUntil) {
+        leaseLost = true;
+        throw new Error("Não foi possível persistir o progresso seguro da tarefa STINGER.");
+      }
+      latestCheckpoint = nextCheckpoint;
+    };
+
+    executionStarted = true;
     const result = await execute(
       task.project,
       task.request,
@@ -1504,7 +1599,11 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
       headSha,
       persistProgress,
     );
-    if (leaseLost) return json({ error: "A lease foi perdida durante a execução. O resultado exige reconciliação antes de qualquer nova tentativa." }, 409);
+    await stopHeartbeat();
+    if (leaseLost) {
+      return json({ error: "A lease foi perdida durante a execução. O resultado exige reconciliação antes de qualquer nova tentativa." }, 409);
+    }
+
     const completedAt = new Date().toISOString();
     const evidence = {
       commitSha: result.commitSha,
@@ -1516,64 +1615,37 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
       note: redactLogSecrets(result.note).slice(0, 1_000),
       completedAt,
     };
-    const { data: finalized, error: finalizeError } = await service.rpc("ksi_finalize_stinger_task", {
-      p_task_id: task.id,
-      p_user_id: task.user_id,
-      p_lease_token: leaseToken,
-      p_state: "completed",
-      p_step: "completed",
-      p_evidence: evidence,
-      p_retry_delay_seconds: 0,
-    });
-    if (finalizeError || finalized !== true) {
+    const finalized = await finalizeTask("completed", "completed", evidence);
+    if (!finalized) {
       console.error("[command-center] STINGER result was produced but lease-aware finalization failed.");
       return json({ error: "A execução terminou, mas a finalização segura falhou. Verifique o histórico antes de repetir." }, 503);
     }
-    const { error: telemetryError } = await service.rpc("ksi_record_operational_event", {
-      p_user_id: task.user_id,
-      p_request_id: approvalId,
-      p_component: "stinger",
-      p_operation: "execute",
-      p_outcome: "succeeded",
-      p_duration_ms: Math.min(86_400_000, Math.max(0, Date.now() - startedAt)),
-      p_error_code: null,
-      p_occurred_at: completedAt,
-    });
-    if (telemetryError) console.warn("[command-center] STINGER worker telemetry could not be persisted.");
-    return json({ success: true, taskId: task.id, state: "completed" });
+    await recordTelemetry("succeeded", null);
+    return json({ ...result, taskId: task.id, state: "completed" });
   } catch (error) {
-    if (leaseLost) return json({ error: "A lease foi perdida durante a execução; a tarefa será reconciliada como resultado incerto." }, 409);
+    await stopHeartbeat();
+    if (leaseLost) {
+      return json({ error: "A lease foi perdida durante a execução; a tarefa será reconciliada como resultado incerto." }, 409);
+    }
     const failedAt = new Date().toISOString();
-    const { error: finalizeError } = await service.rpc("ksi_finalize_stinger_task", {
-      p_task_id: task.id,
-      p_user_id: task.user_id,
-      p_lease_token: leaseToken,
-      p_state: "failed",
-      p_step: "execution-failed-review-required",
-      p_evidence: {
-        failureCode: "stinger_execution_failed",
-        outcome: "uncertain",
-        reviewRequired: true,
-        failedAt,
-      },
-      p_retry_delay_seconds: 0,
+    const evidence = buildStingerTaskFailureEvidence({
+      failureCode: "stinger_execution_failed",
+      failedAt,
+      executionStarted,
     });
-    if (finalizeError) console.error("[command-center] STINGER worker failed and its lease finalization also failed.");
-    const { error: telemetryError } = await service.rpc("ksi_record_operational_event", {
-      p_user_id: task.user_id,
-      p_request_id: approvalId,
-      p_component: "stinger",
-      p_operation: "execute",
-      p_outcome: "failed",
-      p_duration_ms: Math.min(86_400_000, Math.max(0, Date.now() - startedAt)),
-      p_error_code: "stinger_execution_failed",
-      p_occurred_at: failedAt,
-    });
-    if (telemetryError) console.warn("[command-center] STINGER worker failure telemetry could not be persisted.");
+    const finalized = await finalizeTask("failed", "execution-failed-review-required", evidence);
+    if (finalized) await recordTelemetry("failed", "stinger_execution_failed");
+    if (!finalized) console.error("[command-center] STINGER worker failed and its lease finalization also failed.");
     console.error("[command-center] STINGER worker execution failed; task requires review.", error instanceof Error ? redactLogSecrets(error.message).slice(0, 240) : "unknown");
-    return json({ error: "A execução STINGER falhou e foi marcada para revisão antes de qualquer repetição." }, 500);
+    return json({
+      error: finalized
+        ? "A execução STINGER falhou e foi marcada para revisão antes de qualquer repetição."
+        : "A execução STINGER falhou, mas a finalização segura também falhou. Consulte o histórico antes de repetir.",
+      taskId: task.id,
+      state: finalized ? "failed" : "running",
+    }, 500);
   } finally {
-    clearInterval(heartbeat);
+    await stopHeartbeat();
   }
 }
 
@@ -2436,8 +2508,8 @@ Deno.serve(async (req) => {
       }
 
       const asyncWorkerRequested = Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") === "true";
-      if (asyncWorkerRequested && !(Deno.env.get("STINGER_WORKER_SECRET") ?? "")) {
-        return json({ error: "Execução assíncrona solicitada, mas STINGER_WORKER_SECRET não está configurado. Nenhuma tarefa foi enfileirada." }, 503);
+      if (asyncWorkerRequested && (Deno.env.get("STINGER_WORKER_SECRET") ?? "").length < 32) {
+        return json({ error: "Execução assíncrona solicitada, mas STINGER_WORKER_SECRET não está configurado corretamente. Nenhuma tarefa foi enfileirada." }, 503);
       }
 
       const { data: consumed, error: consumeError } = await membershipClient
@@ -2458,9 +2530,8 @@ Deno.serve(async (req) => {
       if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
 
       const taskStartedAt = new Date().toISOString();
-      const taskStartedClock = Date.now();
       const taskTitle = normalizeStingerTaskTitle(request);
-      const persistedContext = context;
+      const syncLeaseToken = asyncWorkerRequested ? null : crypto.randomUUID();
       const { data: task, error: taskInsertError } = await membershipClient
         .from("stinger_tasks")
         .insert({
@@ -2468,13 +2539,14 @@ Deno.serve(async (req) => {
           project,
           title: taskTitle,
           request,
-          context: persistedContext,
+          context,
           state: asyncWorkerRequested ? "queued" : "running",
           step: asyncWorkerRequested ? "queued-for-worker" : "stinger-execution",
           attempts: asyncWorkerRequested ? 0 : 1,
           max_attempts: 3,
           idempotency_key: approvalId,
-          lease_until: asyncWorkerRequested ? null : new Date(Date.now() + 10 * 60_000).toISOString(),
+          lease_until: asyncWorkerRequested ? null : new Date(Date.now() + 300_000).toISOString(),
+          lease_token: syncLeaseToken,
           checkpoint: {
             stage: asyncWorkerRequested ? "queued" : "execution-started",
             approvalId,
@@ -2500,94 +2572,9 @@ Deno.serve(async (req) => {
         }, 202);
       }
 
-      const gemini = await readKsiProviderApiKey(user.id, "gemini") || Deno.env.get("GEMINI_API_KEY") || "";
-      try {
-        const result = await execute(
-          body.project,
-          body.request,
-          {github: githubToken, gemini, openai, nemotron},
-          context,
-          effectiveBranch,
-          expectedHeadSha,
-        );
-        const completedAt = new Date().toISOString();
-        const { error: taskCompleteError } = await membershipClient
-          .from("stinger_tasks")
-          .update({
-            state: "completed",
-            step: "completed",
-            lease_until: null,
-            updated_at: completedAt,
-            checkpoint: {
-              stage: "completed",
-              approvalId,
-              requestDigest,
-              branch: effectiveBranch,
-              headSha: expectedHeadSha,
-              completedAt,
-            },
-            evidence: {
-              commitSha: result.commitSha,
-              pullRequestUrl: result.pullRequestUrl,
-              pullRequestNumber: result.pullRequestNumber,
-              changedFiles: result.changedFiles,
-              completedAt,
-            },
-          })
-          .eq("id", task.id)
-          .eq("user_id", user.id);
-        if (taskCompleteError) {
-          console.warn("[command-center] STINGER execution completed but task history finalization needs reconciliation.");
-        }
-        const { error: telemetryError } = await membershipClient.rpc("ksi_record_operational_event", {
-          p_user_id: user.id,
-          p_request_id: approvalId,
-          p_component: "stinger",
-          p_operation: "execute",
-          p_outcome: "succeeded",
-          p_duration_ms: Math.min(86_400_000, Math.max(0, Date.now() - taskStartedClock)),
-          p_error_code: null,
-          p_occurred_at: completedAt,
-        });
-        if (telemetryError) console.warn("[command-center] STINGER telemetry was not persisted; verify the KS-I migration.");
-        return json({ ...result, taskId: task.id });
-      } catch (executionError) {
-        const failedAt = new Date().toISOString();
-        const { error: taskFailureError } = await membershipClient
-          .from("stinger_tasks")
-          .update({
-            state: "failed",
-            step: "execution-failed",
-            lease_until: null,
-            updated_at: failedAt,
-            checkpoint: {
-              stage: "failed",
-              approvalId,
-              requestDigest,
-              branch: effectiveBranch,
-              headSha: expectedHeadSha,
-              failedAt,
-            },
-            evidence: { failureCode: "stinger_execution_failed", failedAt },
-          })
-          .eq("id", task.id)
-          .eq("user_id", user.id);
-        if (taskFailureError) {
-          console.error("[command-center] STINGER execution failed and task history finalization also failed.");
-        }
-        const { error: telemetryError } = await membershipClient.rpc("ksi_record_operational_event", {
-          p_user_id: user.id,
-          p_request_id: approvalId,
-          p_component: "stinger",
-          p_operation: "execute",
-          p_outcome: "failed",
-          p_duration_ms: Math.min(86_400_000, Math.max(0, Date.now() - taskStartedClock)),
-          p_error_code: "stinger_execution_failed",
-          p_occurred_at: failedAt,
-        });
-        if (telemetryError) console.warn("[command-center] STINGER failure telemetry was not persisted; verify the KS-I migration.");
-        throw executionError;
-      }
+      // Synchronous and background execution now share the exact same
+      // lease-fenced executor, heartbeat, checkpoints and finalization path.
+      return await processStingerTask(task.id, syncLeaseToken);
     }
     return json({error: "Ação desconhecida."}, 400);
   } catch (error) {
