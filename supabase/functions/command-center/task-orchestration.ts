@@ -172,3 +172,24 @@ export function isStingerTaskLeaseExpired(leaseUntil: unknown, now: string | num
   if (!Number.isFinite(leaseTimestamp) || !Number.isFinite(nowTimestamp)) return false;
   return leaseTimestamp <= nowTimestamp;
 }
+
+
+/** Builds safe failure evidence without implying external side effects before execution begins. */
+export function buildStingerTaskFailureEvidence(input: {
+  failureCode: unknown;
+  failedAt: unknown;
+  executionStarted: boolean;
+}): Record<string, unknown> {
+  if (typeof input.failureCode !== "string" || !/^[a-z0-9_:-]{3,80}$/.test(input.failureCode)) {
+    throw new Error("STINGER failure code is invalid.");
+  }
+  if (typeof input.failedAt !== "string" || !Number.isFinite(Date.parse(input.failedAt))) {
+    throw new Error("STINGER failure timestamp is invalid.");
+  }
+  return {
+    failureCode: input.failureCode,
+    outcome: input.executionStarted ? "uncertain" : "not_started",
+    reviewRequired: input.executionStarted,
+    failedAt: input.failedAt,
+  };
+}
