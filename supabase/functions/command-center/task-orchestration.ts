@@ -220,3 +220,9 @@ export function isStingerIdempotentReplay(input: {
     value.branch === input.branch &&
     value.headSha === input.headSha;
 }
+
+
+/** Only unclaimed queue states can be cancelled without risking external side effects. */
+export function canSafelyCancelStingerTask(state: unknown, leaseToken: unknown): boolean {
+  return (state === "queued" || state === "retry_wait" || state === "checkpointed") && leaseToken == null;
+}
