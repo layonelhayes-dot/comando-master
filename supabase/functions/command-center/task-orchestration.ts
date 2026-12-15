@@ -226,3 +226,32 @@ export function isStingerIdempotentReplay(input: {
 export function canSafelyCancelStingerTask(state: unknown, leaseToken: unknown): boolean {
   return (state === "queued" || state === "retry_wait" || state === "checkpointed") && leaseToken == null;
 }
+
+
+/** Restores the same successful response shape when a completed approval is replayed. */
+export function buildStingerCompletedReplay(evidence: unknown): {
+  success: true;
+  state: "completed";
+  commitSha: string | null;
+  pullRequestUrl: string | null;
+  pullRequestNumber: number | null;
+  changedFiles: string[];
+  summary: string;
+  analysis: string;
+  note: string;
+} {
+  const value = evidence && typeof evidence === "object" && !Array.isArray(evidence)
+    ? evidence as Record<string, unknown>
+    : {};
+  return {
+    success: true,
+    state: "completed",
+    commitSha: typeof value.commitSha === "string" ? value.commitSha : null,
+    pullRequestUrl: typeof value.pullRequestUrl === "string" ? value.pullRequestUrl : null,
+    pullRequestNumber: typeof value.pullRequestNumber === "number" && Number.isInteger(value.pullRequestNumber) ? value.pullRequestNumber : null,
+    changedFiles: Array.isArray(value.changedFiles) ? value.changedFiles.filter((path): path is string => typeof path === "string").slice(0, 8) : [],
+    summary: typeof value.summary === "string" ? value.summary : "A tarefa já foi concluída.",
+    analysis: typeof value.analysis === "string" ? value.analysis : "",
+    note: typeof value.note === "string" ? value.note : "Resultado recuperado do histórico persistente do STINGER.",
+  };
+}
