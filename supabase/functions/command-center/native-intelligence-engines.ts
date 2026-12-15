@@ -1,4 +1,3 @@
-import { fetchModelWithTimeout } from "./provider-http.ts";
 import {
   buildNemotronPayload,
   consumeNemotronStream,
@@ -16,6 +15,17 @@ const OPENAI_MODEL = "gpt-4.1";
 const MAX_INPUT_CHARS = 40_000;
 const MAX_OUTPUT_TOKENS = 4_000;
 const REQUEST_TIMEOUT_MS = 90_000;
+
+async function fetchBounded(fetchImpl: FetchLike, input: RequestInfo | URL, init: RequestInit): Promise<Response> {
+  try {
+    return await fetchImpl(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error("O motor de inteligência excedeu o tempo limite.");
+    }
+    throw error;
+  }
+}
 
 type FetchLike = typeof fetch;
 
@@ -48,7 +58,7 @@ export function createOpenAIIntelligenceEngine(
     id: "openai" as const,
     async generate(input: EngineRequest): Promise<EngineResponse> {
       validateRequest(input, maxTokens);
-      const response = await fetchModelWithTimeout("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchBounded(fetchImpl, "https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -61,7 +71,7 @@ export function createOpenAIIntelligenceEngine(
           ],
         }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      }, REQUEST_TIMEOUT_MS);
+      });
       if (!response.ok) {
         await response.text();
         throw new Error("OpenAI recusou a solicitação do agente KSI (HTTP " + response.status + ").");
@@ -103,7 +113,7 @@ export function createNemotronIntelligenceEngine(
         { role: "system", content: input.systemInstruction },
         { role: "user", content: input.prompt },
       ], { maxTokens });
-      const response = await fetchModelWithTimeout(NEMOTRON_CHAT_COMPLETIONS_URL, {
+      const response = await fetchBounded(fetchImpl, NEMOTRON_CHAT_COMPLETIONS_URL, {
         method: "POST",
         headers: {
           Authorization: "Bearer " + key,
