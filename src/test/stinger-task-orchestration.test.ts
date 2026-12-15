@@ -3,6 +3,7 @@ import {
   buildStingerTaskTransition, canTransitionStingerTask, sanitizeStingerProjectMemory,
   validateStingerCheckpoint, validateStingerTaskInput, isStingerTaskLeaseExpired,
   buildStingerProgressCheckpoint, buildStingerTaskFailureEvidence,
+  buildStingerTaskBranchName, isStingerIdempotentReplay,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -108,6 +109,36 @@ describe("STINGER durable task contracts", () => {
       failedAt,
       executionStarted: false,
     })).toThrow(/failure code/i);
+  });
+
+
+  it("uses a deterministic, validated branch name for each task", () => {
+    const taskId = "11111111-1111-4111-8111-111111111111";
+    expect(buildStingerTaskBranchName(taskId)).toBe("ksi/stinger-11111111111141118111111111111111");
+    expect(() => buildStingerTaskBranchName("not-a-uuid")).toThrow(/identifier/i);
+  });
+
+  it("accepts an idempotent replay only when every approved scope field matches", () => {
+    const task = {
+      checkpoint: {
+        approvalId: "11111111-1111-4111-8111-111111111111",
+        requestDigest: "a".repeat(64),
+        branch: "main",
+        headSha: "b".repeat(40),
+      },
+    };
+    const scope = {
+      task,
+      approvalId: "11111111-1111-4111-8111-111111111111",
+      requestDigest: "a".repeat(64),
+      branch: "main",
+      headSha: "b".repeat(40),
+    };
+    expect(isStingerIdempotentReplay(scope)).toBe(true);
+    expect(isStingerIdempotentReplay({ ...scope, headSha: "c".repeat(40) })).toBe(false);
+    expect(isStingerIdempotentReplay({ ...scope, requestDigest: "d".repeat(64) })).toBe(false);
+    expect(isStingerIdempotentReplay({ ...scope, approvalId: "22222222-2222-4222-8222-222222222222" })).toBe(false);
+    expect(isStingerIdempotentReplay({ ...scope, task: null })).toBe(false);
   });
 
 });
