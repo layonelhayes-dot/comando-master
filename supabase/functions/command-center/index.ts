@@ -1823,17 +1823,20 @@ Deno.serve(async (req) => {
       if (cancelled) return json({ task: cancelled, cancelled: true });
       const { data: current, error: currentError } = await membershipClient
         .from("stinger_tasks")
-        .select("id,state,step")
+        .select("id,state,step,lease_token")
         .eq("id", taskId)
         .eq("user_id", user.id)
         .maybeSingle();
       if (currentError) return json({ error: "Não foi possível confirmar o estado atual da tarefa." }, 503);
       if (!current) return json({ error: "Tarefa STINGER não encontrada." }, 404);
       if (current.state === "cancelled") return json({ task: current, cancelled: true, alreadyCancelled: true });
-      if (current.state === "running") {
-        return json({ error: "A tarefa já está em execução. Ela não pode ser interrompida com segurança depois que operações externas começaram; verifique o resultado antes de qualquer nova tentativa.", task: current }, 409);
+      if (!canSafelyCancelStingerTask(current.state, current.lease_token)) {
+        if (current.state === "running") {
+          return json({ error: "A tarefa já está em execução. Ela não pode ser interrompida com segurança depois que operações externas começaram; verifique o resultado antes de qualquer nova tentativa.", task: current }, 409);
+        }
+        return json({ error: "A tarefa não está em um estado que permita cancelamento seguro.", task: current }, 409);
       }
-      return json({ error: "A tarefa não está em um estado que permita cancelamento seguro.", task: current }, 409);
+      return json({ error: "O cancelamento perdeu a disputa com outra alteração de estado. Consulte o estado atualizado da tarefa.", task: current }, 409);
     }
 
     if (action === "task-status") {
