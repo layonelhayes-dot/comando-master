@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildStingerTaskTransition, canTransitionStingerTask, sanitizeStingerProjectMemory,
   validateStingerCheckpoint, validateStingerTaskInput, isStingerTaskLeaseExpired,
-  buildStingerProgressCheckpoint,
+  buildStingerProgressCheckpoint, buildStingerTaskFailureEvidence,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -78,6 +78,36 @@ describe("STINGER durable task contracts", () => {
     const task = { state: "running", lease_until: "2026-12-11T19:59:59.000Z" };
     isStingerTaskLeaseExpired(task.lease_until, now);
     expect(task.state).toBe("running");
+  });
+
+
+  it("distinguishes preflight failures from failures after external execution starts", () => {
+    const failedAt = "2026-12-15T18:00:00.000Z";
+    expect(buildStingerTaskFailureEvidence({
+      failureCode: "credential_vault_unavailable",
+      failedAt,
+      executionStarted: false,
+    })).toEqual({
+      failureCode: "credential_vault_unavailable",
+      outcome: "not_started",
+      reviewRequired: false,
+      failedAt,
+    });
+    expect(buildStingerTaskFailureEvidence({
+      failureCode: "stinger_execution_failed",
+      failedAt,
+      executionStarted: true,
+    })).toEqual({
+      failureCode: "stinger_execution_failed",
+      outcome: "uncertain",
+      reviewRequired: true,
+      failedAt,
+    });
+    expect(() => buildStingerTaskFailureEvidence({
+      failureCode: "bad code",
+      failedAt,
+      executionStarted: false,
+    })).toThrow(/failure code/i);
   });
 
 });
