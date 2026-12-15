@@ -23,7 +23,7 @@ export type IntelligenceAgentDefinition = Readonly<{
 }>;
 
 export const INTELLIGENCE_AGENTS = Object.freeze({
-  "ksi-programmer": Object.freeze({
+  "ksi-programmer": {
     id: "ksi-programmer",
     name: "KSI Programmer",
     specialty: "Análise e implementação de software",
@@ -39,8 +39,8 @@ export const INTELLIGENCE_AGENTS = Object.freeze({
     permissions: ["read_repository", "propose_patch"] as const,
     toolsEnabled: false,
     memoryNamespace: "ksi/agents/ksi-programmer",
-  }),
-  "ksi-test-engineer": Object.freeze({
+  },
+  "ksi-test-engineer": {
     id: "ksi-test-engineer",
     name: "KSI Test Engineer",
     specialty: "Estratégia de testes, qualidade e validação",
@@ -56,7 +56,7 @@ export const INTELLIGENCE_AGENTS = Object.freeze({
     permissions: ["read_repository", "run_tests"] as const,
     toolsEnabled: false,
     memoryNamespace: "ksi/agents/ksi-test-engineer",
-  }),
+  },
 } satisfies Record<IntelligenceAgentId, IntelligenceAgentDefinition>);
 
 export type EngineRequest = Readonly<{
