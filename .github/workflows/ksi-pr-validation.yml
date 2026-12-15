@@ -102,6 +102,10 @@ jobs:
         run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/native-intelligence.deno.test.ts
       - name: Type-check KSI Native Intelligence Architecture
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/native-intelligence.ts
+      - name: Test KSI Native Intelligence engine adapters
+        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/native-intelligence-engines.deno.test.ts
+      - name: Type-check KSI Native Intelligence engine adapters
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/native-intelligence-engines.ts
       - name: Check Command Center Edge Function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
 
