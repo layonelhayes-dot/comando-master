@@ -19,7 +19,7 @@ import { isAuthorizedStingerWorkerRequest } from "./worker-auth.ts";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { validateAiProviderTeam } from "../../../src/lib/specialists/multi-ai-teams.ts";
-import { buildStingerProgressCheckpoint, buildStingerTaskFailureEvidence, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
+import { buildStingerProgressCheckpoint, buildStingerTaskBranchName, buildStingerTaskFailureEvidence, isStingerIdempotentReplay, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { COMPONENT_TEAMS, resolveCollaborationTeam, runFixedTeamCollaboration, validateCollaborationRequest, type AiProviderId, type CollaborationComponent, type CollaborationMode, type CollaborationRequest, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
@@ -542,7 +542,7 @@ async function analyze(project: string, request: string, keys: {github: string; 
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
 }
 
-async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string; nemotron: string}, context = "", requestedBranch?: string, expectedHeadSha?: string, onProgress?: (stage: StingerProgressStage, progress: number) => Promise<void>) {
+async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string; nemotron: string}, context = "", requestedBranch?: string, expectedHeadSha?: string, onProgress?: (stage: StingerProgressStage, progress: number) => Promise<void>, taskId?: string) {
   const checkpointProgress = async (stage: StingerProgressStage, progress: number) => {
     if (onProgress) await onProgress(stage, progress);
   };
@@ -651,14 +651,36 @@ async function execute(project: string, request: string, keys: {github: string; 
   if (publishGuard.object.sha !== repo.headSha) {
     throw new Error("A branch-base mudou antes da publicação. Nenhuma branch ou Pull Request foi criada; execute novamente para analisar a versão mais recente.");
   }
-  const branchName = `ksi/agent-${crypto.randomUUID()}`;
-  // Create the isolated branch directly at the completed commit. This avoids
-  // exposing an empty/intermediate branch if a second ref update fails.
-  await github(keys.github, `/repos/${repo.repository}/git/refs`, {
-    method: "POST", body: JSON.stringify({ref: `refs/heads/${branchName}`, sha: nextCommit.sha}),
-  });
+  if (!taskId) throw new Error("STINGER task identifier is required for idempotent publication.");
+  const branchName = buildStingerTaskBranchName(taskId);
+  // Renew and verify the lease immediately before publishing an externally visible branch.
+  await checkpointProgress("commit-created", 90);
+  let branchAlreadyExists = false;
+  try {
+    const existingRef = await github<{object:{sha:string}}>(keys.github, `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(branchName)}`);
+    branchAlreadyExists = true;
+    if (existingRef.object.sha !== nextCommit.sha) {
+      throw new Error("A branch for this STINGER task already exists with a different commit. Reconcile it before retrying.");
+    }
+  } catch (error) {
+    if (!(error instanceof Error) || !/GitHub \(404\)/.test(error.message)) throw error;
+  }
+  if (!branchAlreadyExists) {
+    try {
+      await github(keys.github, `/repos/${repo.repository}/git/refs`, {
+        method: "POST", body: JSON.stringify({ref: `refs/heads/${branchName}`, sha: nextCommit.sha}),
+      });
+    } catch (error) {
+      // A timed-out create-ref can have succeeded remotely. Read the stable ref before deciding.
+      const existingRef = await github<{object:{sha:string}}>(keys.github, `/repos/${repo.repository}/git/ref/heads/${githubBranchRefPath(branchName)}`);
+      if (existingRef.object.sha !== nextCommit.sha) throw error;
+    }
+  }
   await checkpointProgress("branch-created", 95);
-  const pull = await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
+  const pullQuery = new URLSearchParams({head: `${repo.repository.split("/")[0]}:${branchName}`, base: repo.branch, state: "all", per_page: "10"});
+  const existingPulls = await github<Array<{number:number;html_url:string;state:string;head?:{sha?:string}}>>(keys.github, `/repos/${repo.repository}/pulls?${pullQuery.toString()}`);
+  const existingPull = existingPulls.find(item => item.head?.sha === nextCommit.sha);
+  const pull = existingPull ?? await github<{number:number;html_url:string}>(keys.github, `/repos/${repo.repository}/pulls`, {
     method: "POST",
     body: JSON.stringify({
       title: `KSI: ${(result.summary || "proposta de alterações").slice(0, 65)}`,
@@ -1599,6 +1621,7 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
       branch,
       headSha,
       persistProgress,
+      task.id,
     );
     await stopHeartbeat();
     if (leaseLost) {
@@ -1765,6 +1788,49 @@ Deno.serve(async (req) => {
           leaseExpired: task.state === "running" && isStingerTaskLeaseExpired(task.lease_until, historyCheckedAt),
         })),
       });
+    }
+
+    if (action === "task-cancel") {
+      const taskId = typeof body.taskId === "string" ? body.taskId : "";
+      if (!/^[0-9a-f-]{36}$/i.test(taskId)) return json({ error: "Identificador da tarefa inválido." }, 400);
+      const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
+      if (!supabaseUrl || !serviceKey) return json({ error: "O serviço de cancelamento STINGER não está configurado." }, 503);
+      const service = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: cancelled, error: cancelError } = await service.from("stinger_tasks")
+        .update({
+          state: "cancelled",
+          step: "cancelled-before-execution",
+          lease_until: null,
+          lease_token: null,
+          evidence: {
+            outcome: "not_started",
+            reviewRequired: false,
+            cancellation: "owner_requested_before_claim",
+            cancelledAt: new Date().toISOString(),
+          },
+        })
+        .eq("id", taskId)
+        .eq("user_id", user.id)
+        .in("state", ["queued", "retry_wait", "checkpointed"])
+        .is("lease_token", null)
+        .select("id,state,step,updated_at")
+        .maybeSingle();
+      if (cancelError) return json({ error: "Não foi possível cancelar a tarefa STINGER." }, 503);
+      if (cancelled) return json({ task: cancelled, cancelled: true });
+      const { data: current, error: currentError } = await membershipClient
+        .from("stinger_tasks")
+        .select("id,state,step")
+        .eq("id", taskId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (currentError) return json({ error: "Não foi possível confirmar o estado atual da tarefa." }, 503);
+      if (!current) return json({ error: "Tarefa STINGER não encontrada." }, 404);
+      if (current.state === "cancelled") return json({ task: current, cancelled: true, alreadyCancelled: true });
+      if (current.state === "running") {
+        return json({ error: "A tarefa já está em execução. Ela não pode ser interrompida com segurança depois que operações externas começaram; verifique o resultado antes de qualquer nova tentativa.", task: current }, 409);
+      }
+      return json({ error: "A tarefa não está em um estado que permita cancelamento seguro.", task: current }, 409);
     }
 
     if (action === "task-status") {
@@ -2484,6 +2550,42 @@ Deno.serve(async (req) => {
       const effectiveBranch = executionRepo.branch;
       const expectedHeadSha = executionRepo.headSha;
       const requestDigest = await createOperationRequestDigest(project, effectiveBranch, request, context, expectedHeadSha);
+      const { data: priorTask, error: priorTaskError } = await membershipClient
+        .from("stinger_tasks")
+        .select("id,state,step,attempts,max_attempts,updated_at,lease_until,checkpoint,evidence")
+        .eq("user_id", user.id)
+        .eq("project", project)
+        .eq("idempotency_key", approvalId)
+        .maybeSingle();
+      if (priorTaskError) return json({ error: "Não foi possível verificar a idempotência da execução STINGER." }, 503);
+      if (priorTask) {
+        if (!isStingerIdempotentReplay({
+          task: priorTask,
+          approvalId,
+          requestDigest,
+          branch: effectiveBranch,
+          headSha: expectedHeadSha,
+        })) {
+          return json({ error: "A chave desta aprovação já está vinculada a outra operação. A execução foi bloqueada." }, 409);
+        }
+        return json({
+          queued: ["queued", "retry_wait", "running", "checkpointed"].includes(priorTask.state),
+          idempotentReplay: true,
+          taskId: priorTask.id,
+          state: priorTask.state,
+          task: {
+            id: priorTask.id,
+            state: priorTask.state,
+            step: priorTask.step,
+            attempts: priorTask.attempts,
+            max_attempts: priorTask.max_attempts,
+            updated_at: priorTask.updated_at,
+            lease_until: priorTask.lease_until,
+            evidence: priorTask.evidence,
+          },
+          note: "Esta aprovação já possui uma tarefa persistida. Nenhuma segunda execução foi criada.",
+        }, 200);
+      }
       const now = new Date().toISOString();
       const { data: approval, error: approvalLookupError } = await membershipClient
         .from("ksi_operation_approvals")
@@ -2527,8 +2629,27 @@ Deno.serve(async (req) => {
         .is("consumed_at", null)
         .select("approval_id")
         .maybeSingle();
-      if (consumeError) return json({ error: "Não foi possível consumir a aprovação de execução." }, 503);
-      if (!consumed) return json({ error: "Esta aprovação já foi utilizada." }, 409);
+      if (consumeError || !consumed) {
+        const { data: racedTask } = await membershipClient
+          .from("stinger_tasks")
+          .select("id,state,step,attempts,max_attempts,updated_at,lease_until,checkpoint,evidence")
+          .eq("user_id", user.id)
+          .eq("project", project)
+          .eq("idempotency_key", approvalId)
+          .maybeSingle();
+        if (racedTask && isStingerIdempotentReplay({
+          task: racedTask, approvalId, requestDigest, branch: effectiveBranch, headSha: expectedHeadSha,
+        })) {
+          return json({
+            queued: ["queued", "retry_wait", "running", "checkpointed"].includes(racedTask.state),
+            idempotentReplay: true,
+            taskId: racedTask.id,
+            state: racedTask.state,
+            note: "A mesma aprovação já foi registrada por uma solicitação concorrente. Nenhuma execução duplicada foi criada.",
+          }, 200);
+        }
+        return json({ error: consumeError ? "Não foi possível consumir a aprovação de execução." : "Esta aprovação já foi utilizada." }, consumeError ? 503 : 409);
+      }
 
       const taskStartedAt = new Date().toISOString();
       const taskTitle = normalizeStingerTaskTitle(request);
