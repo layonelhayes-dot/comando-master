@@ -19,7 +19,7 @@ import { isAuthorizedStingerWorkerRequest } from "./worker-auth.ts";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { validateAiProviderTeam } from "../../../src/lib/specialists/multi-ai-teams.ts";
-import { buildStingerProgressCheckpoint, buildStingerTaskBranchName, buildStingerTaskFailureEvidence, canSafelyCancelStingerTask, isStingerIdempotentReplay, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
+import { buildStingerCompletedReplay, buildStingerProgressCheckpoint, buildStingerTaskBranchName, buildStingerTaskFailureEvidence, canSafelyCancelStingerTask, isStingerIdempotentReplay, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { COMPONENT_TEAMS, resolveCollaborationTeam, runFixedTeamCollaboration, validateCollaborationRequest, type AiProviderId, type CollaborationComponent, type CollaborationMode, type CollaborationRequest, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
 import { validateBrowserTask, buildBrowserlessFunction } from "./browser-automation.ts";
@@ -2575,21 +2575,10 @@ Deno.serve(async (req) => {
           return json({ error: "A chave desta aprovação já está vinculada a outra operação. A execução foi bloqueada." }, 409);
         }
         if (priorTask.state === "completed") {
-          const evidence = priorTask.evidence && typeof priorTask.evidence === "object" && !Array.isArray(priorTask.evidence)
-            ? priorTask.evidence as Record<string, unknown>
-            : {};
           return json({
-            success: true,
+            ...buildStingerCompletedReplay(priorTask.evidence),
             idempotentReplay: true,
             taskId: priorTask.id,
-            state: "completed",
-            commitSha: evidence.commitSha ?? null,
-            pullRequestUrl: evidence.pullRequestUrl ?? null,
-            pullRequestNumber: evidence.pullRequestNumber ?? null,
-            changedFiles: Array.isArray(evidence.changedFiles) ? evidence.changedFiles : [],
-            summary: typeof evidence.summary === "string" ? evidence.summary : "A tarefa já foi concluída.",
-            analysis: typeof evidence.analysis === "string" ? evidence.analysis : "",
-            note: typeof evidence.note === "string" ? evidence.note : "Resultado recuperado do histórico persistente do STINGER.",
           }, 200);
         }
         if (priorTask.state === "failed" || priorTask.state === "cancelled") {
