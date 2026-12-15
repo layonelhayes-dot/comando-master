@@ -33,3 +33,15 @@
 Não existe retomada automática após início de execução externa. Se o processo perder a lease ou a resposta de uma operação GitHub, o estado exige reconciliação. A branch estável e a consulta de PR reduzem duplicações quando a publicação é repetida, mas não transformam um resultado externo incerto em sucesso presumido.
 
 **Resultado:** os caminhos de repetição, concorrência, expiração e cancelamento pré-execução receberam proteções de código e testes. A validação automatizada da PR #62 e a homologação operacional continuam sendo gates separados.
+
+## Validação de CI e estado final
+
+No commit intermediário `c72cc270e72fee04607aa9d9dac6170d66991914`, a CI reportou:
+- Type-check da Edge Function STINGER: aprovado.
+- Testes web e build de produção: aprovados.
+- Varredura de segredos no histórico: aprovada.
+- Compilação Android isolada e geração de APK foram canceladas durante a execução, sem conclusão funcional.
+
+Depois desse run, foram extraídos os validadores de replay concluído para funções puras e adicionados testes unitários correspondentes. O HEAD final da PR é posterior a esse run e não possui execução de CI associada disponível nesta consulta. Portanto, os resultados acima são evidência da versão imediatamente anterior, não uma declaração de CI verde no HEAD final.
+
+**Gate de homologação:** continua pendente o teste implantado de uma tarefa controlada, publicação da Edge Function e ativação do worker. Nenhuma dessas ações foi executada.
