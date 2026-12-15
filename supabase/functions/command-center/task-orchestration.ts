@@ -193,3 +193,30 @@ export function buildStingerTaskFailureEvidence(input: {
     failedAt: input.failedAt,
   };
 }
+
+
+/** Produces a stable, task-scoped Git branch name for safe reconciliation after lost responses. */
+export function buildStingerTaskBranchName(taskId: unknown): string {
+  if (typeof taskId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(taskId)) {
+    throw new Error("STINGER task identifier is invalid for branch naming.");
+  }
+  return "ksi/stinger-" + taskId.replaceAll("-", "").toLowerCase();
+}
+
+/** Confirms that a previously stored task still matches the same approved operation. */
+export function isStingerIdempotentReplay(input: {
+  task: unknown;
+  approvalId: string;
+  requestDigest: string;
+  branch: string;
+  headSha: string;
+}): boolean {
+  if (!input.task || typeof input.task !== "object" || Array.isArray(input.task)) return false;
+  const checkpoint = (input.task as Record<string, unknown>).checkpoint;
+  if (!checkpoint || typeof checkpoint !== "object" || Array.isArray(checkpoint)) return false;
+  const value = checkpoint as Record<string, unknown>;
+  return value.approvalId === input.approvalId &&
+    value.requestDigest === input.requestDigest &&
+    value.branch === input.branch &&
+    value.headSha === input.headSha;
+}
