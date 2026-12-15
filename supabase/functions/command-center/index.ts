@@ -1504,12 +1504,13 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
     retryable = false,
   ): Promise<Response> => {
     const failedAt = new Date().toISOString();
+    const scheduleRetry = retryable && Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") === "true";
     const evidence = buildStingerTaskFailureEvidence({ failureCode, failedAt, executionStarted: false });
     const finalized = await finalizeTask(
-      retryable ? "retry_wait" : "failed",
-      retryable ? "preflight-retry-wait" : "preflight-failed",
+      scheduleRetry ? "retry_wait" : "failed",
+      scheduleRetry ? "preflight-retry-wait" : "preflight-failed",
       evidence,
-      retryable ? 60 : 0,
+      scheduleRetry ? 60 : 0,
     );
     if (finalized) await recordTelemetry("failed", failureCode);
     return json({
@@ -1517,8 +1518,8 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
         ? message
         : "A tarefa não pôde ser finalizada com segurança. Consulte o histórico antes de tentar novamente.",
       taskId: task.id,
-      state: finalized ? (retryable ? "retry_wait" : "failed") : "running",
-    }, finalized ? (retryable ? 503 : 409) : 503);
+      state: finalized ? (scheduleRetry ? "retry_wait" : "failed") : "running",
+    }, finalized ? (scheduleRetry ? 503 : 409) : 503);
   };
 
   try {
@@ -1566,7 +1567,7 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
     gemini ||= Deno.env.get("GEMINI_API_KEY") || "";
     nemotron ||= Deno.env.get("KSI_NEMOTRON_API_KEY") || Deno.env.get("NVIDIA_NEMOTRON_API_KEY") || "";
     if (!githubToken || (!openai && !gemini && !nemotron)) {
-      return await failBeforeExecution("execution_credentials_unavailable", "Credenciais de execução do STINGER não estão disponíveis. Configure-as no cofre e consulte o histórico para a nova tentativa.");
+      return await failBeforeExecution("execution_credentials_unavailable", "Credenciais de execução do STINGER não estão disponíveis. Configure-as no cofre e solicite uma nova aprovação.", true);
     }
     if (leaseLost) {
       return json({ error: "A lease STINGER foi perdida antes do início da execução. O resultado exige reconciliação." }, 409);
@@ -1655,6 +1656,9 @@ Deno.serve(async (req) => {
   try {
     const workerHeader = req.headers.get("x-stinger-worker-secret");
     if (workerHeader !== null) {
+      if (Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") !== "true") {
+        return json({ error: "O processamento assíncrono STINGER está desativado neste ambiente." }, 503);
+      }
       const expectedWorkerSecret = Deno.env.get("STINGER_WORKER_SECRET") ?? "";
       const expectedServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
       if (!isAuthorizedStingerWorkerRequest(req.headers, expectedServiceKey, expectedWorkerSecret)) {
