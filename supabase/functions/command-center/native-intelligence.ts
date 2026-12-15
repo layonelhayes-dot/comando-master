@@ -22,7 +22,7 @@ export type IntelligenceAgentDefinition = Readonly<{
   memoryNamespace: string;
 }>;
 
-export const INTELLIGENCE_AGENTS: Readonly<Record<IntelligenceAgentId, IntelligenceAgentDefinition>> = Object.freeze({
+export const INTELLIGENCE_AGENTS = Object.freeze({
   "ksi-programmer": Object.freeze({
     id: "ksi-programmer",
     name: "KSI Programmer",
@@ -57,7 +57,7 @@ export const INTELLIGENCE_AGENTS: Readonly<Record<IntelligenceAgentId, Intellige
     toolsEnabled: false,
     memoryNamespace: "ksi/agents/ksi-test-engineer",
   }),
-});
+} satisfies Record<IntelligenceAgentId, IntelligenceAgentDefinition>);
 
 export type EngineRequest = Readonly<{
   agentId: IntelligenceAgentId;
