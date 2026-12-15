@@ -60,12 +60,13 @@ This worker is not operational until the migration is applied and the external s
 
 ## Activation order — do not enable async early
 
-1. Review and apply the three pending Supabase migrations (`202612110001`, `202612110002`, `202612110003`) in the intended project.
-2. Deploy the updated `command-center` Edge Function.
-3. Set `STINGER_WORKER_SECRET` in Supabase Edge Function secrets. Use a cryptographically random value of at least 32 characters.
-4. Create the Render Background Worker from the repository. Use Node runtime, repository root as the root directory, build command `node --check stinger-worker/worker.mjs`, and start command `node stinger-worker/worker.mjs`.
-5. Configure Render with `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and the exact same `STINGER_WORKER_SECRET`. Never put the service-role key or shared secret in Git, browser code, APK, logs or a PR.
-6. Confirm the worker is healthy and polling. Only then set `STINGER_ASYNC_WORKER_ENABLED=true` in the Edge Function.
-7. Submit one low-risk task with explicit owner approval and verify the persisted task reaches `completed` in the KSI task history.
+1. Confirm the target Supabase project's migration ledger already contains `20261215183038`, `20261215183055` and `20261215183108`. These three migrations were applied and verified for project `yhesbpspjprmeuehxwyp` on 2026-12-15. **Do not reapply them.**
+2. Review and validate the `command-center` Edge Function changes in CI and in a non-production test before deployment.
+3. Deploy the reviewed `command-center` Edge Function through the controlled Supabase deployment workflow.
+4. Set `STINGER_WORKER_SECRET` in Supabase Edge Function secrets. Use a cryptographically random value of at least 32 characters.
+5. Create the Render Background Worker from the repository. Use Node runtime, repository root as the root directory, build command `node --check stinger-worker/worker.mjs`, and start command `node stinger-worker/worker.mjs`.
+6. Configure Render with `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and the exact same `STINGER_WORKER_SECRET`. Never put the service-role key or shared secret in Git, browser code, APK, logs or a PR.
+7. Confirm the worker is healthy and polling. Only then set `STINGER_ASYNC_WORKER_ENABLED=true` in the Edge Function.
+8. Submit one low-risk task with explicit owner approval and verify the persisted task reaches `completed` in the KSI task history.
 
-Keep the async flag unset/false until all preceding steps succeed. The worker service can incur recurring compute charges; no service has been provisioned by this code change.
+Keep the async flag unset/false until all preceding steps succeed. The worker service can incur recurring compute charges; no service has been provisioned by this code change. The synchronous path remains available and now uses the same lease-fenced executor; this does not mean the background worker has been activated.
