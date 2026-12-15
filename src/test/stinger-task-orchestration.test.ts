@@ -3,7 +3,7 @@ import {
   buildStingerTaskTransition, canTransitionStingerTask, sanitizeStingerProjectMemory,
   validateStingerCheckpoint, validateStingerTaskInput, isStingerTaskLeaseExpired,
   buildStingerProgressCheckpoint, buildStingerTaskFailureEvidence,
-  buildStingerTaskBranchName, isStingerIdempotentReplay, canSafelyCancelStingerTask,
+  buildStingerTaskBranchName, isStingerIdempotentReplay, canSafelyCancelStingerTask, buildStingerCompletedReplay,
 } from "../../supabase/functions/command-center/task-orchestration";
 
 describe("STINGER durable task contracts", () => {
@@ -149,6 +149,30 @@ describe("STINGER durable task contracts", () => {
     expect(canSafelyCancelStingerTask("running", null)).toBe(false);
     expect(canSafelyCancelStingerTask("queued", "11111111-1111-4111-8111-111111111111")).toBe(false);
     expect(canSafelyCancelStingerTask("completed", null)).toBe(false);
+  });
+
+
+  it("restores the original success response from persisted evidence", () => {
+    expect(buildStingerCompletedReplay({
+      commitSha: "a".repeat(40),
+      pullRequestUrl: "https://github.com/example/repo/pull/12",
+      pullRequestNumber: 12,
+      changedFiles: ["src/a.ts", "src/b.ts", 3],
+      summary: "Concluído",
+      analysis: "Análise",
+      note: "PR criada",
+    })).toEqual({
+      success: true,
+      state: "completed",
+      commitSha: "a".repeat(40),
+      pullRequestUrl: "https://github.com/example/repo/pull/12",
+      pullRequestNumber: 12,
+      changedFiles: ["src/a.ts", "src/b.ts"],
+      summary: "Concluído",
+      analysis: "Análise",
+      note: "PR criada",
+    });
+    expect(buildStingerCompletedReplay(null).changedFiles).toEqual([]);
   });
 
 });
