@@ -1406,7 +1406,7 @@ async function listIntegrations(userId: string, projectValue: unknown, scopeValu
 
 
 
-async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown): Promise<Response> {
+async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown, allowAutomaticRetry = false): Promise<Response> {
   const taskId = typeof taskIdValue === "string" ? taskIdValue : "";
   const leaseToken = typeof leaseTokenValue === "string" ? leaseTokenValue : "";
   if (!/^[0-9a-f-]{36}$/i.test(taskId) || !/^[0-9a-f-]{36}$/i.test(leaseToken)) {
@@ -1504,7 +1504,7 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
     retryable = false,
   ): Promise<Response> => {
     const failedAt = new Date().toISOString();
-    const scheduleRetry = retryable && Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") === "true";
+    const scheduleRetry = retryable && allowAutomaticRetry;
     const evidence = buildStingerTaskFailureEvidence({ failureCode, failedAt, executionStarted: false });
     const finalized = await finalizeTask(
       scheduleRetry ? "retry_wait" : "failed",
@@ -1656,9 +1656,6 @@ Deno.serve(async (req) => {
   try {
     const workerHeader = req.headers.get("x-stinger-worker-secret");
     if (workerHeader !== null) {
-      if (Deno.env.get("STINGER_ASYNC_WORKER_ENABLED") !== "true") {
-        return json({ error: "O processamento assíncrono STINGER está desativado neste ambiente." }, 503);
-      }
       const expectedWorkerSecret = Deno.env.get("STINGER_WORKER_SECRET") ?? "";
       const expectedServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
       if (!isAuthorizedStingerWorkerRequest(req.headers, expectedServiceKey, expectedWorkerSecret)) {
@@ -1666,7 +1663,7 @@ Deno.serve(async (req) => {
       }
       const workerBody = await parseJsonRequest(req, 16 * 1024);
       if (workerBody.action !== "worker-process") return json({ error: "Ação interna do worker inválida." }, 400);
-      return await processStingerTask(workerBody.taskId, workerBody.leaseToken);
+      return await processStingerTask(workerBody.taskId, workerBody.leaseToken, true);
     }
 
     const authorization = req.headers.get("Authorization") ?? "";
