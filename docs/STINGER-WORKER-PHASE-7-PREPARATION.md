@@ -57,3 +57,20 @@ Este modo pontual é uma preparação e um caminho de validação, não um worke
 7. Só então avaliar execução recorrente e monitoramento.
 
 **Estado:** preparado em código; não provisionado, não configurado e não ativado.
+
+## Opção gratuita preparada: GitHub Actions
+
+O workflow `.github/workflows/stinger-queue-worker.yml` foi preparado para executar um ciclo a cada cinco minutos usando runner Linux padrão do GitHub. O repositório atual é público, e runners padrão em repositórios públicos são gratuitos segundo a documentação oficial do GitHub. Isso evita custo fixo de Render, mas não é um processo contínuo: a fila é consultada em ciclos, com latência variável e limite de frequência do agendamento.
+
+**O workflow permanece bloqueado por padrão.** Mesmo depois de mesclado, o job só inicia quando a variável de repositório `STINGER_WORKER_ENABLED` estiver definida como `true`. Antes disso, a ativação exige:
+- adicionar os três segredos do Supabase em GitHub Actions Secrets;
+- configurar o segredo compartilhado também nas secrets da Edge Function;
+- publicar e validar a Edge Function aprovada;
+- habilitar o gate `STINGER_ASYNC_WORKER_ENABLED` no Supabase;
+- definir `STINGER_WORKER_ENABLED=true` no GitHub.
+
+O workflow só recebe credenciais em variáveis de ambiente do runner e não as imprime. Não configurei secrets nem a variável de ativação. O agendamento só executa workflows presentes na branch padrão; portanto, esta preparação na branch de trabalho não inicia o poller.
+
+Referências oficiais:
+- GitHub: runners padrão em repositórios públicos são gratuitos: https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job
+- GitHub: agendamentos rodam na branch padrão e o intervalo mínimo é cinco minutos: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
