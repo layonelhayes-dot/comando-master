@@ -103,8 +103,15 @@ jobs:
         run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts supabase/functions/command-center/supabase-project-url.deno.test.ts supabase/functions/command-center/nemotron-provider.deno.test.ts supabase/functions/command-center/operation-policy.deno.test.ts supabase/functions/command-center/worker-auth.deno.test.ts supabase/functions/command-center/storage-errors.deno.test.ts supabase/functions/command-center/generated-files.deno.test.ts
       - name: Test KSI Native Intelligence Architecture
         run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/native-intelligence.deno.test.ts
-      - name: Type-check KSI Native Intelligence Architecture
-        run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/native-intelligence.ts
+      - name: Type-check KSI Native Intelligence Architecture and persistence/tools
+        run: |
+          deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/native-intelligence.ts
+          deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/agent-memory.ts
+          deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/programmer-tools.ts
+      - name: Test persistent agent memory and Programmer tools
+        run: |
+          deno test --no-check --node-modules-dir=auto supabase/functions/command-center/agent-memory.deno.test.ts
+          deno test --no-check --node-modules-dir=auto supabase/functions/command-center/programmer-tools.deno.test.ts
       - name: Test KSI Native Intelligence engine adapters
         run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/native-intelligence-engines.deno.test.ts
       - name: Type-check KSI Native Intelligence engine adapters
