@@ -3,14 +3,21 @@
 create table if not exists public.ksi_agent_memories (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  project text not null check (project ~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'),
+  project text not null check (
+    project ~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'
+    and split_part(project, '/', 1) not in ('.', '..')
+    and split_part(project, '/', 2) not in ('.', '..')
+  ),
   agent_id text not null check (agent_id in ('ksi-programmer','ksi-test-engineer')),
-  memory text not null check (char_length(memory) between 1 and 2000),
-  created_at timestamptz not null default now(),
-  constraint ksi_agent_memories_memory_no_secrets check (
-    memory !~* '(api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)[[:space:]]*[:=][[:space:]]*[^[:space:]]+'
+  memory text not null check (
+    char_length(btrim(memory)) between 1 and 2000
+    and char_length(memory) <= 2000
+    and memory !~* '(api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)[[:space:]]*[:=][[:space:]]*[^[:space:]]+'
+    and memory !~* '\\m(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\\M'
+    and memory !~* '\\meyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\M'
     and memory !~* '-----BEGIN [A-Z ]*PRIVATE KEY-----'
-  )
+  ),
+  created_at timestamptz not null default now()
 );
 
 create index if not exists ksi_agent_memories_scope_time_idx
@@ -35,10 +42,16 @@ declare
   saved_id uuid;
 begin
   if p_user_id is null
-    or p_project is null or p_project !~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'
+    or p_project is null
+    or p_project !~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'
+    or pg_catalog.split_part(p_project, '/', 1) in ('.', '..')
+    or pg_catalog.split_part(p_project, '/', 2) in ('.', '..')
     or p_agent_id is null or p_agent_id not in ('ksi-programmer','ksi-test-engineer')
     or p_memory is null or pg_catalog.char_length(pg_catalog.btrim(p_memory)) not between 1 and 2000
+    or pg_catalog.char_length(p_memory) > 2000
     or p_memory ~* '(api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)[[:space:]]*[:=][[:space:]]*[^[:space:]]+'
+    or p_memory ~* '\\m(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\\M'
+    or p_memory ~* '\\meyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\M'
     or p_memory ~* '-----BEGIN [A-Z ]*PRIVATE KEY-----' then
     raise exception 'Invalid or unsafe KSI agent memory';
   end if;
