@@ -1,6 +1,7 @@
 /**
  * KSI Native Intelligence Architecture (KNIA).
  * Agent identities and permissions belong to KSI; model providers are interchangeable engines.
+ * Repository access is read-only and patch proposals never write to GitHub.
  */
 export type IntelligenceEngineId = "openai" | "nemotron";
 export type IntelligenceAgentId = "ksi-programmer" | "ksi-test-engineer";
@@ -249,6 +250,9 @@ export async function runNativeAgent(input: {
     if (repositoryFiles.some(file => typeof file.content !== "string" ||
         file.content.length > 50_000 || SENSITIVE_MEMORY_PATTERN.test(file.content))) {
       throw new Error("Um arquivo retornado pelo repositório foi bloqueado por conter conteúdo potencialmente sensível.");
+    }
+    if (repositoryFiles.reduce((total, file) => total + file.content.length, 0) > 24_000) {
+      throw new Error("O conjunto de arquivos excede o limite seguro de contexto do KSI Programmer.");
     }
   }
 
