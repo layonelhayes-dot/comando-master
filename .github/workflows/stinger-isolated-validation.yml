@@ -202,15 +202,15 @@ jobs:
           DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"' | head -n 1)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
           BEGIN;
-          DO $
+          SELECT set_config('ksi.test_user', gen_random_uuid()::text, true);
+          INSERT INTO auth.users (id) VALUES (current_setting('ksi.test_user')::uuid);
+          SET LOCAL ROLE service_role;
+          DO $memory$
           DECLARE
-            test_user uuid := gen_random_uuid();
-            first_id uuid;
+            test_user uuid := current_setting('ksi.test_user')::uuid;
             memory_count integer;
+            rejected boolean;
           BEGIN
-            INSERT INTO auth.users (id) VALUES (test_user);
-
-            EXECUTE 'SET LOCAL ROLE service_role';
             FOR i IN 1..10 LOOP
               PERFORM public.ksi_save_agent_memory(
                 test_user,
@@ -244,6 +244,7 @@ jobs:
               RAISE EXCEPTION 'Agent memory namespaces are not isolated';
             END IF;
 
+            rejected := false;
             BEGIN
               PERFORM public.ksi_save_agent_memory(
                 test_user,
@@ -251,13 +252,14 @@ jobs:
                 'ksi-programmer',
                 'api_key=must-never-persist'
               );
-              RAISE EXCEPTION 'Credential-like memory was accepted';
             EXCEPTION WHEN OTHERS THEN
-              IF SQLERRM = 'Credential-like memory was accepted' THEN
-                RAISE;
-              END IF;
+              rejected := true;
             END;
+            IF NOT rejected THEN
+              RAISE EXCEPTION 'Credential-like memory was accepted';
+            END IF;
 
+            rejected := false;
             BEGIN
               PERFORM public.ksi_save_agent_memory(
                 test_user,
@@ -265,14 +267,14 @@ jobs:
                 'ksi-programmer',
                 'Resumo inválido de caminho'
               );
-              RAISE EXCEPTION 'Traversal-like project scope was accepted';
             EXCEPTION WHEN OTHERS THEN
-              IF SQLERRM = 'Traversal-like project scope was accepted' THEN
-                RAISE;
-              END IF;
+              rejected := true;
             END;
+            IF NOT rejected THEN
+              RAISE EXCEPTION 'Traversal-like project scope was accepted';
+            END IF;
           END
-          $;
+          $memory$;
           ROLLBACK;
           SQL
 
