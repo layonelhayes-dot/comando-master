@@ -73,8 +73,11 @@ jobs:
         run: npx tsc --noEmit -p tsconfig.specialists.json
       - name: Run automated tests
         run: npm test
-      - name: Run STINGER worker contract tests
-        run: node --test stinger-worker/worker.test.mjs
+      - name: Run STINGER worker contract and one-shot tests
+        run: |
+          node --check stinger-worker/worker.mjs
+          node --check stinger-worker/run-once.mjs
+          node --test stinger-worker/*.test.mjs
       - name: Run KS-BT isolated sandbox contract tests
         run: |
           node --check ks-bt-sandbox/runner.mjs
