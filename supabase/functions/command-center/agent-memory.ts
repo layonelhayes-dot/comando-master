@@ -55,7 +55,11 @@ export function createSupabaseAgentMemory(client: AgentMemorySupabaseClient): Ag
     async save(agentId: IntelligenceAgentId, userId: string, project: string, memory: string): Promise<void> {
       validateScope(agentId, userId, project);
       if (typeof memory !== "string" || !memory.trim() || memory.length > 2_000 ||
-          /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(memory) ||
+          Array.from(memory).some(character => {
+            const code = character.charCodeAt(0);
+            return code <= 8 || (code >= 11 && code <= 12) ||
+              (code >= 14 && code <= 31) || code === 127;
+          }) ||
           MEMORY_SECRET_PATTERN.test(memory)) {
         throw new Error("A memória foi rejeitada por estar vazia, extensa, conter caracteres de controle ou possível credencial.");
       }
