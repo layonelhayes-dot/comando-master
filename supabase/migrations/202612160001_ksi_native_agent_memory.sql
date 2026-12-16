@@ -14,7 +14,7 @@ create table if not exists public.ksi_agent_memories (
     and char_length(memory) <= 2000
     and memory !~* '(api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)[[:space:]]*[:=][[:space:]]*[^[:space:]]+'
     and memory !~* '\m(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\M'
-    and memory !~* '\meyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\M'
+    and memory !~* '\meyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\M'
     and memory !~* '-----BEGIN [A-Z ]*PRIVATE KEY-----'
   ),
   created_at timestamptz not null default now()
@@ -51,7 +51,7 @@ begin
     or pg_catalog.char_length(p_memory) > 2000
     or p_memory ~* '(api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)[[:space:]]*[:=][[:space:]]*[^[:space:]]+'
     or p_memory ~* '\m(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\M'
-    or p_memory ~* '\meyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\M'
+    or p_memory ~* '\meyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\M'
     or p_memory ~* '-----BEGIN [A-Z ]*PRIVATE KEY-----' then
     raise exception 'Invalid or unsafe KSI agent memory';
   end if;
