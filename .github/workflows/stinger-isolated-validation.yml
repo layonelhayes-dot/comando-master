@@ -2,6 +2,13 @@ name: STINGER isolated database validation
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "ksi/**"
+    paths:
+      - "supabase/**"
+      - "stinger-worker/**"
+      - ".github/workflows/stinger-isolated-validation.yml"
   pull_request:
     branches:
       - main
@@ -186,6 +193,87 @@ jobs:
             END IF;
           END
           $$;
+          SQL
+
+      - name: Exercise agent memory persistence, retention and rejection rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"' | head -n 1)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          DO $
+          DECLARE
+            test_user uuid := gen_random_uuid();
+            first_id uuid;
+            memory_count integer;
+          BEGIN
+            INSERT INTO auth.users (id) VALUES (test_user);
+
+            EXECUTE 'SET LOCAL ROLE service_role';
+            FOR i IN 1..10 LOOP
+              PERFORM public.ksi_save_agent_memory(
+                test_user,
+                'ksi-test/memory-fixture',
+                'ksi-programmer',
+                'Resumo de teste número ' || i
+              );
+            END LOOP;
+
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = test_user
+              AND project = 'ksi-test/memory-fixture'
+              AND agent_id = 'ksi-programmer';
+            IF memory_count <> 8 THEN
+              RAISE EXCEPTION 'Expected retention of 8 memories, got %', memory_count;
+            END IF;
+
+            PERFORM public.ksi_save_agent_memory(
+              test_user,
+              'ksi-test/memory-fixture',
+              'ksi-test-engineer',
+              'Memória isolada do agente de testes'
+            );
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = test_user
+              AND project = 'ksi-test/memory-fixture'
+              AND agent_id = 'ksi-test-engineer';
+            IF memory_count <> 1 THEN
+              RAISE EXCEPTION 'Agent memory namespaces are not isolated';
+            END IF;
+
+            BEGIN
+              PERFORM public.ksi_save_agent_memory(
+                test_user,
+                'ksi-test/memory-fixture',
+                'ksi-programmer',
+                'api_key=must-never-persist'
+              );
+              RAISE EXCEPTION 'Credential-like memory was accepted';
+            EXCEPTION WHEN OTHERS THEN
+              IF SQLERRM = 'Credential-like memory was accepted' THEN
+                RAISE;
+              END IF;
+            END;
+
+            BEGIN
+              PERFORM public.ksi_save_agent_memory(
+                test_user,
+                'ksi-test/..',
+                'ksi-programmer',
+                'Resumo inválido de caminho'
+              );
+              RAISE EXCEPTION 'Traversal-like project scope was accepted';
+            EXCEPTION WHEN OTHERS THEN
+              IF SQLERRM = 'Traversal-like project scope was accepted' THEN
+                RAISE;
+              END IF;
+            END;
+          END
+          $;
+          ROLLBACK;
           SQL
 
       - name: Run STINGER worker contract tests against isolated CI environment
