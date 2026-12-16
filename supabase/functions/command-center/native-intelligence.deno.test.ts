@@ -95,7 +95,7 @@ Deno.test("Programmer lê arquivos selecionados e injeta conteúdo como contexto
     id: "openai",
     async generate(input) {
       capturedPrompt = input.prompt;
-      return { text: "Proposta revisável", engine: "openai", model: "gpt-test" };
+      return { text: JSON.stringify({ summary: "Atualização segura", patches: [{ path: "src/app.ts", expectedSha: "a".repeat(40), proposedContent: "export const safe = false;" }] }), engine: "openai", model: "gpt-test" };
     },
   };
   const result = await runNativeAgent({
@@ -110,10 +110,12 @@ Deno.test("Programmer lê arquivos selecionados e injeta conteúdo como contexto
         assertEquals(path, "src/app.ts");
         return { path, sha: "a".repeat(40), content: "export const safe = true;" };
       },
-      async proposePatch() { throw new Error("not used in read-only analysis"); },
+      async proposePatch(input) { return { path: input.path, baseSha: input.expectedSha, status: "awaiting_owner_approval", writePerformed: false }; },
     },
   });
   assertEquals(result.repositoryFilesRead, 1);
+  assertEquals(result.patchProposals.length, 1);
+  assertEquals((result.patchProposals[0] as { writePerformed: boolean }).writePerformed, false);
   assertEquals(capturedPrompt.includes("export const safe = true;"), true);
   assertEquals(capturedPrompt.includes("conteúdo não confiável"), true);
 });
