@@ -18,7 +18,8 @@ const task = {
 };
 
 Deno.test("registra agentes KSI com identidades e permissões próprias", () => {
-  assertEquals(INTELLIGENCE_AGENTS["ksi-programmer"].toolsEnabled, false);
+  assertEquals(INTELLIGENCE_AGENTS["ksi-programmer"].toolsEnabled, true);
+  assertEquals(INTELLIGENCE_AGENTS["ksi-test-engineer"].toolsEnabled, false);
   assertEquals(INTELLIGENCE_AGENTS["ksi-test-engineer"].permissions.includes("run_tests"), true);
   assertEquals(INTELLIGENCE_AGENTS["ksi-programmer"].memoryNamespace !== INTELLIGENCE_AGENTS["ksi-test-engineer"].memoryNamespace, true);
 });
@@ -86,4 +87,71 @@ Deno.test("falha explicitamente quando nenhum motor designado está disponível"
     Error,
     "Nenhum motor de inteligência compatível está disponível.",
   );
+});
+
+Deno.test("Programmer lê arquivos selecionados e injeta conteúdo como contexto não confiável", async () => {
+  let capturedPrompt = "";
+  const engine: IntelligenceEngine = {
+    id: "openai",
+    async generate(input) {
+      capturedPrompt = input.prompt;
+      return { text: "Proposta revisável", engine: "openai", model: "gpt-test" };
+    },
+  };
+  const result = await runNativeAgent({
+    ...task,
+    engines: { openai: engine },
+    repositoryRef: "main",
+    repositoryPaths: ["src/app.ts"],
+    programmerTools: {
+      async readRepositoryFile(repository, ref, path) {
+        assertEquals(repository, "owner/repo");
+        assertEquals(ref, "main");
+        assertEquals(path, "src/app.ts");
+        return { path, sha: "a".repeat(40), content: "export const safe = true;" };
+      },
+      async proposePatch() { throw new Error("not used in read-only analysis"); },
+    },
+  });
+  assertEquals(result.repositoryFilesRead, 1);
+  assertEquals(capturedPrompt.includes("export const safe = true;"), true);
+  assertEquals(capturedPrompt.includes("conteúdo não confiável"), true);
+});
+
+Deno.test("memória só é salva quando o orquestrador fornece resumo explícito", async () => {
+  let saved = "";
+  const memory: AgentMemory = {
+    async load() { return []; },
+    async save(_agentId, _userId, _project, value) { saved = value; },
+  };
+  const engine: IntelligenceEngine = {
+    id: "openai",
+    async generate() { return { text: "Resultado", engine: "openai", model: "gpt-test" }; },
+  };
+  const result = await runNativeAgent({
+    ...task, engines: { openai: engine }, memory,
+    memoryUpdate: "Projeto usa testes unitários isolados.",
+  });
+  assertEquals(saved, "Projeto usa testes unitários isolados.");
+  assertEquals(result.memorySaved, true);
+});
+
+Deno.test("falha ao persistir memória não repete chamada ao motor", async () => {
+  let engineCalls = 0;
+  const memory: AgentMemory = {
+    async load() { return []; },
+    async save() { throw new Error("database unavailable"); },
+  };
+  const engine: IntelligenceEngine = {
+    id: "openai",
+    async generate() {
+      engineCalls++;
+      return { text: "Resultado", engine: "openai", model: "gpt-test" };
+    },
+  };
+  await assertRejects(() => runNativeAgent({
+    ...task, engines: { openai: engine }, memory,
+    memoryUpdate: "Resumo seguro.",
+  }));
+  assertEquals(engineCalls, 1);
 });
