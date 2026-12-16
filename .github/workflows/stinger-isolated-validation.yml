@@ -57,7 +57,8 @@ jobs:
             FOREACH required_table IN ARRAY ARRAY[
               'stinger_tasks',
               'ksi_operation_approvals',
-              'ksi_operational_events'
+              'ksi_operational_events',
+              'ksi_agent_memories'
             ] LOOP
               IF to_regclass(format('public.%I', required_table)) IS NULL THEN
                 RAISE EXCEPTION 'Required STINGER table is missing: %', required_table;
@@ -141,6 +142,47 @@ jobs:
                 AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
             ) THEN
               RAISE EXCEPTION 'Operational event writer permissions are not correctly restricted';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public'
+                AND p.proname = 'ksi_save_agent_memory'
+                AND NOT p.prosecdef
+                AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+                AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+                AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+            ) THEN
+              RAISE EXCEPTION 'Native agent memory writer must be SECURITY INVOKER and service_role-only';
+            END IF;
+
+            IF has_table_privilege('anon', 'public.ksi_agent_memories', 'SELECT')
+               OR has_table_privilege('authenticated', 'public.ksi_agent_memories', 'SELECT')
+               OR NOT has_table_privilege('service_role', 'public.ksi_agent_memories', 'SELECT')
+               OR NOT has_table_privilege('service_role', 'public.ksi_agent_memories', 'INSERT')
+               OR NOT has_table_privilege('service_role', 'public.ksi_agent_memories', 'DELETE') THEN
+              RAISE EXCEPTION 'Native agent memory table grants are not correctly restricted';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'ksi_agent_memories'
+                AND column_name = 'agent_id'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'ksi_agent_memories'
+                AND column_name = 'user_id'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'ksi_agent_memories'
+                AND column_name = 'project'
+            ) THEN
+              RAISE EXCEPTION 'Native agent memory scope columns are missing';
             END IF;
           END
           $$;
