@@ -18,7 +18,7 @@ export type IntelligenceAgentDefinition = Readonly<{
   supportedTasks: readonly IntelligenceTaskKind[];
   preferredEngines: readonly IntelligenceEngineId[];
   permissions: readonly IntelligencePermission[];
-  toolsEnabled: false;
+  toolsEnabled: boolean;
   memoryNamespace: string;
 }>;
 
@@ -37,7 +37,7 @@ export const INTELLIGENCE_AGENTS = Object.freeze({
     supportedTasks: ["implementation", "review", "planning"] as const,
     preferredEngines: ["openai", "nemotron"] as const,
     permissions: ["read_repository", "propose_patch"] as const,
-    toolsEnabled: false,
+    toolsEnabled: true,
     memoryNamespace: "ksi/agents/ksi-programmer",
   },
   "ksi-test-engineer": {
@@ -93,6 +93,8 @@ export type AgentRunResult = Readonly<{
   text: string;
   memoryUsed: number;
   fallbackUsed: boolean;
+  repositoryFilesRead: number;
+  memorySaved: boolean;
 }>;
 
 const MAX_PROMPT_LENGTH = 16_000;
@@ -158,6 +160,13 @@ export async function runNativeAgent(input: {
   project: string;
   engines: Partial<Record<IntelligenceEngineId, IntelligenceEngine>>;
   memory?: AgentMemory;
+  memoryUpdate?: string;
+  repositoryRef?: string;
+  repositoryPaths?: readonly string[];
+  programmerTools?: {
+    readRepositoryFile(repository: string, ref: string, path: string): Promise<{ path: string; sha: string; content: string }>;
+    proposePatch(input: { repository: string; ref: string; path: string; expectedSha: string; proposedContent: string }): Promise<unknown>;
+  };
 }): Promise<AgentRunResult> {
   validateAgentRequest(input);
   if (!input.userId.trim() || !/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(input.project)) {
@@ -168,6 +177,27 @@ export async function runNativeAgent(input: {
   const memories = input.memory
     ? sanitizeMemory(await input.memory.load(agent.id, input.userId, input.project))
     : [];
+  if (input.memoryUpdate !== undefined && (!input.memory || typeof input.memoryUpdate !== "string" ||
+      !input.memoryUpdate.trim() || input.memoryUpdate.length > MAX_MEMORY_ITEM_LENGTH ||
+      /(?:api[_-]?key|secret|password|authorization|access[_-]?token|credential)\\s*[:=]\\s*\\S+|-----BEGIN .*PRIVATE KEY-----/i.test(input.memoryUpdate))) {
+    throw new Error("Atualização de memória inválida ou potencialmente sensível.");
+  }
+  const repositoryPaths = input.repositoryPaths ?? [];
+  if (repositoryPaths.length > 5 || repositoryPaths.some(path => typeof path !== "string" || !path.trim() || path.length > 240)) {
+    throw new Error("A lista de arquivos do Programmer excede os limites permitidos.");
+  }
+  let repositoryFiles: Array<{ path: string; sha: string; content: string }> = [];
+  if (repositoryPaths.length) {
+    if (agent.id !== "ksi-programmer" || !agent.toolsEnabled || !input.programmerTools || !input.repositoryRef) {
+      throw new Error("As ferramentas de leitura do KSI Programmer não estão disponíveis para esta tarefa.");
+    }
+    repositoryFiles = await Promise.all(repositoryPaths.map(path =>
+      input.programmerTools!.readRepositoryFile(input.project, input.repositoryRef!, path)));
+    if (repositoryFiles.some(file => typeof file.content !== "string" || file.content.length > 50_000 ||
+      /(?:api[_-]?key|secret|password|authorization|access[_-]?token|credential)\\s*[:=]\\s*\\S+|-----BEGIN .*PRIVATE KEY-----/i.test(file.content))) {
+      throw new Error("Um arquivo retornado pelo repositório foi bloqueado por conter conteúdo potencialmente sensível.");
+    }
+  }
   const prompt = [
     "TAREFA:",
     input.prompt,
@@ -194,6 +224,9 @@ export async function runNativeAgent(input: {
         || result.engine !== engineId || typeof result.model !== "string" || !result.model.trim()) {
         throw new Error("Resposta do motor de inteligência inválida.");
       }
+      if (input.memoryUpdate !== undefined) {
+        await input.memory!.save(agent.id, input.userId, input.project, input.memoryUpdate.trim());
+      }
       return Object.freeze({
         agentId: agent.id,
         engine: engineId,
@@ -201,6 +234,8 @@ export async function runNativeAgent(input: {
         text: result.text.slice(0, 20_000),
         memoryUsed: memories.length,
         fallbackUsed: index > 0,
+        repositoryFilesRead: repositoryFiles.length,
+        memorySaved: input.memoryUpdate !== undefined,
       });
     } catch (error) {
       lastError = error;
