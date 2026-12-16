@@ -235,7 +235,8 @@ export async function runNativeAgent(input: {
 
   const repositoryPaths = input.repositoryPaths ?? [];
   if (!Array.isArray(repositoryPaths) || repositoryPaths.length > 5 ||
-      repositoryPaths.some(path => typeof path !== "string" || !path.trim() || path.length > 240)) {
+      repositoryPaths.some(path => typeof path !== "string" || !path.trim() || path.length > 240) ||
+      new Set(repositoryPaths).size !== repositoryPaths.length) {
     throw new Error("A lista de arquivos do Programmer excede os limites permitidos.");
   }
 
@@ -270,6 +271,12 @@ export async function runNativeAgent(input: {
       : "",
     "Responda em português brasileiro. Identifique incertezas e não invente execução.",
   ].filter(Boolean).join("\n\n");
+  if (SENSITIVE_MEMORY_PATTERN.test(input.prompt) || SENSITIVE_MEMORY_PATTERN.test(input.context ?? "")) {
+    throw new Error("A solicitação contém possível credencial e foi bloqueada antes de chegar ao motor de inteligência.");
+  }
+  if (prompt.length + agent.systemInstruction.length > 39_000) {
+    throw new Error("O contexto combinado excede o limite seguro de entrada dos motores KSI.");
+  }
 
   let lastError: unknown;
   let successful: { engine: IntelligenceEngineId; model: string; text: string; fallbackUsed: boolean } | null = null;
@@ -311,7 +318,10 @@ export async function runNativeAgent(input: {
     if (!input.programmerTools) throw new Error("O KSI Programmer não possui ferramentas de proposta disponíveis.");
     const parsed = parseProgrammerPatchResponse(successful.text);
     const originals = new Map(repositoryFiles.map(file => [file.path, file]));
+    const proposedPaths = new Set<string>();
     for (const patch of parsed.patches) {
+      if (proposedPaths.has(patch.path)) throw new Error("A proposta contém patches duplicados para o mesmo arquivo.");
+      proposedPaths.add(patch.path);
       const original = originals.get(patch.path);
       if (!original || original.sha !== patch.expectedSha) {
         throw new Error("A proposta tentou alterar um arquivo não lido ou usou um SHA diferente do original.");
