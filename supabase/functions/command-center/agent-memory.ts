@@ -12,6 +12,7 @@ export type AgentMemorySupabaseClient = {
   rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { message?: string } | null }>;
 };
 
+const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const PROJECT_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const MEMORY_SECRET_PATTERN = /(?:api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)\s*[:=]\s*\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/i;
 
@@ -19,10 +20,13 @@ function validateScope(agentId: IntelligenceAgentId, userId: string, project: st
   if (agentId !== "ksi-programmer" && agentId !== "ksi-test-engineer") {
     throw new Error("Agente sem namespace de memória autorizado.");
   }
-  if (!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(userId) && !/^[A-Za-z0-9_.-]{1,100}$/.test(userId)) {
-    throw new Error("Identificador de usuário inválido para memória KSI.");
+  if (typeof userId !== "string" || !UUID_PATTERN.test(userId)) {
+    throw new Error("O identificador do usuário precisa ser um UUID válido.");
   }
-  if (!PROJECT_PATTERN.test(project)) throw new Error("Projeto inválido para memória KSI.");
+  if (typeof project !== "string" || !PROJECT_PATTERN.test(project) ||
+      project.split("/").some(segment => segment === "." || segment === "..")) {
+    throw new Error("Projeto inválido para memória KSI.");
+  }
 }
 
 export function createSupabaseAgentMemory(client: AgentMemorySupabaseClient): AgentMemory {
@@ -43,14 +47,17 @@ export function createSupabaseAgentMemory(client: AgentMemorySupabaseClient): Ag
         .limit(8);
       if (error) throw new Error("Não foi possível carregar a memória persistente do agente KSI.");
       return Object.freeze((data ?? [])
-        .filter((row): row is MemoryRow => Boolean(row) && typeof row.memory === "string")
+        .filter((row): row is MemoryRow =>
+          Boolean(row) && typeof row.memory === "string" && !MEMORY_SECRET_PATTERN.test(row.memory))
         .map(row => row.memory.slice(0, 2_000)));
     },
 
     async save(agentId: IntelligenceAgentId, userId: string, project: string, memory: string): Promise<void> {
       validateScope(agentId, userId, project);
-      if (typeof memory !== "string" || !memory.trim() || memory.length > 2_000 || MEMORY_SECRET_PATTERN.test(memory)) {
-        throw new Error("A memória foi rejeitada por estar vazia, extensa ou conter possível credencial.");
+      if (typeof memory !== "string" || !memory.trim() || memory.length > 2_000 ||
+          /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(memory) ||
+          MEMORY_SECRET_PATTERN.test(memory)) {
+        throw new Error("A memória foi rejeitada por estar vazia, extensa, conter caracteres de controle ou possível credencial.");
       }
       const { error } = await client.rpc("ksi_save_agent_memory", {
         p_user_id: userId,
