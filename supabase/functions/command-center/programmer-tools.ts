@@ -34,8 +34,13 @@ function validateRepository(repository: string): void {
 }
 
 function validateRef(ref: string): void {
+  const forbiddenCharacters = ["~", "^", ":", "?", "*", "[", "]"];
+  const hasControlCharacter = Array.from(ref).some(character =>
+    character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127
+  );
   if (!ref || ref.length > 255 || ref.startsWith("-") || ref.includes("..") ||
-      ref.includes("\\") || /[\u0000-\u0020~^:?*\[]/.test(ref) || ref.endsWith("/") || ref.endsWith(".lock")) {
+      ref.includes("\\") || ref.includes("@{") || forbiddenCharacters.some(character => ref.includes(character)) ||
+      hasControlCharacter || ref.endsWith("/") || ref.endsWith(".") || ref.endsWith(".lock")) {
     throw new Error("Branch ou referência Git inválida.");
   }
 }
