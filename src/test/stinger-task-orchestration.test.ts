@@ -69,6 +69,27 @@ describe("STINGER durable task contracts", () => {
       .toMatchObject({ ...base, stage: "native-agents-complete", metadata: { nativeAgents: { enabled: true, testCaseCount: 4 } } });
     expect(() => buildStingerProgressCheckpoint(base, "native-agents-complete", 55, "2026-12-12T00:00:00.000Z", { nativeAgents: { api_key: "secret" } }))
       .toThrow(/segredos/i);
+    const ksBtHandoff = buildStingerProgressCheckpoint(
+      base,
+      "native-agents-complete",
+      55,
+      "2026-12-12T00:00:00.000Z",
+      { nativeAgents: { ksBtDispatch: {
+        jobId: "11111111-1111-4111-8111-111111111111",
+        planDigest: "c".repeat(64),
+        dispatchState: "prepared_not_enqueued",
+        blocker: "KS_BT_DURABLE_QUEUE_NOT_PROVISIONED",
+        execution: "not_started",
+      } } },
+    );
+    expect(ksBtHandoff.resumeSafe).toBe(false);
+    expect(ksBtHandoff.metadata).toMatchObject({
+      nativeAgents: { ksBtDispatch: {
+        planDigest: "c".repeat(64),
+        dispatchState: "prepared_not_enqueued",
+        execution: "not_started",
+      } },
+    });
     expect(() => buildStingerProgressCheckpoint({ ...base, headSha: "main" }, "files-read", 50)).toThrow(/immutable approval scope/i);
     expect(() => buildStingerProgressCheckpoint(base, "files-read", 101)).toThrow(/percentage/i);
     expect(() => buildStingerProgressCheckpoint(base, "unknown" as never, 50)).toThrow(/stage/i);
