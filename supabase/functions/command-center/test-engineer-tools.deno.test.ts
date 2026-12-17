@@ -62,8 +62,9 @@ Deno.test("Test Engineer rejects untrusted or mismatched execution evidence", as
   const wrongSha = { ...attestedResult, headSha: "c".repeat(40) };
   const inconsistent = { ...attestedResult, testCount: 4 };
   const noEvidence = { ...attestedResult, evidenceRefs: [] };
+  const unsafeEvidence = { ...attestedResult, evidenceRefs: ["https://user:password@example.com/report.xml"] };
   const noSignature = { ...attestedResult, attestation: { ...attestedResult.attestation, signature: "" } };
-  for (const value of [unsigned, wrongSha, inconsistent, noEvidence, noSignature]) {
+  for (const value of [unsigned, wrongSha, inconsistent, noEvidence, unsafeEvidence, noSignature]) {
     await assertRejects(() => validateTestExecutionResult(value, expected, verifier));
   }
 });
