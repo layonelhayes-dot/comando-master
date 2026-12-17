@@ -140,6 +140,7 @@ export function buildStingerProgressCheckpoint(
   stage: StingerProgressStage,
   progress: number,
   updatedAt = new Date().toISOString(),
+  metadata?: Record<string, unknown>,
 ): Record<string, unknown> {
   if (!base || typeof base !== "object" || Array.isArray(base)) {
     throw new Error("STINGER progress checkpoint requires the original approval envelope.");
@@ -162,6 +163,7 @@ export function buildStingerProgressCheckpoint(
     progress,
     progressUpdatedAt: updatedAt,
     resumeSafe: false,
+    ...(metadata ? { metadata: validateStingerCheckpoint(metadata) } : {}),
   });
 }
 
