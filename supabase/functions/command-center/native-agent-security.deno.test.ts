@@ -39,6 +39,8 @@ Deno.test("native agent credential detector recognizes common provider and cloud
     ["nvapi-", "123456789012345678901234567890"].join(""),
     ["AIza", "123456789012345678901234567890123456"].join(""),
     ["AKIA", "1234567890ABCDEF"].join(""),
+    String.fromCharCode(65, 83, 73, 65) + "1234567890ABCDEF",
+    String.fromCharCode(65, 87, 83, 95, 83, 69, 67, 82, 69, 84, 95, 65, 67, 67, 69, 83, 83, 95, 75, 69, 89, 61) + "sample-value",
     ["Bearer ", "eyJabcdefghijk.eyJabcdefghijk.abcdefghijk"].join(""),
     ["-----BEGIN RSA ", "PRIVATE KEY-----"].join(""),
     ["client", "_secret=", "not-for-logs"].join(""),
