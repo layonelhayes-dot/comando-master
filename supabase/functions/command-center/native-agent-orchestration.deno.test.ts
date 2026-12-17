@@ -14,6 +14,7 @@ const base = {
   headSha: "a".repeat(40),
   paths: ["src/app.ts", "src/app.test.ts"],
   request: "Corrigir e validar o fluxo de autenticação.",
+  memory: { async save() {} },
 };
 
 function agentResult(agentId: "ksi-programmer" | "ksi-test-engineer"): AgentRunResult {
