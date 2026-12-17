@@ -58,7 +58,7 @@ export function redactRunnerOutput(value) {
 export function validateSandboxRequest(input, env = process.env) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Sandbox request must be an object.");
   const { repository, headSha, platform, workspacePath, image, commands } = input;
-  if (typeof repository !== "string" || !REPOSITORY.test(repository)) throw new Error("Sandbox repository identifier is invalid.");
+  if (typeof repository !== "string" || !REPOSITORY.test(repository) || repository.split("/").some(part => part === "." || part === "..")) throw new Error("Sandbox repository identifier is invalid.");
   if (typeof headSha !== "string" || !SHA.test(headSha)) throw new Error("Sandbox requires an exact 40-character commit SHA.");
   if (!Object.hasOwn(COMMANDS, platform)) throw new Error("Sandbox platform is not allowlisted.");
   if (typeof workspacePath !== "string" || !isAbsolute(workspacePath)) throw new Error("Sandbox workspace path must be absolute.");
@@ -239,13 +239,27 @@ export async function runSandboxedCommand(input, {
         steps,
       };
     }
+    if (command.phase === "test" && step.testSummary?.status === "failed") {
+      return {
+        id: jobId,
+        repository: request.repository,
+        headSha: request.headSha,
+        platform: request.platform,
+        status: "failed",
+        durationMs: Math.max(0, now() - startedAt),
+        workspace: { fileCount: workspace.fileCount, workspaceBytes: workspace.workspaceBytes },
+        steps,
+      };
+    }
   }
+  // A zero exit code and console-parsed counts are diagnostic only. The trusted
+  // evidence verifier must attest a separately collected report before any pass.
   return {
     id: jobId,
     repository: request.repository,
     headSha: request.headSha,
     platform: request.platform,
-    status: "passed",
+    status: "completed_unattested",
     durationMs: Math.max(0, now() - startedAt),
     workspace: { fileCount: workspace.fileCount, workspaceBytes: workspace.workspaceBytes },
     steps,
