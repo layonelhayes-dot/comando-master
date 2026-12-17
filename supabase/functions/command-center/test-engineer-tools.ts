@@ -59,6 +59,21 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
     keys.every(key => Object.prototype.hasOwnProperty.call(value, key));
 }
 
+function isSafeEvidenceReference(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 512 || SECRET.test(value) ||
+      Array.from(value).some(character => {
+        const code = character.charCodeAt(0);
+        return code <= 32 || code === 127 || character === "\\" || character === "<" || character === ">";
+      })) return false;
+  if (value.startsWith("artifact://")) return value.length > "artifact://".length;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 export function parseTestEngineerPlan(text: string): TestEngineerPlan {
   if (typeof text !== "string" || !text.trim() || new TextEncoder().encode(text).byteLength > 16_000) {
     throw new Error("Plano de testes vazio ou acima do limite permitido.");
@@ -139,9 +154,7 @@ export async function validateTestExecutionResult(
   }
   if (!Array.isArray(result.evidenceRefs) || result.evidenceRefs.length < 1 ||
       result.evidenceRefs.length > 100 ||
-      !result.evidenceRefs.every(ref => typeof ref === "string" &&
-        /^(?:artifact|https):\\/\\/[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]{1,500}$/.test(ref) &&
-        !SECRET.test(ref))) {
+      !result.evidenceRefs.every(isSafeEvidenceReference)) {
     throw new Error("As referências de evidência são inválidas ou inseguras.");
   }
   if (!isRecord(result.attestation) ||
