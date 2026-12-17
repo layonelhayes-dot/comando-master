@@ -65,6 +65,10 @@ describe("STINGER durable task contracts", () => {
       .toMatchObject({ ...base, stage: "files-read", progress: 50, resumeSafe: false });
     expect(buildStingerProgressCheckpoint(base, "native-agents-complete", 55, "2026-12-12T00:00:00.000Z"))
       .toMatchObject({ ...base, stage: "native-agents-complete", progress: 55, resumeSafe: false });
+    expect(buildStingerProgressCheckpoint(base, "native-agents-complete", 55, "2026-12-12T00:00:00.000Z", { nativeAgents: { enabled: true, testCaseCount: 4 } }))
+      .toMatchObject({ ...base, stage: "native-agents-complete", metadata: { nativeAgents: { enabled: true, testCaseCount: 4 } } });
+    expect(() => buildStingerProgressCheckpoint(base, "native-agents-complete", 55, "2026-12-12T00:00:00.000Z", { nativeAgents: { api_key: "secret" } }))
+      .toThrow(/segredos/i);
     expect(() => buildStingerProgressCheckpoint({ ...base, headSha: "main" }, "files-read", 50)).toThrow(/immutable approval scope/i);
     expect(() => buildStingerProgressCheckpoint(base, "files-read", 101)).toThrow(/percentage/i);
     expect(() => buildStingerProgressCheckpoint(base, "unknown" as never, 50)).toThrow(/stage/i);
