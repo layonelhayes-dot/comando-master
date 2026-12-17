@@ -95,7 +95,7 @@ Deno.test("Test Engineer rejects a nominal pass when every test was skipped", as
   }, expected, async () => true));
 });
 
-Deno.test("Test Engineer rejects duplicate case identifiers and unsafe repository scope", () => {
+Deno.test("Test Engineer rejects duplicate case identifiers and unsafe repository scope", async () => {
   const duplicate = {
     summary: "Plano duplicado.",
     testCases: [
