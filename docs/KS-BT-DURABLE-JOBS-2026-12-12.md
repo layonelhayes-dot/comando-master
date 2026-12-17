@@ -44,6 +44,17 @@ O plano não pode ser alterado depois da criação da tarefa. Mudança de plano 
 - Tarefa `needs_review` não pode ser reexecutada por esse caminho.
 - Resultado final precisa corresponder ao repositório e ao SHA originais.
 
+## Integração KNIA / STINGER (2026-12-17)
+
+O KSI Test Engineer agora prepara um envelope de encaminhamento KS-BT com:
+- UUID do job vinculado à tarefa STINGER e ao proprietário;
+- repositório e SHA imutáveis;
+- plano de testes estruturado e validado;
+- digest SHA-256 determinístico do payload completo;
+- estado explícito `prepared_not_enqueued` e execução `not_started`.
+
+O envelope é persistido no checkpoint de progresso STINGER, sem alegar que um job foi criado na fila KS-BT. A fila, o worker isolado, o armazenamento de artefatos e o verificador criptográfico de produção ainda não existem neste ambiente. O estado deve permanecer bloqueado até que esses serviços sejam implementados e homologados. Checkpoints após a convocação dos agentes não são seguros para replay automático.
+
 ## Próxima integração
 
 1. Criar a migration pelo Supabase CLI em ambiente de desenvolvimento e revisar o SQL antes de qualquer aplicação.
