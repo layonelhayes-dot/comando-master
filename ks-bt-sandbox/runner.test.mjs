@@ -57,6 +57,7 @@ test("sandbox rejects mutable tags, mismatched commands and invalid revisions", 
   assert.throws(() => validateSandboxRequest({ ...input, image: "node:22" }, envFor("/tmp")), /sha256 digest/);
   assert.throws(() => validateSandboxRequest({ ...input, image: "registry.example/attacker@sha256:" + "c".repeat(64) }, envFor("/tmp")), /server-configured/);
   assert.throws(() => validateSandboxRequest({ ...input, headSha: "main" }, envFor("/tmp")), /commit SHA/);
+  assert.throws(() => validateSandboxRequest({ ...input, repository: "owner/.." }, envFor("/tmp")), /repository identifier/);
   assert.throws(() => validateSandboxRequest({ ...input, commands: [{ executable: "sh", args: ["-c", "id"] }] }, envFor("/tmp")), /command profile|allowlist/);
 });
 
