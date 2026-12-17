@@ -232,6 +232,20 @@ function validateScope(userId: string, project: string): void {
   }
 }
 
+function isSafeRepositoryPath(path: string): boolean {
+  const segments = path.split("/");
+  const filename = segments.at(-1)?.toLowerCase() ?? "";
+  const blockedSegments = new Set([".git", ".ssh", ".aws", ".azure", ".gnupg", ".npm", ".config", ".docker", ".kube"]);
+  const blockedNames = new Set([".npmrc", ".pypirc", ".netrc", "credentials", "service-account.json", "id_rsa", "id_ed25519"]);
+  return path.length <= 240 && !path.startsWith("/") && !path.includes("\\\\") && !path.includes(":") &&
+    !/[\\x00-\\x1f\\x7f]/.test(path) &&
+    segments.every(segment => segment.length > 0 && segment !== "." && segment !== ".." &&
+      !blockedSegments.has(segment.toLowerCase()) && !segment.endsWith(".") && !segment.endsWith(" ")) &&
+    !segments.some(segment => segment.toLowerCase() === ".env" || segment.toLowerCase().startsWith(".env.")) &&
+    !blockedNames.has(filename) &&
+    ![".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".tfstate"].some(suffix => filename.endsWith(suffix));
+}
+
 export async function runNativeAgent(input: {
   agentId: IntelligenceAgentId;
   taskKind: IntelligenceTaskKind;
@@ -268,8 +282,8 @@ export async function runNativeAgent(input: {
   const repositoryPaths = input.repositoryPaths ?? [];
   const maxRepositoryPaths = agent.id === "ksi-test-engineer" ? 20 : 5;
   if (!Array.isArray(repositoryPaths) || repositoryPaths.length > maxRepositoryPaths ||
-      repositoryPaths.some(path => typeof path !== "string" || !path.trim() || path.length > 240) ||
-      new Set(repositoryPaths).size !== repositoryPaths.length) {
+      repositoryPaths.some(path => typeof path !== "string" || !path.trim() || !isSafeRepositoryPath(path)) ||
+      new Set(repositoryPaths.map(path => path.normalize("NFC").toLowerCase())).size !== repositoryPaths.length) {
     throw new Error("A lista de arquivos do agente excede os limites permitidos.");
   }
 
