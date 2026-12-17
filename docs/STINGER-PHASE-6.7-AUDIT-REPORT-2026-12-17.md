@@ -95,6 +95,8 @@ Native-agent and related Edge Function type-check steps passed.
 
 ### Application and integration validation
 
+Complete KSI pull request validation run: 49981078783 — success; all three jobs completed successfully, including STINGER Edge Function validation, web validation and standalone KS-C Android template compilation.
+
 Web validation job: 154062111859 — success.
 - 81 Vitest files passed.
 - 666 Vitest tests passed.
