@@ -1,3 +1,4 @@
+import { assertAgentPermission, containsPotentialCredential } from "./native-agent-security.ts";
 import {
   parseTestEngineerPlan,
   validateTestExecutionResult,
@@ -148,7 +149,6 @@ const MAX_PROMPT_LENGTH = 16_000;
 const MAX_CONTEXT_LENGTH = 24_000;
 const MAX_MEMORY_ITEMS = 8;
 const MAX_MEMORY_ITEM_LENGTH = 2_000;
-const SENSITIVE_MEMORY_PATTERN = /(?:api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)\s*[:=]\s*\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/i;
 
 export function resolveIntelligenceAgent(agentId: string): IntelligenceAgentDefinition {
   if (!Object.prototype.hasOwnProperty.call(INTELLIGENCE_AGENTS, agentId)) {
@@ -189,7 +189,7 @@ function sanitizeMemory(items: readonly string[]): string[] {
   return items.slice(0, MAX_MEMORY_ITEMS).flatMap(item => {
     if (typeof item !== "string") return [];
     const value = item.trim().slice(0, MAX_MEMORY_ITEM_LENGTH);
-    if (!value || SENSITIVE_MEMORY_PATTERN.test(value)) return [];
+    if (!value || containsPotentialCredential(value)) return [];
     return [value];
   });
 }
@@ -209,7 +209,7 @@ function parseProgrammerPatchResponse(text: string): {
   }
   const candidate = value as Record<string, unknown>;
   if (typeof candidate.summary !== "string" || !candidate.summary.trim() ||
-      candidate.summary.length > 4_000 || SENSITIVE_MEMORY_PATTERN.test(candidate.summary) ||
+      candidate.summary.length > 4_000 || containsPotentialCredential(candidate.summary) ||
       !Array.isArray(candidate.patches) ||
       candidate.patches.length < 1 || candidate.patches.length > 5) {
     throw new Error("A proposta do Programmer precisa conter resumo e de um a cinco patches.");
@@ -222,7 +222,7 @@ function parseProgrammerPatchResponse(text: string): {
     if (typeof item.path !== "string" || typeof item.expectedSha !== "string" ||
         !/^[a-f0-9]{40}$/i.test(item.expectedSha) || typeof item.proposedContent !== "string" ||
         new TextEncoder().encode(item.proposedContent).byteLength > 50_000 ||
-        item.proposedContent.includes("\0") || SENSITIVE_MEMORY_PATTERN.test(item.proposedContent)) {
+        item.proposedContent.includes("\0") || containsPotentialCredential(item.proposedContent)) {
       throw new Error("Um patch contém caminho, SHA ou conteúdo inválido.");
     }
     return { path: item.path, expectedSha: item.expectedSha, proposedContent: item.proposedContent };
@@ -280,7 +280,7 @@ export async function runNativeAgent(input: {
   if (input.memoryUpdate !== undefined &&
       (!input.memory || typeof input.memoryUpdate !== "string" ||
        !input.memoryUpdate.trim() || input.memoryUpdate.length > MAX_MEMORY_ITEM_LENGTH ||
-       SENSITIVE_MEMORY_PATTERN.test(input.memoryUpdate))) {
+       containsPotentialCredential(input.memoryUpdate))) {
     throw new Error("Atualização de memória inválida ou potencialmente sensível.");
   }
 
@@ -290,6 +290,7 @@ export async function runNativeAgent(input: {
   const memoryContext = memories.join("\n").slice(0, 4_000);
 
   if (input.executeTests === true) {
+    assertAgentPermission(agent, "run_tests");
     const headSha = input.repositoryHeadSha;
     if (agent.id !== "ksi-test-engineer" || !input.testEngineerTools ||
         typeof input.testEngineerTools.runIsolatedTests !== "function" ||
@@ -310,6 +311,7 @@ export async function runNativeAgent(input: {
 
   let repositoryFiles: Array<{ path: string; sha: string; content: string }> = [];
   if (repositoryPaths.length) {
+    assertAgentPermission(agent, "read_repository");
     const readFile = agent.id === "ksi-programmer"
       ? input.programmerTools?.readRepositoryFile.bind(input.programmerTools)
       : input.testEngineerTools?.readRepositoryFile.bind(input.testEngineerTools);
@@ -321,7 +323,7 @@ export async function runNativeAgent(input: {
     if (repositoryFiles.some((file, index) => file.path !== repositoryPaths[index] ||
         typeof file.sha !== "string" || !/^[a-f0-9]{40}$/i.test(file.sha) ||
         typeof file.content !== "string" || file.content.length > 50_000 ||
-        SENSITIVE_MEMORY_PATTERN.test(file.content))) {
+        containsPotentialCredential(file.content))) {
       throw new Error("Um arquivo retornado pelo repositório foi bloqueado por conteúdo, SHA ou caminho inválido.");
     }
     if (repositoryFiles.reduce((total, file) => total + file.content.length, 0) > 24_000) {
@@ -346,7 +348,7 @@ export async function runNativeAgent(input: {
       : "",
     "Responda em português brasileiro. Identifique incertezas e não invente execução.",
   ].filter(Boolean).join("\n\n");
-  if (SENSITIVE_MEMORY_PATTERN.test(input.prompt) || SENSITIVE_MEMORY_PATTERN.test(input.context ?? "")) {
+  if (containsPotentialCredential(input.prompt) || containsPotentialCredential(input.context ?? "")) {
     throw new Error("A solicitação contém possível credencial e foi bloqueada antes de chegar ao motor de inteligência.");
   }
   if (prompt.length + agent.systemInstruction.length > 39_000) {
@@ -412,6 +414,7 @@ export async function runNativeAgent(input: {
   }
 
   if (agent.id === "ksi-programmer" && input.taskKind === "implementation" && repositoryFiles.length) {
+    assertAgentPermission(agent, "propose_patch");
     if (!input.programmerTools) throw new Error("O KSI Programmer não possui ferramentas de proposta disponíveis.");
     const parsed = parseProgrammerPatchResponse(successful.text);
     const originals = new Map(repositoryFiles.map(file => [file.path, file]));
