@@ -65,10 +65,12 @@ function isSafeEvidenceReference(value: unknown): value is string {
         const code = character.charCodeAt(0);
         return code <= 32 || code === 127 || character === "\\" || character === "<" || character === ">";
       })) return false;
-  if (value.startsWith("artifact://")) return value.length > "artifact://".length;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+    if (url.username || url.password || !url.hostname) return false;
+    if (url.protocol === "https:") return true;
+    return url.protocol === "artifact:" &&
+      !url.pathname.split("/").some(segment => segment === "." || segment === "..");
   } catch {
     return false;
   }
