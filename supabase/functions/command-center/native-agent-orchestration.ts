@@ -1,4 +1,5 @@
 import type { AgentRunResult, IntelligenceAgentId, IntelligenceTaskKind } from "./native-intelligence.ts";
+import { parseTestEngineerPlan, type TestEngineerPlan } from "./test-engineer-tools.ts";
 
 export type NativeAgentInvocation = Readonly<{
   agentId: IntelligenceAgentId;
@@ -24,6 +25,21 @@ export type StingerNativeAgentWorkflowResult = Readonly<{
   programmer: AgentRunResult;
   testEngineer: AgentRunResult;
   testExecutionStatus: "not_requested";
+  ksBtDispatch: KsBtPlanDispatchEnvelope;
+}>;
+
+export type KsBtPlanDispatchEnvelope = Readonly<{
+  version: 1;
+  jobId: string;
+  taskId: string;
+  userId: string;
+  repository: string;
+  headSha: string;
+  planDigest: string;
+  testPlan: TestEngineerPlan;
+  dispatchState: "prepared_not_enqueued";
+  blocker: "KS_BT_DURABLE_QUEUE_NOT_PROVISIONED";
+  execution: "not_started";
 }>;
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -100,14 +116,54 @@ function validateProgrammerResult(result: AgentRunResult, allowedPaths: readonly
   }
 }
 
-function validateTestEngineerResult(result: AgentRunResult): void {
+function validateTestEngineerResult(result: AgentRunResult): TestEngineerPlan {
   const plan = result?.testPlan;
-  if (!result || result.agentId !== "ksi-test-engineer" || !plan ||
-      typeof plan.summary !== "string" || !plan.summary.trim() ||
-      !Array.isArray(plan.testCases) || plan.testCases.length < 1 || plan.testCases.length > 20 ||
-      result.testExecution !== null) {
+  if (!result || result.agentId !== "ksi-test-engineer" || !plan || result.testExecution !== null) {
     throw new Error("O KSI Test Engineer precisa retornar um plano válido, sem alegar execução de testes.");
   }
+  return parseTestEngineerPlan(JSON.stringify(plan));
+}
+
+/**
+ * Creates the immutable handoff envelope consumed by the future durable KS-BT queue.
+ * This is deliberately not an enqueue operation: without a provisioned KS-BT service,
+ * the envelope remains attached to the STINGER checkpoint and cannot claim execution.
+ */
+export async function prepareKsBtPlanDispatch(input: {
+  taskId: string;
+  userId: string;
+  repository: string;
+  headSha: string;
+  testPlan: TestEngineerPlan;
+}): Promise<KsBtPlanDispatchEnvelope> {
+  if (!UUID.test(input.taskId) || !UUID.test(input.userId) ||
+      !REPOSITORY.test(input.repository) ||
+      input.repository.split("/").some(part => part === "." || part === "..") ||
+      !SHA.test(input.headSha)) {
+    throw new Error("O encaminhamento KS-BT exige tarefa, proprietário, repositório e SHA imutáveis válidos.");
+  }
+  const testPlan = parseTestEngineerPlan(JSON.stringify(input.testPlan));
+  const payload = {
+    version: 1 as const,
+    jobId: input.taskId,
+    taskId: input.taskId,
+    userId: input.userId,
+    repository: input.repository,
+    headSha: input.headSha,
+    testPlan,
+  };
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(payload)),
+  );
+  const planDigest = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  return Object.freeze({
+    ...payload,
+    planDigest,
+    dispatchState: "prepared_not_enqueued" as const,
+    blocker: "KS_BT_DURABLE_QUEUE_NOT_PROVISIONED" as const,
+    execution: "not_started" as const,
+  });
 }
 
 export async function runStingerNativeAgentWorkflow(input: {
@@ -163,7 +219,14 @@ export async function runStingerNativeAgentWorkflow(input: {
     ].filter(Boolean).join("\n\n").slice(0, 8_000),
     repositoryPaths: input.paths.slice(0, 20),
   });
-  validateTestEngineerResult(testEngineer);
+  const testPlan = validateTestEngineerResult(testEngineer);
+  const ksBtDispatch = await prepareKsBtPlanDispatch({
+    taskId: input.taskId,
+    userId: input.userId,
+    repository: input.project,
+    headSha: input.headSha,
+    testPlan,
+  });
 
   return Object.freeze({
     taskId: input.taskId,
@@ -173,5 +236,6 @@ export async function runStingerNativeAgentWorkflow(input: {
     programmer,
     testEngineer,
     testExecutionStatus: "not_requested" as const,
+    ksBtDispatch,
   });
 }
