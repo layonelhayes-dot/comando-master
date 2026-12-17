@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
+import { ProviderOutcomeUncertainError } from "./native-intelligence.ts";
 import {
   createNativeIntelligenceEngines,
   createOpenAIIntelligenceEngine,
@@ -73,6 +74,26 @@ Deno.test("adapters reject missing credentials and oversized input", async () =>
     () => engine.generate({ ...request, prompt: "x".repeat(40_001) }),
     Error,
     "Solicitação excede os limites permitidos para o motor KSI.",
+  );
+});
+
+Deno.test("OpenAI transport loss and server errors are marked as uncertain outcomes", async () => {
+  const timedOut = createOpenAIIntelligenceEngine("test-key", {
+    fetchImpl: async () => { throw new DOMException("network timeout", "TimeoutError"); },
+  });
+  await assertRejects(
+    () => timedOut.generate(request),
+    ProviderOutcomeUncertainError,
+    "fallback automático bloqueado",
+  );
+
+  const serverError = createOpenAIIntelligenceEngine("test-key", {
+    fetchImpl: async () => jsonResponse({ error: "temporary" }, 503),
+  });
+  await assertRejects(
+    () => serverError.generate(request),
+    ProviderOutcomeUncertainError,
+    "HTTP 503",
   );
 });
 
