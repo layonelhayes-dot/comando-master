@@ -29,7 +29,7 @@ function agentResult(agentId: "ksi-programmer" | "ksi-test-engineer"): AgentRunR
     patchProposals: agentId === "ksi-programmer"
       ? [{ path: "src/app.ts", baseSha: "b".repeat(40), proposedContent: "safe", status: "awaiting_owner_approval", writePerformed: false }]
       : [],
-    testPlan: agentId === "ksi-test-engineer" ? { summary: "Validar autenticação.", testCases: [] } as never : null,
+    testPlan: agentId === "ksi-test-engineer" ? { summary: "Validar autenticação.", testCases: [{ id: "AUTH-001", category: "positive", target: "login válido", expected: "sessão ativa" }] } as never : null,
     testExecution: null,
   };
 }
