@@ -547,9 +547,9 @@ async function analyze(project: string, request: string, keys: {github: string; 
   return { report: report + `\n\nCobertura: ${units.length} partes lidas de ${candidates.length} arquivos candidatos. ${unreadable.length} arquivo(s) inacessível(is). Nenhum arquivo foi alterado.` };
 }
 
-async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string; nemotron: string}, context = "", requestedBranch?: string, expectedHeadSha?: string, onProgress?: (stage: StingerProgressStage, progress: number) => Promise<void>, taskId?: string, ownerUserId?: string, memoryClient?: AgentMemorySupabaseClient) {
-  const checkpointProgress = async (stage: StingerProgressStage, progress: number) => {
-    if (onProgress) await onProgress(stage, progress);
+async function execute(project: string, request: string, keys: {github: string; gemini: string; openai: string; nemotron: string}, context = "", requestedBranch?: string, expectedHeadSha?: string, onProgress?: (stage: StingerProgressStage, progress: number, metadata?: Record<string, unknown>) => Promise<void>, taskId?: string, ownerUserId?: string, memoryClient?: AgentMemorySupabaseClient) {
+  const checkpointProgress = async (stage: StingerProgressStage, progress: number, metadata?: Record<string, unknown>) => {
+    if (onProgress) await onProgress(stage, progress, metadata);
   };
   const repo = await getRepository(keys.github, project, requestedBranch);
   if (expectedHeadSha && repo.headSha !== expectedHeadSha) {
@@ -683,7 +683,7 @@ async function execute(project: string, request: string, keys: {github: string; 
       testPlan,
       trustBoundary: "Advisory agent output only. Revalidate all implementation output with STINGER's existing validators. Test cases are planned, not executed.",
     });
-    await checkpointProgress("native-agents-complete", 55);
+    await checkpointProgress("native-agents-complete", 55, { nativeAgents: nativeAgentEvidence });
   }
   let result: { summary?: string; files: Array<{ path: string; content: string }> };
   if (nativeAgentWorkflow) {
@@ -1719,8 +1719,8 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
       return json({ error: "A lease STINGER foi perdida antes do início da execução. O resultado exige reconciliação." }, 409);
     }
 
-    const persistProgress = async (stage: StingerProgressStage, progress: number) => {
-      const nextCheckpoint = buildStingerProgressCheckpoint(latestCheckpoint, stage, progress, new Date().toISOString());
+    const persistProgress = async (stage: StingerProgressStage, progress: number, metadata?: Record<string, unknown>) => {
+      const nextCheckpoint = buildStingerProgressCheckpoint(latestCheckpoint, stage, progress, new Date().toISOString(), metadata);
       const { data: renewedUntil, error: checkpointError } = await service.rpc("ksi_checkpoint_stinger_task", {
         p_task_id: task.id,
         p_user_id: task.user_id,
