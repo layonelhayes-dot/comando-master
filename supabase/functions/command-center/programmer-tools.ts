@@ -1,3 +1,5 @@
+import { containsPotentialCredential } from "./native-agent-security.ts";
+
 export type ProgrammerFile = Readonly<{
   path: string;
   sha: string;
@@ -24,7 +26,6 @@ type GitHubContentResponse = {
 };
 
 const MAX_FILE_BYTES = 50_000;
-const SECRET_PATTERN = /(?:api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)\s*[:=]\s*\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
 const BLOCKED_NAMES = new Set([".env", ".npmrc", ".pypirc", ".netrc", "credentials", "service-account.json"]);
 
 function validateRepository(repository: string): void {
@@ -68,7 +69,7 @@ function decodeText(content: string): string {
   if (text.includes("\0") || new TextEncoder().encode(text).byteLength > MAX_FILE_BYTES) {
     throw new Error("O arquivo não é texto UTF-8 seguro ou excede 50 KB.");
   }
-  if (SECRET_PATTERN.test(text)) throw new Error("Leitura bloqueada: o arquivo contém um padrão semelhante a credencial.");
+  if (containsPotentialCredential(text)) throw new Error("Leitura bloqueada: o arquivo contém um padrão semelhante a credencial.");
   return text;
 }
 
@@ -117,7 +118,7 @@ export function createKsiProgrammerTools(
   }): Promise<ProgrammerPatchProposal> {
     if (!/^[a-f0-9]{40}$/i.test(input.expectedSha)) throw new Error("SHA base inválido para a proposta de alteração.");
     if (typeof input.proposedContent !== "string" || new TextEncoder().encode(input.proposedContent).byteLength > MAX_FILE_BYTES ||
-        input.proposedContent.includes("\0") || SECRET_PATTERN.test(input.proposedContent)) {
+        input.proposedContent.includes("\0") || containsPotentialCredential(input.proposedContent)) {
       throw new Error("A proposta foi bloqueada por tamanho, conteúdo binário ou possível credencial.");
     }
     const current = await readRepositoryFile(input.repository, input.ref, input.path);
