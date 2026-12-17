@@ -27,7 +27,7 @@ function agentResult(agentId: "ksi-programmer" | "ksi-test-engineer"): AgentRunR
     repositoryFilesRead: agentId === "ksi-programmer" ? 1 : 2,
     memorySaved: false,
     patchProposals: agentId === "ksi-programmer"
-      ? [{ path: "src/app.ts", status: "awaiting_owner_approval", writePerformed: false }]
+      ? [{ path: "src/app.ts", baseSha: "b".repeat(40), proposedContent: "safe", status: "awaiting_owner_approval", writePerformed: false }]
       : [],
     testPlan: agentId === "ksi-test-engineer" ? { summary: "Validar autenticação.", testCases: [] } as never : null,
     testExecution: null,
@@ -83,7 +83,7 @@ Deno.test("não aciona Test Engineer se Programmer não produzir proposta sem es
     ...base,
     runProgrammer: async () => ({
       ...agentResult("ksi-programmer"),
-      patchProposals: [{ status: "awaiting_owner_approval", writePerformed: true }],
+      patchProposals: [{ path: "src/app.ts", baseSha: "b".repeat(40), proposedContent: "safe", status: "awaiting_owner_approval", writePerformed: true }],
     }),
     runTestEngineer: async () => { testCalls++; return agentResult("ksi-test-engineer"); },
   }), Error, "sugere escrita");
