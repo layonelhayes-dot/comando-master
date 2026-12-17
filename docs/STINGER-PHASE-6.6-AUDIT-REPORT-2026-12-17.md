@@ -49,7 +49,8 @@ Runs observados:
 - KSI pull request validation: run `49971837580`, jobs web e Edge Function aprovados.
 - KSI Security Scan: run `49971837596`, aprovado.
 - KSI Security Scan do HEAD documental mais recente: run `49971860659`, aprovado.
-- A compilação isolada do template Android e a geração do APK KSI estavam em andamento na última consulta; não são evidência de execução do KS-BT.
+- A compilação isolada do template Android KS-C concluiu com sucesso no run `49971837580`.
+- A geração do APK/AAB KSI permaneceu em andamento na última consulta, no run `49971837557`; esse workflow é complementar e não é evidência de execução do KS-BT.
 - O workflow de empacotamento multiplataforma foi cancelado pela concorrência de execuções. Não foi contado como aprovado.
 
 ## Auditoria de segurança e recuperação
