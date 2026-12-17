@@ -4,7 +4,8 @@
 **Status:** IMPLEMENTATION IN PROGRESS; CI and final acceptance pending.  
 **Branch:** `ksi/stinger-phase-6-8-integration-validation`  
 **Baseline:** `f19669689dade818213d8704e916165550ec481e`  
-**Latest documented commit at report creation:** `579830c9521728dad5464479bf4073df694364a5`  
+**Implementation HEAD before this interim report:** `476cbf2a6baa75891368f9b6ad9c000969be2eb0`  
+**Interim report commit:** `764fcde4998b726883c66d529ce03a7f6b842dd2`  
 **PR #62:** unchanged, open, draft and unmerged.
 
 ## 1. Executive status
