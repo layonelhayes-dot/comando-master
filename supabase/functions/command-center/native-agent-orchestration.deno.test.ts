@@ -1,0 +1,115 @@
+import { assertEquals, assertRejects } from "jsr:@std/assert@1";
+import {
+  runStingerNativeAgentWorkflow,
+  type NativeAgentInvocation,
+} from "./native-agent-orchestration.ts";
+import type { AgentRunResult } from "./native-intelligence.ts";
+
+const base = {
+  taskId: "123e4567-e89b-42d3-a456-426614174001",
+  userId: "123e4567-e89b-42d3-a456-426614174000",
+  project: "layonelhayes-dot/comando-master",
+  headSha: "a".repeat(40),
+  paths: ["src/app.ts", "src/app.test.ts"],
+  request: "Corrigir e validar o fluxo de autenticação.",
+};
+
+function agentResult(agentId: "ksi-programmer" | "ksi-test-engineer"): AgentRunResult {
+  return {
+    agentId,
+    engine: "openai",
+    model: "test-model",
+    text: agentId === "ksi-programmer"
+      ? JSON.stringify({ summary: "Corrigir validação de sessão.", patches: [{ path: "src/app.ts", expectedSha: "b".repeat(40), proposedContent: "safe" }] })
+      : JSON.stringify({ summary: "Validar autenticação.", testCases: [{ id: "AUTH-001", category: "positive", target: "login válido", expected: "sessão ativa" }] }),
+    memoryUsed: 0,
+    fallbackUsed: false,
+    repositoryFilesRead: agentId === "ksi-programmer" ? 1 : 2,
+    memorySaved: false,
+    patchProposals: agentId === "ksi-programmer"
+      ? [{ path: "src/app.ts", status: "awaiting_owner_approval", writePerformed: false }]
+      : [],
+    testPlan: agentId === "ksi-test-engineer" ? { summary: "Validar autenticação.", testCases: [] } as never : null,
+    testExecution: null,
+  };
+}
+
+Deno.test("STINGER coordena Programmer antes do Test Engineer com mesmo task, repo e SHA", async () => {
+  const order: string[] = [];
+  let programmerInvocation: NativeAgentInvocation | null = null;
+  let testInvocation: NativeAgentInvocation | null = null;
+  const result = await runStingerNativeAgentWorkflow({
+    ...base,
+    runProgrammer: async input => {
+      order.push(input.agentId);
+      programmerInvocation = input;
+      return agentResult("ksi-programmer");
+    },
+    runTestEngineer: async input => {
+      order.push(input.agentId);
+      testInvocation = input;
+      return agentResult("ksi-test-engineer");
+    },
+  });
+  assertEquals(order, ["ksi-programmer", "ksi-test-engineer"]);
+  assertEquals(result.status, "agents_completed");
+  assertEquals(result.testExecutionStatus, "not_requested");
+  assertEquals(programmerInvocation?.taskId, base.taskId);
+  assertEquals(testInvocation?.taskId, base.taskId);
+  assertEquals(programmerInvocation?.repositoryHeadSha, base.headSha);
+  assertEquals(testInvocation?.repositoryHeadSha, base.headSha);
+  assertEquals(testInvocation?.executeTests, false);
+  assertEquals(testInvocation?.context.includes("Corrigir validação de sessão."), true);
+});
+
+Deno.test("bloqueia IDs, repositórios e SHA inválidos antes de chamar agentes", async () => {
+  let calls = 0;
+  const runner = async () => { calls++; return agentResult("ksi-programmer"); };
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base, taskId: "not-a-uuid", runProgrammer: runner, runTestEngineer: runner,
+  }), Error, "IDs persistentes válidos");
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base, project: "owner/../repo", runProgrammer: runner, runTestEngineer: runner,
+  }), Error, "repositório inválido");
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base, headSha: "latest", runProgrammer: runner, runTestEngineer: runner,
+  }), Error, "SHA imutável");
+  assertEquals(calls, 0);
+});
+
+Deno.test("não aciona Test Engineer se Programmer não produzir proposta sem escrita", async () => {
+  let testCalls = 0;
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base,
+    runProgrammer: async () => ({
+      ...agentResult("ksi-programmer"),
+      patchProposals: [{ status: "awaiting_owner_approval", writePerformed: true }],
+    }),
+    runTestEngineer: async () => { testCalls++; return agentResult("ksi-test-engineer"); },
+  }), Error, "sugere escrita");
+  assertEquals(testCalls, 0);
+});
+
+Deno.test("rejeita resposta do Programmer sem resumo JSON", async () => {
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base,
+    runProgrammer: async () => ({ ...agentResult("ksi-programmer"), text: "texto livre" }),
+    runTestEngineer: async () => agentResult("ksi-test-engineer"),
+  }), Error, "resumo estruturado");
+});
+
+Deno.test("rejeita Test Engineer que alega execução ou não retorna plano", async () => {
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base,
+    runProgrammer: async () => agentResult("ksi-programmer"),
+    runTestEngineer: async () => ({
+      ...agentResult("ksi-test-engineer"),
+      testExecution: { trust: "attested" } as never,
+    }),
+  }), Error, "sem alegar execução");
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base,
+    runProgrammer: async () => agentResult("ksi-programmer"),
+    runTestEngineer: async () => ({ ...agentResult("ksi-test-engineer"), testPlan: null }),
+  }), Error, "sem alegar execução");
+});
