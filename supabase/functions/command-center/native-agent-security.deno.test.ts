@@ -26,6 +26,9 @@ Deno.test("native agent permission assertion fails closed for ungranted capabili
   assertAgentPermission(testEngineer, "run_tests");
   assertRejects(async () => assertAgentPermission(programmer, "run_tests"));
   assertRejects(async () => assertAgentPermission(testEngineer, "propose_patch"));
+  const unknownAgent = { id: "ksi-unknown", permissions: ["read_repository"] } as unknown as ReturnType<typeof resolveIntelligenceAgent>;
+  assertEquals(hasAgentPermission(unknownAgent, "read_repository"), false);
+  assertRejects(async () => assertAgentPermission(unknownAgent, "read_repository"));
 });
 
 Deno.test("native agent credential detector recognizes common provider and cloud secrets", () => {
