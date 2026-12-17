@@ -115,7 +115,7 @@ const MAX_PROMPT_LENGTH = 16_000;
 const MAX_CONTEXT_LENGTH = 24_000;
 const MAX_MEMORY_ITEMS = 8;
 const MAX_MEMORY_ITEM_LENGTH = 2_000;
-const SENSITIVE_MEMORY_PATTERN = /(?:api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)\s*[:=]\s*\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,})\b|-----BEGIN .*PRIVATE KEY-----/i;
+const SENSITIVE_MEMORY_PATTERN = /(?:api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)\s*[:=]\s*\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/i;
 
 export function resolveIntelligenceAgent(agentId: string): IntelligenceAgentDefinition {
   if (!Object.prototype.hasOwnProperty.call(INTELLIGENCE_AGENTS, agentId)) {
