@@ -190,3 +190,39 @@ Deno.test("bloqueia tokens de provedores e JWT antes de chamar o motor ou persis
   assertEquals(saveCalls, 0);
 });
 
+Deno.test("Programmer rejeita credenciais na resposta estruturada antes de propor patch", async () => {
+  let proposalCalls = 0;
+  const engine: IntelligenceEngine = {
+    id: "openai",
+    async generate() {
+      return {
+        text: JSON.stringify({
+          summary: "Proposta",
+          patches: [{
+            path: "src/app.ts",
+            expectedSha: "a".repeat(40),
+            proposedContent: "const token = 'eyJabcdefghijk.abcdefghijk.abcdefghijk';",
+          }],
+        }),
+        engine: "openai",
+        model: "gpt-test",
+      };
+    },
+  };
+  await assertRejects(() => runNativeAgent({
+    ...task,
+    engines: { openai: engine },
+    repositoryRef: "main",
+    repositoryPaths: ["src/app.ts"],
+    programmerTools: {
+      async readRepositoryFile(_repository, _ref, path) {
+        return { path, sha: "a".repeat(40), content: "export const safe = true;" };
+      },
+      async proposePatch() {
+        proposalCalls++;
+        return { writePerformed: false };
+      },
+    },
+  }));
+  assertEquals(proposalCalls, 0);
+});
