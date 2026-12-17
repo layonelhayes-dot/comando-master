@@ -328,11 +328,13 @@ Deno.test("Test Engineer lê arquivos na revisão selecionada e só executa com 
   assertEquals(result.testExecution?.status, "passed");
 });
 
-Deno.test("Test Engineer refuses execution without an isolated executor or attestation verifier", async () => {
+Deno.test("Test Engineer refuses execution without an isolated executor before calling the model", async () => {
   const sha = "a".repeat(40);
+  let engineCalls = 0;
   const engine: IntelligenceEngine = {
     id: "nemotron",
     async generate() {
+      engineCalls++;
       return {
         text: JSON.stringify({
           summary: "Plano seguro.",
@@ -353,6 +355,7 @@ Deno.test("Test Engineer refuses execution without an isolated executor or attes
     repositoryPaths: ["package.json"],
     executeTests: true,
   }));
+  assertEquals(engineCalls, 0);
 });
 
 Deno.test("Test Engineer rejeita resultado do runner para outro SHA", async () => {
