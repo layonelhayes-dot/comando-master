@@ -59,6 +59,7 @@ test("sandbox rejects mutable tags, mismatched commands and invalid revisions", 
   assert.throws(() => validateSandboxRequest({ ...input, headSha: "main" }, envFor("/tmp")), /commit SHA/);
   assert.throws(() => validateSandboxRequest({ ...input, repository: "owner/.." }, envFor("/tmp")), /repository identifier/);
   assert.throws(() => validateSandboxRequest({ ...input, commands: [{ executable: "sh", args: ["-c", "id"] }] }, envFor("/tmp")), /command profile|allowlist/);
+  assert.throws(() => validateSandboxRequest({ ...input, commands: commands.map((command, index) => index === 1 ? { ...command, phase: "build" } : command) }, envFor("/tmp")), /command profile|allowlist/);
 });
 
 test("sandbox runs only the allowlisted profile inside a no-network, resource-limited container", async () => {
