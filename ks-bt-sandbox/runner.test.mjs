@@ -67,7 +67,7 @@ test("sandbox runs only the allowlisted profile inside a no-network, resource-li
     const result = await runSandboxedCommand(validInput(f.workspace), {
       env: envFor(f.root), spawnImpl: fakeSpawn({}, calls), id: () => "job-1",
     });
-    assert.equal(result.status, "passed");
+    assert.equal(result.status, "completed_unattested");
     assert.equal(result.steps.length, 3);
     assert.equal(calls.length, 3);
     const args = calls[0].args;
@@ -147,6 +147,7 @@ test("sandbox attaches parsed test counts only when a recognized report is prese
     const parsed = await runSandboxedCommand(validInput(f.workspace), {
       env: envFor(f.root), spawnImpl: fakeSpawn({ stdout: "Tests  2 passed (2)" }), id: () => "job-report",
     });
+    assert.equal(parsed.status, "completed_unattested");
     assert.deepEqual(parsed.steps[1].testSummary, {
       source: "vitest-summary", total: 2, passed: 2, failed: 0, skipped: 0, status: "passed", attested: false,
     });
@@ -155,5 +156,34 @@ test("sandbox attaches parsed test counts only when a recognized report is prese
       env: envFor(f.root), spawnImpl: fakeSpawn({ stdout: "BUILD SUCCESSFUL" }), id: () => "job-no-report",
     });
     assert.equal(unknown.steps[1].testSummary, null);
+    assert.equal(unknown.status, "completed_unattested");
+  } finally { await f.cleanup(); }
+});
+
+test("runner never labels console-only or missing test summaries as passed", async () => {
+  const f = await fixture();
+  try {
+    const result = await runSandboxedCommand(validInput(f.workspace), {
+      env: envFor(f.root),
+      spawnImpl: fakeSpawn({ stdout: "BUILD SUCCESSFUL" }),
+      id: () => "job-unattested",
+    });
+    assert.notEqual(result.status, "passed");
+    assert.equal(result.status, "completed_unattested");
+    assert.equal(result.steps[1].testSummary, null);
+  } finally { await f.cleanup(); }
+});
+
+test("runner reports a diagnostic test failure even if the process exits zero", async () => {
+  const f = await fixture();
+  try {
+    const result = await runSandboxedCommand(validInput(f.workspace), {
+      env: envFor(f.root),
+      spawnImpl: fakeSpawn({ stdout: "Tests 1 failed (1)" }),
+      id: () => "job-diagnostic-failure",
+    });
+    assert.equal(result.status, "failed");
+    assert.equal(result.steps[1].testSummary?.failed, 1);
+    assert.equal(result.steps[1].testSummary?.attested, false);
   } finally { await f.cleanup(); }
 });
