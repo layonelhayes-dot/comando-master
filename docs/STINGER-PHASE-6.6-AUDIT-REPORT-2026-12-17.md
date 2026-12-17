@@ -86,3 +86,46 @@ Esses itens pertencem à implementação operacional do componente KS-BT e à ho
 A etapa 6.6 está implementada no código e validada pelos testes automatizados disponíveis. O fluxo nativo está integrado ao STINGER e o plano do Test Engineer possui um contrato de handoff persistido para o KS-BT.
 
 **A etapa não deve ser descrita como operacional de ponta a ponta enquanto a fila, o worker e o verificador confiável do KS-BT não forem provisionados e homologados.**
+
+## Aditamento de auditoria — proteção contra fallback duplicado (2026-12-17)
+
+### Achado e correção
+
+A revisão posterior identificou que o ciclo de fallback do KNIA tentava o motor seguinte após qualquer erro do motor primário. Em timeouts, perda de conexão ou falha de servidor, a primeira solicitação poderia já ter sido processada pelo provedor, mesmo sem resposta recebida. Tentar outro motor nesse cenário poderia duplicar consumo/custo.
+
+Foi introduzido o contrato `ProviderOutcomeUncertainError`:
+- perda de transporte ou timeout após envio: interrompe a cadeia de fallback;
+- HTTP 408, 409, 425 e respostas 5xx: interrompe a cadeia de fallback;
+- resposta 2xx vazia, ilegível ou com stream interrompido: interrompe a cadeia de fallback;
+- rejeições explícitas não ambíguas continuam podendo usar o motor alternativo;
+- a falha é devolvida ao STINGER, sem repetir silenciosamente a chamada.
+
+### Evidência RED → GREEN
+
+- Commit de teste RED: `41a468b2548714b55fbf682895912f5dcb97bb5f`.
+- CI RED: run `49972971696`, 36 testes passaram e o novo teste falhou, reproduzindo o fallback indevido.
+- Commit de correção GREEN: `5b9213cead0dd0747b3f2728e22e3f6de9601a28`.
+- CI GREEN: run `49973063391`, concluído com sucesso.
+- Testes da arquitetura nativa: 37 passaram, 0 falharam.
+- Coordenação de agentes: 10 passaram, 0 falharam.
+- Contratos do Test Engineer: 8 passaram, 0 falharam.
+- Memória persistente: 4 passaram, 0 falharam.
+- Ferramentas do Programmer: 6 passaram, 0 falharam.
+- Adaptadores OpenAI/Nemotron: 6 passaram, 0 falharam.
+- Web: 81 arquivos de teste e 666 testes aprovados; lint, auditoria de dependências e build de produção aprovados.
+- Contratos do worker STINGER, sandbox KS-BT e especificações KS-C também passaram.
+- Type-check completo da Edge Function Command Center aprovado.
+
+### Validação de banco e segurança
+
+- Run isolado Supabase `49973063494`: sucesso. O stack descartável iniciou, todas as migrações foram reaplicadas do zero, schema/RLS/grants/RPCs foram verificados, a persistência e retenção de memória foram exercitadas e os contratos do worker passaram. O ambiente descartável foi encerrado com sucesso.
+- Security scan `49973063371`: sucesso, incluindo varredura do histórico Git.
+- A correção não adicionou migrações nem alterou o banco Supabase principal.
+
+### Limites que permanecem
+
+- Nenhuma chamada real a OpenAI ou Nemotron foi realizada; os testes dos adaptadores usam respostas controladas. Os dois feature gates de ativação/custo permanecem desativados.
+- Nenhuma Edge Function foi publicada e nenhum worker foi provisionado/ativado.
+- O KS-BT continua sem fila persistente, worker dedicado, armazenamento de artefatos e verificador de assinatura em produção. O handoff segue `prepared_not_enqueued`, sem alegação de teste executado.
+- A homologação operacional ponta a ponta continua condicionada à infraestrutura KS-BT e às autorizações externas específicas.
+- PR #62 permanece aberta, draft e não mesclada. A branch principal `main` permanece intocada.
