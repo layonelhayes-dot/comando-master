@@ -59,3 +59,10 @@ node --test ks-bt-sandbox/*.test.mjs
 ## Test report normalization
 
 `reports.mjs` accepts bounded reports only (maximum 1 MiB), rejects XML external entity declarations, counts individual JUnit testcases rather than trusting suite totals, deduplicates Go terminal events by test identity, and refuses inconsistent or empty summaries. Supported formats are JUnit XML, TAP, Go `go test -json`, pytest text summaries, Cargo summaries, Gradle summaries, Vitest summaries and Jest summaries. Unrecognized output is deliberately not converted into invented test counts. Console-derived summaries are explicitly untrusted and cannot satisfy the delivery gate; trustworthy, separately collected and integrity-protected framework reports are still required.
+
+## Result status semantics
+
+- `failed` means a command failed or a recognized diagnostic test report recorded failures.
+- `timed_out` means a phase exceeded its execution deadline.
+- `completed_unattested` means all allowlisted commands exited successfully, but the runner has not independently attested test execution. It is **not** a passing test result.
+- This adapter never returns `passed` from a zero exit code or console-parsed summary. A trusted KS-BT service must collect integrity-protected reports and verify a signed evidence manifest before the KSI Test Engineer can return an attested result.
