@@ -282,6 +282,8 @@ export async function runNativeAgent(input: {
   if (input.executeTests === true) {
     const headSha = input.repositoryHeadSha;
     if (agent.id !== "ksi-test-engineer" || !input.testEngineerTools ||
+        typeof input.testEngineerTools.runIsolatedTests !== "function" ||
+        typeof input.testEngineerTools.verifyAttestation !== "function" ||
         !headSha || !/^[a-f0-9]{40}$/i.test(headSha) ||
         input.repositoryRef !== headSha || !input.repositoryPaths?.length) {
       throw new Error("A execução exige executor KS-BT confiável, arquivos selecionados e SHA imutável correspondente à leitura.");
