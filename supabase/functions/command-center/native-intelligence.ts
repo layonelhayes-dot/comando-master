@@ -11,6 +11,15 @@ import {
  * Agent identities and permissions belong to KSI; model providers are interchangeable engines.
  * Repository access is read-only and patch proposals never write to GitHub.
  */
+/** A provider may have processed a request even when its response was lost. Never fall back automatically in that case. */
+export class ProviderOutcomeUncertainError extends Error {
+  readonly fallbackAllowed = false;
+  constructor(message = "O resultado da chamada ao motor é incerto; fallback automático bloqueado para evitar cobrança ou execução duplicada.") {
+    super(message);
+    this.name = "ProviderOutcomeUncertainError";
+  }
+}
+
 export type IntelligenceEngineId = "openai" | "nemotron";
 export type IntelligenceAgentId = "ksi-programmer" | "ksi-test-engineer";
 export type IntelligenceTaskKind = "implementation" | "testing" | "review" | "planning";
