@@ -233,7 +233,7 @@ Deno.test("Test Engineer cria plano estruturado sem fingir execução", async ()
     id: "nemotron",
     async generate(input) {
       assertEquals(input.agentId, "ksi-test-engineer");
-      assertEquals(input.systemInstruction.includes("Não inclua comandos"), true);
+      assertEquals(input.systemInstruction.includes("Nunca produza comandos de shell"), true);
       return {
         text: JSON.stringify({
           summary: "Validar persistência e isolamento.",
