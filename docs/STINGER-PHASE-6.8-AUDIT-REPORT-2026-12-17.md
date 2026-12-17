@@ -102,4 +102,4 @@ The worker already throws on non-2xx Command Center responses and does not loop 
 
 **Phase 6.8 remains in progress.** The implementation branch is ready for CI validation, but no final acceptance is permitted until the new tests and required existing workflows actually execute and pass, the full changed-scope review is completed, and the remaining findings are recorded.
 
-The next external action required to obtain GitHub CI is to open a draft pull request from this branch to `main`. This would publish a reviewable draft but would not merge it or alter `main`. It has not been performed because publication requires the owner's explicit approval.
+The next external action required to obtain GitHub CI is to open a draft pull request from this branch against PR #62's development branch (`ksi/master-reconstruction-2026-12-13`). This would expose only the phase 6.8 delta for review and CI, without merging it, changing PR #62, or altering `main`. It has not been performed because publication requires the owner's explicit approval.
