@@ -19,7 +19,7 @@ const task = {
 
 Deno.test("registra agentes KSI com identidades e permissões próprias", () => {
   assertEquals(INTELLIGENCE_AGENTS["ksi-programmer"].toolsEnabled, true);
-  assertEquals(INTELLIGENCE_AGENTS["ksi-test-engineer"].toolsEnabled, false);
+  assertEquals(INTELLIGENCE_AGENTS["ksi-test-engineer"].toolsEnabled, true);
   assertEquals(INTELLIGENCE_AGENTS["ksi-test-engineer"].permissions.includes("run_tests"), true);
   assertEquals(INTELLIGENCE_AGENTS["ksi-programmer"].memoryNamespace !== INTELLIGENCE_AGENTS["ksi-test-engineer"].memoryNamespace, true);
 });
@@ -65,7 +65,7 @@ Deno.test("memória é isolada por agente, usuário e projeto e filtra credencia
     id: "openai",
     async generate(input) {
       receivedPrompt = input.prompt;
-      return { text: "Casos de teste", engine: "openai", model: "gpt-test" };
+      return { text: JSON.stringify({ summary: "Validar login e sessão.", testCases: [{ id: "AUTH-001", category: "positive", target: "login válido", expected: "Sessão criada." }] }), engine: "openai", model: "gpt-test" };
     },
   };
   const result = await runNativeAgent({
@@ -225,4 +225,180 @@ Deno.test("Programmer rejeita credenciais na resposta estruturada antes de propo
     },
   }));
   assertEquals(proposalCalls, 0);
+});
+
+Deno.test("Test Engineer cria plano estruturado sem fingir execução", async () => {
+  let runCalls = 0;
+  const engine: IntelligenceEngine = {
+    id: "nemotron",
+    async generate(input) {
+      assertEquals(input.agentId, "ksi-test-engineer");
+      assertEquals(input.systemInstruction.includes("Não inclua comandos"), true);
+      return {
+        text: JSON.stringify({
+          summary: "Validar persistência e isolamento.",
+          testCases: [
+            { id: "MEM-001", category: "positive", target: "salvar memória", expected: "Registro persistido no escopo correto." },
+            { id: "MEM-002", category: "security", target: "usuário diferente", expected: "A memória não fica visível." },
+          ],
+        }),
+        engine: "nemotron",
+        model: "nemotron-test",
+      };
+    },
+  };
+  const result = await runNativeAgent({
+    ...task,
+    agentId: "ksi-test-engineer",
+    taskKind: "testing",
+    engines: { nemotron: engine },
+    testEngineerTools: {
+      async readRepositoryFile() { throw new Error("Não deveria ler arquivos sem solicitação."); },
+      async runIsolatedTests() { runCalls++; return {}; },
+      async verifyAttestation() { return false; },
+    },
+  });
+  assertEquals(result.testPlan?.testCases.length, 2);
+  assertEquals(result.testExecution, null);
+  assertEquals(runCalls, 0);
+});
+
+Deno.test("Test Engineer lê arquivos na revisão selecionada e só executa com evidência atestada", async () => {
+  const sha = "a".repeat(40);
+  let readRef = "";
+  let runCalls = 0;
+  const engine: IntelligenceEngine = {
+    id: "nemotron",
+    async generate() {
+      return {
+        text: JSON.stringify({
+          summary: "Testar o projeto Node.",
+          testCases: [{ id: "APP-001", category: "regression", target: "fluxo principal", expected: "Resultado consistente." }],
+        }),
+        engine: "nemotron",
+        model: "nemotron-test",
+      };
+    },
+  };
+  const result = await runNativeAgent({
+    ...task,
+    agentId: "ksi-test-engineer",
+    taskKind: "testing",
+    engines: { nemotron: engine },
+    repositoryRef: sha,
+    repositoryHeadSha: sha,
+    repositoryPaths: ["package.json"],
+    executeTests: true,
+    testEngineerTools: {
+      async readRepositoryFile(repository, ref, path) {
+        assertEquals(repository, "owner/repo");
+        readRef = ref;
+        return { path, sha: "b".repeat(40), content: '{"scripts":{"test":"vitest run"}}' };
+      },
+      async runIsolatedTests(input) {
+        runCalls++;
+        assertEquals(input.repository, "owner/repo");
+        assertEquals(input.headSha, sha);
+        assertEquals(input.paths, ["package.json"]);
+        assertEquals(input.plan.testCases.length, 1);
+        return {
+          repository: "owner/repo",
+          headSha: sha,
+          platform: "node",
+          status: "passed",
+          testCount: 2,
+          passed: 2,
+          failed: 0,
+          skipped: 0,
+          durationMs: 1200,
+          evidenceRefs: ["artifact://ksbt/job-1/junit.xml"],
+          attestation: {
+            keyId: "ksbt-test-key",
+            manifestSha256: "c".repeat(64),
+            signature: "dGVzdC1zaWduYXR1cmU=",
+          },
+        };
+      },
+      async verifyAttestation() { return true; },
+    },
+  });
+  assertEquals(readRef, sha);
+  assertEquals(runCalls, 1);
+  assertEquals(result.testExecution?.trust, "attested");
+  assertEquals(result.testExecution?.status, "passed");
+});
+
+Deno.test("Test Engineer refuses execution without an isolated executor or attestation verifier", async () => {
+  const sha = "a".repeat(40);
+  const engine: IntelligenceEngine = {
+    id: "nemotron",
+    async generate() {
+      return {
+        text: JSON.stringify({
+          summary: "Plano seguro.",
+          testCases: [{ id: "T-001", category: "positive", target: "caso", expected: "passa" }],
+        }),
+        engine: "nemotron",
+        model: "nemotron-test",
+      };
+    },
+  };
+  await assertRejects(() => runNativeAgent({
+    ...task,
+    agentId: "ksi-test-engineer",
+    taskKind: "testing",
+    engines: { nemotron: engine },
+    repositoryRef: sha,
+    repositoryHeadSha: sha,
+    repositoryPaths: ["package.json"],
+    executeTests: true,
+  }));
+});
+
+Deno.test("Test Engineer rejeita resultado do runner para outro SHA", async () => {
+  const sha = "a".repeat(40);
+  const engine: IntelligenceEngine = {
+    id: "nemotron",
+    async generate() {
+      return {
+        text: JSON.stringify({
+          summary: "Plano seguro.",
+          testCases: [{ id: "T-001", category: "positive", target: "caso", expected: "passa" }],
+        }),
+        engine: "nemotron",
+        model: "nemotron-test",
+      };
+    },
+  };
+  await assertRejects(() => runNativeAgent({
+    ...task,
+    agentId: "ksi-test-engineer",
+    taskKind: "testing",
+    engines: { nemotron: engine },
+    repositoryRef: sha,
+    repositoryHeadSha: sha,
+    repositoryPaths: ["package.json"],
+    executeTests: true,
+    testEngineerTools: {
+      async readRepositoryFile(_repository, _ref, path) {
+        return { path, sha: "b".repeat(40), content: "{}" };
+      },
+      async runIsolatedTests() {
+        return {
+          repository: "owner/repo",
+          headSha: "d".repeat(40),
+          platform: "node",
+          status: "passed",
+          testCount: 1,
+          passed: 1,
+          failed: 0,
+          skipped: 0,
+          durationMs: 100,
+          evidenceRefs: ["artifact://ksbt/job-2/report.xml"],
+          attestation: { keyId: "ksbt-test-key", manifestSha256: "c".repeat(64), signature: "dGVzdC1zaWduYXR1cmU=" },
+        };
+      },
+      async verifyAttestation() { return true; },
+    },
+  }));
 });
