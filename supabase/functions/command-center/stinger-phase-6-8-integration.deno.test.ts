@@ -140,6 +140,8 @@ Deno.test("integra Programmer, Test Engineer, memória e STINGER sem executar es
   assertEquals(proposals.length, 1);
   assertEquals(proposals[0].writePerformed, false);
   assertEquals(result.programmer.patchProposals.length, 1);
+  assertEquals(result.programmer.memorySaved, true);
+  assertEquals(result.testEngineer.memorySaved, true);
   assertEquals(result.testEngineer.testPlan?.testCases.length, 3);
   assertEquals(result.testEngineer.testExecution, null);
   assertEquals(ksBtExecutionCalls, 0);
