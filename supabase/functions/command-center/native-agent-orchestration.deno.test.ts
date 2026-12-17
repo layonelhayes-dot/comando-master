@@ -2,6 +2,7 @@ import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 import {
   isNativeAgentIntegrationEnabled,
   runStingerNativeAgentWorkflow,
+  prepareKsBtPlanDispatch,
   type NativeAgentInvocation,
 } from "./native-agent-orchestration.ts";
 import type { AgentRunResult } from "./native-intelligence.ts";
@@ -71,6 +72,15 @@ Deno.test("STINGER coordena Programmer antes do Test Engineer com mesmo task, re
   assertEquals(testInvocations[0]?.context.includes("Corrigir validação de sessão."), true);
   assertEquals(testInvocations[0]?.context.includes("CONTEÚDO PROPOSTO"), true);
   assertEquals(testInvocations[0]?.context.includes("safe"), true);
+  assertEquals(result.ksBtDispatch.jobId, base.taskId);
+  assertEquals(result.ksBtDispatch.userId, base.userId);
+  assertEquals(result.ksBtDispatch.repository, base.project);
+  assertEquals(result.ksBtDispatch.headSha, base.headSha);
+  assertEquals(result.ksBtDispatch.dispatchState, "prepared_not_enqueued");
+  assertEquals(result.ksBtDispatch.blocker, "KS_BT_DURABLE_QUEUE_NOT_PROVISIONED");
+  assertEquals(result.ksBtDispatch.execution, "not_started");
+  assertEquals(result.ksBtDispatch.planDigest.length, 64);
+  assertEquals(result.ksBtDispatch.testPlan.testCases.length, 1);
 });
 
 Deno.test("bloqueia IDs, repositórios e SHA inválidos antes de chamar agentes", async () => {
@@ -137,4 +147,43 @@ Deno.test("rejeita Test Engineer que alega execução ou não retorna plano", as
     runProgrammer: async () => agentResult("ksi-programmer"),
     runTestEngineer: async () => ({ ...agentResult("ksi-test-engineer"), testPlan: null }),
   }), Error, "sem alegar execução");
+});
+
+
+Deno.test("KS-BT handoff digest is deterministic and bound to the exact test plan and revision", async () => {
+  const testPlan = {
+    summary: "Validar login.",
+    testCases: [{ id: "AUTH-001", category: "positive" as const, target: "login válido", expected: "sessão criada" }],
+  };
+  const first = await prepareKsBtPlanDispatch({
+    taskId: base.taskId, userId: base.userId, repository: base.project, headSha: base.headSha, testPlan,
+  });
+  const repeated = await prepareKsBtPlanDispatch({
+    taskId: base.taskId, userId: base.userId, repository: base.project, headSha: base.headSha, testPlan,
+  });
+  const changedPlan = await prepareKsBtPlanDispatch({
+    taskId: base.taskId, userId: base.userId, repository: base.project, headSha: base.headSha,
+    testPlan: { ...testPlan, testCases: [{ ...testPlan.testCases[0], expected: "sessão criada e validada" }] },
+  });
+  assertEquals(first.planDigest, repeated.planDigest);
+  if (first.planDigest === changedPlan.planDigest) throw new Error("A mudança do plano precisa invalidar o digest.");
+  assertEquals(first.dispatchState, "prepared_not_enqueued");
+  assertEquals(first.execution, "not_started");
+});
+
+Deno.test("KS-BT handoff is rejected when immutable task or revision identity is invalid", async () => {
+  await assertRejects(() => prepareKsBtPlanDispatch({
+    taskId: "not-a-uuid", userId: base.userId, repository: base.project, headSha: base.headSha,
+    testPlan: { summary: "Plano", testCases: [{ id: "T-1", category: "positive", target: "alvo", expected: "resultado" }] },
+  }), Error, "tarefa, proprietário, repositório e SHA");
+});
+
+Deno.test("failed Test Engineer execution never creates a KS-BT handoff envelope", async () => {
+  let programmerCalls = 0;
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base,
+    runProgrammer: async () => { programmerCalls++; return agentResult("ksi-programmer"); },
+    runTestEngineer: async () => { throw new Error("simulated Test Engineer interruption"); },
+  }), Error, "simulated Test Engineer interruption");
+  assertEquals(programmerCalls, 1);
 });
