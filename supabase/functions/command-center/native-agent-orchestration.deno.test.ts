@@ -60,6 +60,8 @@ Deno.test("STINGER coordena Programmer antes do Test Engineer com mesmo task, re
   assertEquals(testInvocations[0]?.repositoryHeadSha, base.headSha);
   assertEquals(testInvocations[0]?.executeTests, false);
   assertEquals(testInvocations[0]?.context.includes("Corrigir validação de sessão."), true);
+  assertEquals(testInvocations[0]?.context.includes("CONTEÚDO PROPOSTO"), true);
+  assertEquals(testInvocations[0]?.context.includes("safe"), true);
 });
 
 Deno.test("bloqueia IDs, repositórios e SHA inválidos antes de chamar agentes", async () => {
@@ -88,6 +90,20 @@ Deno.test("não aciona Test Engineer se Programmer não produzir proposta sem es
     runTestEngineer: async () => { testCalls++; return agentResult("ksi-test-engineer"); },
   }), Error, "sugere escrita");
   assertEquals(testCalls, 0);
+});
+
+Deno.test("rejeita proposta do Programmer fora dos arquivos lidos ou sem SHA de blob", async () => {
+  const invalidProposals = [
+    { path: "src/unread.ts", baseSha: "b".repeat(40), proposedContent: "safe", status: "awaiting_owner_approval", writePerformed: false },
+    { path: "src/app.ts", baseSha: "not-a-sha", proposedContent: "safe", status: "awaiting_owner_approval", writePerformed: false },
+  ];
+  for (const proposal of invalidProposals) {
+    await assertRejects(() => runStingerNativeAgentWorkflow({
+      ...base,
+      runProgrammer: async () => ({ ...agentResult("ksi-programmer"), patchProposals: [proposal] }),
+      runTestEngineer: async () => agentResult("ksi-test-engineer"),
+    }), Error, "fora do escopo");
+  }
 });
 
 Deno.test("rejeita resposta do Programmer sem resumo JSON", async () => {
