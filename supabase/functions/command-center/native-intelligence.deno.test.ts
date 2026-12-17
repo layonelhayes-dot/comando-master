@@ -3,6 +3,7 @@ import {
   INTELLIGENCE_AGENTS,
   resolveIntelligenceAgent,
   runNativeAgent,
+  ProviderOutcomeUncertainError,
   validateAgentRequest,
   type AgentMemory,
   type IntelligenceEngine,
@@ -49,6 +50,30 @@ Deno.test("mantém identidade do agente e usa fallback apenas quando motor prim�
   assertEquals(result.agentId, "ksi-programmer");
   assertEquals(result.engine, "nemotron");
   assertEquals(result.fallbackUsed, true);
+});
+
+Deno.test("não tenta outro motor após resultado incerto de uma chamada potencialmente cobrada", async () => {
+  const calls: string[] = [];
+  const openai: IntelligenceEngine = {
+    id: "openai",
+    async generate() {
+      calls.push("openai");
+      throw new ProviderOutcomeUncertainError("timeout após envio");
+    },
+  };
+  const nemotron: IntelligenceEngine = {
+    id: "nemotron",
+    async generate() {
+      calls.push("nemotron");
+      return { text: "fallback indevido", engine: "nemotron", model: "nemotron-test" };
+    },
+  };
+  await assertRejects(
+    () => runNativeAgent({ ...task, engines: { openai, nemotron } }),
+    ProviderOutcomeUncertainError,
+    "timeout após envio",
+  );
+  assertEquals(calls, ["openai"]);
 });
 
 Deno.test("memória é isolada por agente, usuário e projeto e filtra credenciais", async () => {
