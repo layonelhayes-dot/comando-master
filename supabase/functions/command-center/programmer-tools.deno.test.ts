@@ -53,3 +53,27 @@ Deno.test("Programmer rejeita SHA obsoleto, arquivos secretos e paths perigosos"
 Deno.test("Programmer não aceita token vazio", async () => {
   await assertRejects(async () => createKsiProgrammerTools(""));
 });
+
+Deno.test("Programmer rejeita nomes de repositório com segmentos especiais", async () => {
+  const tools = createKsiProgrammerTools("test-token", {
+    fetchImpl: async () => githubFile("safe content"),
+  });
+  for (const repository of ["../repo", "owner/..", "./repo", "owner/."]) {
+    await assertRejects(() => tools.readRepositoryFile(repository, "main", "src/app.ts"));
+  }
+});
+
+Deno.test("Programmer rejeita JWT e chaves privadas em propostas", async () => {
+  const tools = createKsiProgrammerTools("test-token", {
+    fetchImpl: async () => githubFile("safe content"),
+  });
+  for (const proposedContent of [
+    "const token = 'eyJabcdefghijk.abcdefghijk.abcdefghijk';",
+    "-----BEGIN RSA PRIVATE KEY-----",
+  ]) {
+    await assertRejects(() => tools.proposePatch({
+      repository: "owner/repo", ref: "main", path: "src/app.ts",
+      expectedSha: "a".repeat(40), proposedContent,
+    }));
+  }
+});
