@@ -13,9 +13,9 @@
 - No automatic merge, deployment, production migration, secret mutation, worker provisioning, or unapproved external write.
 
 ## Cost and activation gate
-- New KNIA model calls can add provider cost. Integration code must be opt-in and fail closed when the explicit native-agent feature gate is disabled.
+- New KNIA model calls can add provider cost. Integration code must fail closed unless both `STINGER_NATIVE_AGENTS_ENABLED=true` and `STINGER_NATIVE_AGENTS_COST_APPROVED=true` are explicitly configured by the owner.
 - No live paid calls are made during implementation or CI.
-- Enabling the feature gate or running live agent calls requires explicit owner approval.
+- Neither activation variable is created or changed by this work.
 
 ## Tasks
 1. **Audit and contracts:** map STINGER's synchronous/worker execution path, agent contracts, memory adapter, GitHub tools, KS-BT trust boundary, and checkpoint constraints.
@@ -49,5 +49,5 @@
 - Test Engineer execution requires an injected KS-BT adapter and attestation verifier. No production verifier/worker/artifact store is provisioned, so phase 6.6 must not claim live test execution.
 
 ## Decision log
-- Ruling: keep native-agent calls behind a disabled-by-default feature gate — avoids unexpected provider charges and preserves the user's explicit cost-approval rule; cost if wrong is delayed live activation.
+- Ruling: require separate capability activation and cost-approval flags — prevents a deployment/configuration toggle from silently adding provider charges; cost if wrong is delayed live activation.
 - Ruling: integrate Test Engineer with the KS-BT contract without implementing KS-BT infrastructure — preserves the user's component boundary; cost if wrong is that real test execution remains unavailable until KS-BT's own infrastructure work.
