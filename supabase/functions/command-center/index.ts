@@ -675,13 +675,27 @@ async function execute(project: string, request: string, keys: {github: string; 
         categories: [...new Set(testPlan.testCases.map(testCase => testCase.category))],
         testCases: testPlan.testCases,
         execution: "not_requested",
+        ksBtDispatch: {
+          jobId: nativeAgentWorkflow.ksBtDispatch.jobId,
+          planDigest: nativeAgentWorkflow.ksBtDispatch.planDigest,
+          dispatchState: nativeAgentWorkflow.ksBtDispatch.dispatchState,
+          blocker: nativeAgentWorkflow.ksBtDispatch.blocker,
+          execution: nativeAgentWorkflow.ksBtDispatch.execution,
+        },
       },
     };
     nativeAgentContext = JSON.stringify({
       programmerSummary: programmerOutput.summary,
       proposedPaths,
       testPlan,
-      trustBoundary: "Advisory agent output only. Revalidate all implementation output with STINGER's existing validators. Test cases are planned, not executed.",
+      ksBtDispatch: {
+        jobId: nativeAgentWorkflow.ksBtDispatch.jobId,
+        planDigest: nativeAgentWorkflow.ksBtDispatch.planDigest,
+        dispatchState: nativeAgentWorkflow.ksBtDispatch.dispatchState,
+        blocker: nativeAgentWorkflow.ksBtDispatch.blocker,
+        execution: nativeAgentWorkflow.ksBtDispatch.execution,
+      },
+      trustBoundary: "Advisory agent output only. Test plan is bound to the immutable repository SHA and persisted as a KS-BT handoff envelope, but it is not enqueued or executed until the durable KS-BT service is provisioned.",
     });
     await checkpointProgress("native-agents-complete", 55, { nativeAgents: nativeAgentEvidence });
   }
