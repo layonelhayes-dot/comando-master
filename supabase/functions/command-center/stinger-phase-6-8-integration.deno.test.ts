@@ -197,6 +197,7 @@ Deno.test("interrupção incerta do motor do Programmer bloqueia fallback e impe
     headSha: HEAD_SHA,
     paths: PATHS,
     request: "Corrigir autenticação.",
+    memory: { async save() {} },
     runProgrammer: invocation => runNativeAgent({
       ...invocation,
       engines: { openai, nemotron },
