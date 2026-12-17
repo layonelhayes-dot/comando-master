@@ -37,6 +37,14 @@ const COMMANDS = Object.freeze({
   ]),
 });
 
+const COMMAND_PHASES = Object.freeze({
+  node: Object.freeze(["install", "test", "build"]),
+  python: Object.freeze(["test", "build"]),
+  go: Object.freeze(["test", "build"]),
+  rust: Object.freeze(["test", "build"]),
+  "android-gradle": Object.freeze(["test", "build"]),
+});
+
 const SECRET_PATTERNS = [
   /-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----[\s\S]*?-----END \1-----/g,
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g,
@@ -71,8 +79,8 @@ export function validateSandboxRequest(input, env = process.env) {
   if (!Array.isArray(commands) || commands.length !== COMMANDS[platform].length) throw new Error("Sandbox command profile is invalid.");
   for (let i = 0; i < commands.length; i++) {
     const [executable, args] = COMMANDS[platform][i];
-    if (!commands[i] || commands[i].executable !== executable
-      || JSON.stringify(commands[i].args) !== JSON.stringify(args)) {
+    if (!commands[i] || commands[i].phase !== COMMAND_PHASES[platform][i] ||
+      commands[i].executable !== executable || JSON.stringify(commands[i].args) !== JSON.stringify(args)) {
       throw new Error("Sandbox command is not part of the platform allowlist.");
     }
   }
