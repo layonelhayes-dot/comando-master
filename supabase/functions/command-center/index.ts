@@ -596,6 +596,13 @@ async function execute(project: string, request: string, keys: {github: string; 
   }
   if (!currentFiles.length) throw new Error("Nenhum dos arquivos selecionados pôde ser lido integralmente.");
   await checkpointProgress("files-read", 50);
+  const nativeAgentPaths: string[] = [];
+  let nativeAgentFileChars = 0;
+  for (const file of currentFiles) {
+    if (nativeAgentPaths.length >= 20 || nativeAgentFileChars + file.content.length > 20_000) continue;
+    nativeAgentPaths.push(file.path);
+    nativeAgentFileChars += file.content.length;
+  }
   let nativeAgentContext = "Agentes nativos KNIA não convocados: STINGER_NATIVE_AGENTS_ENABLED não está habilitado.";
   let nativeAgentEvidence: Record<string, unknown> | null = null;
   let nativeAgentWorkflow: Awaited<ReturnType<typeof runStingerNativeAgentWorkflow>> | null = null;
@@ -627,9 +634,9 @@ async function execute(project: string, request: string, keys: {github: string; 
       userId: ownerUserId,
       project: repo.repository,
       headSha: repo.headSha,
-      paths: currentFiles.slice(0, 20).map(file => file.path),
+      paths: nativeAgentPaths,
       request,
-      context: contextualRequest.slice(0, 12_000),
+      context: contextualRequest.slice(0, 2_000),
       runProgrammer: invocation => runNativeAgent({
         ...invocation,
         engines,
