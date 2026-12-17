@@ -40,7 +40,7 @@
 - [x] Define bounded test-plan schema.
 - [x] Reject arbitrary commands and unsafe fields.
 - [x] Require immutable repository/SHA identity and signed evidence metadata.
-- [ ] Run RED/GREEN validation in CI.
+- [x] Run the deterministic test-plan and evidence validation in CI.
 
 ### Task 2: Activate the native Test Engineer safely
 
@@ -48,12 +48,12 @@
 - Modify: `supabase/functions/command-center/native-intelligence.ts`
 - Test: `supabase/functions/command-center/native-intelligence.deno.test.ts`
 
-- [ ] Enable the agent's read/test tool contract.
-- [ ] Add structured test-plan prompting and parsing.
-- [ ] Add optional repository file reading at an immutable ref.
-- [ ] Add explicit execution request path through trusted KS-BT adapter.
-- [ ] Require the injected attestation verifier before returning trusted execution results.
-- [ ] Ensure planning remains possible without an executor but never claims tests ran.
+- [x] Enable the agent's read/test tool contract.
+- [x] Add structured test-plan prompting and parsing.
+- [x] Add optional repository file reading at an immutable ref.
+- [x] Add explicit execution request path through trusted KS-BT adapter.
+- [x] Require the injected attestation verifier before returning trusted execution results.
+- [x] Ensure planning remains possible without an executor but never claims tests ran.
 
 ### Task 3: CI, documentation and full audit
 
@@ -61,8 +61,20 @@
 - Modify: `.github/workflows/ksi-pr-validation.yml`
 - Modify: `docs/KS-BT-ISOLATED-RUNNER-CONTRACT-2026-12-11.md`
 
-- [ ] Type-check and run all new Deno tests.
-- [ ] Run existing KS-BT sandbox and specialist tests.
-- [ ] Audit related sandbox and runner contracts for trust boundaries.
-- [ ] Record infrastructure gaps: no provisioned isolated worker, immutable images, evidence store or signing-key verifier in production.
-- [ ] Do not declare operational end-to-end execution until those dependencies are actually available.
+- [x] Type-check and run all new Deno tests.
+- [x] Run existing KS-BT sandbox and specialist tests.
+- [x] Audit related sandbox and runner contracts for trust boundaries.
+- [x] Record infrastructure gaps: no provisioned isolated worker, evidence store or production signing-key verifier.
+- [x] Keep operational end-to-end execution blocked until those dependencies are actually available.
+
+
+## Verified state at 2026-12-17
+
+- Native agent planning and result validation are implemented and covered by automated tests.
+- Test Engineer can inspect selected repository files read-only at a supplied ref.
+- Test execution is gated by an explicit orchestrator flag, exact commit SHA and injected KS-BT runner plus attestation verifier.
+- Invalid plans, unsafe paths, credentials, mismatched SHA, inconsistent/zero-test results, unsafe evidence references and invalid signatures fail closed.
+- KS-BT sandbox no longer labels a zero-exit or console-only test run as `passed`; it reports `completed_unattested` unless an actual command/test failure is detected.
+- The sandbox binds each command's phase to its fixed allowlisted command profile.
+- CI evidence: run `49956153752` (details recorded in the stage 6.5 handoff). Deno KNIA/test-tool tests and the existing KS-BT sandbox suite passed.
+- **Not operational end-to-end:** no live KS-BT worker, artifact store or production signing-key verifier is provisioned. The injected adapter contract is ready for integration, but no real isolated execution is claimed. Wiring to the STINGER orchestration path belongs to 6.6; provisioning and trust infrastructure require their separately authorized work.
