@@ -24,6 +24,7 @@ Prove that the existing STINGER/KNIA components cooperate correctly under determ
 - PR #62 is open, draft and unmerged. The phase branch was created from its exact HEAD.
 - Existing 6.6/6.7 tests already cover agent order, task/repository/SHA binding, permission boundaries, credential filtering, provider uncertainty, memory adapter filtering, checkpoint validation, worker authentication and lease recovery contracts.
 - The existing test suite lacked one explicit integration test that composes the real `runNativeAgent` implementation with the STINGER coordinator and verifies per-agent memory separation.
+- The integration audit found that the production coordinator loaded agent memory but never called `save`; persistence was available in the adapter but not wired into the actual Programmer → Test Engineer lifecycle. The coordinator now persists bounded, credential-screened summaries in each agent's own namespace and fails closed before model invocation if the writer is unavailable.
 - The worker's non-2xx response path throws immediately and does not loop within the same cycle, but this no-replay property lacked a direct regression test for an uncertain execution response.
 - `.github/workflows/stinger-queue-worker.yml` is a scheduled five-minute, bounded GitHub Actions poller, not a continuous worker. It is safe-by-default behind `vars.STINGER_WORKER_ENABLED == 'true'`; it checks server secrets at runtime. It is not active merely because it exists in this branch.
 - The production Edge Function and database remain outside this phase's execution environment.
@@ -32,6 +33,7 @@ Prove that the existing STINGER/KNIA components cooperate correctly under determ
 
 ### Task 1 — Compose real KNIA modules under deterministic engines
 - Add an integration test that calls the actual `runNativeAgent` implementation through `runStingerNativeAgentWorkflow`.
+- Persist each validated agent summary under its own agent/user/project namespace; preflight the memory writer before any provider call and fail closed on persistence failure.
 - Exercise Programmer → Test Engineer sequencing, repository reads at one immutable SHA, patch proposal without write, and bounded structured test-plan output.
 - Exercise per-agent memory isolation and explicit memory updates without a live database.
 - Assert the KS-BT envelope remains `prepared_not_enqueued`, `not_started`; assert the test runner and attestation verifier are never invoked.
