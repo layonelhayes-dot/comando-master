@@ -219,6 +219,7 @@ export async function runStingerNativeAgentWorkflow(input: {
     input.project,
     ("STINGER task " + input.taskId + ": " + summary).slice(0, 2_000),
   );
+  const programmerWithMemory = Object.freeze({ ...programmer, memorySaved: true });
 
   const testEngineer = await input.runTestEngineer({
     ...shared,
@@ -245,6 +246,7 @@ export async function runStingerNativeAgentWorkflow(input: {
     input.project,
     ("STINGER task " + input.taskId + ": " + testPlan.summary).slice(0, 2_000),
   );
+  const testEngineerWithMemory = Object.freeze({ ...testEngineer, memorySaved: true });
   const ksBtDispatch = await prepareKsBtPlanDispatch({
     taskId: input.taskId,
     userId: input.userId,
@@ -258,8 +260,8 @@ export async function runStingerNativeAgentWorkflow(input: {
     repository: input.project,
     headSha: input.headSha,
     status: "agents_completed" as const,
-    programmer,
-    testEngineer,
+    programmer: programmerWithMemory,
+    testEngineer: testEngineerWithMemory,
     testExecutionStatus: "not_requested" as const,
     ksBtDispatch,
   });
