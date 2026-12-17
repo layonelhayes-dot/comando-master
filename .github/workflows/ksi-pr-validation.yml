@@ -102,7 +102,7 @@ jobs:
       - name: Test STINGER file processing helpers
         run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts supabase/functions/command-center/supabase-project-url.deno.test.ts supabase/functions/command-center/nemotron-provider.deno.test.ts supabase/functions/command-center/operation-policy.deno.test.ts supabase/functions/command-center/worker-auth.deno.test.ts supabase/functions/command-center/storage-errors.deno.test.ts supabase/functions/command-center/generated-files.deno.test.ts
       - name: Test KSI Native Intelligence Architecture and STINGER agent coordination
-        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/native-intelligence.deno.test.ts supabase/functions/command-center/test-engineer-tools.deno.test.ts supabase/functions/command-center/native-agent-orchestration.deno.test.ts supabase/functions/command-center/native-agent-security.deno.test.ts
+        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/native-intelligence.deno.test.ts supabase/functions/command-center/test-engineer-tools.deno.test.ts supabase/functions/command-center/native-agent-orchestration.deno.test.ts supabase/functions/command-center/native-agent-security.deno.test.ts supabase/functions/command-center/stinger-phase-6-8-integration.deno.test.ts
       - name: Type-check KSI Native Intelligence Architecture and persistence/tools
         run: |
           deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/native-intelligence.ts

@@ -1,5 +1,5 @@
 import { containsPotentialCredential } from "./native-agent-security.ts";
-import type { AgentRunResult, IntelligenceAgentId, IntelligenceTaskKind } from "./native-intelligence.ts";
+import type { AgentMemory, AgentRunResult, IntelligenceAgentId, IntelligenceTaskKind } from "./native-intelligence.ts";
 import { parseTestEngineerPlan, type TestEngineerPlan } from "./test-engineer-tools.ts";
 
 export type NativeAgentInvocation = Readonly<{
@@ -183,12 +183,16 @@ export async function runStingerNativeAgentWorkflow(input: {
   paths: readonly string[];
   request: string;
   context?: string;
+  memory: Pick<AgentMemory, "save">;
   runProgrammer: NativeAgentRunner;
   runTestEngineer: NativeAgentRunner;
 }): Promise<StingerNativeAgentWorkflowResult> {
   validateInput(input);
   if (typeof input.runProgrammer !== "function" || typeof input.runTestEngineer !== "function") {
     throw new Error("Os executores dos agentes KNIA não estão disponíveis.");
+  }
+  if (!input.memory || typeof input.memory.save !== "function") {
+    throw new Error("A persistência de memória dos agentes KNIA não está disponível.");
   }
 
   const shared = {
@@ -209,6 +213,13 @@ export async function runStingerNativeAgentWorkflow(input: {
   });
   validateProgrammerResult(programmer, input.paths.slice(0, 5));
   const summary = extractProgrammerSummary(programmer);
+  await input.memory.save(
+    "ksi-programmer",
+    input.userId,
+    input.project,
+    ("STINGER task " + input.taskId + ": " + summary).slice(0, 2_000),
+  );
+  const programmerWithMemory = Object.freeze({ ...programmer, memorySaved: true });
 
   const testEngineer = await input.runTestEngineer({
     ...shared,
@@ -229,6 +240,13 @@ export async function runStingerNativeAgentWorkflow(input: {
     repositoryPaths: input.paths.slice(0, 20),
   });
   const testPlan = validateTestEngineerResult(testEngineer);
+  await input.memory.save(
+    "ksi-test-engineer",
+    input.userId,
+    input.project,
+    ("STINGER task " + input.taskId + ": " + testPlan.summary).slice(0, 2_000),
+  );
+  const testEngineerWithMemory = Object.freeze({ ...testEngineer, memorySaved: true });
   const ksBtDispatch = await prepareKsBtPlanDispatch({
     taskId: input.taskId,
     userId: input.userId,
@@ -242,8 +260,8 @@ export async function runStingerNativeAgentWorkflow(input: {
     repository: input.project,
     headSha: input.headSha,
     status: "agents_completed" as const,
-    programmer,
-    testEngineer,
+    programmer: programmerWithMemory,
+    testEngineer: testEngineerWithMemory,
     testExecutionStatus: "not_requested" as const,
     ksBtDispatch,
   });
