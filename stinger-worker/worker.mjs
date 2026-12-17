@@ -22,10 +22,13 @@ export function validateWorkerConfig(env) {
   return { supabaseUrl, serviceRoleKey, workerSecret, pollMs, leaseSeconds };
 }
 
-export function uniqueUserIds(rows) {
+export function uniqueUserIds(rows, maxUsers = MAX_USERS_PER_CYCLE) {
+  if (!Number.isInteger(maxUsers) || maxUsers < 1 || maxUsers > MAX_USERS_PER_CYCLE) {
+    throw new Error("maxUsers must be an integer between 1 and " + MAX_USERS_PER_CYCLE + ".");
+  }
   if (!Array.isArray(rows)) return [];
   return [...new Set(rows.map(row => row && typeof row.user_id === "string" ? row.user_id : "").filter(Boolean))]
-    .slice(0, MAX_USERS_PER_CYCLE);
+    .slice(0, maxUsers);
 }
 
 export function normalizeClaimedTask(payload) {
@@ -44,7 +47,10 @@ async function requestJson(fetchImpl, url, init, label) {
   return response.status === 204 ? null : response.json();
 }
 
-export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () => false) {
+export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () => false, maxUsersPerCycle = MAX_USERS_PER_CYCLE) {
+  if (!Number.isInteger(maxUsersPerCycle) || maxUsersPerCycle < 1 || maxUsersPerCycle > MAX_USERS_PER_CYCLE) {
+    throw new Error("maxUsersPerCycle must be an integer between 1 and " + MAX_USERS_PER_CYCLE + ".");
+  }
   const restHeaders = {
     apikey: config.serviceRoleKey,
     Authorization: "Bearer " + config.serviceRoleKey,
@@ -56,7 +62,7 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
   queueUrl.searchParams.set("state", "in.(queued,retry_wait,checkpointed)");
   queueUrl.searchParams.set("available_at", "lte." + now);
   queueUrl.searchParams.set("order", "available_at.asc,created_at.asc");
-  queueUrl.searchParams.set("limit", String(MAX_USERS_PER_CYCLE));
+  queueUrl.searchParams.set("limit", String(maxUsersPerCycle));
 
   // Expired running tasks must also reach ksi_claim_stinger_task so its
   // transaction can mark uncertain work as failed/review-required. Without
@@ -67,7 +73,7 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
   expiredLeaseUrl.searchParams.set("state", "eq.running");
   expiredLeaseUrl.searchParams.set("or", "(lease_until.is.null,lease_until.lte." + now + ")");
   expiredLeaseUrl.searchParams.set("order", "lease_until.asc,created_at.asc");
-  expiredLeaseUrl.searchParams.set("limit", String(MAX_USERS_PER_CYCLE));
+  expiredLeaseUrl.searchParams.set("limit", String(maxUsersPerCycle));
 
   const [queuedRows, expiredLeaseRows] = await Promise.all([
     requestJson(fetchImpl, queueUrl, { headers: restHeaders, signal: AbortSignal.timeout(15000) }, "Queue read"),
@@ -77,7 +83,7 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
   const expiredLeaseUsers = Array.isArray(expiredLeaseRows) ? expiredLeaseRows : [];
   // Process expired leases first, then normal queue users. The SQL claim RPC
   // performs cleanup and claiming atomically for each user.
-  const userIds = uniqueUserIds([...expiredLeaseUsers, ...queuedUsers]);
+  const userIds = uniqueUserIds([...expiredLeaseUsers, ...queuedUsers], maxUsersPerCycle);
 
   let processed = 0;
   for (const userId of userIds) {
