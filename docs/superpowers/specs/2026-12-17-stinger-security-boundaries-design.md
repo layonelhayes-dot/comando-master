@@ -40,10 +40,14 @@ Harden the native-agent boundary before the 6.8 full validation round. STINGER r
 
 - Add a small, pure native-agent security policy module that resolves an agent's declared permissions and rejects any attempted capability not granted.
 - Call the policy at every capability boundary in runNativeAgent: repository reads, patch proposal creation, and test execution.
-- Centralize sensitive-value detection for known provider/cloud tokens, bearer credentials, JWTs and private-key blocks. Reuse it for native-agent input/output and persistent memory filtering. Preserve safe rejection behavior; never silently redact and then forward an ambiguous secret-bearing prompt.
-- Keep the current limits: 16,000-character prompt, 24,000-character context, 24,000-character aggregate repository content, 2,400 output tokens per engine request, maximum two configured engines per agent, and the dual opt-in gates.
+- Centralize sensitive-value detection for known provider/cloud tokens, bearer credentials, JWTs and private-key blocks. Reuse it for native-agent input/output, persistent memory, Programmer repository tools, Test Engineer plans/evidence, and the STINGER coordinator. Preserve safe rejection behavior; never silently redact and then forward an ambiguous secret-bearing prompt.
+- Keep the current limits: 16,000-character prompt, 24,000-character context, 24,000-character aggregate repository content, 40,000-character combined engine input, 2,400 default output tokens per engine request (hard ceiling 4,000), at most two configured engines per agent, one attempt per engine, and the dual opt-in gates.
 - Preserve the no-replay boundary: ProviderOutcomeUncertainError must stop fallback; agent-invocation checkpoints remain resumeSafe=false; KS-BT handoff remains prepared_not_enqueued.
 - Add focused unit tests first, prove RED in CI, then implement and prove GREEN in CI.
+
+## Cost limitation
+
+The native-agent path has no automatic USD-denominated spending ceiling in this phase. Consumption is bounded by the dual owner-controlled activation/cost gates, two agents per workflow, at most two configured engines per agent, one attempt per engine, the 2,400-token default output limit (4,000 hard maximum), and bounded input. A monetary budget requires provider-price/usage accounting and is explicitly deferred; no paid calls are made during this phase.
 
 ## Acceptance criteria
 
