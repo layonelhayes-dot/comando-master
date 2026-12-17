@@ -36,8 +36,9 @@ A KSI possui agentes especializados próprios. GPT/OpenAI e NVIDIA Nemotron são
 
 ## Ativação e custos
 
-- A convocação dos agentes está protegida por `STINGER_NATIVE_AGENTS_ENABLED=true`.
-- Ausência da variável ou qualquer valor diferente de `true` mantém o fluxo KNIA desativado e não adiciona chamadas de modelo.
+- A convocação dos agentes exige duas condições simultâneas: `STINGER_NATIVE_AGENTS_ENABLED=true` e `STINGER_NATIVE_AGENTS_COST_APPROVED=true`.
+- Ausência de qualquer variável ou qualquer valor diferente de `true` mantém o fluxo KNIA desativado e não adiciona chamadas de modelo.
+- A segunda variável representa autorização explícita do proprietário para o custo adicional dos agentes; a implementação não configura nenhuma das duas.
 - A implementação não altera secrets nem ativa a variável.
 - Ativar a feature gate pode gerar chamadas adicionais a OpenAI/Nemotron e exige autorização explícita do proprietário.
 - A memória persistente depende da migração `202612160001_ksi_native_agent_memory.sql` estar aplicada no ambiente alvo. A migração ainda não foi aplicada ao Supabase principal.
