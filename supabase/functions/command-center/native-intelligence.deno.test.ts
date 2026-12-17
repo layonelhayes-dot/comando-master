@@ -13,7 +13,7 @@ const task = {
   taskKind: "implementation" as const,
   prompt: "Proponha uma implementação segura.",
   taskId: "task-12345678",
-  userId: "user-1",
+  userId: "123e4567-e89b-42d3-a456-426614174000",
   project: "owner/repo",
 };
 
@@ -75,10 +75,15 @@ Deno.test("memória é isolada por agente, usuário e projeto e filtra credencia
     engines: { openai: engine },
     memory,
   });
-  assertEquals(loadedScope, "ksi-test-engineer|user-1|owner/repo");
+  assertEquals(loadedScope, "ksi-test-engineer|123e4567-e89b-42d3-a456-426614174000|owner/repo");
   assertEquals(receivedPrompt.includes("Preferir testes pequenos."), true);
   assertEquals(receivedPrompt.includes("segredo"), false);
   assertEquals(result.memoryUsed, 1);
+});
+
+Deno.test("rejeita escopos de memória incompatíveis com o banco", async () => {
+  await assertRejects(() => runNativeAgent({ ...task, userId: "user-1", engines: {} }), Error, "Escopo de usuário ou projeto inválido.");
+  await assertRejects(() => runNativeAgent({ ...task, project: "owner/..", engines: {} }), Error, "Escopo de usuário ou projeto inválido.");
 });
 
 Deno.test("falha explicitamente quando nenhum motor designado está disponível", async () => {
