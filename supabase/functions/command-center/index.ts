@@ -664,6 +664,7 @@ async function execute(project: string, request: string, keys: {github: string; 
       programmer: {
         engine: nativeAgentWorkflow.programmer.engine,
         model: nativeAgentWorkflow.programmer.model,
+        memorySaved: nativeAgentWorkflow.programmer.memorySaved,
         summary: redactLogSecrets(programmerOutput.summary).slice(0, 2_000),
         proposedPaths: proposedPaths.slice(0, 5),
         writePerformed: false,
@@ -671,6 +672,7 @@ async function execute(project: string, request: string, keys: {github: string; 
       testEngineer: {
         engine: nativeAgentWorkflow.testEngineer.engine,
         model: nativeAgentWorkflow.testEngineer.model,
+        memorySaved: nativeAgentWorkflow.testEngineer.memorySaved,
         summary: redactLogSecrets(testPlan.summary).slice(0, 2_000),
         testCaseCount: testPlan.testCases.length,
         categories: [...new Set(testPlan.testCases.map(testCase => testCase.category))],
