@@ -114,9 +114,6 @@ Deno.test("integra Programmer, Test Engineer, memória e STINGER sem executar es
       ...invocation,
       engines: { [engineId]: engine },
       memory,
-      memoryUpdate: invocation.agentId === "ksi-programmer"
-        ? "Programmer concluiu proposta sem escrita."
-        : "Test Engineer concluiu plano sem execução.",
       ...(invocation.agentId === "ksi-programmer" ? { programmerTools } : { testEngineerTools }),
     });
   };
@@ -128,6 +125,7 @@ Deno.test("integra Programmer, Test Engineer, memória e STINGER sem executar es
     headSha: HEAD_SHA,
     paths: PATHS,
     request: "Corrigir a autenticação e preparar validação de regressão.",
+    memory,
     runProgrammer: runAgent,
     runTestEngineer: runAgent,
   });
@@ -151,8 +149,12 @@ Deno.test("integra Programmer, Test Engineer, memória e STINGER sem executar es
   assertEquals(prompts.get("ksi-test-engineer")?.includes("memória exclusiva do Test Engineer"), true);
   assertEquals(prompts.get("ksi-test-engineer")?.includes("memória exclusiva do Programmer"), false);
 
-  assertEquals(store.get(memoryKey("ksi-programmer", USER_ID, REPOSITORY))?.length, 2);
-  assertEquals(store.get(memoryKey("ksi-test-engineer", USER_ID, REPOSITORY))?.length, 2);
+  const programmerMemories = store.get(memoryKey("ksi-programmer", USER_ID, REPOSITORY)) ?? [];
+  const testEngineerMemories = store.get(memoryKey("ksi-test-engineer", USER_ID, REPOSITORY)) ?? [];
+  assertEquals(programmerMemories.length, 2);
+  assertEquals(testEngineerMemories.length, 2);
+  assertEquals(programmerMemories[1].includes("Corrigir e validar a autenticação."), true);
+  assertEquals(testEngineerMemories[1].includes("Validar autenticação e rejeição de sessão inválida."), true);
   assertEquals(result.taskId, TASK_ID);
   assertEquals(result.headSha, HEAD_SHA);
   assertEquals(result.ksBtDispatch.taskId, TASK_ID);
