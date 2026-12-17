@@ -1,105 +1,112 @@
 # STINGER Phase 6.8 — Integrated Verification and Recovery Audit
 
 **Date:** 2026-12-17  
-**Status:** IMPLEMENTATION IN PROGRESS; CI and final acceptance pending.  
+**Status:** ACCEPTED — software integration and deterministic validation scope.  
 **Branch:** `ksi/stinger-phase-6-8-integration-validation`  
 **Baseline:** `f19669689dade818213d8704e916165550ec481e`  
-**Implementation HEAD before this interim report:** `476cbf2a6baa75891368f9b6ad9c000969be2eb0`  
-**Interim report commit:** `764fcde4998b726883c66d529ce03a7f6b842dd2`  
-**PR #62:** unchanged, open, draft and unmerged.
+**Validated code HEAD:** `be65da8ac875d9e8ca610031589803b9774709da`  
+**CI run:** [KSI pull request validation #50175950144](https://github.com/layonelhayes-dot/comando-master/actions/runs/50175950144)  
+**PR #64:** open, draft, unmerged.  
+**PR #62 and main:** unchanged by this phase.
 
-## 1. Executive status
+## 1. Acceptance decision
 
-Phase 6.8 has produced a separate implementation branch and added integration/recovery coverage. A material integration defect was found and corrected: the production KNIA coordinator loaded persistent agent memory but did not save summaries after successful agent work. The coordinator now requires a memory writer before any provider invocation, saves bounded summaries separately for Programmer and Test Engineer, and reports successful persistence in agent results and STINGER evidence.
+Phase 6.8 is accepted for its defined software scope. The deterministic integration tests and required CI jobs passed. The final code review of all eight changed files, their direct callers, and the relevant KNIA, memory, worker, and KS-BT contracts found no remaining blocking defect in this phase's scope.
 
-The phase is **not accepted yet**. The new Deno integration suite and worker regression suite have been committed, and the Deno suite has been added to CI, but no workflow run is associated with this branch's commits. The repository's GitHub connector did not return any push- or pull-request-triggered run for the phase branch. Do not treat code committed or tests added as tests executed.
+This closes **Phase 6 software implementation and deterministic integration validation**. It does **not** claim that STINGER is already operating continuously in production, that live model calls were exercised, or that KS-BT is executing tests. Those are operational/infrastructure concerns to be handled in Phase 7 and subsequent KS-BT work.
 
-## 2. Scope changes
+## 2. Changes and findings
 
-Seven files differ from the phase baseline:
+The phase branch contains eight changed files:
 
-- `.github/workflows/ksi-pr-validation.yml` — includes the new integration test in the authoritative Deno test command.
-- `docs/superpowers/plans/2026-12-17-stinger-phase-6-8-integration-validation.md` — implementation plan, constraints, acceptance criteria and progress.
-- `stinger-worker/worker.test.mjs` — regression test for HTTP 503 after claim, asserting one dispatch and no in-cycle replay.
-- `supabase/functions/command-center/index.ts` — passes the persistent memory adapter into the coordinator and records each agent's `memorySaved` result.
-- `supabase/functions/command-center/native-agent-orchestration.deno.test.ts` — supplies the now-required memory writer in existing coordinator contract tests.
-- `supabase/functions/command-center/native-agent-orchestration.ts` — preflights the memory writer, persists a bounded summary in each agent namespace, and only marks memory saved after the write succeeds.
-- `supabase/functions/command-center/stinger-phase-6-8-integration.deno.test.ts` — deterministic integration coverage for real agent/coordinator code with fake engines and adapters.
+- `.github/workflows/ksi-pr-validation.yml` — adds the integrated KNIA test to the authoritative Deno test command.
+- `docs/STINGER-PHASE-6.8-AUDIT-REPORT-2026-12-17.md` — this final audit report.
+- `docs/superpowers/plans/2026-12-17-stinger-phase-6-8-integration-validation.md` — execution plan and acceptance ledger.
+- `stinger-worker/worker.test.mjs` — regression test for HTTP 503 after a task claim.
+- `supabase/functions/command-center/index.ts` — supplies persistent memory to the coordinator and records the save result in STINGER evidence.
+- `supabase/functions/command-center/native-agent-orchestration.deno.test.ts` — updates coordinator contract tests for the required memory writer.
+- `supabase/functions/command-center/native-agent-orchestration.ts` — persists bounded, per-agent summaries and fails closed if memory persistence is unavailable.
+- `supabase/functions/command-center/stinger-phase-6-8-integration.deno.test.ts` — deterministic cross-module integration coverage.
 
-## 3. Findings and fixes
+### Finding 6.8-01 — Coordinator did not persist agent summaries
 
-### Finding 6.8-01 — Persistent memory was not written by the production coordinator
+**Severity:** Important integration gap. **Disposition:** Corrected and tested.
 
-**Severity:** Important integration gap.
+The production coordinator previously loaded memory through the agent adapter but did not save summaries after successful agent work. It now requires a memory writer before invoking agents, saves the Programmer summary in the `ksi-programmer` namespace and the Test Engineer summary in the `ksi-test-engineer` namespace, bound to the same authenticated user and repository project. Each summary is bounded to 2,000 characters. A failed save aborts coordination and prevents progression to the next agent. `memorySaved` is true only after the save resolves successfully.
 
-The memory adapter supported both `load` and `save`, and `runNativeAgent` could persist an explicitly supplied summary. However, the actual STINGER coordinator call site did not supply a memory update, so the integrated Programmer → Test Engineer lifecycle was read-only with respect to memory.
+### Finding 6.8-02 — Missing regression coverage for uncertain worker response
 
-**Fix:** the coordinator now accepts a trusted memory writer and saves:
-- Programmer's validated summary to `ksi-programmer` memory.
-- Test Engineer's validated plan summary to `ksi-test-engineer` memory.
+**Severity:** Important recovery-contract coverage gap. **Disposition:** Corrected and tested.
 
-Both records are bound to the authenticated user and repository project, bounded to 2,000 characters, and pass through the existing memory adapter's credential screening and database constraints.
+A deterministic worker test now simulates a successful claim followed by HTTP 503 from Command Center. It asserts one claim and one dispatch, and that the cycle surfaces the uncertain failure instead of dispatching the task again within that cycle.
 
-**Failure handling:** memory writer availability is checked before invoking either model. A save failure aborts coordination and prevents the next agent from running. The result reports `memorySaved: true` only after a successful save.
+## 3. Final code and integration audit
 
-**Test coverage added:** per-agent memory separation, both summary writes, missing-writer preflight, and persistence failure preventing Test Engineer progression. Execution evidence is pending CI.
+Reviewed all eight changed files and the directly related contracts/call sites, including:
 
-### Finding 6.8-02 — Worker uncertain-response no-replay lacked a direct regression test
+- The coordinator's required memory writer and its production wiring in Command Center.
+- Programmer → Test Engineer ordering and shared task, repository, and immutable SHA identity.
+- Per-agent memory namespace separation and bounded summaries.
+- Programmer proposals remaining non-writing, limited to files read and bound to their blob SHA.
+- Test Engineer returning a structured plan only; no execution is claimed without KS-BT attestation.
+- KS-BT handoff digest binding and explicit `prepared_not_enqueued` / `not_started` state.
+- Provider outcome uncertainty blocking fallback and preventing progression to the next agent.
+- Worker authentication, claim/dispatch path, and no in-cycle redispatch on an uncertain HTTP response.
+- Independent KNIA activation and cost-consent gates.
+- CI workflow coverage and the distinction between the five-minute scheduled poller and a continuous worker.
 
-**Severity:** Important recovery-contract coverage gap.
+No blocking defect was identified in the reviewed phase delta. The review was performed by the implementation assistant; an independent human/third-party reviewer was not available and is not claimed.
 
-The worker already throws on non-2xx Command Center responses and does not loop to another task within that cycle. The behavior did not have a focused regression test for a claimed task whose processing response is HTTP 503.
+## 4. Automated verification evidence
 
-**Fix:** added a deterministic mocked-fetch test asserting one claim and one dispatch, followed by a surfaced HTTP 503 error. No secrets or live Supabase calls are used.
+GitHub Actions run **50175950144**, associated with validated code commit `be65da8ac875d9e8ca610031589803b9774709da`, completed successfully.
 
-**Execution evidence:** pending CI.
-
-## 4. Integration boundaries rechecked
-
-- Programmer and Test Engineer remain sequentially coordinated by STINGER.
-- Both agents use the same task ID, repository and immutable HEAD SHA.
-- Programmer patch proposals remain non-writing and owner-approval-bound.
-- Test Engineer remains plan-only in this phase.
-- The KS-BT envelope remains `prepared_not_enqueued`, blocker `KS_BT_DURABLE_QUEUE_NOT_PROVISIONED`, execution `not_started`.
-- No KS-BT runner or attestation verifier is invoked by the new integration test.
-- Provider uncertain outcomes continue to block fallback; the new integration test verifies that an uncertain Programmer outcome prevents Nemotron fallback and Test Engineer progression.
-- Native-agent activation and cost approval remain independent gates.
-- Worker authentication continues to require the service-role credential and the separate worker secret.
-- The scheduled poller is a five-minute bounded GitHub Actions job, not a continuous worker. It remains disabled unless the repository variable `STINGER_WORKER_ENABLED` is explicitly set to `true` and all required server secrets are configured.
-- The live Edge Function and production database are unchanged.
-
-## 5. Verification status
-
-| Check | Status |
+| Job / check | Result |
 |---|---|
-| Static review of all seven changed files | Performed by implementer |
-| Existing coordinator callers updated for required memory writer | Reviewed |
-| New deterministic KNIA integration test added | Yes, not yet executed |
-| Worker HTTP 503 no-replay regression test added | Yes, not yet executed |
-| Deno CI command includes new test | Verified in workflow source |
-| Deno test execution | Pending |
-| Worker Node test execution | Pending |
-| STINGER Edge Function type-check | Pending |
-| Web tests/build and lint | Pending |
-| KS-BT sandbox contract tests | Pending |
-| KS-C specification tests | Pending |
-| Security/dependency scan | Pending |
-| Isolated database validation | Pending |
-| Independent reviewer | Not available in current tool context |
+| Type-check STINGER Supabase Edge Function | PASS |
+| Deno KNIA integration and agent coordination tests | PASS |
+| Deno memory and Programmer tools tests | PASS |
+| Deno engine adapter tests and type-check | PASS |
+| Command Center Edge Function type-check | PASS |
+| Web automated tests and production build | PASS |
+| ESLint and dependency audit | PASS |
+| STINGER worker contract and one-shot tests | PASS |
+| KS-BT isolated sandbox contract tests | PASS |
+| KS-C native specification tests | PASS |
+| Standalone KS-C Android APK compilation and artifact check | PASS |
+| Full Git history secret scan | PASS |
 
-## 6. Actions not performed
+The Android job produced and verified the debug APK artifact. This is a template build check, not a physical-device installation test.
 
+No separate disposable-database workflow was run for this phase because it introduced no database migration or schema change. The earlier isolated database validation from Phase 6.3 remains historical evidence for that migration set, not a new Phase 6.8 run.
+
+## 5. Remaining operational boundaries — not hidden or waived
+
+These are not defects in the accepted Phase 6.8 software delta, but they prevent a production-operational claim:
+
+1. The `ksi_agent_memories` migration is not applied to the primary Supabase project. The adapter and migration were validated in the disposable database previously; production persistence must not be enabled until the migration is reviewed and applied with explicit authorization.
+2. The STINGER Worker process has not been provisioned or activated. The repository's five-minute GitHub Actions poller is bounded and disabled by default; it is not a continuous worker.
+3. The live Command Center Edge Function has not been deployed with the KNIA changes from this branch.
+4. Native-agent activation and cost-consent gates remain disabled. No live OpenAI/Nemotron calls or paid inference were made.
+5. KS-BT durable queue, runner, artifact store, and production attestation verifier remain unprovisioned. Test Engineer is a planner/handoff producer, not a live test executor yet.
+6. No physical Android device validation was performed.
+7. Agent memory summaries are append-style records. Repeated orchestration after a safe retry may create duplicate summaries; deduplication/idempotency can be improved in a later persistence-hardening task.
+
+## 6. Actions explicitly not performed
+
+- No merge of PR #64 or PR #62.
 - No changes to `main`.
-- No changes to PR #62.
-- No merge or deployment.
-- No production Supabase migration or database write.
+- No production deployment or Edge Function update.
+- No production database migration or write.
 - No worker provisioning or activation.
-- No secrets created, rotated, read or changed.
-- No live OpenAI/Nemotron calls or paid inference.
-- No KS-BT durable queue, artifact store or attestation service provisioned.
+- No secrets created, read, rotated, or changed.
+- No paid inference or live provider request.
+- No KS-BT infrastructure provisioning.
 
-## 7. Acceptance decision
+## 7. Final ruling
 
-**Phase 6.8 remains in progress.** The implementation branch is ready for CI validation, but no final acceptance is permitted until the new tests and required existing workflows actually execute and pass, the full changed-scope review is completed, and the remaining findings are recorded.
+**Phase 6 is closed for implementation and deterministic software validation.** The Programmer and Test Engineer coordinate through STINGER, memory persistence is wired and guarded in the code path, uncertain outcomes are not silently replayed, and KS-BT handoff is explicitly represented without falsely claiming execution.
 
-The next external action required to obtain GitHub CI is to open a draft pull request from this branch against PR #62's development branch (`ksi/master-reconstruction-2026-12-13`). This would expose only the phase 6.8 delta for review and CI, without merging it, changing PR #62, or altering `main`. It has not been performed because publication requires the owner's explicit approval.
+**Phase 7 may begin.** Its first tasks must resolve the operational prerequisites above in a controlled order: review/apply the production memory migration with approval, prepare the Worker runtime and secrets with approval, deploy the matching Edge Function only after the code/branch integration path is authorized, then activate and exercise the Worker under controlled tests.
+
+This closure is not permission to merge, deploy, alter production, create secrets, activate paid inference, or enable the worker. Those actions still require their own explicit approvals.
