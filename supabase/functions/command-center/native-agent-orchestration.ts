@@ -1,3 +1,4 @@
+import { containsPotentialCredential } from "./native-agent-security.ts";
 import type { AgentRunResult, IntelligenceAgentId, IntelligenceTaskKind } from "./native-intelligence.ts";
 import { parseTestEngineerPlan, type TestEngineerPlan } from "./test-engineer-tools.ts";
 
@@ -61,6 +62,7 @@ function validateInput(input: {
   headSha: string;
   paths: readonly string[];
   request: string;
+  context?: string;
 }): void {
   if (!UUID.test(input.taskId) || !UUID.test(input.userId)) {
     throw new Error("A integração KNIA exige IDs persistentes válidos de tarefa e usuário.");
@@ -80,6 +82,13 @@ function validateInput(input: {
   if (typeof input.request !== "string" || input.request.trim().length < 3 || input.request.length > 8_000) {
     throw new Error("A solicitação da integração KNIA está vazia ou excede o limite.");
   }
+  if (input.context !== undefined &&
+      (typeof input.context !== "string" || input.context.length > 24_000)) {
+    throw new Error("O contexto da integração KNIA excede o limite permitido.");
+  }
+  if (containsPotentialCredential(input.request) || containsPotentialCredential(input.context ?? "")) {
+    throw new Error("A solicitação contém possível credencial e foi bloqueada antes de acionar os agentes.");
+  }
 }
 
 function extractProgrammerSummary(result: AgentRunResult): string {
@@ -91,14 +100,14 @@ function extractProgrammerSummary(result: AgentRunResult): string {
     throw new Error("A resposta do KSI Programmer não possui estrutura válida.");
   }
   const summary = (parsed as Record<string, unknown>).summary;
-  if (typeof summary !== "string" || !summary.trim() || summary.length > 4_000) {
+  if (typeof summary !== "string" || !summary.trim() || summary.length > 4_000 || containsPotentialCredential(summary)) {
     throw new Error("O resumo do KSI Programmer está ausente ou excede o limite.");
   }
   return summary.trim();
 }
 
 function validateProgrammerResult(result: AgentRunResult, allowedPaths: readonly string[]): void {
-  if (!result || result.agentId !== "ksi-programmer" || !Array.isArray(result.patchProposals) ||
+  if (!result || result.agentId !== "ksi-programmer" || containsPotentialCredential(result.text) || !Array.isArray(result.patchProposals) ||
       result.patchProposals.length < 1 || result.patchProposals.length > 5) {
     throw new Error("O resultado do KSI Programmer não contém propostas válidas.");
   }
@@ -109,7 +118,7 @@ function validateProgrammerResult(result: AgentRunResult, allowedPaths: readonly
     const patch = proposal as Record<string, unknown>;
     if (typeof patch.path !== "string" || !allowedPaths.includes(patch.path) ||
         typeof patch.baseSha !== "string" || !SHA.test(patch.baseSha) ||
-        typeof patch.proposedContent !== "string" || patch.proposedContent.length > 50_000 ||
+        typeof patch.proposedContent !== "string" || patch.proposedContent.length > 50_000 || containsPotentialCredential(patch.proposedContent) ||
         patch.status !== "awaiting_owner_approval" || patch.writePerformed !== false) {
       throw new Error("O KSI Programmer retornou uma proposta fora do escopo, sem SHA válido ou que sugere escrita.");
     }
@@ -118,7 +127,7 @@ function validateProgrammerResult(result: AgentRunResult, allowedPaths: readonly
 
 function validateTestEngineerResult(result: AgentRunResult): TestEngineerPlan {
   const plan = result?.testPlan;
-  if (!result || result.agentId !== "ksi-test-engineer" || !plan || result.testExecution !== null) {
+  if (!result || result.agentId !== "ksi-test-engineer" || containsPotentialCredential(result.text) || !plan || result.testExecution !== null) {
     throw new Error("O KSI Test Engineer precisa retornar um plano válido, sem alegar execução de testes.");
   }
   return parseTestEngineerPlan(JSON.stringify(plan));
