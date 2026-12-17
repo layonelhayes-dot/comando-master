@@ -36,30 +36,30 @@ function agentResult(agentId: "ksi-programmer" | "ksi-test-engineer"): AgentRunR
 
 Deno.test("STINGER coordena Programmer antes do Test Engineer com mesmo task, repo e SHA", async () => {
   const order: string[] = [];
-  let programmerInvocation: NativeAgentInvocation | null = null;
-  let testInvocation: NativeAgentInvocation | null = null;
+  const programmerInvocations: NativeAgentInvocation[] = [];
+  const testInvocations: NativeAgentInvocation[] = [];
   const result = await runStingerNativeAgentWorkflow({
     ...base,
     runProgrammer: async input => {
       order.push(input.agentId);
-      programmerInvocation = input;
+      programmerInvocations.push(input);
       return agentResult("ksi-programmer");
     },
     runTestEngineer: async input => {
       order.push(input.agentId);
-      testInvocation = input;
+      testInvocations.push(input);
       return agentResult("ksi-test-engineer");
     },
   });
   assertEquals(order, ["ksi-programmer", "ksi-test-engineer"]);
   assertEquals(result.status, "agents_completed");
   assertEquals(result.testExecutionStatus, "not_requested");
-  assertEquals(programmerInvocation?.taskId, base.taskId);
-  assertEquals(testInvocation?.taskId, base.taskId);
-  assertEquals(programmerInvocation?.repositoryHeadSha, base.headSha);
-  assertEquals(testInvocation?.repositoryHeadSha, base.headSha);
-  assertEquals(testInvocation?.executeTests, false);
-  assertEquals(testInvocation?.context.includes("Corrigir validação de sessão."), true);
+  assertEquals(programmerInvocations[0]?.taskId, base.taskId);
+  assertEquals(testInvocations[0]?.taskId, base.taskId);
+  assertEquals(programmerInvocations[0]?.repositoryHeadSha, base.headSha);
+  assertEquals(testInvocations[0]?.repositoryHeadSha, base.headSha);
+  assertEquals(testInvocations[0]?.executeTests, false);
+  assertEquals(testInvocations[0]?.context.includes("Corrigir validação de sessão."), true);
 });
 
 Deno.test("bloqueia IDs, repositórios e SHA inválidos antes de chamar agentes", async () => {
