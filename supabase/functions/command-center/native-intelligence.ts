@@ -237,8 +237,8 @@ function isSafeRepositoryPath(path: string): boolean {
   const filename = segments.at(-1)?.toLowerCase() ?? "";
   const blockedSegments = new Set([".git", ".ssh", ".aws", ".azure", ".gnupg", ".npm", ".config", ".docker", ".kube"]);
   const blockedNames = new Set([".npmrc", ".pypirc", ".netrc", "credentials", "service-account.json", "id_rsa", "id_ed25519"]);
-  return path.length <= 240 && !path.startsWith("/") && !path.includes("\\\\") && !path.includes(":") &&
-    !/[\\x00-\\x1f\\x7f]/.test(path) &&
+  return path.length <= 240 && !path.startsWith("/") && !path.includes(String.fromCharCode(92)) && !path.includes(":") &&
+    !Array.from(path).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127) &&
     segments.every(segment => segment.length > 0 && segment !== "." && segment !== ".." &&
       !blockedSegments.has(segment.toLowerCase()) && !segment.endsWith(".") && !segment.endsWith(" ")) &&
     !segments.some(segment => segment.toLowerCase() === ".env" || segment.toLowerCase().startsWith(".env.")) &&
