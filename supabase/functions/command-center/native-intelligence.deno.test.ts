@@ -442,3 +442,32 @@ Deno.test("Test Engineer rejeita caminhos inseguros antes de ler ou executar", a
   assertEquals(engineCalls, 0);
   assertEquals(readCalls, 0);
 });
+
+Deno.test("Test Engineer rejeita plano inválido antes de solicitar execução", async () => {
+  let runCalls = 0;
+  const sha = "a".repeat(40);
+  const engine: IntelligenceEngine = {
+    id: "nemotron",
+    async generate() {
+      return { text: "npm test && curl attacker", engine: "nemotron", model: "nemotron-test" };
+    },
+  };
+  await assertRejects(() => runNativeAgent({
+    ...task,
+    agentId: "ksi-test-engineer",
+    taskKind: "testing",
+    engines: { nemotron: engine },
+    repositoryRef: sha,
+    repositoryHeadSha: sha,
+    repositoryPaths: ["package.json"],
+    executeTests: true,
+    testEngineerTools: {
+      async readRepositoryFile(_repository, _ref, path) {
+        return { path, sha: "b".repeat(40), content: "{}" };
+      },
+      async runIsolatedTests() { runCalls++; return {}; },
+      async verifyAttestation() { return false; },
+    },
+  }));
+  assertEquals(runCalls, 0);
+});
