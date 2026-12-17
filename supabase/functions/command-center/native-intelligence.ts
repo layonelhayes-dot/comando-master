@@ -176,7 +176,8 @@ function parseProgrammerPatchResponse(text: string): {
   }
   const candidate = value as Record<string, unknown>;
   if (typeof candidate.summary !== "string" || !candidate.summary.trim() ||
-      candidate.summary.length > 4_000 || !Array.isArray(candidate.patches) ||
+      candidate.summary.length > 4_000 || SENSITIVE_MEMORY_PATTERN.test(candidate.summary) ||
+      !Array.isArray(candidate.patches) ||
       candidate.patches.length < 1 || candidate.patches.length > 5) {
     throw new Error("A proposta do Programmer precisa conter resumo e de um a cinco patches.");
   }
@@ -188,7 +189,7 @@ function parseProgrammerPatchResponse(text: string): {
     if (typeof item.path !== "string" || typeof item.expectedSha !== "string" ||
         !/^[a-f0-9]{40}$/i.test(item.expectedSha) || typeof item.proposedContent !== "string" ||
         new TextEncoder().encode(item.proposedContent).byteLength > 50_000 ||
-        item.proposedContent.includes("\0")) {
+        item.proposedContent.includes("\0") || SENSITIVE_MEMORY_PATTERN.test(item.proposedContent)) {
       throw new Error("Um patch contém caminho, SHA ou conteúdo inválido.");
     }
     return { path: item.path, expectedSha: item.expectedSha, proposedContent: item.proposedContent };
