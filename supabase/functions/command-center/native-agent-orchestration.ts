@@ -73,24 +73,32 @@ function extractProgrammerSummary(result: AgentRunResult): string {
   return summary.trim();
 }
 
-function validateProgrammerResult(result: AgentRunResult): void {
+function validateProgrammerResult(result: AgentRunResult, allowedPaths: readonly string[]): void {
   if (!result || result.agentId !== "ksi-programmer" || !Array.isArray(result.patchProposals) ||
       result.patchProposals.length < 1 || result.patchProposals.length > 5) {
     throw new Error("O resultado do KSI Programmer não contém propostas válidas.");
   }
   for (const proposal of result.patchProposals) {
-    if (!proposal || typeof proposal !== "object" ||
-        (proposal as Record<string, unknown>).status !== "awaiting_owner_approval" ||
-        (proposal as Record<string, unknown>).writePerformed !== false) {
-      throw new Error("O KSI Programmer retornou uma proposta que não está aguardando aprovação ou sugere escrita.");
+    if (!proposal || typeof proposal !== "object") {
+      throw new Error("O KSI Programmer retornou uma proposta inválida.");
+    }
+    const patch = proposal as Record<string, unknown>;
+    if (typeof patch.path !== "string" || !allowedPaths.includes(patch.path) ||
+        typeof patch.baseSha !== "string" || !SHA.test(patch.baseSha) ||
+        typeof patch.proposedContent !== "string" || patch.proposedContent.length > 50_000 ||
+        patch.status !== "awaiting_owner_approval" || patch.writePerformed !== false) {
+      throw new Error("O KSI Programmer retornou uma proposta fora do escopo, sem SHA válido ou que sugere escrita.");
     }
   }
 }
 
 function validateTestEngineerResult(result: AgentRunResult): void {
-  if (!result || result.agentId !== "ksi-test-engineer" || !result.testPlan ||
+  const plan = result?.testPlan;
+  if (!result || result.agentId !== "ksi-test-engineer" || !plan ||
+      typeof plan.summary !== "string" || !plan.summary.trim() ||
+      !Array.isArray(plan.testCases) || plan.testCases.length < 1 || plan.testCases.length > 20 ||
       result.testExecution !== null) {
-    throw new Error("O KSI Test Engineer precisa retornar um plano, sem alegar execução de testes.");
+    throw new Error("O KSI Test Engineer precisa retornar um plano válido, sem alegar execução de testes.");
   }
 }
 
@@ -126,7 +134,7 @@ export async function runStingerNativeAgentWorkflow(input: {
     context: (input.context ?? "").slice(0, 12_000),
     repositoryPaths: input.paths.slice(0, 5),
   });
-  validateProgrammerResult(programmer);
+  validateProgrammerResult(programmer, input.paths.slice(0, 5));
   const summary = extractProgrammerSummary(programmer);
 
   const testEngineer = await input.runTestEngineer({
