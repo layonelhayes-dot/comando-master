@@ -50,6 +50,25 @@ Deno.test("Programmer rejeita SHA obsoleto, arquivos secretos e paths perigosos"
   }));
 });
 
+Deno.test("Programmer blocks expanded provider and cloud credentials on read and proposal paths", async () => {
+  const fineGrainedGithubToken = String.fromCharCode(103, 105, 116, 104, 117, 98, 95, 112, 97, 116, 95) + "123456789012345678901234567890";
+  const cloudAccessId = String.fromCharCode(65, 75, 73, 65) + "1234567890ABCDEF";
+  const nvidiaToken = String.fromCharCode(110, 118, 97, 112, 105, 45) + "123456789012345678901234567890";
+  const tools = createKsiProgrammerTools("test-token", {
+    fetchImpl: async () => githubFile("safe content"),
+  });
+  for (const proposedContent of [fineGrainedGithubToken, cloudAccessId, nvidiaToken]) {
+    await assertRejects(() => tools.proposePatch({
+      repository: "owner/repo", ref: "main", path: "src/app.ts",
+      expectedSha: "a".repeat(40), proposedContent,
+    }));
+  }
+  const unsafeReadTools = createKsiProgrammerTools("test-token", {
+    fetchImpl: async () => githubFile(fineGrainedGithubToken),
+  });
+  await assertRejects(() => unsafeReadTools.readRepositoryFile("owner/repo", "main", "src/app.ts"));
+});
+
 Deno.test("Programmer não aceita token vazio", async () => {
   await assertRejects(async () => createKsiProgrammerTools(""));
 });
