@@ -1703,6 +1703,18 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
     if (!githubToken || (!openai && !gemini && !nemotron)) {
       return await failBeforeExecution("execution_credentials_unavailable", "Credenciais de execução do STINGER não estão disponíveis. Configure-as no cofre e solicite uma nova aprovação.", true);
     }
+    if (Deno.env.get("STINGER_NATIVE_AGENTS_ENABLED") === "true") {
+      if (!openai && !nemotron) {
+        return await failBeforeExecution("native_agent_engines_unavailable", "A integração KNIA está habilitada, mas nenhum motor OpenAI/Nemotron está disponível. Nenhuma chamada aos agentes foi iniciada.");
+      }
+      const { error: agentMemoryError } = await service.from("ksi_agent_memories")
+        .select("agent_id")
+        .eq("user_id", task.user_id)
+        .limit(1);
+      if (agentMemoryError) {
+        return await failBeforeExecution("native_agent_memory_unavailable", "A memória persistente dos agentes não está disponível neste ambiente. Aplique e valide a migração KNIA antes de habilitar os agentes.");
+      }
+    }
     if (leaseLost) {
       return json({ error: "A lease STINGER foi perdida antes do início da execução. O resultado exige reconciliação." }, 409);
     }
