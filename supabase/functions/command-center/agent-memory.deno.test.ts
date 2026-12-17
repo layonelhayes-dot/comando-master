@@ -46,6 +46,12 @@ Deno.test("salva memória por RPC e nunca envia conteúdo de credencial", async 
   await assertRejects(() => memory.save("ksi-test-engineer", USER_ID, "owner/repo", "api_key=supersecret"));
   await assertRejects(() => memory.save("ksi-test-engineer", USER_ID, "owner/repo", "ghp_123456789012345678901234"));
   await assertRejects(() => memory.save("ksi-test-engineer", USER_ID, "owner/repo", "eyJabcdefghijk.abcdefghijk.abcdefghijk"));
+  const fineGrainedGithubToken = String.fromCharCode(103, 105, 116, 104, 117, 98, 95, 112, 97, 116, 95) + "123456789012345678901234567890";
+  const cloudAccessId = String.fromCharCode(65, 75, 73, 65) + "1234567890ABCDEF";
+  const nvidiaToken = String.fromCharCode(110, 118, 97, 112, 105, 45) + "123456789012345678901234567890";
+  await assertRejects(() => memory.save("ksi-test-engineer", USER_ID, "owner/repo", fineGrainedGithubToken));
+  await assertRejects(() => memory.save("ksi-test-engineer", USER_ID, "owner/repo", cloudAccessId));
+  await assertRejects(() => memory.save("ksi-test-engineer", USER_ID, "owner/repo", nvidiaToken));
 });
 
 Deno.test("rejeita UUID inválido e projetos com segmentos de travessia", async () => {
@@ -61,7 +67,12 @@ Deno.test("filtra registros sensíveis mesmo se retornados pelo banco", async ()
     eq() { return this; },
     order() { return this; },
     async limit() {
-      return { data: [{ memory: "resumo seguro" }, { memory: "api_key=secret-value" }], error: null };
+      return { data: [
+        { memory: "resumo seguro" },
+        { memory: "api_key=secret-value" },
+        { memory: String.fromCharCode(103, 105, 116, 104, 117, 98, 95, 112, 97, 116, 95) + "123456789012345678901234567890" },
+        { memory: String.fromCharCode(65, 75, 73, 65) + "1234567890ABCDEF" },
+      ], error: null };
     },
   };
   const client = {
