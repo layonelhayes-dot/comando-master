@@ -603,7 +603,7 @@ async function execute(project: string, request: string, keys: {github: string; 
     nativeAgentPaths.push(file.path);
     nativeAgentFileChars += file.content.length;
   }
-  let nativeAgentContext = "Agentes nativos KNIA não convocados: STINGER_NATIVE_AGENTS_ENABLED não está habilitado.";
+  let nativeAgentContext = "Agentes nativos KNIA não convocados: ativação ou autorização explícita de custos ausente.";
   let nativeAgentEvidence: Record<string, unknown> | null = null;
   let nativeAgentWorkflow: Awaited<ReturnType<typeof runStingerNativeAgentWorkflow>> | null = null;
   if (isNativeAgentIntegrationEnabled({ enabled: Deno.env.get("STINGER_NATIVE_AGENTS_ENABLED"), costApproved: Deno.env.get("STINGER_NATIVE_AGENTS_COST_APPROVED") })) {
