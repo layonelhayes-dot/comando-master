@@ -30,6 +30,14 @@ const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const SHA = /^[0-9a-f]{40}$/i;
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 
+/** Native agents stay dormant until both capability activation and cost consent are explicit. */
+export function isNativeAgentIntegrationEnabled(config: {
+  enabled?: string;
+  costApproved?: string;
+}): boolean {
+  return config.enabled === "true" && config.costApproved === "true";
+}
+
 function validateInput(input: {
   taskId: string;
   userId: string;
