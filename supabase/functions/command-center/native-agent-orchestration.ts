@@ -191,6 +191,9 @@ export async function runStingerNativeAgentWorkflow(input: {
   if (typeof input.runProgrammer !== "function" || typeof input.runTestEngineer !== "function") {
     throw new Error("Os executores dos agentes KNIA não estão disponíveis.");
   }
+  if (!input.memory || typeof input.memory.save !== "function") {
+    throw new Error("A persistência de memória dos agentes KNIA não está disponível.");
+  }
 
   const shared = {
     taskId: input.taskId,
