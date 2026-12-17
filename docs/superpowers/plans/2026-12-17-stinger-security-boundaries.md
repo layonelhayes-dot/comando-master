@@ -34,8 +34,8 @@
 - Modify: supabase/functions/command-center/native-intelligence.ts
 
 **Interfaces:**
-- Export assertAgentPermission(agentId: IntelligenceAgentId, permission: IntelligencePermission): void.
-- Export hasAgentPermission(agentId: IntelligenceAgentId, permission: IntelligencePermission): boolean.
+- Export hasAgentPermission(agent: Pick<IntelligenceAgentDefinition, "id" | "permissions"> | null | undefined, permission: IntelligencePermission): boolean.
+- Export assertAgentPermission(agent: Pick<IntelligenceAgentDefinition, "id" | "permissions"> | null | undefined, permission: IntelligencePermission): void.
 - Unknown agents and ungranted permissions fail closed.
 - The runtime must enforce read_repository before reads, propose_patch before proposals, and run_tests before KS-BT execution.
 
@@ -52,14 +52,19 @@
 - Test: supabase/functions/command-center/native-agent-security.deno.test.ts
 - Modify: supabase/functions/command-center/agent-memory.ts
 - Modify: supabase/functions/command-center/native-intelligence.ts
+- Modify: supabase/functions/command-center/programmer-tools.ts
+- Modify: supabase/functions/command-center/test-engineer-tools.ts
+- Modify: supabase/functions/command-center/native-agent-orchestration.ts
 
 - [ ] Add tests for OpenAI, GitHub fine-grained/classic, NVIDIA, Google, AWS access-key, bearer/JWT and PEM private-key patterns.
 - [ ] Verify the new tests fail against the current filters.
-- [ ] Implement one shared detector and use it for agent prompt/context, repository content, patch output and memory load/save.
-- [ ] Verify credential-bearing memory is excluded and credential-bearing input/proposals are rejected before model/tool calls.
+- [ ] Implement one shared detector and use it for agent prompt/context/output, repository content, patch output, persistent memory load/save, Programmer tools, Test Engineer plans/evidence, and STINGER coordinator inputs/results.
+- [ ] Verify credential-bearing memory is excluded and credential-bearing input, model output, repository content, patch proposals, test plans, and coordinator results are rejected before persistence or downstream handoff.
 - [ ] Run focused Deno tests and Edge Function type-check.
 
 ## Task 3: Preserve bounded execution and recovery contracts
+
+**Cost baseline:** production engine construction defaults to 2,400 output tokens per call, with a hard engine ceiling of 4,000; combined engine input is capped at 40,000 characters. The workflow is two agents, each with at most two configured engines and one attempt per engine. No automatic USD spending ceiling exists in this phase; dual owner-controlled activation/cost gates remain mandatory.
 
 **Files:**
 - Test: supabase/functions/command-center/native-intelligence.deno.test.ts
