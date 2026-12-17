@@ -30,6 +30,73 @@ Deno.test("rejeita agente e tipo de tarefa incompatíveis", () => {
   assertThrows(() => validateAgentRequest({ ...task, agentId: "ksi-test-engineer" }));
 });
 
+Deno.test("Programmer não pode acionar execução de testes sem a permissão run_tests", async () => {
+  let engineCalls = 0;
+  const engine: IntelligenceEngine = {
+    id: "openai",
+    async generate() {
+      engineCalls++;
+      return { text: "Resultado", engine: "openai", model: "gpt-test" };
+    },
+  };
+  await assertRejects(
+    () => runNativeAgent({ ...task, engines: { openai: engine }, executeTests: true }),
+    Error,
+    "não possui permissão",
+  );
+  assertEquals(engineCalls, 0);
+});
+
+Deno.test("bloqueia credenciais de formato novo no prompt antes de chamar o motor", async () => {
+  let engineCalls = 0;
+  const engine: IntelligenceEngine = {
+    id: "openai",
+    async generate() {
+      engineCalls++;
+      return { text: "Resultado", engine: "openai", model: "gpt-test" };
+    },
+  };
+  await assertRejects(() => runNativeAgent({
+    ...task,
+    prompt: ["Revisar o token", "github", "_pat_", "123456789012345678901234567890"].join(""),
+    engines: { openai: engine },
+  }));
+  assertEquals(engineCalls, 0);
+});
+
+Deno.test("bloqueia credencial cloud encontrada em arquivo antes de chamar o motor", async () => {
+  let engineCalls = 0;
+  let proposalCalls = 0;
+  const engine: IntelligenceEngine = {
+    id: "openai",
+    async generate() {
+      engineCalls++;
+      return {
+        text: JSON.stringify({ summary: "Proposta", patches: [{ path: "src/app.ts", expectedSha: "a".repeat(40), proposedContent: "safe" }] }),
+        engine: "openai",
+        model: "gpt-test",
+      };
+    },
+  };
+  await assertRejects(() => runNativeAgent({
+    ...task,
+    engines: { openai: engine },
+    repositoryRef: "main",
+    repositoryPaths: ["src/app.ts"],
+    programmerTools: {
+      async readRepositoryFile(_repository, _ref, path) {
+        return { path, sha: "a".repeat(40), content: ["AWS access id: ", "AKIA", "1234567890ABCDEF"].join("") };
+      },
+      async proposePatch() {
+        proposalCalls++;
+        return { writePerformed: false };
+      },
+    },
+  }));
+  assertEquals(engineCalls, 0);
+  assertEquals(proposalCalls, 0);
+});
+
 Deno.test("mantém identidade do agente e usa fallback apenas quando motor primário falha", async () => {
   const calls: string[] = [];
   const openai: IntelligenceEngine = {
@@ -235,6 +302,8 @@ Deno.test("bloqueia tokens de provedores e JWT antes de chamar o motor ou persis
   const unsafeMemories = [
     "xoxb-123456789012-abcdefghijkl",
     "eyJabcdefghijk.abcdefghijk.abcdefghijk",
+    ["github", "_pat_", "123456789012345678901234567890"].join(""),
+    ["AKIA", "1234567890ABCDEF"].join(""),
   ];
   for (const memoryUpdate of unsafeMemories) {
     await assertRejects(() => runNativeAgent({
