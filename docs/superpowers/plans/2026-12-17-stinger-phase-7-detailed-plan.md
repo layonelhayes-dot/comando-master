@@ -1,0 +1,139 @@
+# STINGER Phase 7 — Detailed Implementation Plan
+
+**Date:** 2026-12-17  
+**Status:** Approved approach: GitHub Actions scheduled one-shot worker as a free interim runtime. Production activation remains explicitly out of scope.  
+**Branch:** `ksi/stinger-phase-7-worker-activation`  
+**Baseline:** Phase 6 branch `ksi/stinger-phase-6-8-integration-validation`, commit `d81f02769d0af826574bf95bdb36a57fe836bc2d`.
+
+## Objective
+
+Enable STINGER to process durable tasks while the KSI interface is closed, initially through a bounded GitHub Actions scheduled runner. This phase is split into preparation, production prerequisites, activation, and operational acceptance. Only preparation and isolated validation may proceed without further approval.
+
+## Approved interim architecture
+
+- GitHub Actions scheduled workflow, every five minutes, runs `node stinger-worker/run-once.mjs`.
+- Each scheduled invocation is deliberately bounded to one user/task candidate so a long sequential batch cannot consume the five-minute workflow limit and strand later tasks.
+- GitHub Actions concurrency group prevents overlapping poller runs.
+- Secrets remain in GitHub Actions encrypted secrets and Supabase Edge Function secrets only.
+- Supabase durable queue, lease RPCs, worker authentication and Command Center remain the source of truth.
+- Render Background Worker is deferred. It may be reconsidered after the free interim runtime is measured.
+- The scheduled workflow remains disabled unless the repository variable `STINGER_WORKER_ENABLED=true` is explicitly set. The Supabase async gate remains separately disabled unless explicitly enabled. Both gates must be reviewed independently.
+
+## Verified baseline and findings
+
+1. The repository already contains:
+   - `stinger-worker/worker.mjs`: continuous polling worker and lease-aware dispatch.
+   - `stinger-worker/run-once.mjs`: bounded one-shot entry point.
+   - `.github/workflows/stinger-queue-worker.yml`: five-minute scheduled workflow with a disabled-by-default repository-variable gate.
+   - Worker contract tests and CI invocation through `node --test stinger-worker/*.test.mjs`.
+2. The scheduled workflow currently has a five-minute job timeout, while a single Command Center dispatch can wait up to 240 seconds. The worker's general scan can consider up to 50 distinct users sequentially. This is too broad for a five-minute one-shot runner and creates avoidable risk of the workflow ending during a later task. The interim runner must cap each invocation to one candidate.
+3. Worker execution requires three server-side values: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `STINGER_WORKER_SECRET`. They must never be committed, printed, or placed in client-side KSI code.
+4. Production Supabase project is healthy. The durable task/approval/event schema and RPCs exist. The Phase 6 agent-memory migration `202612160001_ksi_native_agent_memory` is not applied to production and the `ksi_agent_memories` table is absent.
+5. Production `command-center` is active at version 164 and does not yet contain the reviewed Phase 6 KNIA coordinator changes.
+6. No Render service exists in the connected workspace. No worker is currently provisioned.
+7. No production migration, deployment, secret modification, repository variable change, or task execution was performed as part of this preparation.
+
+## Work packages
+
+### 7.1 — Read-only reconciliation and release inventory
+
+- Confirm exact Phase 6 source branch/commit and PR status.
+- Compare worker protocol with production SQL RPC signatures, Edge Function auth contract, task schema, and current deployed function version.
+- Inventory migrations absent from production and classify whether required for basic worker processing or only KNIA memory.
+- Review GitHub workflow permissions, triggers, concurrency, timeout, secret references, and activation gates.
+- Produce a release manifest listing exact files/migrations/function bundle and known blockers.
+
+**Exit:** reviewed inventory and no unresolved protocol mismatch. No production writes.
+
+### 7.2 — Harden the free one-shot runner
+
+- Bound each scheduled invocation to one user/task candidate.
+- Preserve the continuous worker's existing larger bounded scan behavior for a future always-on runtime.
+- Add tests proving the one-shot runner uses the one-candidate limit and never dispatches a second task in the same invocation.
+- Keep HTTP uncertainty and lease expiry behavior fail-closed; do not automatically replay an uncertain operation.
+- Ensure logs contain no credentials or request payloads.
+
+**Exit:** Node contract tests pass and CI verifies the complete worker test suite.
+
+### 7.3 — Validate the workflow without activating it
+
+- Verify YAML structure, least-privilege `contents: read`, pinned major action versions, concurrency, timeout, schedule, and secret references.
+- Verify missing secrets cause a sanitized failure if a manually authorized test is ever run, without exposing values.
+- Keep `if: vars.STINGER_WORKER_ENABLED == 'true'` unchanged.
+- Keep schedule and manual trigger unable to process tasks while the repository variable is unset/false.
+- Run only static/contract CI on the branch; do not set repository variables or secrets.
+
+**Exit:** CI passes and the workflow remains inactive.
+
+### 7.4 — Production database and Edge Function release preparation
+
+- Review the exact Phase 6 memory migration and all dependent code.
+- Confirm whether worker-only execution can run safely without KNIA memory. If not, require migration and function deployment before enabling queue processing.
+- Prepare a production migration checklist, backup/rollback plan, and function release manifest.
+- No migration or function deployment until separately approved.
+
+**Exit:** exact changes, order, rollback and verification queries are documented.
+
+### 7.5 — Credential and workflow configuration readiness
+
+- Define where each secret belongs and who consumes it:
+  - GitHub Actions: Supabase URL, service-role key, worker shared secret.
+  - Supabase Edge Function: matching worker shared secret and any required KNIA/provider settings.
+- Generate secrets only in the destination secret manager or user-controlled dashboard. Never request pasted values in chat.
+- Confirm service-role credential is server-only and that the worker secret is independent, high entropy, and at least 32 characters.
+- Do not create, rotate, retrieve, or modify secrets in this preparation stage.
+
+**Exit:** checklist complete; secret values remain outside source control and chat.
+
+### 7.6 — Controlled activation (separate explicit approval required)
+
+- Apply the approved migration(s), if required.
+- Deploy the reviewed Edge Function bundle.
+- Add/verify GitHub encrypted secrets and Supabase function secrets.
+- Verify the worker's authentication and health with task execution still gated.
+- Only after all checks, request separate approval to set the GitHub repository variable `STINGER_WORKER_ENABLED=true` and the Supabase `STINGER_ASYNC_WORKER_ENABLED=true` gate.
+- Do not enable paid provider inference as part of worker activation.
+
+**Exit:** both gates enabled only with explicit approval and a recorded change log.
+
+### 7.7 — Controlled operational tests
+
+After activation approval:
+- Submit one low-risk test task through the approved path.
+- Verify claim, lease token, heartbeat/checkpoint, finalization, and operational event evidence.
+- Close the KSI interface and verify the scheduled runner processes the task.
+- Verify no second execution is created on retry, duplicate schedule, HTTP timeout, or lost response.
+- Confirm failed/uncertain work is marked for review and not automatically replayed.
+- Measure schedule delay and task completion time.
+
+**Exit:** end-to-end evidence recorded. No unsupported claim of continuous/instant processing; the interim cadence is periodic.
+
+### 7.8 — Final audit and acceptance
+
+- Audit all changed code, workflow configuration, SQL, Edge Function callers, secret boundaries, and operational logs.
+- Run worker tests, full PR CI, secret scanning, dependency audit, and isolated database tests as applicable.
+- Document known limitations: best-effort schedule cadence, one task candidate per run, GitHub Actions runtime ceilings, no always-on process.
+- Do not declare STINGER production-operational until end-to-end processing and recovery have been observed.
+
+**Exit:** evidence-backed acceptance report and owner approval.
+
+## Current implementation actions authorized now
+
+- Branch-only code changes and tests.
+- Documentation, release manifests, and rollback/checklist preparation.
+- CI on an isolated branch or draft PR.
+- Read-only production inspection.
+
+## Explicitly not authorized by this approval
+
+- Merge to `main` or to the Phase 6 integration branch.
+- Set `STINGER_WORKER_ENABLED` or `STINGER_ASYNC_WORKER_ENABLED`.
+- Add, read, rotate, or modify production/GitHub secrets.
+- Apply production migrations.
+- Deploy or replace the production `command-center` Edge Function.
+- Execute real queue tasks or invoke paid models.
+- Create Render services or accept recurring charges.
+
+## Phase 7 acceptance standard
+
+STINGER is operational only after the approved runner has processed a real approved task while KSI is closed, with verified task state transitions and audit evidence, and after failure/recovery tests prove no unsafe duplicate execution. A passing build or inactive scheduled workflow is not operational acceptance.
