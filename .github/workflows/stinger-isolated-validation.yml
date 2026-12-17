@@ -203,11 +203,16 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
           BEGIN;
           SELECT set_config('ksi.test_user', gen_random_uuid()::text, true);
-          INSERT INTO auth.users (id) VALUES (current_setting('ksi.test_user')::uuid);
+          SELECT set_config('ksi.test_user_other', gen_random_uuid()::text, true);
+          INSERT INTO auth.users (id)
+          VALUES
+            (current_setting('ksi.test_user')::uuid),
+            (current_setting('ksi.test_user_other')::uuid);
           SET LOCAL ROLE service_role;
           DO $memory$
           DECLARE
             test_user uuid := current_setting('ksi.test_user')::uuid;
+            other_user uuid := current_setting('ksi.test_user_other')::uuid;
             memory_count integer;
             rejected boolean;
           BEGIN
@@ -242,6 +247,46 @@ jobs:
               AND agent_id = 'ksi-test-engineer';
             IF memory_count <> 1 THEN
               RAISE EXCEPTION 'Agent memory namespaces are not isolated';
+            END IF;
+
+            PERFORM public.ksi_save_agent_memory(
+              other_user,
+              'ksi-test/memory-fixture',
+              'ksi-programmer',
+              'Memória de outro usuário'
+            );
+            PERFORM public.ksi_save_agent_memory(
+              test_user,
+              'ksi-test/other-project',
+              'ksi-programmer',
+              'Memória de outro projeto'
+            );
+
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = test_user
+              AND project = 'ksi-test/memory-fixture'
+              AND agent_id = 'ksi-programmer';
+            IF memory_count <> 8 THEN
+              RAISE EXCEPTION 'User/project scopes contaminated the original memory namespace';
+            END IF;
+
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = other_user
+              AND project = 'ksi-test/memory-fixture'
+              AND agent_id = 'ksi-programmer';
+            IF memory_count <> 1 THEN
+              RAISE EXCEPTION 'User memory namespaces are not isolated';
+            END IF;
+
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = test_user
+              AND project = 'ksi-test/other-project'
+              AND agent_id = 'ksi-programmer';
+            IF memory_count <> 1 THEN
+              RAISE EXCEPTION 'Project memory namespaces are not isolated';
             END IF;
 
             rejected := false;
