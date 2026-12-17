@@ -666,6 +666,7 @@ async function execute(project: string, request: string, keys: {github: string; 
         summary: redactLogSecrets(testPlan.summary).slice(0, 2_000),
         testCaseCount: testPlan.testCases.length,
         categories: [...new Set(testPlan.testCases.map(testCase => testCase.category))],
+        testCases: testPlan.testCases,
         execution: "not_requested",
       },
     };
