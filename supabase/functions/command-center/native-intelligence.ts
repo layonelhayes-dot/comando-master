@@ -276,6 +276,13 @@ export async function runNativeAgent(input: {
   validateAgentRequest(input);
   validateScope(input.userId, input.project);
   const agent = resolveIntelligenceAgent(input.agentId);
+  const repositoryPaths = input.repositoryPaths ?? [];
+
+  if (input.executeTests === true) assertAgentPermission(agent, "run_tests");
+  if (repositoryPaths.length) assertAgentPermission(agent, "read_repository");
+  if (agent.id === "ksi-programmer" && input.taskKind === "implementation" && repositoryPaths.length) {
+    assertAgentPermission(agent, "propose_patch");
+  }
 
   if (input.memoryUpdate !== undefined &&
       (!input.memory || typeof input.memoryUpdate !== "string" ||
@@ -290,7 +297,6 @@ export async function runNativeAgent(input: {
   const memoryContext = memories.join("\n").slice(0, 4_000);
 
   if (input.executeTests === true) {
-    assertAgentPermission(agent, "run_tests");
     const headSha = input.repositoryHeadSha;
     if (agent.id !== "ksi-test-engineer" || !input.testEngineerTools ||
         typeof input.testEngineerTools.runIsolatedTests !== "function" ||
@@ -301,7 +307,6 @@ export async function runNativeAgent(input: {
     }
   }
 
-  const repositoryPaths = input.repositoryPaths ?? [];
   const maxRepositoryPaths = agent.id === "ksi-test-engineer" ? 20 : 5;
   if (!Array.isArray(repositoryPaths) || repositoryPaths.length > maxRepositoryPaths ||
       repositoryPaths.some(path => typeof path !== "string" || !path.trim() || !isSafeRepositoryPath(path)) ||
@@ -311,7 +316,6 @@ export async function runNativeAgent(input: {
 
   let repositoryFiles: Array<{ path: string; sha: string; content: string }> = [];
   if (repositoryPaths.length) {
-    assertAgentPermission(agent, "read_repository");
     const readFile = agent.id === "ksi-programmer"
       ? input.programmerTools?.readRepositoryFile.bind(input.programmerTools)
       : input.testEngineerTools?.readRepositoryFile.bind(input.testEngineerTools);
@@ -414,7 +418,6 @@ export async function runNativeAgent(input: {
   }
 
   if (agent.id === "ksi-programmer" && input.taskKind === "implementation" && repositoryFiles.length) {
-    assertAgentPermission(agent, "propose_patch");
     if (!input.programmerTools) throw new Error("O KSI Programmer não possui ferramentas de proposta disponíveis.");
     const parsed = parseProgrammerPatchResponse(successful.text);
     const originals = new Map(repositoryFiles.map(file => [file.path, file]));
