@@ -4,6 +4,7 @@ import {
   NEMOTRON_CHAT_COMPLETIONS_URL,
   NEMOTRON_MODEL,
 } from "./nemotron-provider.ts";
+import { ProviderOutcomeUncertainError } from "./native-intelligence.ts";
 import type {
   EngineRequest,
   EngineResponse,
@@ -19,11 +20,10 @@ const REQUEST_TIMEOUT_MS = 90_000;
 async function fetchBounded(fetchImpl: FetchLike, input: RequestInfo | URL, init: RequestInit): Promise<Response> {
   try {
     return await fetchImpl(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-  } catch (error) {
-    if (error instanceof Error && error.name === "TimeoutError") {
-      throw new Error("O motor de inteligência excedeu o tempo limite.");
-    }
-    throw error;
+  } catch {
+    throw new ProviderOutcomeUncertainError(
+      "A conexão com o motor foi interrompida após o envio; fallback automático bloqueado para evitar chamada duplicada.",
+    );
   }
 }
 
@@ -73,15 +73,27 @@ export function createOpenAIIntelligenceEngine(
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (!response.ok) {
+        if ([408, 409, 425].includes(response.status) || response.status >= 500) {
+          throw new ProviderOutcomeUncertainError(
+            "OpenAI retornou HTTP " + response.status + " após o envio; fallback automático bloqueado.",
+          );
+        }
         await response.text();
         throw new Error("OpenAI recusou a solicitação do agente KSI (HTTP " + response.status + ").");
       }
-      const data = await response.json() as {
+      let data: {
         choices?: Array<{ message?: { content?: unknown } }>;
         usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
       };
+      try {
+        data = await response.json() as typeof data;
+      } catch {
+        throw new ProviderOutcomeUncertainError("OpenAI aceitou a chamada, mas a resposta não pôde ser interpretada; fallback bloqueado.");
+      }
       const text = data.choices?.[0]?.message?.content;
-      if (typeof text !== "string" || !text.trim()) throw new Error("OpenAI retornou uma resposta vazia.");
+      if (typeof text !== "string" || !text.trim()) {
+        throw new ProviderOutcomeUncertainError("OpenAI aceitou a chamada, mas retornou resposta vazia; fallback bloqueado.");
+      }
       return {
         text: text.slice(0, 20_000),
         engine: "openai",
@@ -124,12 +136,26 @@ export function createNemotronIntelligenceEngine(
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (!response.ok) {
+        if ([408, 409, 425].includes(response.status) || response.status >= 500) {
+          throw new ProviderOutcomeUncertainError(
+            "NVIDIA Nemotron retornou HTTP " + response.status + " após o envio; fallback automático bloqueado.",
+          );
+        }
         await response.text();
         throw new Error("NVIDIA Nemotron recusou a solicitação do agente KSI (HTTP " + response.status + ").");
       }
-      if (!response.body) throw new Error("NVIDIA Nemotron não iniciou o fluxo de resposta.");
-      const result = await consumeNemotronStream(response.body);
-      if (!result.content) throw new Error("NVIDIA Nemotron retornou uma resposta vazia.");
+      if (!response.body) {
+        throw new ProviderOutcomeUncertainError("Nemotron aceitou a chamada, mas o fluxo de resposta foi perdido; fallback bloqueado.");
+      }
+      let result: Awaited<ReturnType<typeof consumeNemotronStream>>;
+      try {
+        result = await consumeNemotronStream(response.body);
+      } catch {
+        throw new ProviderOutcomeUncertainError("O fluxo Nemotron foi interrompido após o envio; fallback automático bloqueado.");
+      }
+      if (!result.content) {
+        throw new ProviderOutcomeUncertainError("Nemotron aceitou a chamada, mas retornou conteúdo vazio; fallback bloqueado.");
+      }
       return {
         text: result.content.slice(0, 20_000),
         engine: "nemotron",
