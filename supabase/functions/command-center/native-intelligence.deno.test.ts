@@ -402,3 +402,40 @@ Deno.test("Test Engineer rejeita resultado do runner para outro SHA", async () =
     },
   }));
 });
+
+Deno.test("Test Engineer rejeita caminhos inseguros antes de ler ou executar", async () => {
+  let engineCalls = 0;
+  let readCalls = 0;
+  const engine: IntelligenceEngine = {
+    id: "nemotron",
+    async generate() {
+      engineCalls++;
+      return {
+        text: JSON.stringify({
+          summary: "Plano.",
+          testCases: [{ id: "T-001", category: "positive", target: "caso", expected: "passa" }],
+        }),
+        engine: "nemotron",
+        model: "nemotron-test",
+      };
+    },
+  };
+  await assertRejects(() => runNativeAgent({
+    ...task,
+    agentId: "ksi-test-engineer",
+    taskKind: "testing",
+    engines: { nemotron: engine },
+    repositoryRef: "main",
+    repositoryPaths: ["../.env"],
+    testEngineerTools: {
+      async readRepositoryFile() {
+        readCalls++;
+        return { path: "../.env", sha: "a".repeat(40), content: "unsafe" };
+      },
+      async runIsolatedTests() { return {}; },
+      async verifyAttestation() { return false; },
+    },
+  }));
+  assertEquals(engineCalls, 0);
+  assertEquals(readCalls, 0);
+});
