@@ -637,6 +637,7 @@ async function execute(project: string, request: string, keys: {github: string; 
       paths: nativeAgentPaths,
       request,
       context: contextualRequest.slice(0, 2_000),
+      memory,
       runProgrammer: invocation => runNativeAgent({
         ...invocation,
         engines,
