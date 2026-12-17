@@ -1,0 +1,42 @@
+name: STINGER scheduled queue poller
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stinger-queue-poller
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    # Safe by default: merging this workflow does not activate queue processing.
+    # The repository variable must be deliberately enabled after secrets and
+    # the Supabase async gate have been reviewed and configured.
+    if: ${{ vars.STINGER_WORKER_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STINGER_WORKER_SECRET: ${{ secrets.STINGER_WORKER_SECRET }}
+    steps:
+      - name: Check out approved default-branch revision
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate server secrets are configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_URL" || { echo "::error::SUPABASE_URL is not configured."; exit 1; }
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::SUPABASE_SERVICE_ROLE_KEY is not configured."; exit 1; }
+          test -n "$STINGER_WORKER_SECRET" || { echo "::error::STINGER_WORKER_SECRET is not configured."; exit 1; }
+      - name: Run one bounded STINGER queue cycle
+        run: node stinger-worker/run-once.mjs

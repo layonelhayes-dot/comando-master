@@ -70,62 +70,78 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --color-signal: var(--signal);
-  --color-signal-foreground: var(--signal-foreground);
-  --color-hazard: var(--hazard);
-  --color-hazard-foreground: var(--hazard-foreground);
-  --color-steel: var(--steel);
-  --color-panel: var(--panel);
-  --color-panel-raised: var(--panel-raised);
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Chakra Petch", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 :root {
-  /* KSI industrial palette: graphite, brushed steel, signal red, hazard amber. Dark only. */
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.129 0.042 264.695);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.129 0.042 264.695);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.129 0.042 264.695);
+  --primary: oklch(0.208 0.042 265.755);
+  --primary-foreground: oklch(0.984 0.003 247.858);
+  --secondary: oklch(0.968 0.007 247.896);
+  --secondary-foreground: oklch(0.208 0.042 265.755);
+  --muted: oklch(0.968 0.007 247.896);
+  --muted-foreground: oklch(0.554 0.046 257.417);
+  --accent: oklch(0.968 0.007 247.896);
+  --accent-foreground: oklch(0.208 0.042 265.755);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --border: oklch(0.929 0.013 255.508);
+  --input: oklch(0.929 0.013 255.508);
+  --ring: oklch(0.704 0.04 256.788);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: oklch(0.984 0.003 247.858);
+  --sidebar-foreground: oklch(0.129 0.042 264.695);
+  --sidebar-primary: oklch(0.208 0.042 265.755);
+  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-accent: oklch(0.968 0.007 247.896);
+  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
+  --sidebar-border: oklch(0.929 0.013 255.508);
+  --sidebar-ring: oklch(0.704 0.04 256.788);
+}
+
+.dark {
   color-scheme: dark;
-  --radius: 0.25rem;
-  --background: oklch(0.155 0.004 260);
-  --foreground: oklch(0.94 0.004 260);
-  --card: oklch(0.195 0.005 260);
-  --card-foreground: oklch(0.94 0.004 260);
-  --popover: oklch(0.205 0.005 260);
-  --popover-foreground: oklch(0.94 0.004 260);
-  --primary: oklch(0.89 0.006 260);
-  --primary-foreground: oklch(0.17 0.004 260);
-  --secondary: oklch(0.265 0.006 260);
-  --secondary-foreground: oklch(0.94 0.004 260);
-  --muted: oklch(0.235 0.005 260);
-  --muted-foreground: oklch(0.72 0.008 260);
-  --accent: oklch(0.285 0.007 260);
-  --accent-foreground: oklch(0.96 0.004 260);
-  --destructive: oklch(0.55 0.2 27);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.345 0.006 260);
-  --input: oklch(0.4 0.007 260);
-  --ring: oklch(0.82 0.01 260);
-  --chart-1: oklch(0.72 0.01 255);
-  --chart-2: oklch(0.55 0.2 27);
-  --chart-3: oklch(0.8 0.15 80);
-  --chart-4: oklch(0.5 0.01 255);
-  --chart-5: oklch(0.89 0.006 260);
-  --sidebar: oklch(0.185 0.005 260);
-  --sidebar-foreground: oklch(0.94 0.004 260);
-  --sidebar-primary: oklch(0.89 0.006 260);
-  --sidebar-primary-foreground: oklch(0.17 0.004 260);
-  --sidebar-accent: oklch(0.285 0.007 260);
-  --sidebar-accent-foreground: oklch(0.96 0.004 260);
-  --sidebar-border: oklch(0.345 0.006 260);
-  --sidebar-ring: oklch(0.82 0.01 260);
-  /* KSI-specific tokens */
-  --panel: oklch(0.185 0.005 260);
-  --panel-raised: oklch(0.225 0.006 260);
-  --steel: oklch(0.74 0.01 255);
-  --signal: oklch(0.55 0.2 27);
-  --signal-foreground: oklch(0.985 0 0);
-  --hazard: oklch(0.8 0.15 80);
-  --hazard-foreground: oklch(0.17 0.004 260);
+  --background: oklch(0.129 0.042 264.695);
+  --foreground: oklch(0.984 0.003 247.858);
+  --card: oklch(0.208 0.042 265.755);
+  --card-foreground: oklch(0.984 0.003 247.858);
+  --popover: oklch(0.208 0.042 265.755);
+  --popover-foreground: oklch(0.984 0.003 247.858);
+  --primary: oklch(0.929 0.013 255.508);
+  --primary-foreground: oklch(0.208 0.042 265.755);
+  --secondary: oklch(0.279 0.041 260.031);
+  --secondary-foreground: oklch(0.984 0.003 247.858);
+  --muted: oklch(0.279 0.041 260.031);
+  --muted-foreground: oklch(0.704 0.04 256.788);
+  --accent: oklch(0.279 0.041 260.031);
+  --accent-foreground: oklch(0.984 0.003 247.858);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.551 0.027 264.364);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.208 0.042 265.755);
+  --sidebar-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-accent: oklch(0.279 0.041 260.031);
+  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.551 0.027 264.364);
 }
 
 @layer base {
@@ -136,95 +152,34 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: var(--font-sans);
-    overscroll-behavior: none;
   }
 }
 
-/* ---- KSI interface utilities (single source; no inline <style> blocks) ---- */
 
-/* Technical label: mono, uppercase, tracked. */
-@utility ksi-label {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  line-height: 1.2;
-  text-transform: uppercase;
+/* KS-3D workspace layout. */
+.ks3d-sidebar-frame{display:flex;flex:0 0 340px;width:340px;max-width:38vw;min-height:0;min-width:0}
+.ks3d-sidebar-frame>.ks3d-sidebar{width:100%;max-width:100%;min-height:0;flex:1}
+.ks3d-viewport-head-frame,.ks3d-statusbar-frame{flex:0 0 auto;min-width:0}
+
+/* Multi-IA dialog: safe viewport sizing and scroll behavior on Android/mobile. */
+.ksi-multi-ai-overlay{padding: max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overscroll-behavior:contain}
+.ksi-multi-ai-dialog{width:min(100%,48rem);max-height:min(92dvh,900px);min-height:0}
+.ksi-multi-ai-dialog>header{flex:0 0 auto}
+.ksi-multi-ai-dialog>.ksi-multi-ai-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media(max-width:640px){.ksi-multi-ai-overlay{align-items:stretch;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}.ksi-multi-ai-dialog{width:100%;max-height:100%;height:100%;border-radius:14px}.ksi-multi-ai-dialog>header{padding-top:12px;padding-bottom:12px}.ksi-multi-ai-dialog>.ksi-multi-ai-content{padding:12px}}
+
+
+/* Native WebView: decorative and form controls must not compete with tap handling. */
+button, input, textarea, select { touch-action: manipulation; }
+
+
+/* Android WebView hit-testing guard: decorative layers never receive taps. */
+.network,
+.circuit,
+.scanline
+
+{
+  pointer-events: none !important;
 }
 
-/* Faint brushed-steel grain over a panel colour. */
-@utility ksi-brushed {
-  background-image:
-    linear-gradient(180deg, oklch(1 0 0 / 4%), transparent 60%),
-    repeating-linear-gradient(90deg, oklch(1 0 0 / 1.6%) 0 1px, transparent 1px 3px);
-}
-
-/* Cut corners, as on machined plates. */
-@utility ksi-chamfer {
-  clip-path: polygon(18% 0, 100% 0, 100% 82%, 82% 100%, 0 100%, 0 18%);
-}
-
-/* Industrial warning stripes. */
-@utility ksi-hazard-stripes {
-  background-image: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, var(--background) 6px 12px);
-  background-size: 17px 100%;
-}
-
-@utility ksi-stripes-run {
-  animation: ksi-stripes 0.9s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-/* Indeterminate activity bar: shows work in progress without inventing a percentage. */
-@utility ksi-sweep {
-  animation: ksi-sweep 1.3s ease-in-out infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-    width: 100%;
-    opacity: 0.6;
-  }
-}
-
-@utility ksi-dash-run {
-  animation: ksi-dash 0.9s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-@utility ksi-attention {
-  animation: ksi-attention 1.6s ease-in-out infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-@keyframes ksi-stripes {
-  to {
-    background-position: 17px 0;
-  }
-}
-
-@keyframes ksi-sweep {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(300%);
-  }
-}
-
-@keyframes ksi-dash {
-  to {
-    stroke-dashoffset: -18;
-  }
-}
-
-@keyframes ksi-attention {
-  50% {
-    box-shadow: 0 0 0 6px color-mix(in oklab, var(--signal) 28%, transparent);
-  }
-}
+/* Do not globally override pointer-events on controls; native hit testing remains component-owned. */

@@ -1,0 +1,41 @@
+name: Multi-IA specialist validation
+
+on:
+  pull_request:
+    branches:
+      - ksi/ks-p-phantom-foundation-2026-12-12
+    paths:
+      - "src/lib/specialists/**"
+      - "src/lib/command-executor.ts"
+      - "src/test/**"
+      - "supabase/functions/command-center/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/multi-ai-validation.yml"
+  push:
+    branches:
+      - ksi/multi-ai-collaboration-2026-12-12
+
+permissions:
+  contents: read
+
+concurrency:
+  group: multi-ai-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies (the repository lockfile currently differs from package.json)
+        run: npm install --no-audit --no-fund
+      - name: Run unit tests
+        run: npm test

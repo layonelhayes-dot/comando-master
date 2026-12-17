@@ -1,0 +1,331 @@
+name: STINGER isolated database validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "ksi/**"
+    paths:
+      - "supabase/**"
+      - "stinger-worker/**"
+      - ".github/workflows/stinger-isolated-validation.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/**"
+      - "stinger-worker/**"
+      - ".github/workflows/stinger-isolated-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stinger-isolated-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolated-supabase:
+    name: Local Supabase migrations, RLS and STINGER schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout reviewed pull request commit
+        uses: actions/checkout@v4
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start disposable local Supabase stack
+        run: supabase start
+
+      - name: Rebuild disposable database from repository migrations
+        run: supabase db reset
+
+      - name: Verify STINGER schema, RLS and RPC permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"' | head -n 1)"
+          if [ -z "$DB_URL" ]; then
+            echo "::error::Could not obtain the local Supabase database URL."
+            exit 1
+          fi
+
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            required_table text;
+            required_function text;
+            fn record;
+          BEGIN
+            FOREACH required_table IN ARRAY ARRAY[
+              'stinger_tasks',
+              'ksi_operation_approvals',
+              'ksi_operational_events',
+              'ksi_agent_memories'
+            ] LOOP
+              IF to_regclass(format('public.%I', required_table)) IS NULL THEN
+                RAISE EXCEPTION 'Required STINGER table is missing: %', required_table;
+              END IF;
+
+              IF NOT EXISTS (
+                SELECT 1
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public'
+                  AND c.relname = required_table
+                  AND c.relrowsecurity
+              ) THEN
+                RAISE EXCEPTION 'RLS is not enabled on public.%', required_table;
+              END IF;
+            END LOOP;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'stinger_tasks'
+                AND column_name = 'lease_token'
+            ) THEN
+              RAISE EXCEPTION 'stinger_tasks.lease_token is missing';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'ksi_operation_approvals'
+                AND column_name = 'head_sha'
+            ) THEN
+              RAISE EXCEPTION 'ksi_operation_approvals.head_sha is missing';
+            END IF;
+
+            FOREACH required_function IN ARRAY ARRAY[
+              'ksi_claim_stinger_task',
+              'ksi_heartbeat_stinger_task',
+              'ksi_checkpoint_stinger_task',
+              'ksi_finalize_stinger_task'
+            ] LOOP
+              IF NOT EXISTS (
+                SELECT 1
+                FROM pg_proc p
+                JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'public'
+                  AND p.proname = required_function
+              ) THEN
+                RAISE EXCEPTION 'Required STINGER RPC is missing: %', required_function;
+              END IF;
+
+              FOR fn IN
+                SELECT p.oid, p.proname, p.prosecdef
+                FROM pg_proc p
+                JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'public'
+                  AND p.proname = required_function
+              LOOP
+                IF fn.prosecdef THEN
+                  RAISE EXCEPTION 'STINGER worker RPC must not be SECURITY DEFINER: %', fn.proname;
+                END IF;
+                IF has_function_privilege('anon', fn.oid, 'EXECUTE')
+                   OR has_function_privilege('authenticated', fn.oid, 'EXECUTE') THEN
+                  RAISE EXCEPTION 'STINGER worker RPC is exposed to anon/authenticated: %', fn.proname;
+                END IF;
+                IF NOT has_function_privilege('service_role', fn.oid, 'EXECUTE') THEN
+                  RAISE EXCEPTION 'service_role cannot execute STINGER RPC: %', fn.proname;
+                END IF;
+              END LOOP;
+            END LOOP;
+
+            IF NOT EXISTS (
+              SELECT 1
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public'
+                AND p.proname = 'ksi_record_operational_event'
+                AND p.prosecdef
+                AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+                AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+                AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+            ) THEN
+              RAISE EXCEPTION 'Operational event writer permissions are not correctly restricted';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public'
+                AND p.proname = 'ksi_save_agent_memory'
+                AND NOT p.prosecdef
+                AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+                AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+                AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+            ) THEN
+              RAISE EXCEPTION 'Native agent memory writer must be SECURITY INVOKER and service_role-only';
+            END IF;
+
+            IF has_table_privilege('anon', 'public.ksi_agent_memories', 'SELECT')
+               OR has_table_privilege('authenticated', 'public.ksi_agent_memories', 'SELECT')
+               OR NOT has_table_privilege('service_role', 'public.ksi_agent_memories', 'SELECT')
+               OR NOT has_table_privilege('service_role', 'public.ksi_agent_memories', 'INSERT')
+               OR NOT has_table_privilege('service_role', 'public.ksi_agent_memories', 'DELETE') THEN
+              RAISE EXCEPTION 'Native agent memory table grants are not correctly restricted';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'ksi_agent_memories'
+                AND column_name = 'agent_id'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'ksi_agent_memories'
+                AND column_name = 'user_id'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'ksi_agent_memories'
+                AND column_name = 'project'
+            ) THEN
+              RAISE EXCEPTION 'Native agent memory scope columns are missing';
+            END IF;
+          END
+          $$;
+          SQL
+
+      - name: Exercise agent memory persistence, retention and rejection rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"' | head -n 1)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          SELECT set_config('ksi.test_user', gen_random_uuid()::text, true);
+          SELECT set_config('ksi.test_user_other', gen_random_uuid()::text, true);
+          INSERT INTO auth.users (id)
+          VALUES
+            (current_setting('ksi.test_user')::uuid),
+            (current_setting('ksi.test_user_other')::uuid);
+          SET LOCAL ROLE service_role;
+          DO $memory$
+          DECLARE
+            test_user uuid := current_setting('ksi.test_user')::uuid;
+            other_user uuid := current_setting('ksi.test_user_other')::uuid;
+            memory_count integer;
+            rejected boolean;
+          BEGIN
+            FOR i IN 1..10 LOOP
+              PERFORM public.ksi_save_agent_memory(
+                test_user,
+                'ksi-test/memory-fixture',
+                'ksi-programmer',
+                'Resumo de teste número ' || i
+              );
+            END LOOP;
+
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = test_user
+              AND project = 'ksi-test/memory-fixture'
+              AND agent_id = 'ksi-programmer';
+            IF memory_count <> 8 THEN
+              RAISE EXCEPTION 'Expected retention of 8 memories, got %', memory_count;
+            END IF;
+
+            PERFORM public.ksi_save_agent_memory(
+              test_user,
+              'ksi-test/memory-fixture',
+              'ksi-test-engineer',
+              'Memória isolada do agente de testes'
+            );
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = test_user
+              AND project = 'ksi-test/memory-fixture'
+              AND agent_id = 'ksi-test-engineer';
+            IF memory_count <> 1 THEN
+              RAISE EXCEPTION 'Agent memory namespaces are not isolated';
+            END IF;
+
+            PERFORM public.ksi_save_agent_memory(
+              other_user,
+              'ksi-test/memory-fixture',
+              'ksi-programmer',
+              'Memória de outro usuário'
+            );
+            PERFORM public.ksi_save_agent_memory(
+              test_user,
+              'ksi-test/other-project',
+              'ksi-programmer',
+              'Memória de outro projeto'
+            );
+
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = test_user
+              AND project = 'ksi-test/memory-fixture'
+              AND agent_id = 'ksi-programmer';
+            IF memory_count <> 8 THEN
+              RAISE EXCEPTION 'User/project scopes contaminated the original memory namespace';
+            END IF;
+
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = other_user
+              AND project = 'ksi-test/memory-fixture'
+              AND agent_id = 'ksi-programmer';
+            IF memory_count <> 1 THEN
+              RAISE EXCEPTION 'User memory namespaces are not isolated';
+            END IF;
+
+            SELECT count(*) INTO memory_count
+            FROM public.ksi_agent_memories
+            WHERE user_id = test_user
+              AND project = 'ksi-test/other-project'
+              AND agent_id = 'ksi-programmer';
+            IF memory_count <> 1 THEN
+              RAISE EXCEPTION 'Project memory namespaces are not isolated';
+            END IF;
+
+            rejected := false;
+            BEGIN
+              PERFORM public.ksi_save_agent_memory(
+                test_user,
+                'ksi-test/memory-fixture',
+                'ksi-programmer',
+                'api_key=must-never-persist'
+              );
+            EXCEPTION WHEN OTHERS THEN
+              rejected := true;
+            END;
+            IF NOT rejected THEN
+              RAISE EXCEPTION 'Credential-like memory was accepted';
+            END IF;
+
+            rejected := false;
+            BEGIN
+              PERFORM public.ksi_save_agent_memory(
+                test_user,
+                'ksi-test/..',
+                'ksi-programmer',
+                'Resumo inválido de caminho'
+              );
+            EXCEPTION WHEN OTHERS THEN
+              rejected := true;
+            END;
+            IF NOT rejected THEN
+              RAISE EXCEPTION 'Traversal-like project scope was accepted';
+            END IF;
+          END
+          $memory$;
+          ROLLBACK;
+          SQL
+
+      - name: Run STINGER worker contract tests against isolated CI environment
+        run: node --test stinger-worker/worker.test.mjs
+
+      - name: Stop disposable Supabase stack
+        if: always()
+        run: supabase stop --no-backup

@@ -2,15 +2,35 @@ name: KSI pull request validation
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - android/local-native-app
+      - "ksi/**"
+    paths:
+      - "src/**"
+      - "supabase/**"
+      - "scripts/**"
+      - "android-wrapper/**"
+      - "ks-c/**"
+      - "ks-bt-sandbox/**"
+      - "stinger-worker/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - ".github/workflows/**"
   pull_request:
     branches:
       - main
+      - "ksi/**"
     paths:
       - "src/**"
       - "supabase/**"
       - "android-wrapper/**"
-      - "ksic/**"
+      - "ks-c/**"
+      - "ks-bt-sandbox/**"
+      - "stinger-worker/**"
       - "package.json"
+      - "package-lock.json"
       - "vite.config.*"
       - ".github/workflows/**"
 
@@ -18,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ksi-pr-validation-${{ github.event.pull_request.number }}
+  group: ksi-pr-validation-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -26,32 +46,95 @@ jobs:
     name: Web tests and production build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Install dependencies
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+        run: npm ci --no-fund --legacy-peer-deps
+      - name: Audit application dependencies without mutating the dependency tree
+        run: |
+          npm audit --audit-level=high
+      - name: Lint STINGER source and tests
+        run: |
+          npx eslint --rule 'prettier/prettier: off' \
+            supabase/functions/command-center \
+            src/lib/stinger-plugin-registry.ts \
+            src/test/command-center-*.test.ts \
+            src/test/stinger-*.test.ts
+      # The Supabase Edge Function has its own authoritative Deno type-check job below.
+      # The legacy app-wide tsconfig includes unrelated tests and KS-C files with outstanding strict-mode debt.
+      - name: Validate daily audit scripts
+        run: |
+          node --check scripts/daily-audit.mjs
+          node --check scripts/daily-audit-status.mjs
+      - name: Type-check isolated Multi-IA orchestration core
+        run: npx tsc --noEmit -p tsconfig.specialists.json
       - name: Run automated tests
         run: npm test
+      - name: Run STINGER worker contract and one-shot tests
+        run: |
+          node --check stinger-worker/worker.mjs
+          node --check stinger-worker/run-once.mjs
+          node --test stinger-worker/*.test.mjs
+      - name: Run KS-BT isolated sandbox contract tests
+        run: |
+          node --check ks-bt-sandbox/runner.mjs
+          node --check ks-bt-sandbox/workspace.mjs
+          node --test ks-bt-sandbox/*.test.mjs
+      - name: Run KS-C native specification tests
+        run: python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
       - name: Build web application
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: npm run build
 
-  native-android:
-    name: Compile standalone KSIC Android template
+  edge-function-typecheck:
+    name: Type-check STINGER Supabase Edge Function
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test STINGER file processing helpers
+        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/file-processing.deno.test.ts supabase/functions/command-center/supabase-project-url.deno.test.ts supabase/functions/command-center/nemotron-provider.deno.test.ts supabase/functions/command-center/operation-policy.deno.test.ts supabase/functions/command-center/worker-auth.deno.test.ts supabase/functions/command-center/storage-errors.deno.test.ts supabase/functions/command-center/generated-files.deno.test.ts
+      - name: Test KSI Native Intelligence Architecture and STINGER agent coordination
+        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/native-intelligence.deno.test.ts supabase/functions/command-center/test-engineer-tools.deno.test.ts supabase/functions/command-center/native-agent-orchestration.deno.test.ts supabase/functions/command-center/native-agent-security.deno.test.ts
+      - name: Type-check KSI Native Intelligence Architecture and persistence/tools
+        run: |
+          deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/native-intelligence.ts
+          deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/agent-memory.ts
+          deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/programmer-tools.ts
+          deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/test-engineer-tools.ts
+          deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/native-agent-orchestration.ts
+      - name: Test persistent agent memory and Programmer tools
+        run: |
+          deno test --no-check --node-modules-dir=auto supabase/functions/command-center/agent-memory.deno.test.ts
+          deno test --no-check --node-modules-dir=auto supabase/functions/command-center/programmer-tools.deno.test.ts
+          deno test --no-check --node-modules-dir=auto supabase/functions/command-center/test-engineer-tools.deno.test.ts
+      - name: Test KSI Native Intelligence engine adapters
+        run: deno test --no-check --node-modules-dir=auto supabase/functions/command-center/native-intelligence-engines.deno.test.ts
+      - name: Type-check KSI Native Intelligence engine adapters
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/native-intelligence-engines.ts
+      - name: Check Command Center Edge Function
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/command-center/index.ts
+
+  native-android:
+    name: Compile standalone KS-C Android template
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
+          cache-provider: basic
       - name: Configure Android SDK
         shell: bash
         run: |
@@ -67,7 +150,20 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Compile native APK
-        working-directory: ksic/templates/native-android
-        run: gradle --no-daemon assembleDebug
+        working-directory: ks-c/templates/native-android
+        run: |
+          # Retry transient Maven Central / plugin portal rate limits (HTTP 429).
+          for attempt in 1 2 3; do
+            if gradle --no-daemon assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed (attempt $attempt/3); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Native APK validation failed after three attempts."
+          exit 1
       - name: Verify native APK
-        run: test -s ksic/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+        run: test -s ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk

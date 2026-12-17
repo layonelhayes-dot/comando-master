@@ -1,0 +1,134 @@
+name: Controlled KSI Supabase deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Confirm that this reviewed commit may be deployed to production."
+        required: true
+        type: boolean
+        default: false
+      apply_database_migrations:
+        description: "Apply pending database migrations before deploying functions."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ksi-production-supabase
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production_deploy == true && inputs.apply_database_migrations == true
+    environment:
+      name: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout reviewed main commit
+        uses: actions/checkout@v7
+
+      - name: Validate deployment credentials
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
+            if [ -z "${!name:-}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf '::error::Missing GitHub Actions secrets: %s\n' "${missing[*]}"
+            exit 1
+          fi
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.67.1
+
+      - name: Preflight existing Supabase secrets without rotating encryption keys
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: yhesbpspjprmeuehxwyp
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          COMMAND_CENTER_GITHUB_TOKEN: ${{ secrets.COMMAND_CENTER_GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          KSI_INTEGRATION_ENCRYPTION_KEY: ${{ secrets.KSI_INTEGRATION_ENCRYPTION_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          KSI_EMAIL_FROM: ${{ secrets.KSI_EMAIL_FROM }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
+          existing_secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID")"
+
+          # "secrets list" is a read-only human-readable table in the pinned CLI;
+          # parse only the first column (secret names), never values or digests.
+          has_secret() {
+            printf '%s\n' "$existing_secrets" | grep -Eq "^[[:space:]|]*$1([[:space:]|]|$)"
+          }
+
+          has_service_role() {
+            has_secret "SUPABASE_SERVICE_ROLE_KEY" || has_secret "service_role_key" || has_secret "SERVICE_ROLE_KEY"
+          }
+
+          # Never generate or silently replace this key. Existing encrypted vault
+          # objects depend on the exact original value.
+          if ! has_secret "KSI_INTEGRATION_ENCRYPTION_KEY" && [ -z "${KSI_INTEGRATION_ENCRYPTION_KEY:-}" ]; then
+            echo "::error::KSI_INTEGRATION_ENCRYPTION_KEY is absent in Supabase and GitHub. Deployment stopped to prevent encrypted-vault data loss."
+            exit 1
+          fi
+          if ! has_service_role && [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "::error::The Supabase service-role secret is missing and no approved replacement is configured."
+            exit 1
+          fi
+
+          secret_file="$(mktemp)"
+          trap 'rm -f "$secret_file"' EXIT
+          chmod 600 "$secret_file"
+          add_secret_if_missing() {
+            name="$1"
+            value="$2"
+            if ! has_secret "$name"; then
+              [ -n "$value" ] || { echo "::error::Missing value for Supabase secret $name."; exit 1; }
+              printf '%s=%s\n' "$name" "$value" >> "$secret_file"
+            fi
+          }
+
+          add_secret_if_missing "GITHUB_TOKEN" "$COMMAND_CENTER_GITHUB_TOKEN"
+          add_secret_if_missing "GEMINI_API_KEY" "$GEMINI_API_KEY"
+          add_secret_if_missing "OPENAI_API_KEY" "$OPENAI_API_KEY"
+          add_secret_if_missing "RESEND_API_KEY" "$RESEND_API_KEY"
+          add_secret_if_missing "KSI_EMAIL_FROM" "$KSI_EMAIL_FROM"
+          add_secret_if_missing "KSI_INTEGRATION_ENCRYPTION_KEY" "$KSI_INTEGRATION_ENCRYPTION_KEY"
+          if ! has_service_role; then
+            add_secret_if_missing "SUPABASE_SERVICE_ROLE_KEY" "$SUPABASE_SERVICE_ROLE_KEY"
+          fi
+
+          if [ -s "$secret_file" ]; then
+            supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --env-file "$secret_file" --yes
+          else
+            echo "Required server secrets already exist; no secret values will be overwritten."
+          fi
+
+      - name: Apply explicitly approved database migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: yhesbpspjprmeuehxwyp
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD" --yes
+
+      - name: Deploy Command Center Edge Function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: yhesbpspjprmeuehxwyp
+        run: supabase functions deploy command-center --project-ref "$SUPABASE_PROJECT_ID" --yes

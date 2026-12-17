@@ -1,0 +1,237 @@
+name: KS-C Native Android Builder
+
+on:
+  push:
+    branches:
+      - main
+      - android/local-native-app
+    paths:
+      - "ks-c/**"
+      - ".github/workflows/ks-c-native-android.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "ks-c/templates/native-android/**"
+      - ".github/workflows/ks-c-native-android.yml"
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: Nome exibido do aplicativo
+        required: true
+        default: KSI Native App
+        type: string
+      application_id:
+        description: Identificador Android (com.exemplo.app)
+        required: true
+        default: com.ksi.generated
+        type: string
+      screen_title:
+        description: Título da tela inicial (fallback)
+        required: true
+        default: Bem-vindo
+        type: string
+      welcome_message:
+        description: Texto de boas-vindas (fallback)
+        required: true
+        default: Criado com KS-C
+        type: string
+      second_screen_title:
+        description: Título da segunda tela (fallback)
+        required: true
+        default: Mais recursos
+        type: string
+      second_screen_message:
+        description: Conteúdo da segunda tela (fallback)
+        required: true
+        default: Esta é a segunda tela nativa do seu aplicativo.
+        type: string
+      action_button_label:
+        description: Texto do botão de ação local
+        required: true
+        default: TESTAR AÇÃO NATIVA
+        type: string
+      accent_color:
+        description: Cor principal hexadecimal
+        required: true
+        default: "#00FF66"
+        type: string
+      app_spec:
+        description: Especificação JSON das telas, ações e navegação (máx. 12 telas)
+        required: false
+        default: '{"start":"home","screens":[{"id":"home","title":"Bem-vindo","message":"Aplicativo criado com KS-C.","showCounter":true,"actions":[{"label":"CONTAR AÇÃO","type":"increment_counter"},{"label":"ABRIR CONTEÚDO","type":"navigate","target":"details"}]},{"id":"details","title":"Mais recursos","message":"Esta tela foi definida pela especificação JSON.","actions":[{"label":"VOLTAR AO INÍCIO","type":"navigate","target":"home"}]}]}'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ks-c-native-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build-native-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout KS-C native template
+        uses: actions/checkout@v7
+
+      - name: Validate configuration and generate screen specification
+        shell: bash
+        env:
+          APP_ID: ${{ inputs.application_id || 'com.ksi.generated' }}
+          APP_NAME: ${{ inputs.app_name || 'KSI Native App' }}
+          SCREEN_TITLE: ${{ inputs.screen_title || 'Bem-vindo' }}
+          WELCOME_MESSAGE: ${{ inputs.welcome_message || 'Criado com KS-C' }}
+          SECOND_SCREEN_TITLE: ${{ inputs.second_screen_title || 'Mais recursos' }}
+          SECOND_SCREEN_MESSAGE: ${{ inputs.second_screen_message || 'Esta é a segunda tela nativa do seu aplicativo.' }}
+          ACTION_BUTTON_LABEL: ${{ inputs.action_button_label || 'TESTAR AÇÃO NATIVA' }}
+          ACCENT_COLOR: ${{ inputs.accent_color || '#00FF66' }}
+          APP_SPEC: ${{ inputs.app_spec || '{"start":"cadastro","screens":[{"id":"cadastro","title":"Cadastro","message":"Teste nativo de registros locais.","showRecords":true,"fields":[{"id":"nome","label":"Nome","required":true,"maxLength":80}],"actions":[{"label":"SALVAR REGISTRO","type":"save_record"},{"label":"LIMPAR REGISTROS","type":"reset_records"},{"label":"INÍCIO","type":"navigate","target":"home"}]},{"id":"home","title":"Início","message":"Aplicativo criado com KS-C.","actions":[{"label":"ABRIR CADASTRO","type":"navigate","target":"cadastro"}]}]}' }}
+        run: |
+          set -euo pipefail
+          for key in APP_ID APP_NAME SCREEN_TITLE WELCOME_MESSAGE SECOND_SCREEN_TITLE SECOND_SCREEN_MESSAGE ACTION_BUTTON_LABEL ACCENT_COLOR; do
+            value="${!key}"
+            if [ -z "$value" ]; then echo "Valor obrigatório ausente: $key"; exit 1; fi
+          done
+          [[ "$APP_ID" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]
+          [[ ${#APP_NAME} -le 50 && ${#SCREEN_TITLE} -le 60 && ${#WELCOME_MESSAGE} -le 240 ]]
+          [[ ${#SECOND_SCREEN_TITLE} -le 60 && ${#SECOND_SCREEN_MESSAGE} -le 240 && ${#ACTION_BUTTON_LABEL} -le 32 ]]
+          [[ "$ACCENT_COLOR" =~ ^#[0-9A-Fa-f]{6}$ ]]
+          printf '%s' "$APP_SPEC" > "$RUNNER_TEMP/ksi_app_spec.json"
+          python3 ks-c/scripts/validate_app_spec.py --input "$RUNNER_TEMP/ksi_app_spec.json" --output ks-c/templates/native-android/app/src/main/assets/ksi_app_spec.json
+          python3 -m unittest discover -s ks-c/tests -p 'test_*.py' -v
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+          cache-provider: basic
+
+      - name: Configure Android SDK
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -d "$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          set -o pipefail
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build standalone native Android APK
+        working-directory: ks-c/templates/native-android
+        env:
+          APP_NAME: ${{ inputs.app_name || 'KSI Native App' }}
+          APP_ID: ${{ inputs.application_id || 'com.ksi.generated' }}
+          SCREEN_TITLE: ${{ inputs.screen_title || 'Bem-vindo' }}
+          WELCOME_MESSAGE: ${{ inputs.welcome_message || 'Criado com KS-C' }}
+          SECOND_SCREEN_TITLE: ${{ inputs.second_screen_title || 'Mais recursos' }}
+          SECOND_SCREEN_MESSAGE: ${{ inputs.second_screen_message || 'Esta é a segunda tela nativa do seu aplicativo.' }}
+          ACTION_BUTTON_LABEL: ${{ inputs.action_button_label || 'TESTAR AÇÃO NATIVA' }}
+          ACCENT_COLOR: ${{ inputs.accent_color || '#00FF66' }}
+        run: |
+          # Maven Central can temporarily return HTTP 429 under CI load.
+          # Retry dependency resolution with backoff; fail only after three attempts.
+          for attempt in 1 2 3; do
+            if gradle --no-daemon assembleDebug \
+              -PappName="$APP_NAME" \
+              -PapplicationId="$APP_ID" \
+              -PscreenTitle="$SCREEN_TITLE" \
+              -PwelcomeMessage="$WELCOME_MESSAGE" \
+              -PsecondScreenTitle="$SECOND_SCREEN_TITLE" \
+              -PsecondScreenMessage="$SECOND_SCREEN_MESSAGE" \
+              -PactionButtonLabel="$ACTION_BUTTON_LABEL" \
+              -PaccentColor="$ACCENT_COLOR"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed (attempt $attempt/3); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Native APK build failed after three attempts."
+          exit 1
+
+      - name: Verify APK output
+        run: |
+          APK="ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          echo "APK_SIZE=$(stat -c%s "$APK")" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload native APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ks-c-native-debug-apk
+          path: ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Verify native APK package and launch activity metadata
+        run: |
+          APK="ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APP_ID="${{ inputs.application_id || 'com.ksi.generated' }}"
+          test -s "$APK"
+          test -x "$AAPT"
+          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/ks-c-apk-badging.txt"
+          grep -F "package: name='$APP_ID'" "$RUNNER_TEMP/ks-c-apk-badging.txt"
+          grep -F "launchable-activity: name='$APP_ID.MainActivity'" "$RUNNER_TEMP/ks-c-apk-badging.txt"
+          echo "KS-C APK validado: pacote e Activity de entrada presentes. Teste de execução em emulador fica fora da compilação para não bloquear a entrega do APK."
+
+      - name: Generate native Android artifact provenance manifest
+        env:
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+          APP_ID: ${{ inputs.application_id || 'com.ksi.generated' }}
+          APP_NAME: ${{ inputs.app_name || 'KSI Native App' }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+
+          apk = Path("ks-c/templates/native-android/app/build/outputs/apk/debug/app-debug.apk")
+          if not apk.is_file():
+              raise SystemExit("APK nativo não encontrado.")
+          manifest = {
+              "schemaVersion": 1,
+              "builder": "KS-C",
+              "repository": os.environ["SOURCE_REPOSITORY"],
+              "commit": os.environ["SOURCE_COMMIT"],
+              "ref": os.environ["SOURCE_REF"],
+              "platform": "android",
+              "variant": "debug-native-template",
+              "packageId": os.environ["APP_ID"],
+              "appName": os.environ["APP_NAME"],
+              "artifacts": [{
+                  "file": apk.name,
+                  "path": str(apk),
+                  "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                  "sizeBytes": apk.stat().st_size,
+              }],
+          }
+          out = Path(os.environ["RUNNER_TEMP"]) / "ks-c-native-android-manifest.json"
+          out.write_text(json.dumps(manifest, indent=2) + "\n")
+          print(out)
+          PY
+
+      - name: Upload native Android provenance
+        uses: actions/upload-artifact@v7
+        with:
+          name: ks-c-native-android-provenance
+          path: ${{ runner.temp }}/ks-c-native-android-manifest.json
+          if-no-files-found: error
+          retention-days: 14
