@@ -279,6 +279,15 @@ export async function runNativeAgent(input: {
     ? sanitizeMemory(await input.memory.load(agent.id, input.userId, input.project))
     : [];
 
+  if (input.executeTests === true) {
+    const headSha = input.repositoryHeadSha;
+    if (agent.id !== "ksi-test-engineer" || !input.testEngineerTools ||
+        !headSha || !/^[a-f0-9]{40}$/i.test(headSha) ||
+        input.repositoryRef !== headSha || !input.repositoryPaths?.length) {
+      throw new Error("A execução exige executor KS-BT confiável, arquivos selecionados e SHA imutável correspondente à leitura.");
+    }
+  }
+
   const repositoryPaths = input.repositoryPaths ?? [];
   const maxRepositoryPaths = agent.id === "ksi-test-engineer" ? 20 : 5;
   if (!Array.isArray(repositoryPaths) || repositoryPaths.length > maxRepositoryPaths ||
@@ -373,12 +382,8 @@ export async function runNativeAgent(input: {
   if (agent.id === "ksi-test-engineer" && input.taskKind === "testing") {
     testPlan = parseTestEngineerPlan(successful.text);
     if (input.executeTests === true) {
-      const tools = input.testEngineerTools;
-      const headSha = input.repositoryHeadSha;
-      if (!tools || !headSha || !/^[a-f0-9]{40}$/i.test(headSha) ||
-          input.repositoryRef !== headSha || repositoryPaths.length === 0) {
-        throw new Error("A execução exige executor KS-BT confiável, arquivos selecionados e SHA imutável correspondente à leitura.");
-      }
+      const tools = input.testEngineerTools!;
+      const headSha = input.repositoryHeadSha!;
       const rawResult = await tools.runIsolatedTests({
         repository: input.project,
         headSha,
