@@ -39,11 +39,11 @@
 - Unknown agents and ungranted permissions fail closed.
 - The runtime must enforce read_repository before reads, propose_patch before proposals, and run_tests before KS-BT execution.
 
-- [ ] Write tests for allowed permissions, denied Programmer test execution, denied Test Engineer patch proposals, and unknown agent IDs.
-- [ ] Run the focused Deno test and observe the expected failure before implementation.
-- [ ] Implement the pure permission policy using INTELLIGENCE_AGENTS as the single source of truth.
-- [ ] Apply checks at all three capability boundaries in runNativeAgent.
-- [ ] Run focused Deno tests and Edge Function type-check.
+- [x] Write tests for allowed permissions, denied Programmer test execution, denied Test Engineer patch proposals, and unknown agent IDs.
+- [x] Run the focused Deno test and observe the expected failure before implementation.
+- [x] Implement the pure permission policy using INTELLIGENCE_AGENTS as the single source of truth.
+- [x] Apply checks at all three capability boundaries in runNativeAgent.
+- [x] Run focused Deno tests and Edge Function type-check.
 
 ## Task 2: Unified credential screening
 
@@ -56,11 +56,11 @@
 - Modify: supabase/functions/command-center/test-engineer-tools.ts
 - Modify: supabase/functions/command-center/native-agent-orchestration.ts
 
-- [ ] Add tests for OpenAI, GitHub fine-grained/classic, NVIDIA, Google, AWS access-key, bearer/JWT and PEM private-key patterns.
-- [ ] Verify the new tests fail against the current filters.
-- [ ] Implement one shared detector and use it for agent prompt/context/output, repository content, patch output, persistent memory load/save, Programmer tools, Test Engineer plans/evidence, and STINGER coordinator inputs/results.
-- [ ] Verify credential-bearing memory is excluded and credential-bearing input, model output, repository content, patch proposals, test plans, and coordinator results are rejected before persistence or downstream handoff.
-- [ ] Run focused Deno tests and Edge Function type-check.
+- [x] Add tests for OpenAI, GitHub fine-grained/classic, NVIDIA, Google, AWS access-key/temporary/environment credentials, bearer/JWT and PEM private-key patterns.
+- [x] Verify the new tests fail against the current filters.
+- [x] Implement one shared detector and use it for agent prompt/context/output, repository content, patch output, persistent memory load/save, Programmer tools, Test Engineer plans/evidence, and STINGER coordinator inputs/results.
+- [x] Verify credential-bearing memory is excluded and credential-bearing input, model output, repository content, patch proposals, test plans, and coordinator results are rejected before persistence or downstream handoff.
+- [x] Run focused Deno tests and Edge Function type-check.
 
 ## Task 3: Preserve bounded execution and recovery contracts
 
@@ -73,10 +73,10 @@
 - Test: src/test/stinger-task-orchestration.test.ts
 - Modify only if a regression is demonstrated: native-intelligence.ts, native-intelligence-engines.ts, native-agent-orchestration.ts, task-orchestration.ts
 
-- [ ] Add/confirm tests for prompt/context/repository bounds, one invocation per agent, no fallback after uncertain provider outcome, and non-resumable agent checkpoints.
-- [ ] Run focused tests and verify any new regression test fails for the intended reason before changing production code.
-- [ ] Make only evidence-backed corrections; do not loosen gates or enable live execution.
-- [ ] Run all focused tests again.
+- [x] Confirm tests for prompt/context/repository bounds, one invocation per agent, no fallback after uncertain provider outcome, and non-resumable agent checkpoints.
+- [x] Run focused tests and verify new regression tests fail before the corresponding production fixes.
+- [x] Make only evidence-backed corrections; no gates were loosened and live execution was not enabled.
+- [x] Run all focused tests again.
 
 ## Task 4: Whole-scope audit and evidence
 
@@ -84,12 +84,12 @@
 - Create: docs/STINGER-PHASE-6.7-AUDIT-REPORT-2026-12-17.md
 - Modify: this plan.
 
-- [ ] Review every changed file and all direct callers/dependencies.
-- [ ] Run Deno tests and Edge Function type-check, full Vitest suite, lint, dependency audit, production build, isolated database validation where relevant, and security scan.
-- [ ] Inspect failed/cancelled workflow jobs and count only completed successful jobs as passing evidence.
-- [ ] Verify PR #62 remains open/draft/unmerged and main is unchanged.
-- [ ] Record reviewer limitations and all operational actions not performed.
-- [ ] Close 6.7 only if all software acceptance criteria have fresh evidence; otherwise report exact blockers and keep it open.
+- [x] Review every changed file and all direct callers/dependencies.
+- [x] Run 103 Deno tests and Edge Function type-check, 666 Vitest tests across 81 files, lint, dependency audit, production build, STINGER worker tests, KS-BT sandbox contracts, KS-C native specs and security scan. Isolated DB validation was not applicable because no schema or migration changed.
+- [x] Inspect workflow jobs; superseded/cancelled duplicate runs were excluded from passing evidence.
+- [x] Verify PR #62 remains open/draft/unmerged and main is unchanged.
+- [x] Record reviewer limitations and all operational actions not performed.
+- [x] Close 6.7 software-hardening acceptance. Production homologation and integrated recovery validation remain for Phase 6.8.
 
 ## Commit sequence
 
