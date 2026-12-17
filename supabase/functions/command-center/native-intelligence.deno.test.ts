@@ -58,7 +58,7 @@ Deno.test("bloqueia credenciais de formato novo no prompt antes de chamar o moto
   };
   await assertRejects(() => runNativeAgent({
     ...task,
-    prompt: ["Revisar o token", "github", "_pat_", "123456789012345678901234567890"].join(""),
+    prompt: ["Revisar o token: ", "github", "_pat_", "123456789012345678901234567890"].join(""),
     engines: { openai: engine },
   }));
   assertEquals(engineCalls, 0);
