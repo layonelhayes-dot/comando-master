@@ -137,3 +137,30 @@ After activation approval:
 ## Phase 7 acceptance standard
 
 STINGER is operational only after the approved runner has processed a real approved task while KSI is closed, with verified task state transitions and audit evidence, and after failure/recovery tests prove no unsafe duplicate execution. A passing build or inactive scheduled workflow is not operational acceptance.
+
+
+## Progress log — 2026-12-17
+
+### 7.1 Read-only reconciliation: complete
+
+- Confirmed the phase 6 baseline branch and commit recorded above.
+- Confirmed the production database has the durable task/approval/event primitives, while the native agent memory migration is not applied.
+- Confirmed production `command-center` is still at deployed version 164 and does not include the Phase 6 KNIA code.
+- Confirmed the GitHub Actions scheduled workflow is disabled by default through `vars.STINGER_WORKER_ENABLED`, has `contents: read`, a concurrency group, and a five-minute timeout.
+- Confirmed the connected Render workspace has no services. Render provisioning is not part of the approved free interim approach.
+- No production writes or credential changes occurred.
+
+### 7.2 One-shot hardening: implementation prepared, validation pending
+
+- Added a configurable per-cycle candidate limit to the worker while retaining the existing default limit for a future continuous worker.
+- Changed `runWorkerOnce` to process at most one user/task candidate per scheduled invocation. This keeps a sequential batch from exceeding the five-minute GitHub Actions timeout when an individual Edge Function call may take up to 240 seconds.
+- Added a contract test proving the scheduled one-shot runner requests a limit of one and dispatches at most one candidate.
+- Existing uncertainty/no-replay and expired-lease tests remain in place.
+- Awaiting branch CI before declaring 7.2 complete.
+
+### Current safety state
+
+- The scheduled workflow remains gated off.
+- No GitHub repository variables or secrets were changed.
+- No Supabase secrets, migrations, Edge Function deployment, or production task processing occurred.
+- No PR has been merged and `main` remains untouched.
