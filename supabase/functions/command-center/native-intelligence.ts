@@ -197,8 +197,12 @@ function parseProgrammerPatchResponse(text: string): {
 }
 
 function validateScope(userId: string, project: string): void {
-  if (typeof userId !== "string" || !userId.trim() || userId.length > 100 ||
-      !/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(project)) {
+  const validUserId = typeof userId === "string" &&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(userId);
+  const validProject = typeof project === "string" &&
+    /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(project) &&
+    !project.split("/").some(segment => segment === "." || segment === "..");
+  if (!validUserId || !validProject) {
     throw new Error("Escopo de usuário ou projeto inválido.");
   }
 }
