@@ -61,8 +61,10 @@
 - [x] Add tests for deterministic plan digest, immutable identity, interrupted Test Engineer flow, and non-replayable checkpoint semantics.
 - [ ] Provision the independent KS-BT durable queue, isolated worker, artifact store and production attestation verifier in a separately approved infrastructure phase; until then the envelope is prepared but not enqueued.
 - [x] Add bounded memory/context handling and tests for task/repository/SHA binding, order, no-write proposals, test-plan-only behavior and explicit cost consent.
-- [ ] Complete final CI polling for Android/package workflows and isolated database validation.
-- [ ] Complete the final whole-scope self-review and record any deferred findings.
+- [x] Complete final CI for the 6.6 source scope: Deno tests/type-check, 666 web tests, lint, dependency audit, KS-BT sandbox contracts, KS-C Python specs, production web build, and full-history Gitleaks scan.
+- [x] Complete scoped whole-branch self-review and record the operational boundary in `docs/STINGER-PHASE-6.6-AUDIT-REPORT-2026-12-17.md`.
+- [x] Confirm standalone KS-C Android template compilation passed in PR validation run `49971837580`.
+- [ ] Ancillary KSI APK packaging run `49971837557` and cross-platform packaging run `49971837571` are tracked separately; the latter was cancelled by workflow concurrency. These packaging jobs are not used as evidence for the KNIA/KS-BT handoff implementation.
 
 ## Evidence observed so far
 
@@ -82,6 +84,10 @@ No live OpenAI/Nemotron calls were made by this implementation. Neither activati
 - Ruling: integrate Test Engineer with the KS-BT contract without implementing KS-BT infrastructure — preserves the user's component boundary; cost if wrong is that real test execution remains unavailable until KS-BT's own infrastructure work.
 
 
-### Final integration boundary
+### Audit outcome
+
+See the complete scoped audit, test evidence, limitations and delivery boundary in [`STINGER-PHASE-6.6-AUDIT-REPORT-2026-12-17.md`](../STINGER-PHASE-6.6-AUDIT-REPORT-2026-12-17.md).
+
+## Final integration boundary
 
 The Test Engineer now hands a validated, immutable plan envelope to STINGER's KS-BT integration boundary. STINGER persists the envelope alongside the native-agent checkpoint, including a SHA-256 digest and explicit `prepared_not_enqueued` state. This is a concrete, recoverable handoff contract, not a live KS-BT job: the KS-BT durable queue, worker, artifact store and production signature verifier remain unprovisioned. No test execution is claimed. Native-agent checkpoints remain `resumeSafe=false`, so an interrupted task is not automatically replayed and cannot silently incur duplicate model calls or repeat external writes.
