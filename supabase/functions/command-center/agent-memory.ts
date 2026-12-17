@@ -1,4 +1,5 @@
 import type { AgentMemory, IntelligenceAgentId } from "./native-intelligence.ts";
+import { containsPotentialCredential } from "./native-agent-security.ts";
 
 type MemoryRow = { memory: string };
 type QueryResult = { data: MemoryRow[] | null; error: { message?: string } | null };
@@ -14,7 +15,6 @@ export type AgentMemorySupabaseClient = {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const PROJECT_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
-const MEMORY_SECRET_PATTERN = /(?:api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)\s*[:=]\s*\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/i;
 
 function validateScope(agentId: IntelligenceAgentId, userId: string, project: string): void {
   if (agentId !== "ksi-programmer" && agentId !== "ksi-test-engineer") {
@@ -48,7 +48,7 @@ export function createSupabaseAgentMemory(client: AgentMemorySupabaseClient): Ag
       if (error) throw new Error("Não foi possível carregar a memória persistente do agente KSI.");
       return Object.freeze((data ?? [])
         .filter((row): row is MemoryRow =>
-          Boolean(row) && typeof row.memory === "string" && !MEMORY_SECRET_PATTERN.test(row.memory))
+          Boolean(row) && typeof row.memory === "string" && !containsPotentialCredential(row.memory))
         .map(row => row.memory.slice(0, 2_000)));
     },
 
@@ -60,7 +60,7 @@ export function createSupabaseAgentMemory(client: AgentMemorySupabaseClient): Ag
             return code <= 8 || (code >= 11 && code <= 12) ||
               (code >= 14 && code <= 31) || code === 127;
           }) ||
-          MEMORY_SECRET_PATTERN.test(memory)) {
+          containsPotentialCredential(memory)) {
         throw new Error("A memória foi rejeitada por estar vazia, extensa, conter caracteres de controle ou possível credencial.");
       }
       const { error } = await client.rpc("ksi_save_agent_memory", {
