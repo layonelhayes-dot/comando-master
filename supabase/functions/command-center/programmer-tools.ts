@@ -24,11 +24,15 @@ type GitHubContentResponse = {
 };
 
 const MAX_FILE_BYTES = 50_000;
-const SECRET_PATTERN = /(?:api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)\s*[:=]\s*\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
+const SECRET_PATTERN = /(?:api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)\s*[:=]\s*\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
 const BLOCKED_NAMES = new Set([".env", ".npmrc", ".pypirc", ".netrc", "credentials", "service-account.json"]);
 
 function validateRepository(repository: string): void {
-  if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) {
+  const validShape = typeof repository === "string" &&
+    /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repository);
+  const segments = typeof repository === "string" ? repository.split("/") : [];
+  if (!validShape || segments.length !== 2 ||
+      segments.some(segment => segment === "." || segment === "..")) {
     throw new Error("Repositório GitHub inválido.");
   }
 }
