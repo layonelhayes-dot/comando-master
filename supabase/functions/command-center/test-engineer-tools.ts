@@ -105,7 +105,7 @@ export async function validateTestExecutionResult(
   verifyAttestation?: TestEvidenceVerifier,
 ): Promise<VerifiedTestExecution> {
   if (!verifyAttestation) throw new Error("A verificação criptográfica da evidência KS-BT não está disponível.");
-  if (!REPOSITORY.test(expected.repository) || !SHA.test(expected.headSha)) {
+  if (!REPOSITORY.test(expected.repository) || expected.repository.split("/").some(part => part === "." || part === "..") || !SHA.test(expected.headSha)) {
     throw new Error("A identidade esperada do repositório ou SHA é inválida.");
   }
   if (!isRecord(value)) throw new Error("O resultado do runner precisa ser um objeto.");
@@ -131,7 +131,7 @@ export async function validateTestExecutionResult(
       durationMs > 1_800_000) {
     throw new Error("As contagens ou a duração do runner são inconsistentes.");
   }
-  if (result.status === "passed" && failed !== 0) {
+  if (result.status === "passed" && (failed !== 0 || passed < 1)) {
     throw new Error("Um runner com falhas não pode declarar status passed.");
   }
   if (result.status === "failed" && failed === 0) {
