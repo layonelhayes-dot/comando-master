@@ -162,3 +162,31 @@ Deno.test("falha ao persistir memória não repete chamada ao motor", async () =
   }));
   assertEquals(engineCalls, 1);
 });
+
+Deno.test("bloqueia tokens de provedores e JWT antes de chamar o motor ou persistir memória", async () => {
+  let engineCalls = 0;
+  let saveCalls = 0;
+  const memory: AgentMemory = {
+    async load() { return []; },
+    async save() { saveCalls++; },
+  };
+  const engine: IntelligenceEngine = {
+    id: "openai",
+    async generate() {
+      engineCalls++;
+      return { text: "Resultado", engine: "openai", model: "gpt-test" };
+    },
+  };
+  const unsafeMemories = [
+    "xoxb-123456789012-abcdefghijkl",
+    "eyJabcdefghijk.abcdefghijk.abcdefghijk",
+  ];
+  for (const memoryUpdate of unsafeMemories) {
+    await assertRejects(() => runNativeAgent({
+      ...task, engines: { openai: engine }, memory, memoryUpdate,
+    }));
+  }
+  assertEquals(engineCalls, 0);
+  assertEquals(saveCalls, 0);
+});
+
