@@ -131,7 +131,7 @@ export async function runStingerNativeAgentWorkflow(input: {
     agentId: "ksi-programmer",
     taskKind: "implementation",
     prompt: input.request,
-    context: (input.context ?? "").slice(0, 12_000),
+    context: (input.context ?? "").slice(0, 2_000),
     repositoryPaths: input.paths.slice(0, 5),
   });
   validateProgrammerResult(programmer, input.paths.slice(0, 5));
@@ -152,7 +152,7 @@ export async function runStingerNativeAgentWorkflow(input: {
           "CONTEÚDO PROPOSTO (trecho):\n" + String(patch.proposedContent ?? "").slice(0, 1_500);
       }).join("\n\n"),
       input.context ? "CONTEXTO ORIGINAL:\n" + input.context.slice(0, 6_000) : "",
-    ].filter(Boolean).join("\n\n").slice(0, 16_000),
+    ].filter(Boolean).join("\n\n").slice(0, 8_000),
     repositoryPaths: input.paths.slice(0, 20),
   });
   validateTestEngineerResult(testEngineer);
