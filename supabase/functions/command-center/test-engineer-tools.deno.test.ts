@@ -56,6 +56,26 @@ Deno.test("Test Engineer rejects malformed, oversized and unsafe plans", () => {
   }
 });
 
+Deno.test("Test Engineer rejects expanded provider and cloud credential patterns", () => {
+  const fineGrainedGithubToken = String.fromCharCode(103, 105, 116, 104, 117, 98, 95, 112, 97, 116, 95) + "123456789012345678901234567890";
+  const cloudAccessId = String.fromCharCode(65, 75, 73, 65) + "1234567890ABCDEF";
+  const nvidiaToken = String.fromCharCode(110, 118, 97, 112, 105, 45) + "123456789012345678901234567890";
+  const unsafePlans = [
+    { ...plan, summary: fineGrainedGithubToken },
+    { ...plan, testCases: [{ ...plan.testCases[0], expected: cloudAccessId }] },
+    { ...plan, testCases: [{ ...plan.testCases[0], target: nvidiaToken }] },
+  ];
+  for (const unsafePlan of unsafePlans) {
+    let rejected = false;
+    try {
+      parseTestEngineerPlan(JSON.stringify(unsafePlan));
+    } catch {
+      rejected = true;
+    }
+    assertEquals(rejected, true);
+  }
+});
+
 Deno.test("Test Engineer rejects untrusted or mismatched execution evidence", async () => {
   const verifier = async () => true;
   const unsigned = { ...attestedResult, attestation: undefined };
