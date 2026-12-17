@@ -124,6 +124,7 @@ export const STINGER_PROGRESS_STAGES = [
   "supplemental-analysis-complete",
   "files-selected",
   "files-read",
+  "native-agents-complete",
   "patch-generated",
   "patch-validated",
   "git-blobs-created",
