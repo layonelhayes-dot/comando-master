@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 import {
+  isNativeAgentIntegrationEnabled,
   runStingerNativeAgentWorkflow,
   type NativeAgentInvocation,
 } from "./native-agent-orchestration.ts";
@@ -33,6 +34,14 @@ function agentResult(agentId: "ksi-programmer" | "ksi-test-engineer"): AgentRunR
     testExecution: null,
   };
 }
+
+Deno.test("não ativa agentes nativos sem consentimento explícito de custos", () => {
+  assertEquals(isNativeAgentIntegrationEnabled({ enabled: "true" }), false);
+  assertEquals(isNativeAgentIntegrationEnabled({ costApproved: "true" }), false);
+  assertEquals(isNativeAgentIntegrationEnabled({ enabled: "false", costApproved: "true" }), false);
+  assertEquals(isNativeAgentIntegrationEnabled({ enabled: "true", costApproved: "false" }), false);
+  assertEquals(isNativeAgentIntegrationEnabled({ enabled: "true", costApproved: "true" }), true);
+});
 
 Deno.test("STINGER coordena Programmer antes do Test Engineer com mesmo task, repo e SHA", async () => {
   const order: string[] = [];
