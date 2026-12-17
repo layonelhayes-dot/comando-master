@@ -145,9 +145,13 @@ export async function runStingerNativeAgentWorkflow(input: {
     context: [
       "SOLICITAÇÃO ORIGINAL:\n" + input.request,
       "RESUMO DA PROPOSTA DO PROGRAMMER:\n" + summary,
-      "ARQUIVOS PROPOSTOS:\n" + programmer.patchProposals.map(proposal =>
-        String((proposal as Record<string, unknown>).path ?? "")).join("\n"),
-      input.context ? "CONTEXTO ORIGINAL:\n" + input.context.slice(0, 8_000) : "",
+      "ARQUIVOS PROPOSTOS E TRECHOS DA IMPLEMENTAÇÃO:\n" + programmer.patchProposals.map(proposal => {
+        const patch = proposal as Record<string, unknown>;
+        return "ARQUIVO: " + String(patch.path ?? "") + "\n" +
+          "BASE SHA: " + String(patch.baseSha ?? "") + "\n" +
+          "CONTEÚDO PROPOSTO (trecho):\n" + String(patch.proposedContent ?? "").slice(0, 1_500);
+      }).join("\n\n"),
+      input.context ? "CONTEXTO ORIGINAL:\n" + input.context.slice(0, 6_000) : "",
     ].filter(Boolean).join("\n\n").slice(0, 16_000),
     repositoryPaths: input.paths.slice(0, 20),
   });
