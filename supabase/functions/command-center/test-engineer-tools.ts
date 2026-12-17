@@ -140,7 +140,7 @@ export async function validateTestExecutionResult(
   if (!Array.isArray(result.evidenceRefs) || result.evidenceRefs.length < 1 ||
       result.evidenceRefs.length > 100 ||
       !result.evidenceRefs.every(ref => typeof ref === "string" &&
-        /^(?:artifact|https):\/\/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,500}$/.test(ref) &&
+        /^(?:artifact|https):\\/\\/[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]{1,500}$/.test(ref) &&
         !SECRET.test(ref))) {
     throw new Error("As referências de evidência são inválidas ou inseguras.");
   }
