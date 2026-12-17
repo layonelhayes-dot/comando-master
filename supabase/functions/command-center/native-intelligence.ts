@@ -380,6 +380,7 @@ export async function runNativeAgent(input: {
       };
       break;
     } catch (error) {
+      if (error instanceof ProviderOutcomeUncertainError) throw error;
       lastError = error;
     }
   }
