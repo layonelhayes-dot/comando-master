@@ -1,3 +1,5 @@
+import { containsPotentialCredential } from "./native-agent-security.ts";
+
 /**
  * KSI Test Engineer contracts.
  * Model output is a test plan only. Execution evidence is accepted only after
@@ -45,7 +47,6 @@ export type TestEvidenceVerifier = (
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const SHA = /^[a-f0-9]{40}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
-const SECRET = /(?:api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)\s*[:=]\s*\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
 const CATEGORIES = new Set<TestCaseCategory>(["positive", "negative", "regression", "boundary", "security"]);
 const PLATFORMS = new Set(["node", "android-gradle", "python", "go", "rust"]);
 const STATUSES = new Set(["passed", "failed", "timed_out", "cancelled"]);
@@ -60,7 +61,7 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
 }
 
 function isSafeEvidenceReference(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 512 || SECRET.test(value) ||
+  if (typeof value !== "string" || value.length > 512 || containsPotentialCredential(value) ||
       Array.from(value).some(character => {
         const code = character.charCodeAt(0);
         return code <= 32 || code === 127 || character === "\\" || character === "<" || character === ">";
@@ -86,7 +87,7 @@ export function parseTestEngineerPlan(text: string): TestEngineerPlan {
   }
   if (!isRecord(value) || !hasExactKeys(value, ["summary", "testCases"]) ||
       typeof value.summary !== "string" || !value.summary.trim() ||
-      value.summary.length > 2_000 || SECRET.test(value.summary) ||
+      value.summary.length > 2_000 || containsPotentialCredential(value.summary) ||
       !Array.isArray(value.testCases) || value.testCases.length < 1 || value.testCases.length > 20) {
     throw new Error("O plano do Test Engineer possui estrutura inválida.");
   }
@@ -98,7 +99,7 @@ export function parseTestEngineerPlan(text: string): TestEngineerPlan {
         !CATEGORIES.has(candidate.category as TestCaseCategory) ||
         typeof candidate.target !== "string" || !candidate.target.trim() || candidate.target.length > 240 ||
         typeof candidate.expected !== "string" || !candidate.expected.trim() || candidate.expected.length > 500 ||
-        SECRET.test(candidate.target) || SECRET.test(candidate.expected)) {
+        containsPotentialCredential(candidate.target) || containsPotentialCredential(candidate.expected)) {
       throw new Error("O caso de teste " + (index + 1) + " possui campos inválidos ou conteúdo sensível.");
     }
     ids.add(candidate.id);
