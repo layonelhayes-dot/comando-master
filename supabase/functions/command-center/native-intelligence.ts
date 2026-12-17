@@ -283,6 +283,9 @@ export async function runNativeAgent(input: {
   if (agent.id === "ksi-programmer" && input.taskKind === "implementation" && repositoryPaths.length) {
     assertAgentPermission(agent, "propose_patch");
   }
+  if (containsPotentialCredential(input.prompt) || containsPotentialCredential(input.context ?? "")) {
+    throw new Error("A solicitação contém possível credencial e foi bloqueada antes de acessar memória, repositório ou motor de inteligência.");
+  }
 
   if (input.memoryUpdate !== undefined &&
       (!input.memory || typeof input.memoryUpdate !== "string" ||
@@ -298,7 +301,7 @@ export async function runNativeAgent(input: {
 
   if (input.executeTests === true) {
     const headSha = input.repositoryHeadSha;
-    if (agent.id !== "ksi-test-engineer" || !input.testEngineerTools ||
+    if (agent.id !== "ksi-test-engineer" || !agent.toolsEnabled || !input.testEngineerTools ||
         typeof input.testEngineerTools.runIsolatedTests !== "function" ||
         typeof input.testEngineerTools.verifyAttestation !== "function" ||
         !headSha || !/^[a-f0-9]{40}$/i.test(headSha) ||
@@ -352,9 +355,6 @@ export async function runNativeAgent(input: {
       : "",
     "Responda em português brasileiro. Identifique incertezas e não invente execução.",
   ].filter(Boolean).join("\n\n");
-  if (containsPotentialCredential(input.prompt) || containsPotentialCredential(input.context ?? "")) {
-    throw new Error("A solicitação contém possível credencial e foi bloqueada antes de chegar ao motor de inteligência.");
-  }
   if (prompt.length + agent.systemInstruction.length > 39_000) {
     throw new Error("O contexto combinado excede o limite seguro de entrada dos motores KSI.");
   }
@@ -394,6 +394,9 @@ export async function runNativeAgent(input: {
   if (!successful) {
     throw lastError instanceof Error ? lastError : new Error("Nenhum motor de inteligência compatível está disponível.");
   }
+  if (containsPotentialCredential(successful.text)) {
+    throw new Error("A resposta do agente contém possível credencial e foi bloqueada antes de retornar ou persistir o resultado.");
+  }
 
   const patchProposals: unknown[] = [];
   let testPlan: TestEngineerPlan | null = null;
@@ -418,7 +421,7 @@ export async function runNativeAgent(input: {
   }
 
   if (agent.id === "ksi-programmer" && input.taskKind === "implementation" && repositoryFiles.length) {
-    if (!input.programmerTools) throw new Error("O KSI Programmer não possui ferramentas de proposta disponíveis.");
+    if (!agent.toolsEnabled || !input.programmerTools) throw new Error("O KSI Programmer não possui ferramentas de proposta disponíveis.");
     const parsed = parseProgrammerPatchResponse(successful.text);
     const originals = new Map(repositoryFiles.map(file => [file.path, file]));
     const proposedPaths = new Set<string>();
