@@ -64,6 +64,21 @@ Deno.test("bloqueia credenciais de formato novo no prompt antes de chamar o moto
   assertEquals(engineCalls, 0);
 });
 
+Deno.test("bloqueia credenciais devolvidas em respostas gerais dos agentes", async () => {
+  const token = String.fromCharCode(103, 105, 116, 104, 117, 98, 95, 112, 97, 116, 95) + "123456789012345678901234567890";
+  const engine: IntelligenceEngine = {
+    id: "openai",
+    async generate() {
+      return { text: "Resumo técnico: " + token, engine: "openai", model: "gpt-test" };
+    },
+  };
+  await assertRejects(() => runNativeAgent({
+    ...task,
+    taskKind: "planning",
+    engines: { openai: engine },
+  }));
+});
+
 Deno.test("bloqueia credencial cloud encontrada em arquivo antes de chamar o motor", async () => {
   let engineCalls = 0;
   let proposalCalls = 0;
