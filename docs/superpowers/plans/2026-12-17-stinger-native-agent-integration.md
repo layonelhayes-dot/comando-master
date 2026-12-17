@@ -48,6 +48,32 @@
 - `processStingerTask()` is the lease-fenced entry point and calls `execute()`; this is the safe integration seam.
 - Test Engineer execution requires an injected KS-BT adapter and attestation verifier. No production verifier/worker/artifact store is provisioned, so phase 6.6 must not claim live test execution.
 
+
+## Implementation progress (2026-12-17)
+
+- [x] Audit STINGER's lease-fenced execution path and current KNIA/KS-BT contracts.
+- [x] Add deterministic Programmer → Test Engineer coordination bound to one task ID, user, repository and immutable HEAD SHA.
+- [x] Integrate the coordinator into `processStingerTask() → execute()`; Programmer proposals are passed through STINGER's existing generated-file validators and publication controls.
+- [x] Feed bounded proposed-code excerpts to Test Engineer and persist its structured test cases in STINGER checkpoint/final evidence and the generated PR description.
+- [x] Require both `STINGER_NATIVE_AGENTS_ENABLED=true` and `STINGER_NATIVE_AGENTS_COST_APPROVED=true`; add preflight checks for OpenAI/Nemotron engines and the persistent memory table before any agent call.
+- [x] Keep Test Engineer execution disabled until a real KS-BT runner and trusted evidence verifier are provisioned. The current adapter fails closed.
+- [x] Add bounded memory/context handling and tests for task/repository/SHA binding, order, no-write proposals, test-plan-only behavior and explicit cost consent.
+- [ ] Complete final CI polling for Android/package workflows and isolated database validation.
+- [ ] Complete the final whole-scope self-review and record any deferred findings.
+
+## Evidence observed so far
+
+- KSI PR validation Deno job on code commit `67b202c0ac4fcb186513cfb82b8d990eb91cdfbb`: success, including Command Center type-check.
+- Combined KNIA/Test Engineer/coordinator test step: 33 passed, 0 failed; persistent memory 4/4; Programmer tools 6/6; Test Engineer contracts 8/8; engine adapters 5/5.
+- Web job: 81 test files passed; lint, dependency audit and production build passed.
+- Security scan: full Git history scan passed.
+- Android template compilation, KSI APK build and isolated database validation were still running when this progress note was written.
+- Review is being performed by the implementing context because no independent reviewer/subagent is available; this is weaker than a fresh-context review.
+
+## Operational boundary
+
+No live OpenAI/Nemotron calls were made by this implementation. Neither activation flag was configured, no production migration was applied, no worker was provisioned, no Edge Function was deployed, and no PR was merged. The PR remains draft and `main` remains untouched.
+
 ## Decision log
 - Ruling: require separate capability activation and cost-approval flags — prevents a deployment/configuration toggle from silently adding provider charges; cost if wrong is delayed live activation.
 - Ruling: integrate Test Engineer with the KS-BT contract without implementing KS-BT infrastructure — preserves the user's component boundary; cost if wrong is that real test execution remains unavailable until KS-BT's own infrastructure work.
