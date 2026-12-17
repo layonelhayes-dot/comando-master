@@ -32,22 +32,22 @@ Prove that the existing STINGER/KNIA components cooperate correctly under determ
 ## Tasks
 
 ### Task 1 — Compose real KNIA modules under deterministic engines
-- Add an integration test that calls the actual `runNativeAgent` implementation through `runStingerNativeAgentWorkflow`.
-- Persist each validated agent summary under its own agent/user/project namespace; preflight the memory writer before any provider call and fail closed on persistence failure.
-- Exercise Programmer → Test Engineer sequencing, repository reads at one immutable SHA, patch proposal without write, and bounded structured test-plan output.
-- Exercise per-agent memory isolation and explicit memory updates without a live database.
-- Assert the KS-BT envelope remains `prepared_not_enqueued`, `not_started`; assert the test runner and attestation verifier are never invoked.
-- Exercise uncertain Programmer provider outcome and prove Nemotron fallback and Test Engineer progression are both blocked.
+- [x] Add an integration test that calls the actual `runNativeAgent` implementation through `runStingerNativeAgentWorkflow`.
+- [x] Persist each validated agent summary under its own agent/user/project namespace; preflight the memory writer before any provider call and fail closed on persistence failure.
+- [x] Exercise Programmer → Test Engineer sequencing, repository reads at one immutable SHA, patch proposal without write, and bounded structured test-plan output.
+- [x] Exercise per-agent memory isolation and explicit memory updates without a live database.
+- [x] Assert the KS-BT envelope remains `prepared_not_enqueued`, `not_started`; assert the test runner and attestation verifier are never invoked.
+- [x] Exercise uncertain Programmer provider outcome and prove Nemotron fallback and Test Engineer progression are both blocked.
 
 ### Task 2 — Verify worker no-replay behavior
-- Add a worker contract test where task claim succeeds but the Command Center response is HTTP 503.
-- Assert the worker dispatches exactly once and exits the cycle with an uncertain failure instead of claiming or dispatching the task again.
-- Keep secrets synthetic and fetch mocked.
+- [x] Add a worker contract test where task claim succeeds but the Command Center response is HTTP 503.
+- [x] Assert the worker dispatches exactly once and exits the cycle with an uncertain failure instead of claiming or dispatching the task again.
+- [x] Keep secrets synthetic and fetch mocked.
 
 ### Task 3 — CI and integration coverage
-- Include the new Deno integration test in the authoritative Edge Function validation workflow.
-- Keep the existing web, worker, KS-BT sandbox, KS-C, type-check and security checks intact.
-- Verify the branch commit's CI before acceptance. If CI cannot be triggered without publishing a PR, stop and request approval rather than creating a public PR without consent.
+- [x] Include the new Deno integration test in the authoritative Edge Function validation workflow.
+- [x] Keep the existing web, worker, KS-BT sandbox, KS-C, type-check and security checks intact.
+- [ ] Verify the branch commit's CI before acceptance. If CI cannot be triggered without publishing a PR, stop and request approval rather than creating a public PR without consent.
 
 ### Task 4 — Whole-scope audit and report
 - Review every changed file and its direct callers/contracts.
@@ -71,6 +71,8 @@ Prove that the existing STINGER/KNIA components cooperate correctly under determ
 
 - [x] Create isolated branch from PR #62 HEAD.
 - [x] Add deterministic cross-module KNIA integration test.
+- [x] Wire production coordinator to persist bounded summaries separately for each native agent.
+- [x] Preflight the memory writer before provider invocation and fail closed on persistence errors.
 - [x] Add worker uncertain-response no-replay regression test.
 - [x] Add integration test to the Deno CI command.
 - [ ] Execute new and existing CI suites on the phase branch.
