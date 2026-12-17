@@ -23,7 +23,7 @@ import { runNativeAgent } from "./native-intelligence.ts";
 import { createNativeIntelligenceEngines } from "./native-intelligence-engines.ts";
 import { createSupabaseAgentMemory, type AgentMemorySupabaseClient } from "./agent-memory.ts";
 import { createKsiProgrammerTools } from "./programmer-tools.ts";
-import { runStingerNativeAgentWorkflow } from "./native-agent-orchestration.ts";
+import { isNativeAgentIntegrationEnabled, runStingerNativeAgentWorkflow } from "./native-agent-orchestration.ts";
 import { buildStingerCompletedReplay, buildStingerProgressCheckpoint, buildStingerTaskBranchName, buildStingerTaskFailureEvidence, canSafelyCancelStingerTask, isStingerIdempotentReplay, isStingerTaskLeaseExpired, type StingerProgressStage } from "./task-orchestration.ts";
 import { buildProviderHealthRequest, type TestableApiProvider } from "./provider-health.ts";
 import { COMPONENT_TEAMS, resolveCollaborationTeam, runFixedTeamCollaboration, validateCollaborationRequest, type AiProviderId, type CollaborationComponent, type CollaborationMode, type CollaborationRequest, type ProviderTokenUsage } from "./multi-ai-collaboration.ts";
@@ -606,7 +606,7 @@ async function execute(project: string, request: string, keys: {github: string; 
   let nativeAgentContext = "Agentes nativos KNIA não convocados: STINGER_NATIVE_AGENTS_ENABLED não está habilitado.";
   let nativeAgentEvidence: Record<string, unknown> | null = null;
   let nativeAgentWorkflow: Awaited<ReturnType<typeof runStingerNativeAgentWorkflow>> | null = null;
-  if (Deno.env.get("STINGER_NATIVE_AGENTS_ENABLED") === "true") {
+  if (isNativeAgentIntegrationEnabled({ enabled: Deno.env.get("STINGER_NATIVE_AGENTS_ENABLED"), costApproved: Deno.env.get("STINGER_NATIVE_AGENTS_COST_APPROVED") })) {
     if (!taskId || !ownerUserId || !memoryClient) {
       throw new Error("A integração KNIA exige tarefa persistida, usuário autenticado e cliente de memória.");
     }
@@ -1703,7 +1703,7 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
     if (!githubToken || (!openai && !gemini && !nemotron)) {
       return await failBeforeExecution("execution_credentials_unavailable", "Credenciais de execução do STINGER não estão disponíveis. Configure-as no cofre e solicite uma nova aprovação.", true);
     }
-    if (Deno.env.get("STINGER_NATIVE_AGENTS_ENABLED") === "true") {
+    if (isNativeAgentIntegrationEnabled({ enabled: Deno.env.get("STINGER_NATIVE_AGENTS_ENABLED"), costApproved: Deno.env.get("STINGER_NATIVE_AGENTS_COST_APPROVED") })) {
       if (!openai && !nemotron) {
         return await failBeforeExecution("native_agent_engines_unavailable", "A integração KNIA está habilitada, mas nenhum motor OpenAI/Nemotron está disponível. Nenhuma chamada aos agentes foi iniciada.");
       }
