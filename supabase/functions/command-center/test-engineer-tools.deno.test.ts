@@ -84,3 +84,34 @@ Deno.test("Test Engineer does not accept zero-test success", async () => {
     ...attestedResult, testCount: 0, passed: 0, evidenceRefs: ["artifact://empty"],
   }, expected, async () => true));
 });
+
+Deno.test("Test Engineer rejects a nominal pass when every test was skipped", async () => {
+  await assertRejects(() => validateTestExecutionResult({
+    ...attestedResult,
+    testCount: 2,
+    passed: 0,
+    failed: 0,
+    skipped: 2,
+  }, expected, async () => true));
+});
+
+Deno.test("Test Engineer rejects duplicate case identifiers and unsafe repository scope", () => {
+  const duplicate = {
+    summary: "Plano duplicado.",
+    testCases: [
+      { id: "DUP-1", category: "positive", target: "primeiro", expected: "ok" },
+      { id: "DUP-1", category: "negative", target: "segundo", expected: "erro" },
+    ],
+  };
+  try {
+    parseTestEngineerPlan(JSON.stringify(duplicate));
+    throw new Error("Expected duplicate case identifiers to be rejected.");
+  } catch (error) {
+    if (error instanceof Error && error.message === "Expected duplicate case identifiers to be rejected.") throw error;
+  }
+  await assertRejects(() => validateTestExecutionResult(
+    attestedResult,
+    { repository: "owner/..", headSha: expected.headSha },
+    async () => true,
+  ));
+});
