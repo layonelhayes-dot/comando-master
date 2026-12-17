@@ -98,6 +98,43 @@ Deno.test("bloqueia IDs, repositórios e SHA inválidos antes de chamar agentes"
   assertEquals(calls, 0);
 });
 
+Deno.test("bloqueia credenciais na solicitação antes de acionar qualquer agente", async () => {
+  const token = String.fromCharCode(103, 105, 116, 104, 117, 98, 95, 112, 97, 116, 95) + "123456789012345678901234567890";
+  let calls = 0;
+  const runner = async () => { calls++; return agentResult("ksi-programmer"); };
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base,
+    request: "Revisar credencial: " + token,
+    runProgrammer: runner,
+    runTestEngineer: runner,
+  }));
+  assertEquals(calls, 0);
+});
+
+Deno.test("bloqueia credenciais no resumo e na proposta antes de chamar Test Engineer", async () => {
+  const token = String.fromCharCode(65, 75, 73, 65) + "1234567890ABCDEF";
+  let testCalls = 0;
+  const unsafePatch = {
+    ...agentResult("ksi-programmer"),
+    patchProposals: [{ path: "src/app.ts", baseSha: "b".repeat(40), proposedContent: token, status: "awaiting_owner_approval", writePerformed: false }],
+  };
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base,
+    runProgrammer: async () => unsafePatch,
+    runTestEngineer: async () => { testCalls++; return agentResult("ksi-test-engineer"); },
+  }));
+  const unsafeSummary = {
+    ...agentResult("ksi-programmer"),
+    text: JSON.stringify({ summary: token, patches: [{ path: "src/app.ts", expectedSha: "b".repeat(40), proposedContent: "safe" }] }),
+  };
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    ...base,
+    runProgrammer: async () => unsafeSummary,
+    runTestEngineer: async () => { testCalls++; return agentResult("ksi-test-engineer"); },
+  }));
+  assertEquals(testCalls, 0);
+});
+
 Deno.test("não aciona Test Engineer se Programmer não produzir proposta sem escrita", async () => {
   let testCalls = 0;
   await assertRejects(() => runStingerNativeAgentWorkflow({
