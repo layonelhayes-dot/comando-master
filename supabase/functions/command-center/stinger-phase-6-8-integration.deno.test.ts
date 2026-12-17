@@ -218,3 +218,48 @@ Deno.test("interrupção incerta do motor do Programmer bloqueia fallback e impe
   assertEquals(nemotronCalls, 0);
   assertEquals(testEngineerCalls, 0);
 });
+
+
+Deno.test("falha ao persistir memória interrompe a coordenação antes do próximo agente", async () => {
+  let testEngineerCalls = 0;
+  const programmerResult = {
+    agentId: "ksi-programmer",
+    engine: "openai",
+    model: "deterministic-test-engine",
+    text: JSON.stringify({ summary: "Proposta segura.", patches: [{ path: "src/auth.ts", expectedSha: FILE_SHA, proposedContent: "safe" }] }),
+    memoryUsed: 0,
+    fallbackUsed: false,
+    repositoryFilesRead: 1,
+    memorySaved: false,
+    patchProposals: [{
+      path: "src/auth.ts",
+      baseSha: FILE_SHA,
+      proposedContent: "safe",
+      status: "awaiting_owner_approval",
+      writePerformed: false,
+    }],
+    testPlan: null,
+    testExecution: null,
+  };
+
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    taskId: TASK_ID,
+    userId: USER_ID,
+    project: REPOSITORY,
+    headSha: HEAD_SHA,
+    paths: PATHS,
+    request: "Validar persistência da memória.",
+    memory: {
+      async save() {
+        throw new Error("persistent memory unavailable");
+      },
+    },
+    runProgrammer: async () => programmerResult,
+    runTestEngineer: async () => {
+      testEngineerCalls++;
+      throw new Error("Test Engineer must not run after memory persistence fails.");
+    },
+  }), Error, "persistent memory unavailable");
+
+  assertEquals(testEngineerCalls, 0);
+});
