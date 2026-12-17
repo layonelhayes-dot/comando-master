@@ -41,7 +41,7 @@
 
 - [x] Write tests for allowed permissions, denied Programmer test execution, denied Test Engineer patch proposals, and unknown agent IDs.
 - [x] Run the focused Deno test and observe the expected failure before implementation.
-- [x] Implement the pure permission policy using INTELLIGENCE_AGENTS as the single source of truth.
+- [x] Implement the pure permission policy using the agent catalog for permission grants and a closed identity allowlist for fail-closed unknown-agent handling.
 - [x] Apply checks at all three capability boundaries in runNativeAgent.
 - [x] Run focused Deno tests and Edge Function type-check.
 
@@ -50,6 +50,10 @@
 **Files:**
 - Modify: supabase/functions/command-center/native-agent-security.ts
 - Test: supabase/functions/command-center/native-agent-security.deno.test.ts
+- Test: supabase/functions/command-center/agent-memory.deno.test.ts
+- Test: supabase/functions/command-center/programmer-tools.deno.test.ts
+- Test: supabase/functions/command-center/test-engineer-tools.deno.test.ts
+- Test: supabase/functions/command-center/native-agent-orchestration.deno.test.ts
 - Modify: supabase/functions/command-center/agent-memory.ts
 - Modify: supabase/functions/command-center/native-intelligence.ts
 - Modify: supabase/functions/command-center/programmer-tools.ts
