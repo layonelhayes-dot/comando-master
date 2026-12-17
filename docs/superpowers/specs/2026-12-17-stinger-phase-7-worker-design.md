@@ -1,7 +1,7 @@
 # STINGER Phase 7 — Worker Provisioning and Controlled Activation Design
 
 **Date:** 2026-12-17  
-**Status:** Proposed for owner approval  
+**Status:** Approved interim approach: GitHub Actions scheduled one-shot runner. Production activation is not authorized.  
 **Base:** Phase 6 validation branch `ksi/stinger-phase-6-8-integration-validation` at `d81f02769d0af826574bf95bdb36a57fe836bc2d`  
 **Working branch:** `ksi/stinger-phase-7-worker-activation`
 
@@ -40,38 +40,34 @@ Make STINGER able to claim and process persisted tasks while the KSI interface i
 
 ## Approaches considered
 
-### A. Render Background Worker — recommended target
+### A. GitHub Actions scheduled one-shot poller — approved interim runtime
 
-Run the existing Node 22 daemon as a private background worker. It matches the current long-running polling implementation and can poll at the configured five-second interval, handle graceful shutdown, and use the existing lease-aware RPC and Edge Function protocol.
+Use the existing `run-once.mjs` runner and the five-minute scheduled workflow. It can process tasks while the KSI interface is closed without creating a continuously running paid service.
 
-Trade-off: a continuously running service may incur recurring charges. No service should be created until the exact plan and price are shown and the owner explicitly approves the cost.
+Trade-offs: schedule timing is best-effort, each run is bounded by GitHub Actions limits, and this is periodic processing rather than a continuously available daemon. To fit the five-minute job timeout safely, each invocation is limited to one user/task candidate.
 
-### B. GitHub Actions scheduled one-shot poller — zero/new-infrastructure fallback
+### B. Render Background Worker — deferred
 
-Use the existing `run-once.mjs` runner and the five-minute scheduled workflow. It can process tasks while the UI is closed without a continuously running host.
+The existing Node daemon can run as a private background worker and poll continuously, but this introduces recurring infrastructure cost. Reconsider only after measuring the free interim approach and presenting exact current pricing for approval.
 
-Trade-off: execution is periodic, not continuous; GitHub scheduling is best-effort and the job is bounded. It is suitable as a low-cost interim path or smoke test, not equivalent to the intended always-on worker.
+### C. Supabase scheduled invocation — deferred
 
-### C. Supabase scheduled invocation
+A scheduled database/Edge Function invocation would require a separate orchestration path and additional runtime/concurrency review. The repository already has a one-shot Node runner, so this is not the simplest first implementation.
 
-Use a scheduled database/Edge Function invocation to trigger bounded processing.
+## Approved architecture
 
-Trade-off: this requires a separate scheduled orchestration path and careful handling of function runtime limits, concurrency, and secrets. The current repository already has a Node worker and one-shot runner, so this is not the simplest first implementation.
-
-## Recommended architecture
-
-Use **A as the target production runtime**, with **B retained as a disabled-by-default fallback/testing option**. Do not activate both simultaneously; concurrency is guarded at the task/lease layer, but dual pollers increase operational noise and complicate diagnosis.
+Use **GitHub Actions scheduled one-shot polling** as the interim runtime. Keep the workflow disabled by default behind the repository variable `STINGER_WORKER_ENABLED`. Keep the Supabase async execution gate independently disabled. Never enable both gates without separate explicit approval. Render remains a future option, not part of this activation.
 
 ## Activation sequence
 
 1. **7.1 — Reconcile prerequisites:** audit Phase 6 branch, migration ledger, production schema, Edge Function source/version, worker code, workflow, and CI. Identify exact reviewed commit and deployment bundle.
 2. **7.2 — Prepare database and function release:** review the missing `ksi_agent_memories` migration and the complete Command Center dependency bundle. Apply migration and deploy only after explicit approval for each production change.
-3. **7.3 — Prepare runtime:** finalize health/diagnostics, bounded shutdown, concurrency, and operational runbook. Validate locally/CI with synthetic credentials.
-4. **7.4 — Provision Render worker:** create a private background worker only after displaying the selected plan and recurring price and receiving explicit cost approval. Configure secrets directly in the provider dashboard/secret store; never ask the owner to paste them into chat.
-5. **7.5 — Controlled activation:** verify worker health with async gate still disabled; only then request explicit approval to set `STINGER_ASYNC_WORKER_ENABLED=true`.
-6. **7.6 — End-to-end tests:** process a low-risk, explicitly approved task; verify durable state transitions and evidence.
-7. **7.7 — Failure/recovery tests:** simulate shutdown, lost responses, lease expiry, provider uncertainty, and duplicate scheduling; verify no unsafe replay.
-8. **7.8 — Final audit and operational acceptance:** inspect logs, security, cost, recovery, and task evidence; record residual risks.
+3. **7.3 — Validate the inactive workflow:** verify schedule, concurrency, permissions, timeout, secret references and disabled-by-default gate. Run static/contract CI only.
+4. **7.4 — Prepare database and Edge Function release:** review the missing agent-memory migration and the complete Command Center dependency bundle. Document exact deployment and rollback steps; do not apply/deploy yet.
+5. **7.5 — Prepare credentials:** document GitHub encrypted secrets and Supabase Edge Function secret placement. Never paste or commit values.
+6. **7.6 — Controlled activation:** after separate approval, apply required migration(s), deploy the reviewed Edge Function, configure secrets and verify health. Request separate approval before enabling either activation gate.
+7. **7.7 — End-to-end and recovery tests:** after activation approval, process a low-risk task while KSI is closed; verify state transitions, audit evidence, duplicate protection, timeout and recovery.
+8. **7.8 — Final audit and operational acceptance:** inspect logs, security, scheduling cadence, recovery, and evidence; record residual risks.
 
 ## Approval boundaries
 
