@@ -264,3 +264,27 @@ Deno.test("falha ao persistir memória interrompe a coordenação antes do próx
 
   assertEquals(testEngineerCalls, 0);
 });
+
+
+Deno.test("memória indisponível é detectada antes de qualquer chamada aos motores", async () => {
+  let agentCalls = 0;
+  await assertRejects(() => runStingerNativeAgentWorkflow({
+    taskId: TASK_ID,
+    userId: USER_ID,
+    project: REPOSITORY,
+    headSha: HEAD_SHA,
+    paths: PATHS,
+    request: "Validar preflight de memória.",
+    memory: undefined as never,
+    runProgrammer: async () => {
+      agentCalls++;
+      throw new Error("No model call is allowed when memory is unavailable.");
+    },
+    runTestEngineer: async () => {
+      agentCalls++;
+      throw new Error("No model call is allowed when memory is unavailable.");
+    },
+  }), Error, "persistência de memória");
+
+  assertEquals(agentCalls, 0);
+});
