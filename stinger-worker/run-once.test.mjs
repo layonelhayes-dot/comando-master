@@ -40,3 +40,42 @@ test("one-shot runner rejects missing credentials before making network requests
   );
   assert.equal(networkCalls, 0);
 });
+
+
+test("scheduled one-shot runner processes at most one user candidate per invocation", async () => {
+  const calls = [];
+  const firstUser = "22222222-2222-4222-8222-222222222222";
+  const secondUser = "44444444-4444-4444-8444-444444444444";
+  const fakeFetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    calls.push({ url, init });
+    if (url.pathname.endsWith("/rest/v1/stinger_tasks") &&
+        url.searchParams.get("state") === "in.(queued,retry_wait,checkpointed)") {
+      assert.equal(url.searchParams.get("limit"), "1");
+      return new Response(JSON.stringify([{ user_id: firstUser }, { user_id: secondUser }]), { status: 200 });
+    }
+    if (url.pathname.endsWith("/rest/v1/stinger_tasks") &&
+        url.searchParams.get("state") === "eq.running") {
+      assert.equal(url.searchParams.get("limit"), "1");
+      return new Response("[]", { status: 200 });
+    }
+    if (url.pathname.endsWith("/rpc/ksi_claim_stinger_task")) {
+      assert.equal(JSON.parse(init.body).p_user_id, firstUser);
+      return new Response(JSON.stringify([{
+        id: "11111111-1111-4111-8111-111111111111",
+        user_id: firstUser,
+        lease_token: "33333333-3333-4333-8333-333333333333",
+        state: "running",
+      }]), { status: 200 });
+    }
+    if (url.pathname.endsWith("/functions/v1/command-center")) {
+      return new Response("{}", { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  };
+
+  const dispatched = await runWorkerOnce(env, { fetchImpl: fakeFetch });
+  assert.equal(dispatched, 1);
+  assert.equal(calls.filter(call => call.url.pathname.endsWith("/rpc/ksi_claim_stinger_task")).length, 1);
+  assert.equal(calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center")).length, 1);
+});

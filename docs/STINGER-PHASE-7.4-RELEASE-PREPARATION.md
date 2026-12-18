@@ -1,0 +1,100 @@
+# STINGER Phase 7.4 — Production Release Preparation (No Activation)
+
+**Date:** 2026-12-18  
+**Status:** Preparation in progress; production changes are not authorized.  
+**Project:** `yhesbpspjprmeuehxwyp` (`comando-master`)  
+**Working branch:** `ksi/stinger-phase-7-worker-activation`  
+**Target function:** `command-center`
+
+## 1. Scope and safety boundary
+
+This work package prepares the database migration and matching Edge Function release for review. It does not apply the migration, deploy the function, read or change secrets, enable worker gates, or run production tasks.
+
+## 2. Fresh production inventory
+
+Read-only inspection on 2026-12-18 established:
+
+- Supabase project status: `ACTIVE_HEALTHY`; PostgreSQL 17.12.
+- Production migration ledger ends at `20261215183108_ksi_operational_events`.
+- Production does not contain migration `202612160001_ksi_native_agent_memory`.
+- Production public schema does not contain `ksi_agent_memories`.
+- Production Edge Function `command-center` is active at version 164, with JWT verification enabled and 25 deployed source files.
+- The deployed version does not contain the Phase 6 KNIA imports/modules. The Phase 6 branch contains the integration, but its runtime bundle must be assembled and audited as one complete dependency closure before deployment.
+- Existing production worker primitives and operational event tables remain present.
+- Existing Supabase warning: leaked-password protection is disabled. This is pre-existing and outside this release package; it was not changed.
+
+## 3. Migration review — `202612160001_ksi_native_agent_memory`
+
+Reviewed source file:
+`supabase/migrations/202612160001_ksi_native_agent_memory.sql`
+
+Intended objects:
+- `public.ksi_agent_memories`: UUID primary key, owner UUID FK to `auth.users`, project and agent namespace constraints, bounded memory content, timestamp.
+- Scope index on `(user_id, project, agent_id, created_at desc)`.
+- RLS enabled.
+- Table privileges revoked from `PUBLIC`, `anon`, and `authenticated`; only `service_role` receives SELECT/INSERT/DELETE.
+- `public.ksi_save_agent_memory(uuid,text,text,text)`: SECURITY INVOKER function with empty search_path, explicit scope/content validation, transaction-scoped advisory lock, insert, and retention of at most eight rows per user/project/agent.
+- Function EXECUTE revoked from `PUBLIC`, `anon`, and `authenticated`; granted only to `service_role`.
+
+### Review observations
+
+1. The migration's privilege model is intentionally server-only. The service-role key must never be exposed to browser or mobile clients.
+2. RLS is enabled with no user-facing policies; direct client access is denied by privilege revocation. The trusted server role is the only intended caller.
+3. The RPC is SECURITY INVOKER, not SECURITY DEFINER. This avoids an unnecessary privilege escalation path.
+4. The advisory lock serializes retention operations for the same user/project/agent scope.
+5. The retention query is bounded to eight records, but its tie-break ordering is `created_at desc, id desc`; this is deterministic.
+6. SQL-side credential filtering and application-side `containsPotentialCredential` filtering are separate defenses. Neither should be treated as perfect secret detection.
+7. The migration references `auth.users` and uses `gen_random_uuid()`, already consistent with the project's existing Supabase/Postgres environment.
+
+No production DDL was executed. A disposable database validation is still required as part of the release gate before any production migration approval.
+
+## 4. Edge Function release inventory
+
+Production currently serves version 164 with 25 deployed files. Phase 6 KNIA code introduces imports and runtime dependencies absent from that deployed inventory, including at minimum:
+
+- `native-intelligence.ts`
+- `native-intelligence-engines.ts`
+- `native-agent-orchestration.ts`
+- `native-agent-security.ts`
+- `agent-memory.ts`
+- `programmer-tools.ts`
+- `test-engineer-tools.ts`
+- Any additional direct/transitive imports required by these modules and their tests/configuration.
+
+The exact deployment payload must be generated from the reviewed Phase 6 branch commit `d81f02769d0af826574bf95bdb36a57fe836bc2d`, not copied from the current production function. It must include the complete transitive import closure, preserve existing production behavior, and be checked for path correctness and missing files. Test files should not be deployed unless required by runtime imports (normally they are not).
+
+The production function has `verify_jwt=true`; this setting must remain true. Existing worker authentication remains an additional server-side authorization layer for worker requests.
+
+## 5. Required pre-deployment validation
+
+Before requesting production approval:
+
+- [ ] Reconcile all 25 production files against the reviewed branch runtime files.
+- [ ] Produce an explicit manifest of every deployable file and its source commit/blob SHA.
+- [ ] Trace every static and dynamic import from `index.ts`; prove every runtime dependency is included.
+- [ ] Confirm `agent-memory.ts` calls the RPC with the exact parameter names and expected return/error contract.
+- [ ] Confirm the coordinator writes separate Programmer/Test Engineer memories and fails closed if persistence fails.
+- [ ] Confirm KNIA enablement and cost-consent gates remain off by default.
+- [ ] Confirm worker async gate and worker-secret checks remain independent and fail closed.
+- [ ] Confirm `verify_jwt=true`, worker authentication, CORS behavior, request limits, redaction, and task lease fencing are preserved.
+- [ ] Run Deno tests and type-check on the exact release commit.
+- [ ] Run the migration against a disposable database, verify table/index/function/grants/RLS, exercise save/load/retention/isolation/credential rejection, and run Supabase security/performance issues/advisors.
+- [ ] Prepare a rollback package: prior function version/source manifest and a database rollback decision. Do not automatically drop agent-memory data after deployment; rollback should disable the new code path first and preserve evidence/data.
+- [ ] Record exact deployment order and health checks.
+
+## 6. Deployment order proposal (not authorization)
+
+1. Obtain explicit approval to apply the reviewed memory migration to production.
+2. Apply migration and verify table, function, grants, RLS, and a safe service-role-only smoke test.
+3. Obtain separate explicit approval to deploy the reviewed Edge Function bundle.
+4. Deploy the complete reviewed `command-center` bundle with JWT verification enabled.
+5. Verify health and non-mutating function behavior while KNIA/async gates remain disabled.
+6. Only later, after credential readiness and separate approval, consider activating the worker.
+
+The database migration and Edge Function deployment are separate production changes and require separate approvals.
+
+## 7. Current verdict
+
+**7.4 is not complete yet.** The production baseline and migration have been inspected and the release risks identified. The remaining work is the complete runtime dependency manifest, exact-source audit, disposable database validation, and tested rollback/health-check procedure.
+
+No production change was made. No credentials or secret values were accessed. No worker was activated. No live model request was made.
