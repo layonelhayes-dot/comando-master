@@ -92,3 +92,19 @@ Each boundary will be presented with its exact target, effect, and cost where ap
 - Async gate remains disabled until the worker is healthy; activation is separately approved.
 - Logs are sanitized and operational failures are observable.
 - Full code/configuration audit and end-to-end evidence are documented.
+
+
+## Errata — authoritative Phase 7 sequence (2026-12-18)
+
+The activation sequence above contained an outdated duplicate label for 7.2. It is superseded by the approved detailed implementation plan and its progress log. The authoritative work packages are:
+
+1. 7.1 — Read-only reconciliation and release inventory (complete).
+2. 7.2 — Harden the free one-shot runner (complete for branch implementation, audit, and CI).
+3. 7.3 — Validate the inactive workflow (complete for static review only; no dispatch).
+4. 7.4 — Prepare production database and Edge Function release; no production changes.
+5. 7.5 — Prepare credential placement/readiness; no secret values accessed or changed.
+6. 7.6 — Controlled activation, requiring separate explicit approval.
+7. 7.7 — Controlled end-to-end and recovery tests, requiring activation approval.
+8. 7.8 — Final audit and operational acceptance.
+
+As of this errata, the workflow remains disabled, the Phase 6 memory migration remains unapplied in production, and the production Command Center remains at version 164. No production task processing has been tested. This design and its static verification do not claim production operation.
