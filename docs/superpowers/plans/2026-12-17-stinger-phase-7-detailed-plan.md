@@ -192,3 +192,24 @@ Proceed with 7.4 release preparation and 7.5 credential-readiness documentation 
 ### Corrected sequence
 
 The authoritative Phase 7 sequence is the 7.1–7.8 work-package sequence in this detailed plan. An older sequence in the initial design document that labeled 7.2 as database/function preparation was inconsistent and is superseded by the progress log and detailed plan: 7.2 is one-shot runner hardening; 7.3 is inactive workflow review; 7.4 is database and Edge Function release preparation.
+
+
+## 7.4 progress — 2026-12-18
+
+- Read-only production inventory refreshed: project ACTIVE_HEALTHY, PostgreSQL 17.12, migration ledger ends at `20261215183108_ksi_operational_events`, agent-memory migration/table absent, Command Center version 164 with 25 deployed files and JWT verification enabled.
+- Reviewed the full source of `202612160001_ksi_native_agent_memory.sql`, including table constraints, index, RLS, table/function grants, SECURITY INVOKER RPC, validation, advisory lock, and eight-record retention.
+- Confirmed production Command Center is not yet the KNIA-integrated Phase 6 build. A deployment must use the complete reviewed branch dependency closure, not only the changed `index.ts`.
+- Supabase security issue query returned the pre-existing warning `auth_leaked_password_protection` (leaked-password protection disabled). It was not modified and is not caused by this release.
+- Created `docs/STINGER-PHASE-7.4-RELEASE-PREPARATION.md` with the baseline, migration review, deployment inventory, validation checklist, and rollback/deployment order.
+- No production DDL, function deployment, secrets access/change, worker activation, paid model call, or production task execution occurred.
+
+### Remaining 7.4 work
+
+- Build the exact runtime file manifest and transitive import closure from the reviewed Phase 6 branch.
+- Reconcile all deployed version-164 files with the proposed release bundle.
+- Run migration tests in an isolated/disposable database and verify grants, RLS, RPC, retention, isolation, and secret rejection.
+- Validate the exact release commit's Deno test/type-check set.
+- Complete rollback and post-deploy health-check instructions.
+- Keep production migration and function deployment as two separately approved actions.
+
+**Status: 7.4 preparation started, not complete.**
