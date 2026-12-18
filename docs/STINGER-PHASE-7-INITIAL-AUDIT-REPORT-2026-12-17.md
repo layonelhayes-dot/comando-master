@@ -57,3 +57,61 @@ The shared worker cycle could scan and sequentially process up to 50 user candid
 ## Conclusion
 
 The read-only Phase 7.1 audit is complete. The first hardening correction for the free scheduled runner is implemented but not yet CI-validated. STINGER remains non-operational in production until the approved release, credential configuration, activation gates, and real end-to-end recovery tests are completed.
+
+
+## Final branch audit — 2026-12-18
+
+### 7.2 — One-shot runner: audited and complete (branch scope)
+
+Reviewed the complete changed implementation files and their contracts:
+- `stinger-worker/worker.mjs`: configuration validation, HTTPS requirement, bounded candidate limit (1–50), queue and expired-lease scans, deduplication, claim normalization, lease claim RPC, dispatch boundary, timeout behavior, and daemon default behavior.
+- `stinger-worker/run-once.mjs`: one-shot entry point delegates with a hard limit of one; it does not start a daemon loop and does not retry an uncertain dispatch.
+- `stinger-worker/run-once.test.mjs`: validates configuration rejection before network access, normal empty scan, and one-candidate/one-claim/one-dispatch behavior even when the fake queue returns more than one row.
+- Related workflow contract and CI invocation were inspected. The workflow file is pre-existing on the PR base and is not a changed file in this PR.
+
+Audit conclusions:
+- The one-shot path passes a maximum candidate limit of one into both candidate scans and the shared worker cycle.
+- The shared continuous worker retains its default maximum of 50; the one-shot change does not silently narrow the future daemon.
+- Expired leases are scanned independently and sent through the atomic claim RPC so uncertain expired work can be marked for review rather than left indefinitely running.
+- Claim payloads are normalized before dispatch; only a valid running task with UUID-shaped task, user, and lease identifiers is dispatched.
+- A non-2xx dispatch fails the cycle and is not automatically replayed by the runner. The Edge Function remains responsible for task finalization.
+- The one-shot executable catches errors and emits a generic sanitized failure message. No credential values are logged.
+- No Critical or Important defect was found in the reviewed 7.2 diff. This is an implementer audit, not an independent external code review.
+
+### Fresh CI evidence
+
+GitHub Actions run `50177539383` (PR validation, commit `b62e6ea45dbf2c8676e6d72facfc9f21ab603c3d`) completed successfully. All three jobs and their steps reported success:
+- STINGER Edge Function / KNIA tests and type-check.
+- Web lint, dependency audit, worker contracts and one-shot tests, KS-BT contracts, KS-C specifications, and production build.
+- Standalone KS-C Android template compile and APK verification.
+
+PR #65 currently remains open, draft, unmerged, and mergeable. Its head is `b62e6ea45dbf2c8676e6d72facfc9f21ab603c3d`; base is `ksi/stinger-phase-6-8-integration-validation`. No changes were made to `main`.
+
+### 7.3 — Inactive workflow static review
+
+Reviewed `.github/workflows/stinger-queue-worker.yml`:
+- Scheduled every five minutes and supports manual dispatch.
+- Job-level gate requires `vars.STINGER_WORKER_ENABLED == 'true'`; absent/false variable prevents the job steps from running.
+- Permissions are limited to `contents: read`.
+- Concurrency prevents overlapping poller runs.
+- Job timeout is five minutes.
+- Runtime secrets are passed only through server-side GitHub Actions secrets.
+- Secret presence checks print only fixed variable names and never print secret values.
+- Runner invokes the one-shot entry point, not the continuous daemon.
+- No repository variable or secret was changed and the workflow was not manually dispatched or activated.
+
+Static review found no blocker for the inactive workflow preparation. The workflow's actual scheduled/manual execution remains deliberately untested because executing it with production credentials could claim real queue work.
+
+### Residual limitations and explicit blockers
+
+- This PR is preparation only. It does not make STINGER production-operational.
+- Production `command-center` remains at version 164 and does not include the Phase 6 KNIA integration.
+- Production `ksi_agent_memories` migration is still absent.
+- Worker credentials and both activation gates remain unconfigured/disabled; no secret values were inspected.
+- No real task was claimed, no Edge Function was deployed, no migration applied, no paid inference invoked, and no Render service provisioned.
+- End-to-end processing, recovery, and execution while KSI is closed remain unverified and require separate explicit authorization.
+- No physical Android device validation was performed.
+
+### Verdict
+
+**7.2 is complete for branch implementation, static audit, and CI validation. 7.3 is complete for inactive-workflow static review.** Neither conclusion means production activation or operational acceptance. Proceed to 7.4 release preparation only; keep all production changes and activation gates untouched.
