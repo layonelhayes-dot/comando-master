@@ -164,3 +164,31 @@ STINGER is operational only after the approved runner has processed a real appro
 - No GitHub repository variables or secrets were changed.
 - No Supabase secrets, migrations, Edge Function deployment, or production task processing occurred.
 - No PR has been merged and `main` remains untouched.
+
+
+## Progress log — 2026-12-18
+
+### 7.2 — Complete (branch implementation and validation)
+
+- Completed a full review of the changed worker implementation, one-shot entry point, one-shot contract tests, and their worker-cycle contracts.
+- Confirmed one-shot uses a hard per-cycle candidate limit of one; the continuous worker retains its default limit of 50.
+- Confirmed expired leases are scanned independently and passed through the atomic claim RPC for safe uncertain-outcome reconciliation.
+- Confirmed dispatch requires a normalized running task and valid task/user/lease identifiers; non-2xx dispatch is not automatically replayed.
+- Confirmed one-shot errors are reported through a generic sanitized message.
+- No Critical or Important defect was identified in the 7.2 diff.
+- Fresh PR CI run `50177539383` passed all three jobs: STINGER Edge Function/KNIA checks, web lint/audit/tests/build including worker and KS-BT contracts plus KS-C specifications, and standalone Android template compile/APK verification.
+- PR #65 remains open, draft, unmerged, and mergeable. No main-branch change.
+
+### 7.3 — Complete (inactive workflow static review only)
+
+- Reviewed the existing scheduled/manual workflow, disabled-by-default repository-variable gate, least-privilege permissions, concurrency, five-minute timeout, server-side secret references, fixed-string secret-presence checks, and one-shot invocation.
+- No repository variable or secret was changed; workflow was not dispatched and no production queue task was claimed.
+- Static review found no blocker. Runtime behavior with production credentials remains intentionally untested until separately approved.
+
+### Current authorization boundary
+
+Proceed with 7.4 release preparation and 7.5 credential-readiness documentation only. Production migration, Edge Function deployment, secret creation/read/rotation, repository-variable changes, async gate activation, real task execution, paid inference, Render provisioning, and PR merge remain unauthorized without separate explicit approval.
+
+### Corrected sequence
+
+The authoritative Phase 7 sequence is the 7.1–7.8 work-package sequence in this detailed plan. An older sequence in the initial design document that labeled 7.2 as database/function preparation was inconsistent and is superseded by the progress log and detailed plan: 7.2 is one-shot runner hardening; 7.3 is inactive workflow review; 7.4 is database and Edge Function release preparation.
