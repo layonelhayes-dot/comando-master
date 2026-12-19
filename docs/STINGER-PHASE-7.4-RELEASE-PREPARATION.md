@@ -98,3 +98,45 @@ The database migration and Edge Function deployment are separate production chan
 **7.4 is not complete yet.** The production baseline and migration have been inspected and the release risks identified. The remaining work is the complete runtime dependency manifest, exact-source audit, disposable database validation, and tested rollback/health-check procedure.
 
 No production change was made. No credentials or secret values were accessed. No worker was activated. No live model request was made.
+
+
+## 8. Follow-up audit — 2026-12-19
+
+### SQL-side credential filter hardening
+
+A comparison of the migration's SQL validation with the KNIA application detector found that the application layer recognized additional credential families that the database RPC did not independently reject. The database-side filter was expanded to cover, among others:
+
+- GitHub fine-grained tokens (`github_pat_`) and classic GitHub token prefixes.
+- AWS access-key identifiers (`AKIA` / `ASIA`) and credential assignment names.
+- NVIDIA API tokens (`nvapi-`).
+- Google API keys (`AIza`), bearer tokens, Supabase secret/publishable keys, Vercel/Render tokens, Stripe-style live/test keys, and webhook secrets.
+- Generic `client_secret`, `private_key`, and related credential assignments.
+
+This is defense in depth, not a guarantee of perfect secret detection. The application-side detector remains required.
+
+The isolated database workflow was expanded with synthetic fixtures for GitHub, AWS, NVIDIA, bearer, client-secret, Supabase, and Vercel patterns. The fixtures contain no real credentials.
+
+### Release bundle inventory progress
+
+- The reviewed branch contains 30 non-test TypeScript files under `supabase/functions/command-center/`.
+- The branch `index.ts` additionally imports shared source files under `src/lib/`, including `secret-redaction.ts`, `specialists/ks-s.ts`, and the newly introduced `specialists/multi-ai-teams.ts`.
+- Production version 164 currently includes the first two shared source files but not the new `multi-ai-teams.ts` module or the seven new KNIA modules in the function directory.
+- This is an inventory checkpoint, not the final deploy manifest. The full transitive import closure, exact source/blob SHAs, and any runtime configuration files still need a final machine-checked reconciliation.
+
+### Validation evidence and limitations
+
+- PR validation run `50408579939` passed all three jobs on the pre-hardening head `9349ed0266748424c261dad9a023cbf25d1fb1df`.
+- The SQL filter and isolated workflow test changes were committed afterward (`141b63a2f3f27dccf861f6e5288509747e022fd0` and `9906022ae84a06184d6c5fea032434f9515ef447`).
+- No CI or isolated-database run is currently associated with the latest head `9906022ae84a06184d6c5fea032434f9515ef447`. Therefore, the new SQL patterns and fixtures are not yet validated by execution.
+- The repository contains a disposable local Supabase workflow that rebuilds the database from migrations and tests RLS, grants, retention, isolation, and rejection behavior. It must run against the updated branch before the migration can be accepted.
+- No production DDL, Edge Function deployment, secret access/change, worker activation, paid model call, or production task execution occurred.
+
+### Updated remaining 7.4 work
+
+- [ ] Obtain successful isolated Supabase workflow evidence for the latest migration and fixtures.
+- [ ] Run current-head Deno tests, type-check, full PR CI, and security scan after the hardening changes.
+- [ ] Complete the transitive runtime dependency manifest and source/blob SHA inventory.
+- [ ] Review KNIA gates, worker authentication, JWT verification, and task lease fencing in the exact release source.
+- [ ] Complete a rollback package and non-mutating post-deploy health-check procedure.
+
+**Status remains: 7.4 in progress, not complete.**
