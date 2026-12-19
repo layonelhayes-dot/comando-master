@@ -128,8 +128,10 @@ The isolated database workflow was expanded with synthetic fixtures for GitHub, 
 - PR validation run `50408579939` passed all three jobs on the pre-hardening head `9349ed0266748424c261dad9a023cbf25d1fb1df`.
 - The SQL filter and isolated workflow test changes were committed afterward (`141b63a2f3f27dccf861f6e5288509747e022fd0` and `9906022ae84a06184d6c5fea032434f9515ef447`).
 - Current-head validation run `50551649576` is executing against source commit `7bb9f61dba444736fc5cb6e3b19fdb571c2c42ed`: the STINGER Deno/type-check job has passed; web tests/build and Android APK verification were still running at the latest check.
-- The isolated Supabase workflow run `50551649522` was created for that same source commit but remained pending with no runner job allocated at the latest check. The database migration and synthetic credential fixtures therefore do not yet have execution evidence.
-- Security scan `50551649589` passed. The separate Android APK workflow was still in progress at the latest check.
+- Isolated Supabase workflow run `50551649522` failed before database startup: `supabase/setup-cli@v1` could not resolve `version: latest` because the GitHub API rate limit was exceeded. The migration itself did not run. The cleanup step also emitted a secondary `supabase: command not found` because the CLI was never installed.
+- Corrected the workflow in commit `4220e9e2f0e6c640aff6d19e5577b2e443a3e5a3`: pinned Supabase CLI to `2.67.1` (the version already used by the controlled deployment workflow) and guarded cleanup so it skips safely when the CLI is absent.
+- New isolated validation run `50551821337` and PR validation run `50551821303` were created for the workflow correction and were pending at the latest check; no database test result is available yet.
+- Security scan `50551649589` passed. On the pre-workflow-fix validation run `50551649576`, the STINGER Deno/type-check and web tests/build jobs passed; the Android APK compile remained in progress at the latest check.
 - A candidate runtime inventory with 30 function-directory TypeScript files and three shared `src/lib/` dependencies is recorded in `docs/STINGER-PHASE-7.4-COMMAND-CENTER-MANIFEST.md`. This is not yet the final dependency-closure approval; import tracing and source/blob SHA reconciliation remain required.
 - No production DDL, Edge Function deployment, secret access/change, worker activation, paid model call, or production task execution occurred.
 
