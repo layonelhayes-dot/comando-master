@@ -60,3 +60,16 @@ The candidate inventory contains all 30 non-test TypeScript files in the functio
 - [ ] Record the exact prior-version recovery method and post-deploy health checks.
 
 **Status:** Candidate inventory recorded; dependency closure and deployment approval remain pending. No production deployment has occurred.
+
+
+## Static import-closure audit — 2026-12-19
+
+The 30 function-directory TypeScript files and three shared `src/lib/` files were re-fetched from the working branch. Their Git blob SHAs match the entries above.
+
+- Entrypoint direct imports: 27 function-local modules plus all three shared source modules.
+- Additional transitive function-local modules: `native-agent-security.ts` and `test-engineer-tools.ts`.
+- Important transitive edges: `native-intelligence.ts` imports the security and Test Engineer contracts; `native-agent-orchestration.ts` imports security, intelligence, and Test Engineer contracts; `agent-memory.ts` imports intelligence and security; `native-intelligence-engines.ts` imports intelligence and Nemotron provider; `task-orchestration.ts` imports HTTP guards; `multi-ai-collaboration.ts` imports shared `multi-ai-teams.ts`.
+- The entrypoint contains no dynamic `import()` or `import.meta` resource references.
+- External runtime packages: `npm:@supabase/supabase-js@2` and `npm:fflate@0.8.2`.
+
+This closes the source-level static import inventory. It does **not** yet prove Supabase CLI 2.67.1 packages the three imports outside `supabase/functions/`. A local, non-production CLI serve/bundle test is still required before this manifest can be approved for release.
