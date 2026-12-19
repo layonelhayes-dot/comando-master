@@ -144,3 +144,44 @@ The isolated database workflow was expanded with synthetic fixtures for GitHub, 
 - [ ] Complete a rollback package and non-mutating post-deploy health-check procedure.
 
 **Status remains: 7.4 in progress, not complete.**
+
+
+## 9. Follow-up audit — 2026-12-19 (latest reconciliation)
+
+### Validation results superseding the pending status above
+
+- Isolated Supabase database run `50551821337` completed successfully on the corrected CLI setup. It rebuilt the disposable database from repository migrations, verified STINGER schema/RLS/RPC grants, exercised agent-memory persistence, eight-record retention, user/project/agent isolation, credential rejection fixtures (GitHub, AWS, NVIDIA, bearer, client-secret, Supabase, Vercel), path-traversal rejection, and six worker contract tests. No production database was used.
+- PR validation run `50551862045` completed successfully on source commit `66a931a6d8d35caee7e59972007a90d164f9ec99`: STINGER Deno type-check, web tests/production build, and standalone KS-C Android compile all passed.
+- Security scan `50551858403` completed successfully on the same source commit.
+- The migration RPC's explicit credential pre-check was then aligned with the table CHECK constraint in commit `26c9889270635a516cfd6516e0b83553818e52db`. This removes validation drift: credential families rejected by the table are now also rejected explicitly by the RPC before insertion.
+- Security scan `50554116291` passed for that hardening commit. The repeat isolated database, PR validation, and Android build runs were still in progress when this note was prepared; their final results are a release gate and must be checked before closing 7.4.
+
+### Rollback source preservation
+
+- Captured the exact currently deployed `command-center` v164 source returned by Supabase in `docs/rollback/command-center-v164-source.json`.
+- Verified the saved JSON parses, contains 25 unique source files with contents, and records `verify_jwt=true`.
+- A static scan found no matches for common literal credential formats. This is not a replacement for a full secret scanner.
+- Added `docs/rollback/COMMAND-CENTER-V164-ROLLBACK.md` with the recovery sequence and the non-destructive database rollback policy.
+- The snapshot and procedure are recovery preparation only. Restoration has not been executed or production-tested.
+
+### Current production state, read-only confirmed
+
+- Supabase project remains `ACTIVE_HEALTHY`, PostgreSQL 17.12.
+- Production migration ledger still ends at `20261215183108_ksi_operational_events`; `202612160001_ksi_native_agent_memory` remains unapplied and `public.ksi_agent_memories` remains absent.
+- Production `command-center` remains active at version 164 with `verify_jwt=true`.
+- No production migration, Edge Function deployment, secret access/change, worker activation, or production task execution occurred.
+
+### Advisor review
+
+- Security advisor still reports the pre-existing leaked-password protection warning. It was not changed in this release preparation.
+- The RLS-without-policy INFO findings concern existing server-restricted tables; the intended memory table has no direct client grants and is designed for the trusted server role only.
+- Performance advisor reports unused-index INFO findings on the existing early-stage schema. No indexes were removed because production usage is still limited and this release does not require index cleanup.
+
+### Remaining 7.4 gates
+
+- [ ] Confirm the latest repeat isolated DB, PR validation, and Android build runs pass after the RPC credential-filter alignment.
+- [ ] Complete a machine-checked transitive runtime import closure and reconcile the exact deployable file set against v164.
+- [ ] Validate the rollback materialization/redeployment procedure without touching production.
+- [ ] Finalize the non-mutating health-check checklist and exact release sequence.
+
+**Status remains: 7.4 in progress. Production remains untouched.**
