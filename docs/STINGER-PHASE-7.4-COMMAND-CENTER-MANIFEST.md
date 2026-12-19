@@ -88,3 +88,16 @@ The candidate set was compared with the preserved v164 source snapshot by exact 
 Thus every source path in the v164 snapshot is retained in the candidate, and all eight additions are accounted for by the KNIA integration. This validates path coverage only; it does not replace runtime compatibility or behavior testing.
 
 **Release status:** source manifest reconciled; CLI packaging of the shared `src/lib/` imports and isolated v164 rollback reconstruction remain unverified and are still release blockers.
+
+
+## v164 rollback snapshot integrity check — 2026-12-19
+
+The preserved v164 JSON snapshot was parsed and statically audited:
+
+- 25 unique source paths and 25 string contents.
+- Every path stays inside the allowed function/shared-source roots.
+- The entrypoint exists; all 25 files are reachable through captured relative static imports; no unresolved local static import or unreachable file remains.
+- Recorded source checksum: `7dd574f08854983ffe42f405d9ae75346a9d780037eef63182d1f2944a40cddf`.
+- A limited scan for common literal token/private-key patterns found no match.
+
+This is structural validation of the saved source. It is not a filesystem reconstruction or a Supabase CLI restore/bundle test. Do not describe rollback as end-to-end tested until the isolated reconstruction and pinned CLI validation pass.
