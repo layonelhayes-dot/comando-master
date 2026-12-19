@@ -287,3 +287,44 @@ This closes the snapshot's structural and static import-integrity checks. It doe
 3. Final release/health checklist and fresh CI evidence for the final reviewed branch head.
 
 No production mutation was made during these checks.
+
+
+## 13. Final non-production packaging and recovery validation — 2026-12-19
+
+The pinned Supabase CLI 2.67.1 workflow completed successfully on commit `3b936f04620fa7b045dda902f2e5845a02a0b23d`:
+
+- Workflow run `50555345360`, **success**.
+- Candidate bundle job `155993409824`, **success**: isolated Supabase stack started, the candidate `command-center` function loaded, and its CORS preflight returned HTTP 200. The isolated stack was stopped successfully.
+- v164 recovery job `155993409604`, **success**: all 25 snapshot files were reconstructed in a temporary workspace, the isolated Supabase stack started, the restored v164 function loaded, and its CORS preflight returned HTTP 200. The isolated stack was stopped successfully.
+- PR validation run `50555345323`, **success**.
+- Security scan run `50555345322`, **success**.
+
+This is the first end-to-end local reconstruction and load test of the saved v164 source snapshot, and the first pinned-CLI local load test of the candidate. It does not perform a production deploy, live migration, real user request, worker execution, or physical Android acceptance test.
+
+### Prepared post-deploy health and release sequence
+
+If a later, separately authorized release is approved, use this sequence:
+
+1. Record the currently deployed Edge Function version, source checksum, `verify_jwt` setting, and applied migration ledger before changing anything.
+2. Confirm the approved candidate commit and its green PR/security/database/bundle checks; verify no unexpected source drift.
+3. Confirm required secrets by presence/configuration only. Never print, export, or copy secret values into logs or repository files.
+4. Apply only the explicitly approved database migration, then verify migration ledger, schema, RLS policies, grants, and RPC execution boundaries.
+5. Deploy only the approved `command-center` candidate with `verify_jwt=true`; do not activate either worker gate as part of deployment.
+6. Verify deployed function version and JWT setting; inspect logs for startup/import errors and unexpected exceptions.
+7. Run authenticated, non-destructive smoke checks for CORS, request validation, authentication rejection, task status, and safe error handling. Do not enqueue a real engineering task as a smoke test.
+8. Verify worker gates remain disabled, no task was claimed, no paid provider was called, and no unintended secrets or configuration changed.
+9. Compare operational event/log evidence with the pre-deploy baseline and record the final function version, migration IDs, commit SHA, and test evidence.
+10. If a health gate fails, stop further rollout. Restore the captured v164 source only through the separately approved recovery procedure; do not automatically reverse or delete database state.
+
+### Final 7.4 technical-preparation checklist
+
+- [x] Complete source-level transitive import inventory and source SHA reconciliation.
+- [x] Compare candidate paths with the v164 production snapshot (25 shared, 8 candidate-only, 0 production-only).
+- [x] Validate candidate function load using pinned Supabase CLI 2.67.1 in an isolated stack.
+- [x] Reconstruct all 25 v164 files and validate the restored function load using pinned Supabase CLI 2.67.1 in an isolated stack.
+- [x] Verify both isolated stacks shut down successfully.
+- [x] Reconcile successful PR validation, security scan, isolated database, Android, candidate bundle, and v164 recovery runs.
+- [x] Prepare non-mutating post-deploy health checks and failure/stop conditions.
+- [x] Preserve production v164 snapshot and rollback instructions.
+
+**Phase 7.4 technical preparation: COMPLETE.** This means the release candidate and recovery source have passed the documented non-production preparation gates. It is not production homologation or deployment approval. Production migration, Edge Function deployment, secret changes, worker provisioning/activation, task execution, PR merge, and changes to `main` remain unperformed and require their own explicit approvals.
