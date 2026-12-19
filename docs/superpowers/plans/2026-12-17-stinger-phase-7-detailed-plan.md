@@ -224,3 +224,13 @@ The authoritative Phase 7 sequence is the 7.1–7.8 work-package sequence in thi
 - Production remains untouched. No migration, Edge Function deployment, secret access/change, worker activation, or production task execution occurred.
 
 **7.4 remains in progress.** Do not advance to 7.5 until isolated migration validation, current-head CI, the exact dependency manifest, and rollback/health-check documentation are complete.
+
+
+### 7.4 isolated-validation infrastructure correction — 2026-12-19
+
+- First isolated Supabase run `50551649522` stopped before `supabase start`: the setup action could not resolve the floating `latest` CLI version because GitHub API rate limiting was hit. The migration did not execute. The unconditional cleanup then produced a secondary missing-CLI error.
+- Corrected `.github/workflows/stinger-isolated-validation.yml` in commit `4220e9e2f0e6c640aff6d19e5577b2e443a3e5a3`: pinned Supabase CLI to `2.67.1` (already used by the controlled deployment workflow) and made cleanup conditional on the CLI being installed.
+- Replacement isolated workflow run `50551821337` and PR validation run `50551821303` were created but remained pending at the latest check. No SQL migration execution result is available yet.
+- The prior current-head PR run `50551649576` passed STINGER Deno/type-check and web tests/build; Android APK compile was still in progress at the latest check. Security scan `50551649589` passed.
+
+**Do not mark the database migration validated until the corrected isolated workflow completes successfully.**
