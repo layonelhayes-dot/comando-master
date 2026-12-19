@@ -9,6 +9,7 @@ create table if not exists public.ksi_agent_memories (
     and split_part(project, '/', 2) not in ('.', '..')
   ),
   agent_id text not null check (agent_id in ('ksi-programmer','ksi-test-engineer')),
+  -- Defense in depth: keep SQL filtering aligned with native-agent-security.ts.
   memory text not null check (
     char_length(btrim(memory)) between 1 and 2000
     and char_length(memory) <= 2000
@@ -41,6 +42,7 @@ as $$
 declare
   saved_id uuid;
 begin
+  -- Mirror the table constraint so the RPC cannot bypass credential rejection.
   if p_user_id is null
     or p_project is null
     or p_project !~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'
