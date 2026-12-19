@@ -1,6 +1,16 @@
 name: STINGER Command Center bundle validation
 
 on:
+  push:
+    branches:
+      - "ksi/stinger-phase-7-worker-activation"
+    paths:
+      - ".github/workflows/stinger-command-center-bundle-validation.yml"
+      - "supabase/functions/command-center/**"
+      - "src/lib/**"
+      - "supabase/config.toml"
+      - "docs/rollback/command-center-v164-source.json"
+      - "docs/STINGER-PHASE-7.4-COMMAND-CENTER-MANIFEST.md"
   pull_request:
     paths:
       - ".github/workflows/stinger-command-center-bundle-validation.yml"
