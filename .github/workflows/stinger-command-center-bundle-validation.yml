@@ -6,6 +6,11 @@ on:
       - "ksi/stinger-phase-7-worker-activation"
     paths:
       - ".github/workflows/stinger-command-center-bundle-validation.yml"
+      - ".github/workflows/stinger-queue-worker.yml"
+      - ".github/workflows/stinger-credential-readiness.yml"
+      - "stinger-worker/validate-credentials.mjs"
+      - "stinger-worker/validate-credentials.test.mjs"
+      - "docs/STINGER-PHASE-7.5-CREDENTIAL-READINESS.md"
       - "supabase/functions/command-center/**"
       - "src/lib/**"
       - "supabase/config.toml"
@@ -182,3 +187,19 @@ jobs:
         if: always()
         working-directory: ${{ runner.temp }}/stinger-v164-rollback
         run: supabase stop --no-backup
+
+  credential-validator:
+    name: Worker credential validator tests (synthetic values only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out reviewed source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run credential validation tests
+        run: node --test stinger-worker/validate-credentials.test.mjs
