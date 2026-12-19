@@ -213,3 +213,14 @@ The authoritative Phase 7 sequence is the 7.1–7.8 work-package sequence in thi
 - Keep production migration and function deployment as two separately approved actions.
 
 **Status: 7.4 preparation started, not complete.**
+
+
+### 7.4 follow-up — 2026-12-19
+
+- Compared SQL-side memory filtering with the KNIA credential detector and found missing database-side patterns for several provider/cloud token families. Expanded the migration RPC checks for GitHub, AWS, NVIDIA, Google, bearer, Supabase, Vercel/Render, Stripe-style and webhook-secret patterns, plus generic client/private-secret assignments.
+- Expanded the disposable Supabase workflow with synthetic negative fixtures for those token families. No real credential values are used.
+- Initial release inventory now counts 30 non-test TypeScript files under `supabase/functions/command-center/`; the entrypoint also imports three shared `src/lib/` files. Two shared files are already present in production version 164; `multi-ai-teams.ts` is a new runtime dependency. The exact transitive closure and blob-SHA manifest remain unfinished.
+- PR validation run `50408579939` passed on pre-hardening head `9349ed0`. No CI or isolated-database run is yet associated with the updated head `9906022`; the new SQL and fixtures remain unverified by execution.
+- Production remains untouched. No migration, Edge Function deployment, secret access/change, worker activation, or production task execution occurred.
+
+**7.4 remains in progress.** Do not advance to 7.5 until isolated migration validation, current-head CI, the exact dependency manifest, and rollback/health-check documentation are complete.
