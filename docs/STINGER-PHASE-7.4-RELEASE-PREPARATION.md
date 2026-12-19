@@ -264,3 +264,26 @@ The v164 snapshot path validation also confirms 25 unique file entries and `veri
 - [ ] Finalize the non-mutating post-deploy health-check checklist and release sequence.
 
 **Status remains: 7.4 in progress. No production migration, deploy, secret access/change, or worker activation has occurred.**
+
+
+## 12. Follow-up audit — 2026-12-19 (v164 rollback snapshot integrity)
+
+The preserved rollback JSON was parsed and checked without writing files or connecting to production:
+
+- Version `164`, `verify_jwt=true`, 25 unique paths, all 25 contents present.
+- Every path is under the approved function/shared-source roots; no absolute or traversal paths.
+- The entrypoint exists.
+- All 25 files are reachable from the entrypoint through the captured relative static imports; no unresolved local static imports and no unreachable snapshot files.
+- The snapshot contains 280,206 UTF-8 characters of source.
+- The scan for the checked common literal token/private-key patterns returned no matching file. This remains a limited static scan, not a complete secret-detection guarantee.
+- The recorded Supabase source checksum remains `7dd574f08854983ffe42f405d9ae75346a9d780037eef63182d1f2944a40cddf`.
+
+This closes the snapshot's structural and static import-integrity checks. It does **not** recreate the files on disk, invoke Supabase CLI, or prove a restored v164 deployment bundle. Therefore rollback is structurally validated, but not yet an end-to-end tested recovery.
+
+### Current 7.4 blockers
+
+1. Non-production Supabase CLI 2.67.1 local serve/bundle validation of the candidate, especially the three shared imports under `src/lib/`.
+2. Isolated reconstruction of the v164 snapshot and verification that the pinned CLI can bundle it with the original JWT setting retained.
+3. Final release/health checklist and fresh CI evidence for the final reviewed branch head.
+
+No production mutation was made during these checks.
