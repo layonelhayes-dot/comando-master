@@ -27,7 +27,7 @@ test("rejects URLs containing credentials or paths", () => {
 });
 
 test("rejects a publishable or secret API key in place of the legacy service_role JWT", () => {
-  assert.throws(() => validateWorkerCredentials({ ...valid, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_not-a-jwt" }), /legacy service_role JWT/);
+  assert.throws(() => validateWorkerCredentials({ ...valid, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_this_is_a_long_fake_value_that_is_not_a_jwt" }), /legacy service_role JWT/);
 });
 
 test("rejects a JWT without the service_role claim", () => {
