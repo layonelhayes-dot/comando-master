@@ -227,3 +227,40 @@ The v164 JSON snapshot remains structurally validated (25 unique files, file con
 - [ ] Finalize the non-mutating post-deploy health-check checklist and release sequence.
 
 **Status remains: 7.4 in progress. No production changes are authorized or performed by this preparation.**
+
+
+## 11. Follow-up audit — 2026-12-19 (candidate versus production v164)
+
+The candidate manifest and preserved v164 JSON snapshot were parsed and compared by exact repository-relative path:
+
+- Candidate runtime inventory: **33 files** (30 under the function directory + 3 shared source files).
+- Production v164 snapshot: **25 files**.
+- Exact path overlap: **25 files**.
+- Candidate-only paths: **8 files**.
+- Production-only paths: **0 files**.
+
+The eight candidate-only files are exactly the KNIA additions and their new shared team contract:
+
+- `supabase/functions/command-center/agent-memory.ts`
+- `supabase/functions/command-center/native-agent-orchestration.ts`
+- `supabase/functions/command-center/native-agent-security.ts`
+- `supabase/functions/command-center/native-intelligence-engines.ts`
+- `supabase/functions/command-center/native-intelligence.ts`
+- `supabase/functions/command-center/programmer-tools.ts`
+- `supabase/functions/command-center/test-engineer-tools.ts`
+- `src/lib/specialists/multi-ai-teams.ts`
+
+All 25 v164 paths remain represented in the candidate inventory; no deployed baseline path is silently omitted. The eight new paths correspond to the Phase 6 KNIA runtime integration and the shared collaboration-team contract. This is a path-level reconciliation, not a behavioral equivalence proof; the CI tests and Deno checks provide the separate code-level evidence.
+
+The v164 snapshot path validation also confirms 25 unique file entries and `verify_jwt=true`. No candidate-versus-baseline path mismatch was found.
+
+### Updated remaining gates
+
+- [x] Complete source-level static import-closure reconciliation and source SHA matching.
+- [x] Compare the exact candidate file path set against the 25-file v164 snapshot (25 shared, 8 candidate-only, 0 production-only).
+- [x] Reconcile the successful PR, security, isolated database, and Android CI runs.
+- [ ] Validate Supabase CLI 2.67.1 local serve/bundle behavior for the three shared imports outside `supabase/functions/`.
+- [ ] Reconstruct the v164 snapshot in an isolated workspace and validate the rollback bundle without connecting to production.
+- [ ] Finalize the non-mutating post-deploy health-check checklist and release sequence.
+
+**Status remains: 7.4 in progress. No production migration, deploy, secret access/change, or worker activation has occurred.**
