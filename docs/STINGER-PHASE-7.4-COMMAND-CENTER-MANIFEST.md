@@ -73,3 +73,18 @@ The 30 function-directory TypeScript files and three shared `src/lib/` files wer
 - External runtime packages: `npm:@supabase/supabase-js@2` and `npm:fflate@0.8.2`.
 
 This closes the source-level static import inventory. It does **not** yet prove Supabase CLI 2.67.1 packages the three imports outside `supabase/functions/`. A local, non-production CLI serve/bundle test is still required before this manifest can be approved for release.
+
+
+## Production v164 path reconciliation — 2026-12-19
+
+The candidate set was compared with the preserved v164 source snapshot by exact path:
+
+- Candidate: 33 files.
+- Production v164: 25 files.
+- Shared paths: 25.
+- Candidate-only paths: 8 (the seven KNIA function modules plus `src/lib/specialists/multi-ai-teams.ts`).
+- Production-only paths: 0.
+
+Thus every source path in the v164 snapshot is retained in the candidate, and all eight additions are accounted for by the KNIA integration. This validates path coverage only; it does not replace runtime compatibility or behavior testing.
+
+**Release status:** source manifest reconciled; CLI packaging of the shared `src/lib/` imports and isolated v164 rollback reconstruction remain unverified and are still release blockers.
