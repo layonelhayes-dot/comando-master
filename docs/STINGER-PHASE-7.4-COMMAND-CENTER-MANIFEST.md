@@ -101,3 +101,17 @@ The preserved v164 JSON snapshot was parsed and statically audited:
 - A limited scan for common literal token/private-key patterns found no match.
 
 This is structural validation of the saved source. It is not a filesystem reconstruction or a Supabase CLI restore/bundle test. Do not describe rollback as end-to-end tested until the isolated reconstruction and pinned CLI validation pass.
+
+
+## Final CLI candidate and v164 recovery verification — 2026-12-19
+
+This section supersedes the earlier pending local-bundle and rollback-test notes above.
+
+Pinned Supabase CLI 2.67.1 workflow run `50555345360` completed successfully:
+
+- Candidate job `155993409824`: local isolated stack started; the candidate `command-center` function loaded and returned HTTP 200 to CORS preflight; stack shutdown succeeded.
+- v164 recovery job `155993409604`: the 25-file snapshot was reconstructed in a temporary workspace; the restored function loaded and returned HTTP 200 to CORS preflight; stack shutdown succeeded.
+
+The same reviewed commit `3b936f04620fa7b045dda902f2e5845a02a0b23d` also passed PR validation run `50555345323` and Security Scan run `50555345322`.
+
+**Manifest preparation status: COMPLETE for non-production technical validation.** The candidate file inventory, import closure, source SHAs, v164 path coverage, candidate local load, and isolated v164 recovery load have all been checked. This does not authorize or perform production deployment, migration, worker activation, secret changes, or PR merge.
