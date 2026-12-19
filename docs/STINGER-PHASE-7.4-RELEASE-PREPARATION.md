@@ -127,16 +127,18 @@ The isolated database workflow was expanded with synthetic fixtures for GitHub, 
 
 - PR validation run `50408579939` passed all three jobs on the pre-hardening head `9349ed0266748424c261dad9a023cbf25d1fb1df`.
 - The SQL filter and isolated workflow test changes were committed afterward (`141b63a2f3f27dccf861f6e5288509747e022fd0` and `9906022ae84a06184d6c5fea032434f9515ef447`).
-- No CI or isolated-database run is currently associated with the latest head `9906022ae84a06184d6c5fea032434f9515ef447`. Therefore, the new SQL patterns and fixtures are not yet validated by execution.
-- The repository contains a disposable local Supabase workflow that rebuilds the database from migrations and tests RLS, grants, retention, isolation, and rejection behavior. It must run against the updated branch before the migration can be accepted.
+- Current-head validation run `50551649576` is executing against source commit `7bb9f61dba444736fc5cb6e3b19fdb571c2c42ed`: the STINGER Deno/type-check job has passed; web tests/build and Android APK verification were still running at the latest check.
+- The isolated Supabase workflow run `50551649522` was created for that same source commit but remained pending with no runner job allocated at the latest check. The database migration and synthetic credential fixtures therefore do not yet have execution evidence.
+- Security scan `50551649589` passed. The separate Android APK workflow was still in progress at the latest check.
+- A candidate runtime inventory with 30 function-directory TypeScript files and three shared `src/lib/` dependencies is recorded in `docs/STINGER-PHASE-7.4-COMMAND-CENTER-MANIFEST.md`. This is not yet the final dependency-closure approval; import tracing and source/blob SHA reconciliation remain required.
 - No production DDL, Edge Function deployment, secret access/change, worker activation, paid model call, or production task execution occurred.
 
 ### Updated remaining 7.4 work
 
 - [ ] Obtain successful isolated Supabase workflow evidence for the latest migration and fixtures.
 - [ ] Run current-head Deno tests, type-check, full PR CI, and security scan after the hardening changes.
-- [ ] Complete the transitive runtime dependency manifest and source/blob SHA inventory.
-- [ ] Review KNIA gates, worker authentication, JWT verification, and task lease fencing in the exact release source.
+- [x] Record the candidate runtime file inventory and source/blob SHAs in `docs/STINGER-PHASE-7.4-COMMAND-CENTER-MANIFEST.md`.
+- [ ] Complete the transitive import-closure audit and confirm every candidate file is required.
 - [ ] Complete a rollback package and non-mutating post-deploy health-check procedure.
 
 **Status remains: 7.4 in progress, not complete.**
