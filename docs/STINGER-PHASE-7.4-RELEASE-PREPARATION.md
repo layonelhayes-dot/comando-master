@@ -185,3 +185,45 @@ The isolated database workflow was expanded with synthetic fixtures for GitHub, 
 - [ ] Finalize the non-mutating health-check checklist and exact release sequence.
 
 **Status remains: 7.4 in progress. Production remains untouched.**
+
+
+## 10. Follow-up audit — 2026-12-19 (dependency and CI reconciliation)
+
+### Current CI evidence
+
+The following completed runs were re-opened and their job/step results inspected:
+
+- PR validation `50554205436`: all three jobs succeeded. The STINGER Deno job passed helper tests, KNIA orchestration and persistence tests, engine adapter tests, type-checks, and `deno check` for Command Center. The web job passed dependency audit, lint, automated tests, worker/KS-BT/KS-C contracts, and production build. The standalone KS-C Android compile and APK verification job passed.
+- Security scan `50554201565`: full-history Gitleaks job succeeded.
+- Isolated database validation `50554116305`: disposable Supabase stack started, migrations rebuilt the database, schema/RLS/RPC permissions passed, agent-memory persistence/retention/isolation/credential rejection passed, and worker contract tests passed.
+- Android build `50554116312`: debug APK and AAB were built; package/launch metadata and artifact provenance verification passed.
+
+These are CI validations of the PR source. They do not constitute production deployment, production migration, live worker activation, or real-device acceptance testing.
+
+### Static runtime import-closure reconciliation
+
+The candidate manifest was compared against the source blobs on the working branch. The entrypoint `supabase/functions/command-center/index.ts` has 30 import declarations: 27 function-local modules and three shared `src/lib/` modules. The two additional function-local modules not imported directly by the entrypoint are reached transitively through KNIA modules:
+
+- `native-agent-security.ts`, imported by `native-intelligence.ts`, `native-agent-orchestration.ts`, `programmer-tools.ts`, and `test-engineer-tools.ts`.
+- `test-engineer-tools.ts`, imported by `native-intelligence.ts` and `native-agent-orchestration.ts`.
+
+Other transitive local edges include `agent-memory.ts` and `native-agent-orchestration.ts` to `native-intelligence.ts`, `native-intelligence-engines.ts` to `native-intelligence.ts` and `nemotron-provider.ts`, `task-orchestration.ts` to `http-guards.ts`, and `multi-ai-collaboration.ts` to `src/lib/specialists/multi-ai-teams.ts`.
+
+The reconciled runtime set is 30 TypeScript files under `supabase/functions/command-center/` plus the three shared source files under `src/lib/`. Every listed source path was fetched from the working branch and its blob SHA matched the manifest. The entrypoint has no dynamic `import()` calls or `import.meta` resource references. External runtime imports at the entrypoint are `npm:@supabase/supabase-js@2` and `npm:fflate@0.8.2`; the file-processing helper also uses the pinned `fflate@0.8.2` import. No additional static local dependency path was found in the inspected runtime modules.
+
+**Important remaining packaging gate:** this is a source-level import-closure audit plus Deno CI type-check, not yet proof that the pinned Supabase CLI 2.67.1 deploy bundler packages imports outside `supabase/functions/` from `src/lib/` exactly as intended. Before release approval, run a non-production local function-serve/bundle validation using the pinned CLI and verify the resulting function starts and resolves all three shared files. Do not use production deploy as a test.
+
+### Rollback procedure validation status
+
+The v164 JSON snapshot remains structurally validated (25 unique files, file contents present, `verify_jwt=true`, recorded source checksum). The written procedure is still not technically exercised end-to-end: no isolated reconstruction plus CLI bundle/restore test has been completed. The snapshot is preserved, but the recovery package must not yet be called a tested rollback.
+
+### Remaining 7.4 gates
+
+- [x] Reconcile the candidate static import graph and all 33 source-file blob SHAs against the manifest.
+- [x] Reconcile successful repeat PR, security, isolated-database, and Android CI results.
+- [ ] Run pinned Supabase CLI 2.67.1 local serve/bundle validation for the exact candidate, including the three imports from `src/lib/`.
+- [ ] Reconstruct the v164 snapshot in an isolated workspace and validate the rollback bundle without connecting to production.
+- [ ] Complete a final exact-file comparison of the candidate runtime set against all 25 v164 deployed files and record the diff.
+- [ ] Finalize the non-mutating post-deploy health-check checklist and release sequence.
+
+**Status remains: 7.4 in progress. No production changes are authorized or performed by this preparation.**
