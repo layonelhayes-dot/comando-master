@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { runWorkerOnce } from "./run-once.mjs";
 
 const env = {
-  SUPABASE_URL: "https://example.supabase.co",
+  SUPABASE_URL: "https://yhesbpspjprmeuehxwyp.supabase.co",
   SUPABASE_SERVICE_ROLE_KEY: "service-role-placeholder",
   STINGER_WORKER_SECRET: "s".repeat(48),
 };
