@@ -350,6 +350,7 @@ export async function collaborateWithFixedTeam(input: {
 export async function listKsiUsageHistory(since: string): Promise<{
   events: KsiUsageEvent[];
   persistenceStatus: "saved" | "unavailable";
+  truncated?: boolean;
 }> {
   if (!Number.isFinite(Date.parse(since))) throw new Error("A data inicial do relatório de custos é inválida.");
   const { data, error } = await supabase.functions.invoke("command-center", {
@@ -361,7 +362,7 @@ export async function listKsiUsageHistory(since: string): Promise<{
   if (!data || typeof data !== "object" || !Array.isArray((data as { events?: unknown }).events)) {
     return { events: [], persistenceStatus: "unavailable" };
   }
-  return data as { events: KsiUsageEvent[]; persistenceStatus: "saved" | "unavailable" };
+  return data as { events: KsiUsageEvent[]; persistenceStatus: "saved" | "unavailable"; truncated?: boolean };
 }
 
 export type MultiAiHistoryEvent = {
