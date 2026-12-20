@@ -312,7 +312,7 @@ export async function collaborateWithFixedTeam(input: {
       } catch {
         // Usage polling is observational only and must never interrupt the task.
       }
-      if (!stopped) await new Promise(resolve => window.setTimeout(resolve, 1200));
+      if (!stopped) await new Promise(resolve => window.setTimeout(resolve, 2500));
     }
   };
 
