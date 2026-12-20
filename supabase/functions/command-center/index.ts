@@ -2486,6 +2486,7 @@ Deno.serve(async (req) => {
           occurredAt: event.occurred_at,
         })),
         persistenceStatus: "saved",
+        truncated: (usageRows?.length ?? 0) >= 1000,
       });
     }
     if (action === "multi-ai-history") {
