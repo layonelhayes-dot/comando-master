@@ -10,6 +10,10 @@ on:
       - ".github/workflows/stinger-credential-readiness.yml"
       - "stinger-worker/validate-credentials.mjs"
       - "stinger-worker/validate-credentials.test.mjs"
+      - "stinger-worker/worker-gate.mjs"
+      - "stinger-worker/worker-gate.test.mjs"
+      - "stinger-worker/run-once.mjs"
+      - "stinger-worker/worker.mjs"
       - "docs/STINGER-PHASE-7.5-CREDENTIAL-READINESS.md"
       - "supabase/functions/command-center/**"
       - "src/lib/**"
@@ -203,3 +207,6 @@ jobs:
           node-version: "22"
       - name: Run credential validation tests
         run: node --test stinger-worker/validate-credentials.test.mjs
+
+      - name: Run worker gate and one-shot tests
+        run: node --test stinger-worker/worker-gate.test.mjs stinger-worker/run-once.test.mjs
