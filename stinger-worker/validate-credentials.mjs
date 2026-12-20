@@ -21,6 +21,9 @@ function validateWorkerCredentials(env = process.env) {
       url.search || url.hash || (url.pathname !== "/" && url.pathname !== "")) {
     fail("SUPABASE_URL must be a clean HTTPS project URL.");
   }
+  if (url.hostname.toLowerCase() !== "yhesbpspjprmeuehxwyp.supabase.co") {
+    fail("SUPABASE_URL does not match the configured KSI Supabase project.");
+  }
 
   if (serviceRole.length < 32 || /\s/.test(serviceRole)) {
     fail("SUPABASE_SERVICE_ROLE_KEY is malformed.");
