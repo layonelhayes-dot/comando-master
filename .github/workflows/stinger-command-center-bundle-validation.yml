@@ -10,8 +10,6 @@ on:
       - ".github/workflows/stinger-credential-readiness.yml"
       - "stinger-worker/validate-credentials.mjs"
       - "stinger-worker/validate-credentials.test.mjs"
-      - "stinger-worker/worker-gate.mjs"
-      - "stinger-worker/worker-gate.test.mjs"
       - "stinger-worker/run-once.mjs"
       - "stinger-worker/worker.mjs"
       - "docs/STINGER-PHASE-7.5-CREDENTIAL-READINESS.md"
