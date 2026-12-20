@@ -94,7 +94,7 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
               const { data: usageData, error: usageError } = await supabase.functions.invoke("command-center", {
                 body: { action: "multi-ai-task-usage", taskId },
               });
-              if (!usageError && usageData && typeof usageData === "object" && Array.isArray((usageData as { events?: unknown }).events)) {
+              if (usagePollActive && !usageError && usageData && typeof usageData === "object" && Array.isArray((usageData as { events?: unknown }).events)) {
                 latestTaskUsage = (usageData as { events: KsiUsageEvent[] }).events;
                 publishKsiUsageUpdate({ taskId, status: "running", events: latestTaskUsage });
               }
@@ -125,6 +125,10 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
         }
       }
       if (!taskFinished) throw new Error("A tarefa STINGER continua em processamento. ID: " + taskId + ". Consulte o histórico; não envie uma segunda execução.");
+      const finalUsageResult = await supabase.functions.invoke("command-center", { body: { action: "multi-ai-task-usage", taskId } });
+      if (!finalUsageResult.error && finalUsageResult.data && typeof finalUsageResult.data === "object" && Array.isArray((finalUsageResult.data as { events?: unknown }).events)) {
+        latestTaskUsage = (finalUsageResult.data as { events: KsiUsageEvent[] }).events;
+      }
       usagePollActive = false;
       publishKsiUsageUpdate({ taskId, status: "completed", events: latestTaskUsage });
     }
@@ -298,6 +302,7 @@ export async function collaborateWithFixedTeam(input: {
   if (typeof window !== "undefined") void pollUsage();
   try {
     const result = await execution;
+    stopped = true;
     const occurredAt = new Date().toISOString();
     const events: KsiUsageEvent[] = result.attempts.map(attempt => ({
       taskId: result.taskId,
@@ -317,6 +322,7 @@ export async function collaborateWithFixedTeam(input: {
     publishKsiUsageUpdate({ taskId, status: "completed", events });
     return result;
   } catch (error) {
+    stopped = true;
     publishKsiUsageUpdate({ taskId, status: "failed", events: [] });
     throw error;
   } finally {
