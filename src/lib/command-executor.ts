@@ -285,7 +285,7 @@ export async function collaborateWithFixedTeam(input: {
         const { data, error } = await supabase.functions.invoke("command-center", {
           body: { action: "multi-ai-task-usage", taskId },
         });
-        if (!error && data && typeof data === "object" && Array.isArray((data as { events?: unknown }).events)) {
+        if (!stopped && !error && data && typeof data === "object" && Array.isArray((data as { events?: unknown }).events)) {
           publishKsiUsageUpdate({
             taskId,
             status: "running",
