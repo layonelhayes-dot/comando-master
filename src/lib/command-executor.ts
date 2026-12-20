@@ -101,7 +101,7 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
             } catch {
               // Usage monitoring is read-only and must never interrupt execution.
             }
-            if (usagePollActive) await new Promise(resolve => window.setTimeout(resolve, 1200));
+            if (usagePollActive) await new Promise(resolve => window.setTimeout(resolve, 2500));
           }
         })();
       }
