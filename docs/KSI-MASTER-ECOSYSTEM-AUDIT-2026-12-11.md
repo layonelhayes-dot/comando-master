@@ -7,6 +7,8 @@
 
 > Este documento é uma linha de base auditável, não uma declaração de conclusão do ecossistema. Percentuais são estimativas conservadoras e serão atualizados após testes adicionais e correções. Nenhuma operação de merge, deploy, migração ou alteração de produção foi executada durante esta auditoria.
 
+> **Atualização de identidade (2026-12-20):** o componente anteriormente denominado KS-3D foi renomeado oficialmente para **KS-O — KSI OMNIA**. As medições e descrições deste documento, produzido em 2026-12-11, permanecem como registro histórico do escopo e da implementação observados naquela data; não representam a visão ampliada atual nem afirmam que as novas capacidades já estejam implementadas.
+
 ## 1. Escopo e rastreabilidade
 
 ### Repositórios acessíveis
@@ -287,3 +289,36 @@ A linha de base cobre o repositório central e evidências disponíveis no Supab
 - Pipeline multimídia completo e recursos 3D avançados.
 - Telemetria estratégica e previsões financeiras avançadas.
 - Novos provedores, plugins e serviços externos que impliquem permissões, custos ou compartilhamento de dados.
+
+
+## 13. Atualização oficial — KS-O (KSI OMNIA)
+
+Em 2026-12-20, o usuário aprovou a substituição do nome **KS-3D** por **KS-O — KSI OMNIA**. A posição do componente no roadmap permanece a mesma: **5º lugar**, sem alteração da sequência oficial.
+
+### Identidade e propósito
+O KS-O é um **estúdio virtual integrado de produção digital**, destinado a conduzir projetos desde a concepção até a produção e exportação de ativos e experiências. Não é apenas um modelador 3D nem uma interface para um único gerador externo.
+
+### Escopo pretendido
+- Criação e edição 2D: desenho, ilustração, composição e ativos visuais.
+- Criação e edição 3D: geometria, escultura, materiais, texturas, objetos e personagens.
+- Geração assistida por IA a partir de descrições e referências visuais.
+- Animação, rigging, expressões, física, captura e transferência de movimento.
+- Construção de cenários, ambientes e mundos.
+- Voz, dublagem, áudio, efeitos sonoros e sincronização.
+- Produção audiovisual: câmeras, vídeo, composição e efeitos visuais.
+- Conteúdo interativo e ativos para jogos, simulações e aplicações.
+- Gestão de projetos, bibliotecas de ativos, formatos e exportação.
+
+### Diretrizes arquiteturais
+- Compartilhar projetos, personagens, cenas, animações, áudio e ativos entre os diferentes domínios, evitando fluxos isolados.
+- Desenvolver identidade, interface, formatos de projeto, orquestração e sistemas centrais próprios.
+- Permitir motores e bibliotecas externos como dependências substituíveis, avaliadas pelo KS-T e incorporadas somente após aprovação do usuário quando houver integração externa.
+- Não prometer independência completa de motor gráfico ou de modelos de IA na primeira versão; a independência será evolutiva e baseada em capacidade comprovada.
+- Preservar a construção molecular/nanotecnológica como assinatura visual e capacidade de fabricação/transformação de objetos. Isso não reativa o antigo MCS nem autoriza restaurar overlays ou comportamentos de interface aposentados.
+- STINGER coordena o desenvolvimento; KS-BT valida; KS-V protege os ativos; KS-T pesquisa e avalia tecnologias candidatas.
+
+### Limites e critérios de honestidade
+O escopo acima é a visão aprovada, não uma lista de funcionalidades já entregues. O catálogo da interface mantém o status **Em desenvolvimento**. A fundação e as capacidades devem ser entregues em etapas verificáveis, priorizando recursos gratuitos e sem gerar custos externos sem autorização explícita. O ambiente atual do usuário é Android, sem computador; ferramentas pesadas de criação desktop não podem ser tratadas como operáveis localmente até existir ambiente adequado.
+
+### Compatibilidade durante a transição
+O identificador interno legado `ks-3d` é mantido temporariamente no catálogo para não quebrar contratos e branches históricos que ainda o utilizam. O nome apresentado ao usuário passa a ser **KS-O**. A migração do identificador técnico será uma tarefa separada, precedida por auditoria de referências, APIs, dados persistidos, testes e branches ainda abertas.
