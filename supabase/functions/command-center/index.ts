@@ -207,7 +207,13 @@ async function askStingerModel(
   ) => {
     let reportedUsage: ProviderTokenUsage | undefined;
     const response = await invoke(usage => { reportedUsage = usage; });
-    if (reportedUsage && onUsage) await onUsage(provider, addConfiguredProviderCost(provider, reportedUsage));
+    if (reportedUsage && onUsage) {
+      try {
+        await onUsage(provider, addConfiguredProviderCost(provider, reportedUsage));
+      } catch {
+        console.warn("[command-center] STINGER token usage persistence failed; the model response remains valid.");
+      }
+    }
     return response;
   };
   return runStingerProviderChain({
