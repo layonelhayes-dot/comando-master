@@ -8,6 +8,7 @@ const PROVIDER_COST_ACTIONS = new Set([
   "edit-image",
   "generate-image",
   "integration-test-provider",
+  "ks-c-generate-spec",
   "web-search",
 ]);
 

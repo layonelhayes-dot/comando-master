@@ -3,6 +3,7 @@ import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { getCommandCenterFailure } from "@/lib/stinger-response-guard";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 import { requiresProviderCostConsent } from "@/lib/stinger-cost-consent";
+import type { KsiUsageEvent } from "@/lib/ks-ts-costs";
 import { invokeSpecialistThroughRuntime } from "@/lib/specialists/runtime";
 import type { AiProviderId, CollaborationMode, CollaborationComponent } from "@/lib/specialists/multi-ai-teams";
 
@@ -20,6 +21,18 @@ type RequestData = {
 
 
 export const STINGER_OPERATION_EVENT = "ksi:stinger-operation";
+export const STINGER_USAGE_EVENT = "ksi:stinger-usage";
+
+export type KsiUsageUpdate = Readonly<{
+  taskId: string;
+  status: "running" | "completed" | "failed";
+  events: KsiUsageEvent[];
+}>;
+
+function publishKsiUsageUpdate(update: KsiUsageUpdate): void {
+  if (typeof window === "undefined" || typeof CustomEvent === "undefined") return;
+  window.dispatchEvent(new CustomEvent<KsiUsageUpdate>(STINGER_USAGE_EVENT, { detail: update }));
+}
 
 function publishStingerOperation(operation: StingerOperation): void {
   if (typeof window === "undefined" || typeof CustomEvent === "undefined") return;
@@ -28,6 +41,9 @@ function publishStingerOperation(operation: StingerOperation): void {
 
 async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T> {
   let requestBody = body;
+  let usagePollActive = false;
+  let usagePollTaskId: string | null = null;
+  let latestTaskUsage: KsiUsageEvent[] = [];
   const action = typeof body.action === "string" ? body.action : "";
   if (requiresProviderCostConsent(action) && body.confirmedCritical !== true) {
     const consentMessage = "Esta operação pode consumir créditos ou quota de um provedor externo. Deseja continuar?";
@@ -68,6 +84,27 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
       if (typeof taskId !== "string" || !/^[0-9a-f-]{36}$/i.test(taskId)) throw new Error("O servidor enfileirou a execução sem retornar um identificador válido de tarefa.");
       const deadline = Date.now() + 15 * 60_000;
       let taskFinished = false;
+      usagePollTaskId = taskId;
+      usagePollActive = true;
+      publishKsiUsageUpdate({ taskId, status: "running", events: [] });
+      if (typeof window !== "undefined") {
+        void (async () => {
+          while (usagePollActive) {
+            try {
+              const { data: usageData, error: usageError } = await supabase.functions.invoke("command-center", {
+                body: { action: "multi-ai-task-usage", taskId },
+              });
+              if (usagePollActive && !usageError && usageData && typeof usageData === "object" && Array.isArray((usageData as { events?: unknown }).events)) {
+                latestTaskUsage = (usageData as { events: KsiUsageEvent[] }).events;
+                publishKsiUsageUpdate({ taskId, status: "running", events: latestTaskUsage });
+              }
+            } catch {
+              // Usage monitoring is read-only and must never interrupt execution.
+            }
+            if (usagePollActive) await new Promise(resolve => window.setTimeout(resolve, 2500));
+          }
+        })();
+      }
       while (Date.now() < deadline && !taskFinished) {
         await new Promise(resolve => setTimeout(resolve, 2500));
         const statusResult = await supabase.functions.invoke("command-center", { body: { action: "task-status", taskId } });
@@ -88,6 +125,12 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
         }
       }
       if (!taskFinished) throw new Error("A tarefa STINGER continua em processamento. ID: " + taskId + ". Consulte o histórico; não envie uma segunda execução.");
+      const finalUsageResult = await supabase.functions.invoke("command-center", { body: { action: "multi-ai-task-usage", taskId } });
+      if (!finalUsageResult.error && finalUsageResult.data && typeof finalUsageResult.data === "object" && Array.isArray((finalUsageResult.data as { events?: unknown }).events)) {
+        latestTaskUsage = (finalUsageResult.data as { events: KsiUsageEvent[] }).events;
+      }
+      usagePollActive = false;
+      publishKsiUsageUpdate({ taskId, status: "completed", events: latestTaskUsage });
     }
     const responseFailure = getCommandCenterFailure(responseData);
     if (responseFailure) throw new Error(redactSensitiveValues(responseFailure));
@@ -97,6 +140,8 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
     publishStingerOperation(operation);
     return responseData as T;
   } catch (error) {
+    usagePollActive = false;
+    if (usagePollTaskId) publishKsiUsageUpdate({ taskId: usagePollTaskId, status: "failed", events: latestTaskUsage });
     const safeMessage = error instanceof Error ? redactSensitiveValues(error.message).slice(0, 500) : "Falha desconhecida na operação.";
     if (!["completed", "failed", "cancelled"].includes(operation.stage)) {
       operation = transitionStingerOperation(operation, "failed", new Date().toISOString(), safeMessage);
@@ -161,9 +206,26 @@ export async function repairGitHubPullRequest(project:string,pullRequestNumber:n
   return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber,confirmedCritical});
 }
 export async function generateKsiNativeSpec(appName:string,request:string):Promise<{
-  summary:string;limitations:string[];appSpec:string;screenCount:number;
+  summary:string;limitations:string[];appSpec:string;screenCount:number;taskId?:string;
 }> {
-  return invokeCommandCenter({action:"ks-c-generate-spec",appName,request});
+  const taskId = crypto.randomUUID();
+  publishKsiUsageUpdate({ taskId, status: "running", events: [] });
+  try {
+    const result = await invokeCommandCenter<{summary:string;limitations:string[];appSpec:string;screenCount:number;taskId?:string}>({
+      action:"ks-c-generate-spec",appName,request,taskId,
+    });
+    const { data, error } = await supabase.functions.invoke("command-center", {
+      body: { action: "multi-ai-task-usage", taskId },
+    });
+    const events = !error && data && typeof data === "object" && Array.isArray((data as { events?: unknown }).events)
+      ? (data as { events: KsiUsageEvent[] }).events
+      : [];
+    publishKsiUsageUpdate({ taskId, status: "completed", events });
+    return result;
+  } catch (error) {
+    publishKsiUsageUpdate({ taskId, status: "failed", events: [] });
+    throw error;
+  }
 }
 
 /** Lista projetos Vercel por meio do token privado do usuário. */
@@ -229,11 +291,78 @@ export async function collaborateWithFixedTeam(input: {
   /** Exact provider roster selected by the user; never reduced or substituted. */
   team?: AiProviderId[];
 }): Promise<MultiAiResult> {
-  return invokeCommandCenter<MultiAiResult>({
-    action: "multi-ai-collaborate",
-    taskId: crypto.randomUUID(),
-    ...input,
+  const taskId = crypto.randomUUID();
+  const request = { action: "multi-ai-collaborate", taskId, ...input };
+  const execution = invokeCommandCenter<MultiAiResult>(request);
+  let stopped = false;
+
+  const pollUsage = async () => {
+    while (!stopped) {
+      try {
+        const { data, error } = await supabase.functions.invoke("command-center", {
+          body: { action: "multi-ai-task-usage", taskId },
+        });
+        if (!stopped && !error && data && typeof data === "object" && Array.isArray((data as { events?: unknown }).events)) {
+          publishKsiUsageUpdate({
+            taskId,
+            status: "running",
+            events: (data as { events: KsiUsageEvent[] }).events,
+          });
+        }
+      } catch {
+        // Usage polling is observational only and must never interrupt the task.
+      }
+      if (!stopped) await new Promise(resolve => window.setTimeout(resolve, 2500));
+    }
+  };
+
+  if (typeof window !== "undefined") void pollUsage();
+  try {
+    const result = await execution;
+    stopped = true;
+    const occurredAt = new Date().toISOString();
+    const events: KsiUsageEvent[] = result.attempts.map(attempt => ({
+      taskId: result.taskId,
+      component: input.component ?? input.mode ?? "stinger",
+      provider: attempt.provider,
+      phase: attempt.phase,
+      status: attempt.status,
+      durationMs: attempt.durationMs,
+      inputTokens: attempt.usage?.inputTokens ?? null,
+      outputTokens: attempt.usage?.outputTokens ?? null,
+      totalTokens: attempt.usage?.totalTokens ?? null,
+      estimatedCostUsdMicros: attempt.usage?.estimatedCostUsdMicros ?? null,
+      costStatus: attempt.usage?.costStatus ?? "unavailable",
+      errorCode: attempt.errorCode ?? null,
+      occurredAt,
+    }));
+    publishKsiUsageUpdate({ taskId, status: "completed", events });
+    return result;
+  } catch (error) {
+    stopped = true;
+    publishKsiUsageUpdate({ taskId, status: "failed", events: [] });
+    throw error;
+  } finally {
+    stopped = true;
+  }
+}
+
+export async function listKsiUsageHistory(since: string): Promise<{
+  events: KsiUsageEvent[];
+  persistenceStatus: "saved" | "unavailable";
+  truncated?: boolean;
+}> {
+  if (!Number.isFinite(Date.parse(since))) throw new Error("A data inicial do relatório de custos é inválida.");
+  const { data, error } = await supabase.functions.invoke("command-center", {
+    body: { action: "multi-ai-usage-history", since },
   });
+  if (error) {
+    throw new Error(redactSensitiveValues(getCommandCenterFailure(data) || error.message || "Não foi possível consultar os custos registrados no KS-Ts."));
+  }
+  if (!data || typeof data !== "object" || !Array.isArray((data as { events?: unknown }).events)) {
+    return { events: [], persistenceStatus: "unavailable" };
+  }
+  return data as { events: KsiUsageEvent[]; persistenceStatus: "saved" | "unavailable"; truncated?: boolean };
 }
 
 export type MultiAiHistoryEvent = {

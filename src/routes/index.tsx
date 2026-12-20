@@ -10,6 +10,7 @@ import diabloMask from "../../branding/diablo-mask-silver.svg";
 import { KsiAuthGate } from "@/components/KsiAuthGate";
 import { KsiSharedChat } from "@/components/KsiSharedChat";
 import { KsVaultPanel } from "@/components/ksi/KsVaultPanel";
+import { KsTsCostMonitor } from "@/components/ksi/KsTsCostMonitor";
 import { SpecialistCollaborationPanel } from "@/components/ksi/SpecialistCollaborationPanel";
 import type { MultiAiComponent } from "@/lib/command-executor";
 import { getComponentTeam, getModeTeam, type CollaborationMode, type MultiAiTeamPreferences } from "@/lib/specialists/multi-ai-teams";
@@ -968,7 +969,7 @@ export function KsiApp() {
           <button onClick={() => { setSidebarOpen(false); openCredentials("ksi"); }}><KeyRound/><span><strong>Credenciais da KSI</strong><small>Chaves exclusivas do núcleo KSI</small></span></button>
           <button onClick={() => { setSidebarOpen(false); void navigate({ to: "/ks-3d" }); }}><Code2/><span><strong>KS-3D · Laboratório 3D</strong><small>Workspace, viewport e motor de geometria</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-3d"); }}><Bot/><span><strong>KS-3D · Revisão Multi-IA</strong><small>Abre somente a equipe consultiva; não é o laboratório 3D</small></span></button>
-          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-ts"); }}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Análise financeira consultiva</small></span></button>
+          <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-ts"); }}><BarChart3/><span><strong>KS-Ts · Treasury</strong><small>Tokens, custos e conversão de moedas</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setExplorerOpen(true); }}><Github/><span><strong>KS-F · Projetos e repositórios</strong><small>Código e versionamento · em desenvolvimento</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setAlertsOpen(true); }}><ShieldCheck/><span><strong>KS-S · Sentinel</strong><small>Segurança e monitoramento</small></span></button>
           <button onClick={() => { setSidebarOpen(false); setSpecialistWorkspace("ks-s"); }}><ShieldCheck/><span><strong>Equipe Multi-IA · KS-S</strong><small>Revisão consultiva de segurança</small></span></button>
@@ -1016,7 +1017,8 @@ export function KsiApp() {
 
 
       {vaultOpen && <KsVaultPanel project={project} onClose={() => setVaultOpen(false)} />}
-      {specialistWorkspace && <div className="ksi-multi-ai-dialog-shell"><SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} initialTeam={getComponentTeam(multiAiTeams, specialistWorkspace)} initialStingerTeam={selectedStingerTeam} onTeamChange={team => setMultiAiTeams(current => ({ ...current, components: { ...current.components, [specialistWorkspace]: team } }))} onStingerTeamChange={team => setMultiAiTeams(current => ({ ...current, components: { ...current.components, stinger: team } }))} /></div>}
+      <KsTsCostMonitor open={specialistWorkspace === "ks-ts"} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} />
+      {specialistWorkspace && specialistWorkspace !== "ks-ts" && <div className="ksi-multi-ai-dialog-shell"><SpecialistCollaborationPanel component={specialistWorkspace} onClose={() => { setSpecialistWorkspace(null); setSpecialistPrefill(null); }} initialPrompt={specialistPrefill?.prompt} initialContext={specialistPrefill?.context} initialTeam={getComponentTeam(multiAiTeams, specialistWorkspace)} initialStingerTeam={selectedStingerTeam} onTeamChange={team => setMultiAiTeams(current => ({ ...current, components: { ...current.components, [specialistWorkspace]: team } }))} onStingerTeamChange={team => setMultiAiTeams(current => ({ ...current, components: { ...current.components, stinger: team } }))} /></div>}
 
       {taskHistoryOpen && <section className="task-history-panel">
         <div className="audit-alert-heading">
