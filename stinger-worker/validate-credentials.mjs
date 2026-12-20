@@ -22,7 +22,7 @@ function validateWorkerCredentials(env = process.env) {
     fail("SUPABASE_URL must be a clean HTTPS project URL.");
   }
 
-  if (serviceRole.length < 32 || /\\s/.test(serviceRole)) {
+  if (serviceRole.length < 32 || /\s/.test(serviceRole)) {
     fail("SUPABASE_SERVICE_ROLE_KEY is malformed.");
   }
   const jwtParts = serviceRole.split(".");
@@ -40,7 +40,7 @@ function validateWorkerCredentials(env = process.env) {
     fail("SUPABASE_SERVICE_ROLE_KEY does not contain the service_role claim.");
   }
 
-  if (workerSecret.length < 32 || /\\s/.test(workerSecret)) {
+  if (workerSecret.length < 32 || /\s/.test(workerSecret)) {
     fail("STINGER_WORKER_SECRET must contain at least 32 non-whitespace characters.");
   }
   if (workerSecret === serviceRole) {
