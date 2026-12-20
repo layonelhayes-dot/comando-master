@@ -13,6 +13,9 @@ export function validateWorkerConfig(env) {
   let parsed;
   try { parsed = new URL(supabaseUrl); } catch { throw new Error("SUPABASE_URL must be a valid HTTPS URL."); }
   if (parsed.protocol !== "https:") throw new Error("SUPABASE_URL must use HTTPS.");
+  if (parsed.hostname.toLowerCase() !== "yhesbpspjprmeuehxwyp.supabase.co" || parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== "/" && parsed.pathname !== "")) {
+    throw new Error("SUPABASE_URL does not match the configured KSI Supabase project.");
+  }
   if (!serviceRoleKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required.");
   if (workerSecret.length < 32) throw new Error("STINGER_WORKER_SECRET must contain at least 32 characters.");
   const pollMs = Number(env.STINGER_WORKER_POLL_MS ?? DEFAULT_POLL_MS);
