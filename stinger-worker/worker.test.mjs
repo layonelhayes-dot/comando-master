@@ -4,19 +4,24 @@ import { normalizeClaimedTask, uniqueUserIds, validateWorkerConfig, runWorkerCyc
 
 test("worker configuration requires HTTPS, service role and a strong shared secret", () => {
   const valid = validateWorkerConfig({
-    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_URL: "https://yhesbpspjprmeuehxwyp.supabase.co",
     SUPABASE_SERVICE_ROLE_KEY: "service-role-placeholder",
     STINGER_WORKER_SECRET: "x".repeat(48),
   });
   assert.equal(valid.pollMs, 5000);
   assert.equal(valid.leaseSeconds, 300);
   assert.throws(() => validateWorkerConfig({
-    SUPABASE_URL: "http://example.supabase.co",
+    SUPABASE_URL: "https://attacker.example",
+    SUPABASE_SERVICE_ROLE_KEY: "key",
+    STINGER_WORKER_SECRET: "x".repeat(48),
+  }), /configured KSI Supabase project/);
+  assert.throws(() => validateWorkerConfig({
+    SUPABASE_URL: "http://yhesbpspjprmeuehxwyp.supabase.co",
     SUPABASE_SERVICE_ROLE_KEY: "key",
     STINGER_WORKER_SECRET: "x".repeat(48),
   }), /HTTPS/);
   assert.throws(() => validateWorkerConfig({
-    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_URL: "https://yhesbpspjprmeuehxwyp.supabase.co",
     SUPABASE_SERVICE_ROLE_KEY: "key",
     STINGER_WORKER_SECRET: "short",
   }), /32 characters/);
@@ -41,7 +46,7 @@ test("worker deduplicates users and rejects malformed claimed tasks", () => {
 test("worker claims a queued task and dispatches it once with the internal secret", async () => {
   const calls = [];
   const config = {
-    supabaseUrl:"https://example.supabase.co",
+    supabaseUrl:"https://yhesbpspjprmeuehxwyp.supabase.co",
     serviceRoleKey:"service-role",
     workerSecret:"s".repeat(48),
     leaseSeconds:300,
@@ -76,7 +81,7 @@ test("worker scans expired leases even when the user has no queued tasks", async
   const calls = [];
   const userId = "22222222-2222-4222-8222-222222222222";
   const config = {
-    supabaseUrl:"https://example.supabase.co",
+    supabaseUrl:"https://yhesbpspjprmeuehxwyp.supabase.co",
     serviceRoleKey:"service-role",
     workerSecret:"s".repeat(48),
     leaseSeconds:300,
@@ -102,7 +107,7 @@ test("worker scans expired leases even when the user has no queued tasks", async
 test("worker stops claiming additional tasks after shutdown is requested", async () => {
   const calls = [];
   const config = {
-    supabaseUrl:"https://example.supabase.co",
+    supabaseUrl:"https://yhesbpspjprmeuehxwyp.supabase.co",
     serviceRoleKey:"service-role",
     workerSecret:"s".repeat(48),
     leaseSeconds:300,
@@ -139,7 +144,7 @@ test("worker stops claiming additional tasks after shutdown is requested", async
 test("worker never re-dispatches a task when the execution response is uncertain", async () => {
   const calls = [];
   const config = {
-    supabaseUrl: "https://example.supabase.co",
+    supabaseUrl: "https://yhesbpspjprmeuehxwyp.supabase.co",
     serviceRoleKey: "service-role",
     workerSecret: "s".repeat(48),
     leaseSeconds: 300,
