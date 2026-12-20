@@ -24,7 +24,7 @@ O valor em USD só é calculado quando as duas tarifas do provedor estão config
 - `KSI_NEMOTRON_INPUT_USD_PER_MILLION` e `KSI_NEMOTRON_OUTPUT_USD_PER_MILLION`
 - `KSI_DEEPSEEK_INPUT_USD_PER_MILLION` e `KSI_DEEPSEEK_OUTPUT_USD_PER_MILLION`
 
-Se uma das tarifas estiver ausente ou inválida, os tokens continuam sendo registrados, mas o custo fica marcado como não configurado. O sistema não presume preços nem inventa custos.
+Se uma das tarifas estiver ausente ou inválida, os tokens continuam sendo registrados, mas o custo fica marcado como não configurado. O sistema não presume preços nem inventa custos. As variáveis atuais são por provedor, não por identificador de modelo; se um mesmo provedor usar modelos com preços diferentes, o cálculo só será confiável depois de evoluir a configuração para tarifas por modelo.
 
 ## Conversão para reais
 
