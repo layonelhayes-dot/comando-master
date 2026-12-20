@@ -206,9 +206,26 @@ export async function repairGitHubPullRequest(project:string,pullRequestNumber:n
   return invokeCommandCenter({action:"repair-pr",project,pullRequestNumber,confirmedCritical});
 }
 export async function generateKsiNativeSpec(appName:string,request:string):Promise<{
-  summary:string;limitations:string[];appSpec:string;screenCount:number;
+  summary:string;limitations:string[];appSpec:string;screenCount:number;taskId?:string;
 }> {
-  return invokeCommandCenter({action:"ks-c-generate-spec",appName,request});
+  const taskId = crypto.randomUUID();
+  publishKsiUsageUpdate({ taskId, status: "running", events: [] });
+  try {
+    const result = await invokeCommandCenter<{summary:string;limitations:string[];appSpec:string;screenCount:number;taskId?:string}>({
+      action:"ks-c-generate-spec",appName,request,taskId,
+    });
+    const { data, error } = await supabase.functions.invoke("command-center", {
+      body: { action: "multi-ai-task-usage", taskId },
+    });
+    const events = !error && data && typeof data === "object" && Array.isArray((data as { events?: unknown }).events)
+      ? (data as { events: KsiUsageEvent[] }).events
+      : [];
+    publishKsiUsageUpdate({ taskId, status: "completed", events });
+    return result;
+  } catch (error) {
+    publishKsiUsageUpdate({ taskId, status: "failed", events: [] });
+    throw error;
+  }
 }
 
 /** Lista projetos Vercel por meio do token privado do usuário. */
