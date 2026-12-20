@@ -41,6 +41,9 @@ function publishStingerOperation(operation: StingerOperation): void {
 
 async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T> {
   let requestBody = body;
+  let usagePollActive = false;
+  let usagePollTaskId: string | null = null;
+  let latestTaskUsage: KsiUsageEvent[] = [];
   const action = typeof body.action === "string" ? body.action : "";
   if (requiresProviderCostConsent(action) && body.confirmedCritical !== true) {
     const consentMessage = "Esta operação pode consumir créditos ou quota de um provedor externo. Deseja continuar?";
@@ -81,6 +84,27 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
       if (typeof taskId !== "string" || !/^[0-9a-f-]{36}$/i.test(taskId)) throw new Error("O servidor enfileirou a execução sem retornar um identificador válido de tarefa.");
       const deadline = Date.now() + 15 * 60_000;
       let taskFinished = false;
+      usagePollTaskId = taskId;
+      usagePollActive = true;
+      publishKsiUsageUpdate({ taskId, status: "running", events: [] });
+      if (typeof window !== "undefined") {
+        void (async () => {
+          while (usagePollActive) {
+            try {
+              const { data: usageData, error: usageError } = await supabase.functions.invoke("command-center", {
+                body: { action: "multi-ai-task-usage", taskId },
+              });
+              if (!usageError && usageData && typeof usageData === "object" && Array.isArray((usageData as { events?: unknown }).events)) {
+                latestTaskUsage = (usageData as { events: KsiUsageEvent[] }).events;
+                publishKsiUsageUpdate({ taskId, status: "running", events: latestTaskUsage });
+              }
+            } catch {
+              // Usage monitoring is read-only and must never interrupt execution.
+            }
+            if (usagePollActive) await new Promise(resolve => window.setTimeout(resolve, 1200));
+          }
+        })();
+      }
       while (Date.now() < deadline && !taskFinished) {
         await new Promise(resolve => setTimeout(resolve, 2500));
         const statusResult = await supabase.functions.invoke("command-center", { body: { action: "task-status", taskId } });
@@ -101,6 +125,8 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
         }
       }
       if (!taskFinished) throw new Error("A tarefa STINGER continua em processamento. ID: " + taskId + ". Consulte o histórico; não envie uma segunda execução.");
+      usagePollActive = false;
+      publishKsiUsageUpdate({ taskId, status: "completed", events: latestTaskUsage });
     }
     const responseFailure = getCommandCenterFailure(responseData);
     if (responseFailure) throw new Error(redactSensitiveValues(responseFailure));
@@ -110,6 +136,8 @@ async function invokeCommandCenter<T>(body: Record<string, unknown>): Promise<T>
     publishStingerOperation(operation);
     return responseData as T;
   } catch (error) {
+    usagePollActive = false;
+    if (usagePollTaskId) publishKsiUsageUpdate({ taskId: usagePollTaskId, status: "failed", events: latestTaskUsage });
     const safeMessage = error instanceof Error ? redactSensitiveValues(error.message).slice(0, 500) : "Falha desconhecida na operação.";
     if (!["completed", "failed", "cancelled"].includes(operation.stage)) {
       operation = transitionStingerOperation(operation, "failed", new Date().toISOString(), safeMessage);
@@ -267,7 +295,7 @@ export async function collaborateWithFixedTeam(input: {
     }
   };
 
-  const polling = typeof window === "undefined" ? Promise.resolve() : pollUsage();
+  if (typeof window !== "undefined") void pollUsage();
   try {
     const result = await execution;
     const occurredAt = new Date().toISOString();
@@ -293,7 +321,6 @@ export async function collaborateWithFixedTeam(input: {
     throw error;
   } finally {
     stopped = true;
-    await polling;
   }
 }
 
@@ -302,7 +329,7 @@ export async function listKsiUsageHistory(since: string): Promise<{
   persistenceStatus: "saved" | "unavailable";
 }> {
   if (!Number.isFinite(Date.parse(since))) throw new Error("A data inicial do relatório de custos é inválida.");
-  return invokeCommandCenter({ action: "multi-ai-usage-history", since });
+  return invokeCommandCenter<{ events: KsiUsageEvent[]; persistenceStatus: "saved" | "unavailable" }>({ action: "multi-ai-usage-history", since });
 }
 
 export type MultiAiHistoryEvent = {
