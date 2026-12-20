@@ -72,8 +72,8 @@ export function KsTsCostMonitor({ open, onClose }: Props) {
           </div>
           <div className="text-xl font-semibold tabular-nums">Tokens: {activeSummary.totalTokens ? tokens(activeSummary.totalTokens) : "aguardando"}</div>
           <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-lg bg-muted/70 p-2"><div className="text-muted-foreground">Dólar</div><div className="mt-1 font-semibold tabular-nums">{activeSummary.unpricedEvents === activeSummary.eventCount && activeSummary.eventCount > 0 ? "Tarifa pendente" : usd(activeSummary.estimatedCostUsdMicros)}</div></div>
-            <div className="rounded-lg bg-muted/70 p-2"><div className="text-muted-foreground">Em reais</div><div className="mt-1 font-semibold tabular-nums">{brl(activeSummary.estimatedCostBrlCents)}</div></div>
+            <div className="rounded-lg bg-muted/70 p-2"><div className="text-muted-foreground">Dólar</div><div className="mt-1 font-semibold tabular-nums">{activeSummary.eventCount === 0 ? "Aguardando" : activeSummary.unpricedEvents === activeSummary.eventCount ? "Tarifa pendente" : usd(activeSummary.estimatedCostUsdMicros)}</div></div>
+            <div className="rounded-lg bg-muted/70 p-2"><div className="text-muted-foreground">Em reais</div><div className="mt-1 font-semibold tabular-nums">{activeSummary.eventCount === 0 ? "Aguardando" : brl(activeSummary.estimatedCostBrlCents)}</div></div>
           </div>
           {activeSummary.unpricedEvents > 0 && <p className="mt-2 text-[10px] leading-4 text-amber-600">{activeSummary.unpricedEvents} chamada(s) sem tarifa configurada. Tokens continuam contabilizados.</p>}
         </aside>
@@ -95,12 +95,12 @@ export function KsTsCostMonitor({ open, onClose }: Props) {
                 <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Tokens utilizados</div><div className="mt-2 text-lg font-semibold tabular-nums">{tokens(monthSummary.totalTokens)}</div></div>
                 <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Custo estimado USD</div><div className="mt-2 text-lg font-semibold tabular-nums">{usd(monthSummary.estimatedCostUsdMicros)}</div></div>
                 <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Custo estimado BRL</div><div className="mt-2 text-lg font-semibold tabular-nums">{brl(monthSummary.estimatedCostBrlCents)}</div></div>
-                <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Chamadas registradas</div><div className="mt-2 text-lg font-semibold tabular-nums">{tokens(monthSummary.eventCount)}</div></div>
+                <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Registros de uso</div><div className="mt-2 text-lg font-semibold tabular-nums">{tokens(monthSummary.eventCount)}</div></div>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs"><span>{quoteLabel}</span><span className="text-muted-foreground">{quote ? "PTAX · " + new Date(quote.quotedAt).toLocaleString("pt-BR") : "A conversão em reais ficará indisponível sem cotação."}</span></div>
               {monthSummary.unpricedEvents > 0 && <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-amber-700">{monthSummary.unpricedEvents} chamada(s) possuem contagem de tokens, mas não possuem tarifa configurada para o modelo. O total financeiro é parcial e não representa a fatura final do provedor.</p>}
               {monthSummary.overflow && <p className="mt-3 rounded-lg border border-destructive/40 p-3 text-xs text-destructive">O volume acumulado excedeu o limite numérico seguro. Confira os registros antes de usar este total.</p>}
-              <div className="mt-5 flex items-center justify-between"><h3 className="text-sm font-semibold">Detalhamento por chamada</h3><span className="text-xs text-muted-foreground">{loading ? "Atualizando..." : recentEvents.length + " registro(s) exibidos"}</span></div>
+              <div className="mt-5 flex items-center justify-between"><h3 className="text-sm font-semibold">Detalhamento por registro</h3><span className="text-xs text-muted-foreground">{loading ? "Atualizando..." : recentEvents.length + " registro(s) exibidos"}</span></div>
               {recentEvents.length === 0 && !loading && !loadError && <div className="mt-3 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Nenhum consumo de colaboração IA registrado neste mês.</div>}
               <div className="mt-3 space-y-2">
                 {recentEvents.map((item, index) => <article key={item.taskId + ":" + item.provider + ":" + item.phase + ":" + index} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3 text-xs">
