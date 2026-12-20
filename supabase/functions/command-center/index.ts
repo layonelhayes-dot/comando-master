@@ -16,7 +16,7 @@ import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runStingerProviderChain, runWithProviderFallback } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
 import { isAuthorizedStingerWorkerRequest } from "./worker-auth.ts";
-import { isStingerAsyncWorkerEnabled } from "../../../stinger-worker/worker-gate.mjs";
+import { isStingerAsyncWorkerEnabled } from "./worker-gate.mjs";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { validateAiProviderTeam } from "../../../src/lib/specialists/multi-ai-teams.ts";
