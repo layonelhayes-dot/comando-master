@@ -20,7 +20,8 @@ export type KsiModule = {
  */
 export const KSI_MODULES: readonly KsiModule[] = [
   { id: "plugins", name: "Plugins", role: "Catálogo de ferramentas", availability: "development", note: "É um catálogo de ferramentas, não o cofre de credenciais.", icon: Puzzle },
-  { id: "ks-3d", name: "KS-3D", role: "Recursos tridimensionais", availability: "development", icon: Box },
+  // Keep the legacy internal ID until backend contracts and historical branches are migrated.
+  { id: "ks-3d", name: "KS-O", role: "Estúdio integrado de criação digital 2D/3D, animação, áudio, vídeo e experiências interativas", availability: "development", icon: Box },
   { id: "ks-ts", name: "KS-Ts", role: "Finanças", availability: "development", icon: Wallet },
   { id: "ks-f", name: "Projetos / KS-F", role: "Repositórios e versionamento", availability: "disabled", note: "Permanece restrito a desenvolvimento até haver autorização específica.", icon: FolderGit2 },
   { id: "ks-s", name: "KS-S", role: "Segurança", availability: "development", icon: ShieldAlert },
