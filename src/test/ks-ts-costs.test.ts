@@ -59,7 +59,7 @@ describe("KS-Ts model usage accounting", () => {
   });
 
   it("fetches the latest valid Banco Central PTAX sell quote", async () => {
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL) => new Response(JSON.stringify({
       value: [{ cotacaoVenda: 5.4321, dataHoraCotacao: "2026-12-18 13:00:00.000" }],
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
     const quote = await fetchUsdBrlRate(fetchImpl, new Date("2026-12-20T12:00:00.000Z"));
