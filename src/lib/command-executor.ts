@@ -335,7 +335,16 @@ export async function listKsiUsageHistory(since: string): Promise<{
   persistenceStatus: "saved" | "unavailable";
 }> {
   if (!Number.isFinite(Date.parse(since))) throw new Error("A data inicial do relatório de custos é inválida.");
-  return invokeCommandCenter<{ events: KsiUsageEvent[]; persistenceStatus: "saved" | "unavailable" }>({ action: "multi-ai-usage-history", since });
+  const { data, error } = await supabase.functions.invoke("command-center", {
+    body: { action: "multi-ai-usage-history", since },
+  });
+  if (error) {
+    throw new Error(redactSensitiveValues(getCommandCenterFailure(data) || error.message || "Não foi possível consultar os custos registrados no KS-Ts."));
+  }
+  if (!data || typeof data !== "object" || !Array.isArray((data as { events?: unknown }).events)) {
+    return { events: [], persistenceStatus: "unavailable" };
+  }
+  return data as { events: KsiUsageEvent[]; persistenceStatus: "saved" | "unavailable" };
 }
 
 export type MultiAiHistoryEvent = {
