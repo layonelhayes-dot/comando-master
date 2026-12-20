@@ -5,7 +5,7 @@ describe("STINGER provider cost consent", () => {
   it("requires consent for actions that call external model or search providers", () => {
     for (const action of [
       "analyze", "analyze-image", "browser-plan", "chat", "chat-openai",
-      "edit-image", "generate-image", "integration-test-provider", "web-search",
+      "edit-image", "generate-image", "integration-test-provider", "ks-c-generate-spec", "web-search",
     ]) expect(requiresProviderCostConsent(action), action).toBe(true);
   });
 
