@@ -16,6 +16,7 @@ import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runStingerProviderChain, runWithProviderFallback } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
 import { isAuthorizedStingerWorkerRequest } from "./worker-auth.ts";
+import { isStingerAsyncWorkerEnabled } from "../../../stinger-worker/worker-gate.mjs";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { validateAiProviderTeam } from "../../../src/lib/specialists/multi-ai-teams.ts";
@@ -1823,6 +1824,9 @@ Deno.serve(async (req) => {
   try {
     const workerHeader = req.headers.get("x-stinger-worker-secret");
     if (workerHeader !== null) {
+      if (!isStingerAsyncWorkerEnabled(Deno.env.get("STINGER_ASYNC_WORKER_ENABLED"))) {
+        return json({ error: "A execução assíncrona do STINGER está desativada no servidor." }, 503);
+      }
       const expectedWorkerSecret = Deno.env.get("STINGER_WORKER_SECRET") ?? "";
       const expectedServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
       if (!isAuthorizedStingerWorkerRequest(req.headers, expectedServiceKey, expectedWorkerSecret)) {
