@@ -15,11 +15,12 @@ concurrency:
 jobs:
   poll:
     # Safe by default: merging this workflow does not activate queue processing.
-    # The repository variable must be deliberately enabled after credentials,
-    # the Supabase async gate, and the separate production approval are reviewed.
+    # The repository variable is the scheduler gate; Supabase independently
+    # rejects worker dispatch unless STINGER_ASYNC_WORKER_ENABLED is exactly true.
+    # Both gates and a separate production approval are required.
     if: ${{ vars.STINGER_WORKER_ENABLED == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
