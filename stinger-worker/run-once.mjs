@@ -8,7 +8,7 @@ import { runWorkerCycle, validateWorkerConfig } from "./worker.mjs";
  */
 export async function runWorkerOnce(env = process.env, { fetchImpl = fetch, log = () => {}, shouldStop = () => false } = {}) {
   const config = validateWorkerConfig(env);
-  // A scheduled GitHub Actions invocation has a five-minute ceiling and each
+  // A scheduled GitHub Actions invocation has a ten-minute ceiling and each
   // Command Center dispatch may take up to four minutes. Process one candidate
   // per invocation so a sequential batch cannot be killed mid-task.
   const dispatched = await runWorkerCycle(config, fetchImpl, shouldStop, 1);
