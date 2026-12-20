@@ -51,6 +51,11 @@ describe("KS-Ts model usage accounting", () => {
     expect(summarizeKsiUsage([event()], null).estimatedCostBrlCents).toBeNull();
   });
 
+  it("does not display zero BRL when every event lacks a configured price", () => {
+    const unpriced = event({ estimatedCostUsdMicros: null, costStatus: "unconfigured" });
+    expect(summarizeKsiUsage([unpriced], 5.5).estimatedCostBrlCents).toBeNull();
+  });
+
   it("converts USD micros to BRL cents with integer rounding", () => {
     expect(usdMicrosToBrlCents(1_000_000, 5.5)).toBe(550);
     expect(usdMicrosToBrlCents(10_000, 5.5)).toBe(6);
