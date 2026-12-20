@@ -15,6 +15,7 @@ export function KsTsCostMonitor({ open, onClose }: Props) {
   const [quote, setQuote] = useState<UsdBrlQuote | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [historyTruncated, setHistoryTruncated] = useState(false);
   const [quoteLoading, setQuoteLoading] = useState(false);
 
   const refreshQuote = async () => {
@@ -29,6 +30,7 @@ export function KsTsCostMonitor({ open, onClose }: Props) {
       const result = await listKsiUsageHistory(monthStart());
       if (result.persistenceStatus !== "saved") throw new Error("O histórico financeiro não está disponível no momento.");
       setMonthlyEvents(result.events);
+      setHistoryTruncated(result.truncated === true);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Não foi possível carregar o histórico de consumo.");
     } finally { setLoading(false); }
@@ -99,6 +101,7 @@ export function KsTsCostMonitor({ open, onClose }: Props) {
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs"><span>{quoteLabel}</span><span className="text-muted-foreground">{quote ? "PTAX · " + new Date(quote.quotedAt).toLocaleString("pt-BR") : "A conversão em reais ficará indisponível sem cotação."}</span></div>
               {monthSummary.unpricedEvents > 0 && <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-amber-700">{monthSummary.unpricedEvents} chamada(s) possuem contagem de tokens, mas não possuem tarifa configurada para o modelo. O total financeiro é parcial e não representa a fatura final do provedor.</p>}
+              {historyTruncated && <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-amber-700">O histórico atingiu o limite de 1.000 registros consultados. O total mensal pode estar incompleto; amplie a consulta antes de usar este valor para conferência financeira.</p>}
               {monthSummary.overflow && <p className="mt-3 rounded-lg border border-destructive/40 p-3 text-xs text-destructive">O volume acumulado excedeu o limite numérico seguro. Confira os registros antes de usar este total.</p>}
               <div className="mt-5 flex items-center justify-between"><h3 className="text-sm font-semibold">Detalhamento por registro</h3><span className="text-xs text-muted-foreground">{loading ? "Atualizando..." : recentEvents.length + " registro(s) exibidos"}</span></div>
               {recentEvents.length === 0 && !loading && !loadError && <div className="mt-3 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Nenhum consumo de colaboração IA registrado neste mês.</div>}
