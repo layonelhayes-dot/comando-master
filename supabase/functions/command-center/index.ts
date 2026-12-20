@@ -2619,15 +2619,50 @@ Deno.serve(async (req) => {
       const projectValue = typeof body.project === "string" ? body.project : "layonelhayes-dot/comando-master";
       const openai = await readKsiProviderApiKey(user.id, "openai") || Deno.env.get("OPENAI_API_KEY") || "";
       if (!openai) throw new Error("Configure uma chave OpenAI no chat ou nos segredos do servidor.");
-      const generated = await askOpenAI(openai,
-        'Você é o gerador de aplicativos declarativos do KS-C. Retorne somente JSON válido: {"summary":"...","limitations":["..."],"spec":{"start":"home","screens":[...]}}. Gere uma aplicação nativa Android útil e coerente com a descrição. O formato aceito tem no máximo 12 telas. Cada tela aceita id (a-z, números, _ e -), title (até 60), message (até 240), showCounter boolean, showRecords boolean, fields (até 12; cada campo id, label até 40, placeholder até 60, required boolean, maxLength inteiro 1-200) e actions (até 8; tipos permitidos: navigate com target existente, save_form, reset_form, save_record, reset_records, increment_counter, reset_counter). save_form/reset_form/save_record exigem fields. save_record/reset_records exigem showRecords=true. Não invente integrações cloud, login, pagamentos, APIs externas, câmera ou hardware: liste esses pedidos em limitations e entregue o melhor fluxo local suportado. Use CRUD local quando o pedido envolver cadastros, contatos, produtos, tarefas, estoque ou registros. Não inclua código, scripts, URLs, credenciais nem propriedades fora do esquema.',
-        JSON.stringify({applicationName:typeof body.appName==="string"?body.appName.slice(0,50):"Meu Aplicativo",request:body.request}),5000,true);
+      const usageTaskId = typeof body.taskId === "string" ? body.taskId : "";
+      if (!/^[0-9a-f-]{36}$/i.test(usageTaskId)) return json({ error: "Identificador de consumo KS-C inválido." }, 400);
+      let generated = "";
+      let reportedUsage: ProviderTokenUsage | undefined;
+      let generationSucceeded = false;
+      const generationStartedAt = performance.now();
+      try {
+        generated = await askOpenAI(openai,
+          'Você é o gerador de aplicativos declarativos do KS-C. Retorne somente JSON válido: {"summary":"...","limitations":["..."],"spec":{"start":"home","screens":[...]}}. Gere uma aplicação nativa Android útil e coerente com a descrição. O formato aceito tem no máximo 12 telas. Cada tela aceita id (a-z, números, _ e -), title (até 60), message (até 240), showCounter boolean, showRecords boolean, fields (até 12; cada campo id, label até 40, placeholder até 60, required boolean, maxLength inteiro 1-200) e actions (até 8; tipos permitidos: navigate com target existente, save_form, reset_form, save_record, reset_records, increment_counter, reset_counter). save_form/reset_form/save_record exigem fields. save_record/reset_records exigem showRecords=true. Não invente integrações cloud, login, pagamentos, APIs externas, câmera ou hardware: liste esses pedidos em limitations e entregue o melhor fluxo local suportado. Use CRUD local quando o pedido envolver cadastros, contatos, produtos, tarefas, estoque ou registros. Não inclua código, scripts, URLs, credenciais nem propriedades fora do esquema.',
+          JSON.stringify({applicationName:typeof body.appName==="string"?body.appName.slice(0,50):"Meu Aplicativo",request:body.request}),5000,true,
+          usage => { reportedUsage = addConfiguredProviderCost("chatgpt", usage); });
+        generationSucceeded = true;
+      } finally {
+        if (reportedUsage) {
+          try {
+            const { error: usageError } = await membershipClient.from("ksi_multi_ai_collaboration_events").upsert([{
+              user_id: user.id,
+              task_id: usageTaskId,
+              target_type: "component",
+              target_id: "ks-c",
+              provider: "chatgpt",
+              phase: "independent",
+              status: generationSucceeded ? "succeeded" : "failed",
+              duration_ms: Math.min(86_400_000, Math.max(0, Math.round(performance.now() - generationStartedAt))),
+              input_tokens: reportedUsage.inputTokens,
+              output_tokens: reportedUsage.outputTokens,
+              total_tokens: reportedUsage.totalTokens,
+              estimated_cost_usd_micros: reportedUsage.estimatedCostUsdMicros ?? null,
+              cost_status: reportedUsage.costStatus ?? "unconfigured",
+              error_code: generationSucceeded ? null : "empty_response",
+              occurred_at: new Date().toISOString(),
+            }], { onConflict: "user_id,task_id,provider,phase" });
+            if (usageError) console.warn("[command-center] KS-C model usage could not be persisted.");
+          } catch {
+            console.warn("[command-center] KS-C model usage could not be persisted.");
+          }
+        }
+      }
       const parsed = parseStingerModelJson<{summary?:string;limitations?:string[];spec?:unknown}>(generated, "especificação KS-C");
       if (!validateKsiNativeSpec(parsed.spec)) throw new Error("A especificação gerada não passou na validação de segurança do KS-C. Nenhum APK foi iniciado.");
       const appSpec = JSON.stringify(parsed.spec);
       if (new TextEncoder().encode(appSpec).byteLength > 12000) throw new Error("A especificação gerada ultrapassa o limite de 12 KB do build Android.");
       return json({summary:parsed.summary ?? "Especificação nativa criada.",limitations:Array.isArray(parsed.limitations)?parsed.limitations.filter(x=>typeof x==="string").slice(0,12):[],
-        appSpec,screenCount:parsed.spec.screens.length});
+        appSpec,screenCount:parsed.spec.screens.length,taskId:usageTaskId});
     }
     if (action === "github-create-repository") {
       const name = typeof body.name === "string" ? body.name.trim() : "";
