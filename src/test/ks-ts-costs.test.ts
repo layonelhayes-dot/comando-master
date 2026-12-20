@@ -52,7 +52,7 @@ describe("KS-Ts model usage accounting", () => {
   });
 
   it("converts USD micros to BRL cents with integer rounding", () => {
-    expect(usdMicrosToBrlCents(1_000_000, 5.5)).toBe(55);
+    expect(usdMicrosToBrlCents(1_000_000, 5.5)).toBe(550);
     expect(usdMicrosToBrlCents(10_000, 5.5)).toBe(6);
     expect(() => usdMicrosToBrlCents(-1, 5.5)).toThrow();
     expect(() => usdMicrosToBrlCents(1, 0)).toThrow();
