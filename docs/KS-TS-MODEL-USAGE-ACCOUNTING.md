@@ -34,7 +34,7 @@ A conversão não é uma cotação histórica por chamada. Portanto, o total em 
 
 ## Limites conhecidos
 
-Esta etapa não contabiliza todas as chamadas externas da aplicação. Permanecem fora do total, entre outros fluxos, geração/edição/análise de imagens, planejamento de navegador, chat legado e adaptadores dos agentes KNIA que não exponham seus dados de uso neste contrato. Não usar o painel como fatura final enquanto essas rotas não forem instrumentadas.
+Esta etapa não contabiliza todas as chamadas externas da aplicação. Permanecem fora do total, entre outros fluxos, geração/edição/análise de imagens, planejamento e automação de navegador, chat legado, ações avulsas de análise e reparo de PR, além de adaptadores dos agentes KNIA que não exponham seus dados de uso neste contrato. Não usar o painel como fatura final enquanto essas rotas não forem instrumentadas.
 
 O relatório mensal consulta até 1.000 registros nesta versão. Se atingir esse limite, o painel exibe um aviso de que o total pode estar incompleto.
 
