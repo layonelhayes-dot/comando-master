@@ -2311,7 +2311,10 @@ Deno.serve(async (req) => {
         const config = providerConfig[provider];
         keys[provider] = await loadCollaborationKey(config.vaultProvider, config.environmentNames);
       }));
-      const result = await runFixedTeamCollaboration(collaborationRequest, async ({ provider, system, prompt }) => {
+      const targetType = component ? "component" : "mode";
+      const targetId = component ?? mode;
+      const result = await runFixedTeamCollaboration(collaborationRequest, async ({ provider, system, prompt, taskId, phase }) => {
+        const startedAt = performance.now();
         const key = keys[provider] ?? "";
         if (!key) throw new Error("provider_unavailable: credencial " + provider + " não configurada");
         let reportedUsage: ProviderTokenUsage | undefined;
@@ -2322,11 +2325,31 @@ Deno.serve(async (req) => {
         else if (provider === "claude") text = await askClaudeModel(key, system, prompt, 3500, onUsage);
         else if (provider === "deepseek") text = await askDeepSeekModel(key, system, prompt, 3500, onUsage);
         else text = await runNemotron(key, system, prompt, 3500, false, onUsage);
+        if (reportedUsage && targetId) {
+          const { error: progressError } = await membershipClient
+            .from("ksi_multi_ai_collaboration_events")
+            .upsert([{
+              user_id: user.id,
+              task_id: taskId,
+              target_type: targetType,
+              target_id: targetId,
+              provider,
+              phase,
+              status: "succeeded",
+              duration_ms: Math.min(86_400_000, Math.max(0, Math.round(performance.now() - startedAt))),
+              input_tokens: reportedUsage.inputTokens,
+              output_tokens: reportedUsage.outputTokens,
+              total_tokens: reportedUsage.totalTokens,
+              estimated_cost_usd_micros: reportedUsage.estimatedCostUsdMicros ?? null,
+              cost_status: reportedUsage.costStatus ?? "unavailable",
+              error_code: null,
+              occurred_at: new Date().toISOString(),
+            }], { onConflict: "user_id,task_id,provider,phase" });
+          if (progressError) console.warn("[command-center] Live model usage could not be persisted.");
+        }
         return { text, ...(reportedUsage ? { usage: reportedUsage } : {}) };
       });
       let persistenceStatus: "saved" | "unavailable" = "unavailable";
-      const targetType = component ? "component" : "mode";
-      const targetId = component ?? mode;
       if (targetId) {
         const occurredAt = new Date().toISOString();
         const auditRows = result.attempts.map(attempt => ({
@@ -2356,6 +2379,44 @@ Deno.serve(async (req) => {
         }
       }
       return json({ ...result, persistenceStatus });
+    }
+    if (action === "multi-ai-task-usage" || action === "multi-ai-usage-history") {
+      const selectFields = "task_id,target_id,provider,phase,status,duration_ms,input_tokens,output_tokens,total_tokens,estimated_cost_usd_micros,cost_status,error_code,occurred_at";
+      let query = membershipClient.from("ksi_multi_ai_collaboration_events").select(selectFields).eq("user_id", user.id);
+      if (action === "multi-ai-task-usage") {
+        const taskId = typeof body.taskId === "string" ? body.taskId : "";
+        if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(taskId)) {
+          return json({ error: "Identificador de tarefa inválido." }, 400);
+        }
+        query = query.eq("task_id", taskId).order("occurred_at", { ascending: true }).limit(100);
+      } else {
+        const since = typeof body.since === "string" ? body.since : "";
+        if (!Number.isFinite(Date.parse(since))) return json({ error: "Data inicial inválida para o relatório de custos." }, 400);
+        query = query.gte("occurred_at", since).order("occurred_at", { ascending: false }).limit(1000);
+      }
+      const { data: usageRows, error: usageError } = await query;
+      if (usageError) {
+        console.warn("[command-center] Model usage history could not be read.");
+        return json({ events: [], persistenceStatus: "unavailable" });
+      }
+      return json({
+        events: (usageRows ?? []).map(event => ({
+          taskId: event.task_id,
+          component: event.target_id,
+          provider: event.provider,
+          phase: event.phase,
+          status: event.status,
+          durationMs: Number(event.duration_ms),
+          inputTokens: event.input_tokens == null ? null : Number(event.input_tokens),
+          outputTokens: event.output_tokens == null ? null : Number(event.output_tokens),
+          totalTokens: event.total_tokens == null ? null : Number(event.total_tokens),
+          estimatedCostUsdMicros: event.estimated_cost_usd_micros == null ? null : Number(event.estimated_cost_usd_micros),
+          costStatus: event.cost_status,
+          errorCode: event.error_code,
+          occurredAt: event.occurred_at,
+        })),
+        persistenceStatus: "saved",
+      });
     }
     if (action === "multi-ai-history") {
       const component = typeof body.component === "string" ? body.component : "";
