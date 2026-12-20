@@ -76,7 +76,8 @@ export function summarizeKsiUsage(
   }
 
   let estimatedCostBrlCents: number | null = null;
-  if (usdBrlRate !== null && Number.isFinite(usdBrlRate) && usdBrlRate > 0) {
+  if (usdBrlRate !== null && Number.isFinite(usdBrlRate) && usdBrlRate > 0
+    && (events.length === 0 || unpricedEvents < events.length)) {
     try {
       estimatedCostBrlCents = usdMicrosToBrlCents(estimatedCostUsdMicros, usdBrlRate);
     } catch {
