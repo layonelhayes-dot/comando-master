@@ -5,7 +5,7 @@ import { validateWorkerCredentials } from "./validate-credentials.mjs";
 const base64url = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const serviceRole = "eyJhbGciOiJIUzI1NiJ9." + base64url({ role: "service_role", iss: "supabase" }) + ".signature-placeholder";
 const valid = {
-  SUPABASE_URL: "https://example-project.supabase.co",
+  SUPABASE_URL: "https://yhesbpspjprmeuehxwyp.supabase.co",
   SUPABASE_SERVICE_ROLE_KEY: serviceRole,
   STINGER_WORKER_SECRET: "independent-worker-secret-with-32-plus-characters",
 };
@@ -16,6 +16,10 @@ test("accepts a clean HTTPS project URL, service_role JWT claim, and independent
 
 test("rejects missing credentials", () => {
   assert.throws(() => validateWorkerCredentials({ ...valid, STINGER_WORKER_SECRET: "" }), /missing/);
+});
+
+test("rejects HTTPS URLs that do not belong to the configured KSI Supabase project", () => {
+  assert.throws(() => validateWorkerCredentials({ ...valid, SUPABASE_URL: "https://attacker.example" }), /configured KSI Supabase project/);
 });
 
 test("rejects non-HTTPS project URLs", () => {
