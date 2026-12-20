@@ -35,6 +35,14 @@ test("rejects a JWT without the service_role claim", () => {
   assert.throws(() => validateWorkerCredentials({ ...valid, SUPABASE_SERVICE_ROLE_KEY: anon }), /service_role claim/);
 });
 
+test("rejects whitespace in the service-role credential", () => {
+  assert.throws(() => validateWorkerCredentials({ ...valid, SUPABASE_SERVICE_ROLE_KEY: serviceRole + " " }), /malformed/);
+});
+
+test("rejects whitespace in the worker secret", () => {
+  assert.throws(() => validateWorkerCredentials({ ...valid, STINGER_WORKER_SECRET: valid.STINGER_WORKER_SECRET + " " }), /at least 32/);
+});
+
 test("rejects a short worker secret", () => {
   assert.throws(() => validateWorkerCredentials({ ...valid, STINGER_WORKER_SECRET: "too-short" }), /at least 32/);
 });
