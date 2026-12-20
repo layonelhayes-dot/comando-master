@@ -3,6 +3,7 @@ import { redactSensitiveValues } from "@/lib/secret-redaction";
 import { getCommandCenterFailure } from "@/lib/stinger-response-guard";
 import { createStingerOperation, transitionStingerOperation, type StingerOperation } from "@/lib/stinger-operation-state";
 import { requiresProviderCostConsent } from "@/lib/stinger-cost-consent";
+import type { KsiUsageEvent } from "@/lib/ks-ts-costs";
 import { invokeSpecialistThroughRuntime } from "@/lib/specialists/runtime";
 import type { AiProviderId, CollaborationMode, CollaborationComponent } from "@/lib/specialists/multi-ai-teams";
 
@@ -20,6 +21,18 @@ type RequestData = {
 
 
 export const STINGER_OPERATION_EVENT = "ksi:stinger-operation";
+export const STINGER_USAGE_EVENT = "ksi:stinger-usage";
+
+export type KsiUsageUpdate = Readonly<{
+  taskId: string;
+  status: "running" | "completed" | "failed";
+  events: KsiUsageEvent[];
+}>;
+
+function publishKsiUsageUpdate(update: KsiUsageUpdate): void {
+  if (typeof window === "undefined" || typeof CustomEvent === "undefined") return;
+  window.dispatchEvent(new CustomEvent<KsiUsageUpdate>(STINGER_USAGE_EVENT, { detail: update }));
+}
 
 function publishStingerOperation(operation: StingerOperation): void {
   if (typeof window === "undefined" || typeof CustomEvent === "undefined") return;
@@ -229,11 +242,67 @@ export async function collaborateWithFixedTeam(input: {
   /** Exact provider roster selected by the user; never reduced or substituted. */
   team?: AiProviderId[];
 }): Promise<MultiAiResult> {
-  return invokeCommandCenter<MultiAiResult>({
-    action: "multi-ai-collaborate",
-    taskId: crypto.randomUUID(),
-    ...input,
-  });
+  const taskId = crypto.randomUUID();
+  const request = { action: "multi-ai-collaborate", taskId, ...input };
+  const execution = invokeCommandCenter<MultiAiResult>(request);
+  let stopped = false;
+
+  const pollUsage = async () => {
+    while (!stopped) {
+      try {
+        const { data, error } = await supabase.functions.invoke("command-center", {
+          body: { action: "multi-ai-task-usage", taskId },
+        });
+        if (!error && data && typeof data === "object" && Array.isArray((data as { events?: unknown }).events)) {
+          publishKsiUsageUpdate({
+            taskId,
+            status: "running",
+            events: (data as { events: KsiUsageEvent[] }).events,
+          });
+        }
+      } catch {
+        // Usage polling is observational only and must never interrupt the task.
+      }
+      if (!stopped) await new Promise(resolve => window.setTimeout(resolve, 1200));
+    }
+  };
+
+  const polling = typeof window === "undefined" ? Promise.resolve() : pollUsage();
+  try {
+    const result = await execution;
+    const occurredAt = new Date().toISOString();
+    const events: KsiUsageEvent[] = result.attempts.map(attempt => ({
+      taskId: result.taskId,
+      component: input.component ?? input.mode ?? "stinger",
+      provider: attempt.provider,
+      phase: attempt.phase,
+      status: attempt.status,
+      durationMs: attempt.durationMs,
+      inputTokens: attempt.usage?.inputTokens ?? null,
+      outputTokens: attempt.usage?.outputTokens ?? null,
+      totalTokens: attempt.usage?.totalTokens ?? null,
+      estimatedCostUsdMicros: attempt.usage?.estimatedCostUsdMicros ?? null,
+      costStatus: attempt.usage?.costStatus ?? "unavailable",
+      errorCode: attempt.errorCode ?? null,
+      occurredAt,
+    }));
+    publishKsiUsageUpdate({ taskId, status: "completed", events });
+    return result;
+  } catch (error) {
+    publishKsiUsageUpdate({ taskId, status: "failed", events: [] });
+    throw error;
+  } finally {
+    stopped = true;
+    await polling;
+  }
+}
+
+export async function listKsiUsageHistory(since: string): Promise<{
+  events: KsiUsageEvent[];
+  persistenceStatus: "saved" | "unavailable";
+}> {
+  if (!Number.isFinite(Date.parse(since))) throw new Error("A data inicial do relatório de custos é inválida.");
+  return invokeCommandCenter({ action: "multi-ai-usage-history", since });
 }
 
 export type MultiAiHistoryEvent = {
