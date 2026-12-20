@@ -206,15 +206,17 @@ async function askStingerModel(
     invoke: (callback: ProviderUsageCallback) => Promise<string>,
   ) => {
     let reportedUsage: ProviderTokenUsage | undefined;
-    const response = await invoke(usage => { reportedUsage = usage; });
-    if (reportedUsage && onUsage) {
-      try {
-        await onUsage(provider, addConfiguredProviderCost(provider, reportedUsage));
-      } catch {
-        console.warn("[command-center] STINGER token usage persistence failed; the model response remains valid.");
+    try {
+      return await invoke(usage => { reportedUsage = usage; });
+    } finally {
+      if (reportedUsage && onUsage) {
+        try {
+          await onUsage(provider, addConfiguredProviderCost(provider, reportedUsage));
+        } catch {
+          console.warn("[command-center] STINGER token usage persistence failed; the model response remains valid.");
+        }
       }
     }
-    return response;
   };
   return runStingerProviderChain({
     openai: keys.openai ? () => measured("chatgpt", callback => askOpenAI(keys.openai, system, user, maxTokens, jsonMode, callback)) : null,
