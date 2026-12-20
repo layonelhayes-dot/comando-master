@@ -57,6 +57,9 @@ export function KsTsCostMonitor({ open, onClose }: Props) {
   const activeSummary = useMemo(() => summarizeKsiUsage(activeUsage?.events ?? [], quote?.rate ?? null), [activeUsage, quote]);
   const monthSummary = useMemo(() => summarizeKsiUsage(monthlyEvents, quote?.rate ?? null), [monthlyEvents, quote]);
   const recentEvents = monthlyEvents.slice(0, 30);
+  const monthUsdLabel = monthSummary.eventCount > 0 && monthSummary.unpricedEvents === monthSummary.eventCount
+    ? "Tarifa pendente"
+    : usd(monthSummary.estimatedCostUsdMicros);
   const quoteLabel = quote
     ? "US$ 1 = " + quote.rate.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + " BRL"
     : "Cotação PTAX indisponível";
@@ -95,7 +98,7 @@ export function KsTsCostMonitor({ open, onClose }: Props) {
               {loadError && <p className="mb-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{loadError}</p>}
               <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                 <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Tokens utilizados</div><div className="mt-2 text-lg font-semibold tabular-nums">{tokens(monthSummary.totalTokens)}</div></div>
-                <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Custo estimado USD</div><div className="mt-2 text-lg font-semibold tabular-nums">{usd(monthSummary.estimatedCostUsdMicros)}</div></div>
+                <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Custo estimado USD</div><div className="mt-2 text-lg font-semibold tabular-nums">{monthUsdLabel}</div></div>
                 <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Custo estimado BRL</div><div className="mt-2 text-lg font-semibold tabular-nums">{brl(monthSummary.estimatedCostBrlCents)}</div></div>
                 <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Registros de uso</div><div className="mt-2 text-lg font-semibold tabular-nums">{tokens(monthSummary.eventCount)}</div></div>
               </div>
