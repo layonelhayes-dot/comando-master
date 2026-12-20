@@ -209,4 +209,4 @@ jobs:
         run: node --test stinger-worker/validate-credentials.test.mjs
 
       - name: Run worker gate and one-shot tests
-        run: node --test stinger-worker/worker-gate.test.mjs stinger-worker/run-once.test.mjs
+        run: node --test supabase/functions/command-center/worker-gate.test.mjs stinger-worker/run-once.test.mjs
