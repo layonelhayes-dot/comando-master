@@ -1771,6 +1771,49 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
       latestCheckpoint = nextCheckpoint;
     };
 
+    const taskUsageTotals = new Map<AiProviderId, ProviderTokenUsage>();
+    const recordTaskModelUsage: TaskUsageRecorder = async (provider, usage) => {
+      const previous = taskUsageTotals.get(provider);
+      const addSafe = (left: number, right: number) => {
+        const total = left + right;
+        return Number.isSafeInteger(total) ? total : Number.MAX_SAFE_INTEGER;
+      };
+      const canPrice = usage.costStatus === "estimated"
+        && usage.estimatedCostUsdMicros !== null
+        && usage.estimatedCostUsdMicros !== undefined
+        && (!previous || previous.costStatus === "estimated");
+      const combined: ProviderTokenUsage = {
+        inputTokens: addSafe(previous?.inputTokens ?? 0, usage.inputTokens),
+        outputTokens: addSafe(previous?.outputTokens ?? 0, usage.outputTokens),
+        totalTokens: addSafe(previous?.totalTokens ?? 0, usage.totalTokens),
+        estimatedCostUsdMicros: canPrice
+          ? addSafe(previous?.estimatedCostUsdMicros ?? 0, usage.estimatedCostUsdMicros as number)
+          : null,
+        costStatus: canPrice ? "estimated" : "unconfigured",
+      };
+      taskUsageTotals.set(provider, combined);
+      const { error: usageWriteError } = await service
+        .from("ksi_multi_ai_collaboration_events")
+        .upsert([{
+          user_id: task.user_id,
+          task_id: task.id,
+          target_type: "component",
+          target_id: "stinger",
+          provider,
+          phase: "independent",
+          status: "succeeded",
+          duration_ms: 0,
+          input_tokens: combined.inputTokens,
+          output_tokens: combined.outputTokens,
+          total_tokens: combined.totalTokens,
+          estimated_cost_usd_micros: combined.estimatedCostUsdMicros ?? null,
+          cost_status: combined.costStatus ?? "unconfigured",
+          error_code: null,
+          occurred_at: new Date().toISOString(),
+        }], { onConflict: "user_id,task_id,provider,phase" });
+      if (usageWriteError) console.warn("[command-center] STINGER task token usage could not be persisted.");
+    };
+
     executionStarted = true;
     const result = await execute(
       task.project,
@@ -1783,6 +1826,7 @@ async function processStingerTask(taskIdValue: unknown, leaseTokenValue: unknown
       task.id,
       task.user_id,
       service as unknown as AgentMemorySupabaseClient,
+      recordTaskModelUsage,
     );
     await stopHeartbeat();
     if (leaseLost) {
