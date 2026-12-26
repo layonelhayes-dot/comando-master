@@ -29,7 +29,7 @@ function validateWorkerCredentials(env = process.env) {
     fail("SUPABASE_SERVICE_ROLE_KEY is malformed.");
   }
 
-  const isModernSecretKey = /^sb_secret_[A-Za-z0-9_-]{20,}$/.test(serviceRole);
+  const isModernSecretKey = /^sb_secret_.{20,}$/.test(serviceRole);
   if (!isModernSecretKey) {
     const jwtParts = serviceRole.split(".");
     if (jwtParts.length !== 3 || !jwtParts[0].startsWith("eyJ")) {
