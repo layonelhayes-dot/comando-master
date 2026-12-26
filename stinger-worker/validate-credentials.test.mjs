@@ -10,8 +10,15 @@ const valid = {
   STINGER_WORKER_SECRET: "independent-worker-secret-with-32-plus-characters",
 };
 
-test("accepts a clean HTTPS project URL, service_role JWT claim, and independent worker secret", () => {
+test("accepts a clean HTTPS project URL, legacy service_role JWT, and independent worker secret", () => {
   assert.equal(validateWorkerCredentials(valid), true);
+});
+
+test("accepts the modern Supabase secret API key format", () => {
+  assert.equal(validateWorkerCredentials({
+    ...valid,
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_" + "s".repeat(40),
+  }), true);
 });
 
 test("rejects missing credentials", () => {
@@ -30,8 +37,11 @@ test("rejects URLs containing credentials or paths", () => {
   assert.throws(() => validateWorkerCredentials({ ...valid, SUPABASE_URL: "https://user:pass@example-project.supabase.co/path" }), /clean HTTPS/);
 });
 
-test("rejects a publishable or secret API key in place of the legacy service_role JWT", () => {
-  assert.throws(() => validateWorkerCredentials({ ...valid, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_this_is_a_long_fake_value_that_is_not_a_jwt" }), /legacy service_role JWT/);
+test("rejects a publishable key in place of the server secret API key", () => {
+  assert.throws(() => validateWorkerCredentials({
+    ...valid,
+    SUPABASE_SERVICE_ROLE_KEY: "sb_publishable_" + "p".repeat(40),
+  }), /Supabase secret API key/);
 });
 
 test("rejects a JWT without the service_role claim", () => {
