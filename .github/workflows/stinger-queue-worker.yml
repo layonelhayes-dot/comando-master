@@ -17,13 +17,14 @@ jobs:
     # Safe by default: merging this workflow does not activate queue processing.
     # The repository variable is the scheduler gate; Supabase independently
     # rejects worker dispatch unless STINGER_ASYNC_WORKER_ENABLED is exactly true.
+    # A readiness preflight runs before any queue read or claim.
     # Both gates and a separate production approval are required.
     if: ${{ vars.STINGER_WORKER_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SECRET_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
       STINGER_WORKER_SECRET: ${{ secrets.STINGER_WORKER_SECRET }}
     steps:
       - name: Check out approved default-branch revision
