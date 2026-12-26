@@ -23,7 +23,8 @@ test("one-shot runner validates configuration and completes one queue scan", asy
   });
 
   assert.equal(dispatched, 0);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].pathname.endsWith("/functions/v1/command-center"), true);
   assert.match(logs[0], /one-shot cycle completed; tasks dispatched: 0/);
 });
 
@@ -77,5 +78,7 @@ test("scheduled one-shot runner processes at most one user candidate per invocat
   const dispatched = await runWorkerOnce(env, { fetchImpl: fakeFetch });
   assert.equal(dispatched, 1);
   assert.equal(calls.filter(call => call.url.pathname.endsWith("/rpc/ksi_claim_stinger_task")).length, 1);
-  assert.equal(calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center")).length, 1);
+  const workerCalls = calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center"));
+  assert.equal(workerCalls.filter(call => JSON.parse(call.init.body).action === "worker-ready").length, 1);
+  assert.equal(workerCalls.filter(call => JSON.parse(call.init.body).action === "worker-process").length, 1);
 });
