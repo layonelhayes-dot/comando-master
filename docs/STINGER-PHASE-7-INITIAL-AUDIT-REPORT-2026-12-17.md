@@ -115,3 +115,14 @@ Static review found no blocker for the inactive workflow preparation. The workfl
 ### Verdict
 
 **7.2 is complete for branch implementation, static audit, and CI validation. 7.3 is complete for inactive-workflow static review.** Neither conclusion means production activation or operational acceptance. Proceed to 7.4 release preparation only; keep all production changes and activation gates untouched.
+
+## Superseding errata — 2026-12-26
+
+The later Phase 7.9 consolidated work supersedes the earlier five-minute timeout and legacy-only credential assumptions recorded above.
+
+- The scheduled one-shot runner now has a ten-minute job ceiling and dispatches at most one candidate per invocation.
+- Each worker cycle performs an authenticated server readiness check before reading or claiming any queue task. A disabled server gate must stop the cycle before queue access.
+- The worker supports modern Supabase secret API keys and legacy service_role JWTs. Modern secret keys are sent only in the apikey header.
+- The candidate Command Center configuration uses verify_jwt=false only because its handler explicitly authenticates worker API-key-plus-secret requests and validates user JWTs with Supabase Auth. The preserved version-164 rollback config remains verify_jwt=true.
+- The latest non-executing credential readiness attempt still rejects the configured GitHub API-key value as neither a recognized sb_secret_ key nor a legacy service_role JWT. No secret value was displayed or changed. A correct server secret key remains a human setup prerequisite.
+- No production deployment, migration, activation gate change, queue claim, or real task execution occurred. The 7.9 report is authoritative for current verification status.
