@@ -108,3 +108,14 @@ The activation sequence above contained an outdated duplicate label for 7.2. It 
 8. 7.8 — Final audit and operational acceptance.
 
 As of this errata, the workflow remains disabled, the Phase 6 memory migration remains unapplied in production, and the production Command Center remains at version 164. No production task processing has been tested. This design and its static verification do not claim production operation.
+
+## Superseding worker contract — 2026-12-26
+
+This section supersedes the earlier credential and activation assumptions in this initial design.
+
+1. Before any queue read or claim, the worker must call the authenticated Command Center action worker-ready. If the server gate is disabled or either credential is invalid, the cycle stops without queue access.
+2. The GitHub Actions scheduler gate and Supabase server gate remain independent. Enable the server gate first, then the scheduler gate. Disable the scheduler first, wait for active runs and tasks to finish, then disable the server gate. The preflight is not atomic with a later claim, so do not disable the server gate while an invocation may be between those steps.
+3. Prefer a modern Supabase secret API key (sb_secret_) supplied from GitHub Actions as SUPABASE_SECRET_KEY. Legacy service_role JWT remains supported during migration. Send the key only in the apikey header; never use it as Authorization: Bearer.
+4. The candidate Command Center uses verify_jwt=false because it authenticates worker requests in the handler using the API key and independent STINGER_WORKER_SECRET, and validates user JWTs through auth.getUser. The preserved production v164 rollback config remains verify_jwt=true.
+5. A shape-only credential workflow does not prove that the GitHub key matches SUPABASE_SECRET_KEYS.default in the deployed Edge Function, and it does not prove that the worker secret matches on both sides. Those checks require a later approved, non-executing connectivity verification.
+6. No production deploy, migration, secret change, gate activation, queue claim or task execution is authorized by this design.
