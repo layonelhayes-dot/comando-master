@@ -62,6 +62,21 @@ jobs:
         with:
           version: 2.67.1
 
+      - name: Verify candidate and preserved rollback authentication settings
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const candidate = fs.readFileSync("supabase/config.toml", "utf8");
+          const rollback = fs.readFileSync("docs/rollback/command-center-v164-config.toml", "utf8");
+          if (!/\\[functions\\.command-center\\][\\s\\S]*?verify_jwt\\s*=\\s*false/.test(candidate)) {
+            throw new Error("Candidate Command Center must use handler-level authentication for modern secret keys.");
+          }
+          if (!/\\[functions\\.command-center\\][\\s\\S]*?verify_jwt\\s*=\\s*true/.test(rollback)) {
+            throw new Error("Preserved v164 rollback must retain verify_jwt=true.");
+          }
+          console.log("Candidate handler auth and v164 rollback JWT verification are configured as expected.");
+          NODE
+
       - name: Start isolated local Supabase stack
         run: supabase start
 
