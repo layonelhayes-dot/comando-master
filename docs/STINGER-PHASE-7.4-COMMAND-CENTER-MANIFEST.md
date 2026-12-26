@@ -56,7 +56,7 @@ The candidate inventory contains all 30 non-test TypeScript files in the functio
 - [ ] Confirm every listed file is required by the runtime graph or deliberately retained for compatibility.
 - [ ] Compare the exact candidate files against the version-164 production bundle and inspect all changed runtime behavior.
 - [ ] Run Deno tests/type-check and the isolated database workflow on the same reviewed source commit.
-- [ ] Verify `verify_jwt=true`, worker authentication, feature/cost gates, CORS, request limits, secret redaction, and lease fencing.
+- [ ] Verify candidate `verify_jwt=false` is protected by handler-level user JWT verification and worker API-key-plus-secret authentication; verify feature/cost gates, CORS, request limits, secret redaction, and lease fencing. Preserve v164 rollback `verify_jwt=true`.
 - [ ] Record the exact prior-version recovery method and post-deploy health checks.
 
 **Status:** Candidate inventory recorded; dependency closure and deployment approval remain pending. No production deployment has occurred.
