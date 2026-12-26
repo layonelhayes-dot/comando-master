@@ -10,6 +10,7 @@
 The exact deployed function source returned by Supabase was captured in:
 
 - `docs/rollback/command-center-v164-source.json`
+- `docs/rollback/command-center-v164-config.toml` (preserves the v164 `verify_jwt=true` setting)
 - Function version: `164`
 - `verify_jwt`: `true`
 - Runtime files: `25`
@@ -24,7 +25,7 @@ If a separately approved Phase 7.4 deployment causes a regression:
 1. Keep `STINGER_NATIVE_AGENTS_ENABLED`, `STINGER_NATIVE_AGENTS_COST_APPROVED`, and `STINGER_ASYNC_WORKER_ENABLED` unset or false. Keep the GitHub repository variable `STINGER_WORKER_ENABLED` disabled.
 2. Retrieve `command-center-v164-source.json` from this branch.
 3. Recreate each entry in its `files` array at its exact repository-relative `name` path. Reject any path outside `supabase/functions/command-center/` and the explicitly captured `src/lib/` paths.
-4. Use the pinned Supabase CLI version from the validated release workflow (2.67.1) to redeploy `command-center` to project `yhesbpspjprmeuehxwyp`. Do not pass a flag that disables JWT verification.
+4. Restore the preserved v164 config from `command-center-v164-config.toml`, then use the pinned Supabase CLI version from the validated release workflow (2.67.1) to redeploy `command-center` to project `yhesbpspjprmeuehxwyp`. Do not pass a flag that disables JWT verification.
 5. Verify that the function is active, `verify_jwt=true`, and the deployed version is the new rollback deployment. Perform only the approved non-mutating health checks.
 
 This procedure has not been executed. It requires a separate explicit production-deployment approval. The Supabase Dashboard editor does not provide version control or a rollback button; source restoration and redeployment must be performed from the preserved files.
