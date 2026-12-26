@@ -1,86 +1,66 @@
 # STINGER Phase 7.9 — Consolidated final verification
 
-**Status:** initiated; final verification is not yet complete.
-**Target branch:** `ksi/stinger-phase-7-worker-activation`
-**Pull request:** #65
-**Candidate baseline at phase start:** `e152dac3b7dd6eb89fb6b1d4d5bbe1c607a00993`
+**Final status: FAIL / BLOCKED.** The consolidated verification was executed against the PR merge candidate for head `636b3ba1898e41d16f110e3677056c0f4027c5fc` on 2026-12-26. This is an honest stop condition, not a phase approval.
+**Branch:** `ksi/stinger-phase-7-worker-activation`
+**Pull request:** #65 (open, Draft; not merged)
 
-## Purpose
+## Execution model
 
-Concentrate the formal homologation of phases 7.6, 7.7 and 7.8 into one final gate. Intermediate phase sign-offs are intentionally skipped. Their implementation work is treated as one candidate package and is evaluated here as a whole.
+The intermediate homologations for 7.6, 7.7 and 7.8 were intentionally skipped. Their candidate implementation was evaluated together here in 7.9. This did not waive security checks, tests, or production approval requirements.
 
-Skipping intermediate homologation does not waive security controls, required tests, or explicit approvals for production changes.
+## Verified results on candidate 636b3ba
 
-## Consolidated acceptance gates
+| Area | Evidence | Result |
+|---|---|---|
+| Repository secret scan | KSI Security Scan run `51911624156`, job `160497999486` | PASS |
+| Supabase migrations, schema, RLS, RPC permissions | Isolated DB run `51911624176`, job `160497999758` | PASS |
+| Agent memory persistence, retention and credential-like rejection fixtures | Same isolated DB run, step 7 | PASS |
+| STINGER worker contract tests in isolated CI | Same isolated DB run, step 8 | PASS |
+| Worker credential validator, gate and one-shot tests | Bundle run `51911631037`, job `160498110859` | PASS |
+| Candidate Command Center function local load and CORS preflight | Bundle run `51911631037`, job `160498111066` | PASS |
+| Preserved Command Center v164 rollback bundle local load and CORS preflight | Bundle run `51911631037`, job `160498110688` | PASS |
+| Android standalone APK compilation and artifact verification | PR validation run `51911630965`, job `160498066936` | PASS |
+| STINGER Edge Function tests and type-check | PR validation run `51911630965`, job `160498066952` | PASS |
 
-### A. Source and change review
-- [ ] Review every changed file in PR #65, including related callers, workflows, migrations, tests and rollback artifacts.
-- [ ] Check credential handling, secret redaction, authentication boundaries and fail-closed behavior.
-- [ ] Check worker lease, timeout, cancellation, duplicate execution, retry and recovery semantics.
-- [ ] Check workflow permissions, branch/ref assumptions, action pinning and concurrency.
-- [ ] Check migration reversibility, RLS, grants, RPC exposure and tenant/user/project isolation.
-- [ ] Record defects and corrective commits; do not suppress or waive failures to obtain a green result.
+## Blocking failure
 
-### B. Automated verification
-- [ ] Run the complete web test suite and production build.
-- [ ] Run lint and type checks for affected TypeScript/JavaScript and Edge Function code.
-- [ ] Run STINGER worker contract, credential validator, gate and one-shot tests.
-- [ ] Run local Supabase migration reset from an empty disposable database.
-- [ ] Verify required tables, columns, indexes, RLS policies, grants and RPC permissions.
-- [ ] Exercise memory persistence, retention, scope isolation and credential-like input rejection.
-- [ ] Load the candidate Command Center Edge Function in an isolated local Supabase stack.
-- [ ] Reconstruct and load the preserved v164 rollback bundle in an isolated stack.
-- [ ] Run Android compilation and verify the generated APK artifact.
-- [ ] Re-run all affected checks after any correction.
+The general KSI PR validation run `51911630965`, job `160498066556`, failed at **“Audit application dependencies without mutating the dependency tree”**. The command was `npm audit --audit-level=high`.
 
-### C. Operational readiness without production activation
-- [ ] Confirm GitHub-side credential readiness using the manual non-executing workflow, if the repository secrets are configured.
-- [ ] Confirm Supabase-side secret names and worker gate state through the Supabase dashboard; never expose values in logs or chat.
-- [ ] Confirm `STINGER_WORKER_ENABLED` is unset/false and `STINGER_ASYNC_WORKER_ENABLED` is unset/false.
-- [ ] Confirm the deployment target, current production version and rollback instructions.
-- [ ] Confirm that no production task can be claimed while either independent activation gate is disabled.
+The audit reported two high-severity findings through the development dependency chain:
+- `jsdom@20.0.3`
+- `parse5@7.3.0`
+- Advisory: `GHSA-wp8c-jm64-5g84`, denial of service through incorrect low-surrogate pairing.
 
-Production migration, secret mutation/rotation, Edge Function deployment, gate activation, queue claim, paid provider call and PR merge are outside this phase unless separately authorized.
+Because the audit step failed, the following steps in that job were skipped: lint, daily audit script validation, isolated orchestration type-check, automated web tests, worker tests in that job, KS-BT and KS-C tests, and web production build.
 
-### D. Final decision
-The phase may be marked complete only when:
-1. All applicable checks above have successful, current-head evidence.
-2. All defects found during review have been fixed and retested.
-3. No unresolved critical/high security or data-integrity issue remains.
-4. Any check that cannot run is explicitly recorded as blocked, with its reason and owner action.
-5. The report distinguishes CI success from production operational readiness.
+The dependency remediation must be made deliberately, the lockfile regenerated consistently, and the full test/build suite rerun. Do not use `npm audit fix --force` blindly or weaken the audit threshold to manufacture a green pipeline. The candidate currently has no verified remediation commit.
 
-A successful build alone is not sufficient. A blocked credential or production check must never be reported as passed.
+## Credential and production readiness
 
-## Evidence already observed at phase start
+The manual workflow **STINGER credential readiness (no worker execution)** was not run. Actual GitHub secret presence/validity and equality of the worker secret with the Supabase Edge Function secret were not verified. The Supabase-side custom secret inventory and the production values of both worker gates were not independently confirmed during this run.
 
-At candidate `e152dac3b7dd6eb89fb6b1d4d5bbe1c607a00993`, two workflow runs were inspected:
+The source-level workflow condition and server-side gate are implemented fail-closed, but this is not proof of production configuration. Production queue processing, deployment and recovery remain untested.
 
-- Database / application validation run `50639551369`: all three jobs completed successfully, including Supabase Edge Function type-check/tests, Android APK compilation/artifact verification, and web tests/production build.
-- Candidate bundle validation run `50639551392`: all three jobs completed successfully, including synthetic credential/worker tests, isolated candidate function load/CORS preflight, and isolated v164 rollback bundle load/CORS preflight.
+## Source-review scope and limitations
 
-These are baseline evidence only. They do not replace a new final run after any changes made during phase 7.9 and do not prove production credentials, deployment, activation, or real queue processing.
+The PR currently changes 24 files across worker code/tests, Command Center function/gate, workflows, migration and documentation. The focused review inspected the PR patch, worker credential validation, worker/gate code, migration, phase 7.5/7.6 documents and rollback/bundle workflow. This session did not complete a line-by-line independent audit of every changed file and all related callers. Therefore the source-review gate remains open.
 
-## Known boundaries at phase start
+The migration test was performed against a disposable local Supabase database. It does not apply or validate a production migration.
 
-- Phase 7.6 controlled-activation hardening exists in the branch; both independent worker gates remain under separate control.
-- Phase 7.7 documents credential inventory and adds non-disclosing validation, but actual secret presence and cross-platform equality have not been verified from this session.
-- Phase 7.8 must not be interpreted as production activation. No production task, deployment, migration, or secret mutation is authorized by this phase.
-- PR #65 remains a draft. `main` must remain unchanged.
+## Safety state
 
-## Final report template
+- PR #65 remains open and Draft.
+- `main` remains untouched by this operation.
+- No merge, production deployment, production migration, secret read/write/rotation, worker gate activation, production queue claim, paid model call, or live task execution was performed.
+- No claim is made that the worker is operational in production.
 
-- Candidate commit:
-- Source review:
-- Web tests/build:
-- Type checks/lint:
-- Worker tests:
-- Database migrations/RLS/RPC:
-- Candidate Edge Function isolated load:
-- Rollback bundle isolated load:
-- Android build/APK:
-- Credential readiness:
-- Production gates:
-- Defects found and fixed:
-- Remaining blockers:
-- Final status: PASS / PASS WITH BLOCKERS / FAIL
+## Required actions before 7.9 can pass
+
+1. Remediate the vulnerable `jsdom` / `parse5` dependency chain with a compatible, reviewed version and regenerated lockfile.
+2. Run `npm ci`, `npm audit --audit-level=high`, lint, all automated tests and the production web build on the new head.
+3. Re-run Android compile/artifact verification, worker tests, isolated migration/RLS/RPC tests, candidate function load and rollback-bundle load on that same head.
+4. Complete line-by-line review of all PR files and related callers, including retry/lease/recovery and workflow security assumptions.
+5. Run the manual non-executing GitHub credential-readiness workflow if secrets are configured; confirm Supabase-side secret names and both worker gates through the dashboard without exposing values.
+6. Publish a fresh evidence-based report. Keep production activation, deployment, secret changes and merge separately gated by explicit approval.
+
+**Final decision: FAIL / BLOCKED.** Several important isolated checks passed, but a high-severity dependency audit failure stopped the general validation before web tests and production build. Credential readiness and full source review are also incomplete. Do not merge or activate the worker based on this result.
