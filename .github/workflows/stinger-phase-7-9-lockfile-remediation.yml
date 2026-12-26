@@ -1,0 +1,60 @@
+name: Regenerate dependency lockfile for Phase 7.9 remediation
+
+on:
+  push:
+    branches:
+      - "ksi/stinger-phase-7-worker-activation"
+    paths:
+      - "package.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stinger-phase-7-9-lockfile-remediation
+  cancel-in-progress: false
+
+jobs:
+  regenerate-lockfile:
+    if: ${{ !contains(github.event.head_commit.message, '[lockfile-bot]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out remediation branch
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Regenerate npm lockfile without running package scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+      - name: Verify patched dependency versions in lockfile
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+          const jsdom = lock.packages["node_modules/jsdom"]?.version;
+          const parse5Versions = Object.entries(lock.packages)
+            .filter(([path]) => path.endsWith("/node_modules/parse5") || path === "node_modules/parse5")
+            .map(([, entry]) => entry.version);
+          if (!jsdom || Number(jsdom.split(".")[0]) < 27) throw new Error("jsdom 27+ was not resolved");
+          if (!parse5Versions.length || parse5Versions.some(version => {
+            const [major, minor, patch] = version.split(".").map(Number);
+            return major < 8 || (major === 8 && (minor < 1 || (minor === 1 && patch < 1)));
+          })) throw new Error("A vulnerable parse5 version remains in the lockfile: " + parse5Versions.join(", "));
+          console.log("Resolved jsdom:", jsdom, "| parse5:", parse5Versions.join(", "));
+          NODE
+      - name: Commit regenerated lockfile to this branch only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- package-lock.json; then
+            echo "Lockfile already matches package.json; no commit required."
+          else
+            git add package-lock.json
+            git commit -m "[lockfile-bot] Regenerate lockfile for patched jsdom and parse5"
+            git push origin HEAD:ksi/stinger-phase-7-worker-activation
+          fi
