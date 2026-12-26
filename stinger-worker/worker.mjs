@@ -59,6 +59,21 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
     Authorization: "Bearer " + config.serviceRoleKey,
     "Content-Type": "application/json",
   };
+
+  // Confirm the server-side worker gate before reading or claiming any queue item.
+  const readinessResponse = await fetchImpl(config.supabaseUrl + "/functions/v1/command-center", {
+    method: "POST",
+    headers: {
+      ...restHeaders,
+      "x-stinger-worker-secret": config.workerSecret,
+    },
+    body: JSON.stringify({ action: "worker-ready" }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!readinessResponse.ok) {
+    throw new Error("STINGER worker readiness check returned HTTP " + readinessResponse.status + ".");
+  }
+
   const now = new Date().toISOString();
   const queueUrl = new URL(config.supabaseUrl + "/rest/v1/stinger_tasks");
   queueUrl.searchParams.set("select", "user_id");
