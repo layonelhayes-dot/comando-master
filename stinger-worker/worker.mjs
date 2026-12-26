@@ -56,7 +56,6 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
   }
   const restHeaders = {
     apikey: config.serviceRoleKey,
-    Authorization: "Bearer " + config.serviceRoleKey,
     "Content-Type": "application/json",
   };
 
@@ -118,7 +117,6 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
       method: "POST",
       headers: {
         apikey: config.serviceRoleKey,
-        Authorization: "Bearer " + config.serviceRoleKey,
         "Content-Type": "application/json",
         "x-stinger-worker-secret": config.workerSecret,
       },
