@@ -234,3 +234,14 @@ The authoritative Phase 7 sequence is the 7.1–7.8 work-package sequence in thi
 - The prior current-head PR run `50551649576` passed STINGER Deno/type-check and web tests/build; Android APK compile was still in progress at the latest check. Security scan `50551649589` passed.
 
 **Do not mark the database migration validated until the corrected isolated workflow completes successfully.**
+
+## Superseding decisions — 2026-12-26
+
+This dated plan is historical. The Phase 7.9 consolidated verification document is authoritative for the current implementation and evidence.
+
+- The one-shot GitHub Actions job now has a ten-minute timeout and processes at most one task candidate per invocation.
+- Worker cycles authenticate to the Command Center readiness endpoint before any queue read or claim. The server-side gate must be enabled before the GitHub scheduler gate; disable in reverse order, waiting for in-flight runs/tasks before disabling the server gate.
+- Supabase modern secret API keys (sb_secret_) are supported and must be sent only in the apikey header; legacy service_role JWT remains a migration fallback.
+- The candidate Command Center uses verify_jwt=false with explicit handler-level authentication for worker requests and user JWTs. The preserved v164 rollback configuration keeps verify_jwt=true.
+- Production remains inactive. The non-executing credential check currently fails because the GitHub API-key value does not match either accepted server-key format. No value was read or changed; the owner must supply a valid Supabase secret key in GitHub Actions secrets.
+- The 7.6, 7.7 and 7.8 intermediate homologations were consolidated into 7.9 by the owner's instruction. Do not use this initial sequence as the current phase gate list.
