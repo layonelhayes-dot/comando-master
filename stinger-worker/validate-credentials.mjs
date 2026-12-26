@@ -25,22 +25,26 @@ function validateWorkerCredentials(env = process.env) {
     fail("SUPABASE_URL does not match the configured KSI Supabase project.");
   }
 
-  if (serviceRole.length < 32 || /\s/.test(serviceRole)) {
+  if (serviceRole.length < 32 || /\\s/.test(serviceRole)) {
     fail("SUPABASE_SERVICE_ROLE_KEY is malformed.");
   }
-  const jwtParts = serviceRole.split(".");
-  if (jwtParts.length !== 3 || !jwtParts[0].startsWith("eyJ")) {
-    fail("The worker requires the legacy service_role JWT, not a publishable or sb_secret key.");
-  }
 
-  let claims;
-  try {
-    claims = JSON.parse(Buffer.from(jwtParts[1], "base64url").toString("utf8"));
-  } catch {
-    fail("SUPABASE_SERVICE_ROLE_KEY is not a readable JWT.");
-  }
-  if (claims.role !== "service_role") {
-    fail("SUPABASE_SERVICE_ROLE_KEY does not contain the service_role claim.");
+  const isModernSecretKey = /^sb_secret_[A-Za-z0-9_-]{20,}$/.test(serviceRole);
+  if (!isModernSecretKey) {
+    const jwtParts = serviceRole.split(".");
+    if (jwtParts.length !== 3 || !jwtParts[0].startsWith("eyJ")) {
+      fail("Use a Supabase secret API key (sb_secret_) or a legacy service_role JWT.");
+    }
+
+    let claims;
+    try {
+      claims = JSON.parse(Buffer.from(jwtParts[1], "base64url").toString("utf8"));
+    } catch {
+      fail("SUPABASE_SERVICE_ROLE_KEY is not a readable JWT.");
+    }
+    if (claims.role !== "service_role") {
+      fail("SUPABASE_SERVICE_ROLE_KEY does not contain the service_role claim.");
+    }
   }
 
   if (workerSecret.length < 32 || /\s/.test(workerSecret)) {
