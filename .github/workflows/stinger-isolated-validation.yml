@@ -9,6 +9,9 @@ on:
       - "supabase/**"
       - "stinger-worker/**"
       - ".github/workflows/stinger-isolated-validation.yml"
+      - "docs/STINGER-PHASE-7.9-CONSOLIDATED-FINAL-VERIFICATION.md"
+      - "package.json"
+      - "package-lock.json"
   pull_request:
     branches:
       - main
@@ -36,7 +39,7 @@ jobs:
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.67.1
 
       - name: Start disposable local Supabase stack
         run: supabase start
@@ -215,6 +218,7 @@ jobs:
             other_user uuid := current_setting('ksi.test_user_other')::uuid;
             memory_count integer;
             rejected boolean;
+            credential_fixture text;
           BEGIN
             FOR i IN 1..10 LOOP
               PERFORM public.ksi_save_agent_memory(
@@ -304,6 +308,34 @@ jobs:
               RAISE EXCEPTION 'Credential-like memory was accepted';
             END IF;
 
+            FOR credential_fixture IN
+              SELECT unnest(ARRAY[
+                'github_pat_' || repeat('x', 30),
+                'AKIA' || repeat('A', 16),
+                'ASIA' || repeat('B', 16),
+                'nvapi-' || repeat('x', 30),
+                'Bearer ' || repeat('x', 30),
+                'client_secret=must-never-persist',
+                'sb_secret_' || repeat('x', 24),
+                'vercel_' || repeat('x', 24)
+              ])
+            LOOP
+              rejected := false;
+              BEGIN
+                PERFORM public.ksi_save_agent_memory(
+                  test_user,
+                  'ksi-test/memory-fixture',
+                  'ksi-programmer',
+                  credential_fixture
+                );
+              EXCEPTION WHEN OTHERS THEN
+                rejected := true;
+              END;
+              IF NOT rejected THEN
+                RAISE EXCEPTION 'Credential fixture was accepted: %', left(credential_fixture, 24);
+              END IF;
+            END LOOP;
+
             rejected := false;
             BEGIN
               PERFORM public.ksi_save_agent_memory(
@@ -328,4 +360,10 @@ jobs:
 
       - name: Stop disposable Supabase stack
         if: always()
-        run: supabase stop --no-backup
+        shell: bash
+        run: |
+          if command -v supabase >/dev/null 2>&1; then
+            supabase stop --no-backup
+          else
+            echo "Supabase CLI was not installed; no local stack was started."
+          fi

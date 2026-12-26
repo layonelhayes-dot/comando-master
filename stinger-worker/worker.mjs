@@ -13,6 +13,9 @@ export function validateWorkerConfig(env) {
   let parsed;
   try { parsed = new URL(supabaseUrl); } catch { throw new Error("SUPABASE_URL must be a valid HTTPS URL."); }
   if (parsed.protocol !== "https:") throw new Error("SUPABASE_URL must use HTTPS.");
+  if (parsed.hostname.toLowerCase() !== "yhesbpspjprmeuehxwyp.supabase.co" || parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== "/" && parsed.pathname !== "")) {
+    throw new Error("SUPABASE_URL does not match the configured KSI Supabase project.");
+  }
   if (!serviceRoleKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required.");
   if (workerSecret.length < 32) throw new Error("STINGER_WORKER_SECRET must contain at least 32 characters.");
   const pollMs = Number(env.STINGER_WORKER_POLL_MS ?? DEFAULT_POLL_MS);
@@ -22,10 +25,13 @@ export function validateWorkerConfig(env) {
   return { supabaseUrl, serviceRoleKey, workerSecret, pollMs, leaseSeconds };
 }
 
-export function uniqueUserIds(rows) {
+export function uniqueUserIds(rows, maxUsers = MAX_USERS_PER_CYCLE) {
+  if (!Number.isInteger(maxUsers) || maxUsers < 1 || maxUsers > MAX_USERS_PER_CYCLE) {
+    throw new Error("maxUsers must be an integer between 1 and " + MAX_USERS_PER_CYCLE + ".");
+  }
   if (!Array.isArray(rows)) return [];
   return [...new Set(rows.map(row => row && typeof row.user_id === "string" ? row.user_id : "").filter(Boolean))]
-    .slice(0, MAX_USERS_PER_CYCLE);
+    .slice(0, maxUsers);
 }
 
 export function normalizeClaimedTask(payload) {
@@ -44,19 +50,36 @@ async function requestJson(fetchImpl, url, init, label) {
   return response.status === 204 ? null : response.json();
 }
 
-export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () => false) {
+export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () => false, maxUsersPerCycle = MAX_USERS_PER_CYCLE) {
+  if (!Number.isInteger(maxUsersPerCycle) || maxUsersPerCycle < 1 || maxUsersPerCycle > MAX_USERS_PER_CYCLE) {
+    throw new Error("maxUsersPerCycle must be an integer between 1 and " + MAX_USERS_PER_CYCLE + ".");
+  }
   const restHeaders = {
     apikey: config.serviceRoleKey,
-    Authorization: "Bearer " + config.serviceRoleKey,
     "Content-Type": "application/json",
   };
+
+  // Confirm the server-side worker gate before reading or claiming any queue item.
+  const readinessResponse = await fetchImpl(config.supabaseUrl + "/functions/v1/command-center", {
+    method: "POST",
+    headers: {
+      ...restHeaders,
+      "x-stinger-worker-secret": config.workerSecret,
+    },
+    body: JSON.stringify({ action: "worker-ready" }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!readinessResponse.ok) {
+    throw new Error("STINGER worker readiness check returned HTTP " + readinessResponse.status + ".");
+  }
+
   const now = new Date().toISOString();
   const queueUrl = new URL(config.supabaseUrl + "/rest/v1/stinger_tasks");
   queueUrl.searchParams.set("select", "user_id");
   queueUrl.searchParams.set("state", "in.(queued,retry_wait,checkpointed)");
   queueUrl.searchParams.set("available_at", "lte." + now);
   queueUrl.searchParams.set("order", "available_at.asc,created_at.asc");
-  queueUrl.searchParams.set("limit", String(MAX_USERS_PER_CYCLE));
+  queueUrl.searchParams.set("limit", String(maxUsersPerCycle));
 
   // Expired running tasks must also reach ksi_claim_stinger_task so its
   // transaction can mark uncertain work as failed/review-required. Without
@@ -67,7 +90,7 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
   expiredLeaseUrl.searchParams.set("state", "eq.running");
   expiredLeaseUrl.searchParams.set("or", "(lease_until.is.null,lease_until.lte." + now + ")");
   expiredLeaseUrl.searchParams.set("order", "lease_until.asc,created_at.asc");
-  expiredLeaseUrl.searchParams.set("limit", String(MAX_USERS_PER_CYCLE));
+  expiredLeaseUrl.searchParams.set("limit", String(maxUsersPerCycle));
 
   const [queuedRows, expiredLeaseRows] = await Promise.all([
     requestJson(fetchImpl, queueUrl, { headers: restHeaders, signal: AbortSignal.timeout(15000) }, "Queue read"),
@@ -77,7 +100,7 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
   const expiredLeaseUsers = Array.isArray(expiredLeaseRows) ? expiredLeaseRows : [];
   // Process expired leases first, then normal queue users. The SQL claim RPC
   // performs cleanup and claiming atomically for each user.
-  const userIds = uniqueUserIds([...expiredLeaseUsers, ...queuedUsers]);
+  const userIds = uniqueUserIds([...expiredLeaseUsers, ...queuedUsers], maxUsersPerCycle);
 
   let processed = 0;
   for (const userId of userIds) {
@@ -94,7 +117,6 @@ export async function runWorkerCycle(config, fetchImpl = fetch, shouldStop = () 
       method: "POST",
       headers: {
         apikey: config.serviceRoleKey,
-        Authorization: "Bearer " + config.serviceRoleKey,
         "Content-Type": "application/json",
         "x-stinger-worker-secret": config.workerSecret,
       },

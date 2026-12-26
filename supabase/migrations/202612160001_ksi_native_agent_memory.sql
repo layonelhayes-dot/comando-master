@@ -9,11 +9,12 @@ create table if not exists public.ksi_agent_memories (
     and split_part(project, '/', 2) not in ('.', '..')
   ),
   agent_id text not null check (agent_id in ('ksi-programmer','ksi-test-engineer')),
+  -- Defense in depth: keep SQL filtering aligned with native-agent-security.ts.
   memory text not null check (
     char_length(btrim(memory)) between 1 and 2000
     and char_length(memory) <= 2000
-    and memory !~* '(api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)[[:space:]]*[:=][[:space:]]*[^[:space:]]+'
-    and memory !~* '\m(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\M'
+    and memory !~* '(api[_-]?key|client[_-]?secret|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential|private[_-]?key|aws_access_key_id|aws_secret_access_key|session_token)[[:space:]]*[:=][[:space:]]*[^[:space:]]+'
+    and memory !~* '\m(sk-(proj-)?[A-Za-z0-9_-]{16,}|(sk|rk)_(live|test)_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|nvapi-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|(AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{12,}|(sb_secret_|sbp_|vercel_|rnd_|whsec_)[A-Za-z0-9_-]{16,}|Bearer[[:space:]]+[A-Za-z0-9._~+/-]{20,})\M'
     and memory !~* '\meyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\M'
     and memory !~* '-----BEGIN [A-Z ]*PRIVATE KEY-----'
   ),
@@ -41,6 +42,7 @@ as $$
 declare
   saved_id uuid;
 begin
+  -- Mirror the table constraint so the RPC cannot bypass credential rejection.
   if p_user_id is null
     or p_project is null
     or p_project !~ '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'
@@ -49,8 +51,8 @@ begin
     or p_agent_id is null or p_agent_id not in ('ksi-programmer','ksi-test-engineer')
     or p_memory is null or pg_catalog.char_length(pg_catalog.btrim(p_memory)) not between 1 and 2000
     or pg_catalog.char_length(p_memory) > 2000
-    or p_memory ~* '(api[_-]?key|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential)[[:space:]]*[:=][[:space:]]*[^[:space:]]+'
-    or p_memory ~* '\m(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})\M'
+    or p_memory ~* '(api[_-]?key|client[_-]?secret|secret|password|authorization|access[_-]?token|refresh[_-]?token|credential|private[_-]?key|aws_access_key_id|aws_secret_access_key|session_token)[[:space:]]*[:=][[:space:]]*[^[:space:]]+'
+    or p_memory ~* '\m(sk-(proj-)?[A-Za-z0-9_-]{16,}|(sk|rk)_(live|test)_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|nvapi-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|(AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{12,}|(sb_secret_|sbp_|vercel_|rnd_|whsec_)[A-Za-z0-9_-]{16,}|Bearer[[:space:]]+[A-Za-z0-9._~+/-]{20,})\M'
     or p_memory ~* '\meyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\M'
     or p_memory ~* '-----BEGIN [A-Z ]*PRIVATE KEY-----' then
     raise exception 'Invalid or unsafe KSI agent memory';

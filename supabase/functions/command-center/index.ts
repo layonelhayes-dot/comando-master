@@ -15,7 +15,8 @@ import { buildNemotronPayload, consumeNemotronStream, NEMOTRON_CHAT_COMPLETIONS_
 import { validateSupabaseProjectUrl } from "./supabase-project-url.ts";
 import { runStingerProviderChain, runWithProviderFallback } from "./provider-routing.ts";
 import { createOperationRequestDigest, hasCriticalConfirmation } from "./operation-policy.ts";
-import { isAuthorizedStingerWorkerRequest } from "./worker-auth.ts";
+import { isAuthorizedStingerWorkerRequest, resolveStingerWorkerApiKey } from "./worker-auth.ts";
+import { isStingerAsyncWorkerEnabled } from "./worker-gate.mjs";
 import { normalizeStingerTaskTitle } from "./stinger-task-utils.ts";
 import { containsSensitiveSecurityPattern } from "../../../src/lib/specialists/ks-s.ts";
 import { validateAiProviderTeam } from "../../../src/lib/specialists/multi-ai-teams.ts";
@@ -1824,11 +1825,22 @@ Deno.serve(async (req) => {
     const workerHeader = req.headers.get("x-stinger-worker-secret");
     if (workerHeader !== null) {
       const expectedWorkerSecret = Deno.env.get("STINGER_WORKER_SECRET") ?? "";
-      const expectedServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("service_role_key") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
+      const expectedServiceKey = resolveStingerWorkerApiKey({
+        SUPABASE_SECRET_KEYS: Deno.env.get("SUPABASE_SECRET_KEYS"),
+        SUPABASE_SERVICE_ROLE_KEY: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),
+        service_role_key: Deno.env.get("service_role_key"),
+        SERVICE_ROLE_KEY: Deno.env.get("SERVICE_ROLE_KEY"),
+      });
       if (!isAuthorizedStingerWorkerRequest(req.headers, expectedServiceKey, expectedWorkerSecret)) {
         return json({ error: "Acesso interno do worker não autorizado." }, 401);
       }
+      if (!isStingerAsyncWorkerEnabled(Deno.env.get("STINGER_ASYNC_WORKER_ENABLED"))) {
+        return json({ error: "A execução assíncrona do STINGER está desativada no servidor." }, 503);
+      }
       const workerBody = await parseJsonRequest(req, 16 * 1024);
+      if (workerBody.action === "worker-ready") {
+        return json({ ready: true, workerEnabled: true }, 200);
+      }
       if (workerBody.action !== "worker-process") return json({ error: "Ação interna do worker inválida." }, 400);
       return await processStingerTask(workerBody.taskId, workerBody.leaseToken, true);
     }

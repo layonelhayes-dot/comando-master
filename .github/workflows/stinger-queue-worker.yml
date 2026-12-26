@@ -15,28 +15,30 @@ concurrency:
 jobs:
   poll:
     # Safe by default: merging this workflow does not activate queue processing.
-    # The repository variable must be deliberately enabled after secrets and
-    # the Supabase async gate have been reviewed and configured.
+    # The repository variable is the scheduler gate; Supabase independently
+    # rejects worker dispatch unless STINGER_ASYNC_WORKER_ENABLED is exactly true.
+    # A readiness preflight runs before any queue read or claim.
+    # Both gates and a separate production approval are required.
     if: ${{ vars.STINGER_WORKER_ENABLED == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SECRET_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
       STINGER_WORKER_SECRET: ${{ secrets.STINGER_WORKER_SECRET }}
     steps:
       - name: Check out approved default-branch revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - name: Validate server secrets are configured
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$SUPABASE_URL" || { echo "::error::SUPABASE_URL is not configured."; exit 1; }
-          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::SUPABASE_SERVICE_ROLE_KEY is not configured."; exit 1; }
-          test -n "$STINGER_WORKER_SECRET" || { echo "::error::STINGER_WORKER_SECRET is not configured."; exit 1; }
+
+      - name: Validate worker credentials without exposing values
+        run: node stinger-worker/validate-credentials.mjs
+
       - name: Run one bounded STINGER queue cycle
         run: node stinger-worker/run-once.mjs
