@@ -17,6 +17,7 @@ on:
       - "src/lib/**"
       - "supabase/config.toml"
       - "docs/rollback/command-center-v164-source.json"
+      - "docs/rollback/command-center-v164-config.toml"
       - "docs/STINGER-PHASE-7.4-COMMAND-CENTER-MANIFEST.md"
       - "docs/STINGER-PHASE-7.9-CONSOLIDATED-FINAL-VERIFICATION.md"
       - "package.json"
@@ -148,7 +149,7 @@ jobs:
           }
 
           await fs.mkdir(path.join(root, "supabase"), { recursive: true });
-          await fs.copyFile("supabase/config.toml", path.join(root, "supabase/config.toml"));
+          await fs.copyFile("docs/rollback/command-center-v164-config.toml", path.join(root, "supabase/config.toml"));
           await fs.cp("supabase/migrations", path.join(root, "supabase/migrations"), { recursive: true });
           const config = await fs.readFile(path.join(root, "supabase/config.toml"), "utf8");
           if (!/\[functions\.command-center\][\s\S]*?verify_jwt\s*=\s*true/.test(config)) {
