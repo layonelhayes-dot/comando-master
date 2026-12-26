@@ -5,7 +5,7 @@
 **PR:** #65, open and Draft, not merged  
 **Branch:** `ksi/stinger-phase-7-worker-activation`  
 **Code candidate validated:** `fbc7990b507df712dd10c0d38876d2c3f9d41af2`  
-**Latest PR head:** `fe7c400440cc4306d3d5e533269a5619128b933b` (subsequent documentation-only errata; no source-code changes after the validated code candidate)
+**Latest PR head:** the current branch includes the validated code candidate plus subsequent documentation-only updates; no source-code changes were made after the validated code candidate.
 
 ## Execution model
 
