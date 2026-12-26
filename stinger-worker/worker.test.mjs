@@ -68,13 +68,18 @@ test("worker claims a queued task and dispatches it once with the internal secre
         state:"running",
       }]), {status:200});
     }
-    if (url.pathname.endsWith("/functions/v1/command-center")) return new Response("{}", {status:200});
+    if (url.pathname.endsWith("/functions/v1/command-center")) {
+      const action = JSON.parse(init.body).action;
+      if (action === "worker-ready") return new Response(JSON.stringify({ ready: true }), { status: 200 });
+      return new Response("{}", { status: 200 });
+    }
     return new Response("not found", {status:404});
   };
   assert.equal(await runWorkerCycle(config, fakeFetch), 1);
-  assert.equal(calls.length, 4);
-  assert.equal(calls[3].init.headers["x-stinger-worker-secret"], config.workerSecret);
-  assert.equal(JSON.parse(calls[3].init.body).action, "worker-process");
+  assert.equal(calls.length, 5);
+  assert.equal(JSON.parse(calls[0].init.body).action, "worker-ready");
+  assert.equal(calls[4].init.headers["x-stinger-worker-secret"], config.workerSecret);
+  assert.equal(JSON.parse(calls[4].init.body).action, "worker-process");
 });
 
 test("worker scans expired leases even when the user has no queued tasks", async () => {
@@ -134,7 +139,10 @@ test("worker stops claiming additional tasks after shutdown is requested", async
     if (url.pathname.endsWith("/functions/v1/command-center")) return new Response("{}", {status:200});
     return new Response("not found", {status:404});
   };
-  const shouldStop = () => calls.some(call => call.url.pathname.endsWith("/functions/v1/command-center"));
+  const shouldStop = () => calls.some(call =>
+    call.url.pathname.endsWith("/functions/v1/command-center") &&
+    JSON.parse(call.init.body).action === "worker-process"
+  );
   assert.equal(await runWorkerCycle(config, fakeFetch, shouldStop), 1);
   assert.equal(calls.filter(call => call.url.pathname.endsWith("/rpc/ksi_claim_stinger_task")).length, 1);
   assert.equal(calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center")).length, 1);
@@ -171,6 +179,9 @@ test("worker never re-dispatches a task when the execution response is uncertain
       }]), { status: 200 });
     }
     if (url.pathname.endsWith("/functions/v1/command-center")) {
+      if (JSON.parse(init.body).action === "worker-ready") {
+        return new Response(JSON.stringify({ ready: true }), { status: 200 });
+      }
       return new Response("execution outcome unknown", { status: 503 });
     }
     return new Response("not found", { status: 404 });
@@ -181,4 +192,28 @@ test("worker never re-dispatches a task when the execution response is uncertain
   assert.equal(calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center")).length, 1);
   const dispatch = calls.find(call => call.url.pathname.endsWith("/functions/v1/command-center"));
   assert.equal(JSON.parse(dispatch.init.body).taskId, taskId);
+});
+
+
+test("worker does not read or claim queue tasks when the server readiness gate is closed", async () => {
+  const calls = [];
+  const config = {
+    supabaseUrl: "https://yhesbpspjprmeuehxwyp.supabase.co",
+    serviceRoleKey: "service-role",
+    workerSecret: "s".repeat(48),
+    leaseSeconds: 300,
+  };
+  const fakeFetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    calls.push({ url, init });
+    return new Response("worker disabled", { status: 503 });
+  };
+
+  await assert.rejects(
+    () => runWorkerCycle(config, fakeFetch),
+    /readiness check returned HTTP 503/
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url.pathname.endsWith("/functions/v1/command-center"), true);
+  assert.equal(JSON.parse(calls[0].init.body).action, "worker-ready");
 });
