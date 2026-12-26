@@ -25,7 +25,7 @@ function validateWorkerCredentials(env = process.env) {
     fail("SUPABASE_URL does not match the configured KSI Supabase project.");
   }
 
-  if (serviceRole.length < 32 || /\\s/.test(serviceRole)) {
+  if (serviceRole.length < 32 || /\s/.test(serviceRole)) {
     fail("SUPABASE_SERVICE_ROLE_KEY is malformed.");
   }
 
