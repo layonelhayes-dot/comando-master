@@ -12,10 +12,10 @@ These exact names are consumed by `.github/workflows/stinger-queue-worker.yml`:
 | Name | Purpose | Required shape |
 |---|---|---|
 | `SUPABASE_URL` | HTTPS URL for the intended Supabase project | Project URL, HTTPS, no embedded credentials/query |
-| `SUPABASE_SERVICE_ROLE_KEY` | Worker API key and Bearer credential | Legacy JWT with `role=service_role`; not anon/publishable and not `sb_secret_` |
-| `STINGER_WORKER_SECRET` | Independent worker-to-function shared secret | At least 32 non-whitespace characters; independent from the service-role JWT |
+| `SUPABASE_SECRET_KEY` (preferred) or `SUPABASE_SERVICE_ROLE_KEY` (compatibility name) | Worker server API key | Modern `sb_secret_...` key; a legacy JWT with `role=service_role` remains supported during migration. Never use publishable/anon keys |
+| `STINGER_WORKER_SECRET` | Independent worker-to-function shared secret | At least 32 non-whitespace characters; independent from the Supabase API key |
 
-The worker code sends the service-role credential as both `apikey` and `Authorization: Bearer`, while sending the independent worker secret in `x-stinger-worker-secret`. The Edge Function verifies all three values. Do not reuse one credential for both roles.
+The worker sends the Supabase API key only in the `apikey` header and sends the independent worker secret in `x-stinger-worker-secret`. It does not put an API key in `Authorization: Bearer`, because modern `sb_secret_` keys are not JWTs. The Edge Function resolves `SUPABASE_SECRET_KEYS.default` (with legacy environment fallback) and verifies both independent credentials.
 
 The repository Actions variable `STINGER_WORKER_ENABLED` must remain unset or `false` until a separately approved activation. The Supabase Edge Function gate `STINGER_ASYNC_WORKER_ENABLED` must also remain disabled. A successful credential check does not enable either gate.
 
@@ -63,7 +63,7 @@ The connected GitHub integration does not expose repository Actions secret APIs.
 
 The Supabase project remains healthy, and the deployed `command-center` remains version 164 with `verify_jwt=true`. This confirms deployment metadata only, not the presence of custom Edge Function secrets.
 
-The current worker authentication contract explicitly expects the legacy `service_role` JWT in both Bearer and `apikey` headers. Supabase is introducing publishable/secret keys alongside legacy keys and plans deprecation of `anon`/`service_role` in early 2027. Do not substitute an `sb_secret_` key into this worker until the worker and Edge Function authentication contract are deliberately migrated and tested.
+The candidate worker authentication contract supports the modern `sb_secret_` API key and the legacy `service_role` JWT. Modern keys are sent only through `apikey`; the candidate Command Center uses `verify_jwt=false` and performs explicit handler-level authentication for both worker requests and user JWTs. The preserved v164 rollback configuration keeps `verify_jwt=true`. This is a branch-only change and is not production deployment approval.
 
 ## 4. Remaining 7.5 gates
 
