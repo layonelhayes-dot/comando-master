@@ -63,7 +63,7 @@ Production currently serves version 164 with 25 deployed files. Phase 6 KNIA cod
 
 The exact deployment payload must be generated from the reviewed Phase 6 branch commit `d81f02769d0af826574bf95bdb36a57fe836bc2d`, not copied from the current production function. It must include the complete transitive import closure, preserve existing production behavior, and be checked for path correctness and missing files. Test files should not be deployed unless required by runtime imports (normally they are not).
 
-The production function has `verify_jwt=true`; this setting must remain true. Existing worker authentication remains an additional server-side authorization layer for worker requests.
+The preserved production v164 function has `verify_jwt=true`. The candidate branch moves Command Center to `verify_jwt=false` because modern Supabase secret API keys are not JWTs and must be sent only in `apikey`. This is safe only because the handler explicitly verifies the worker API key plus independent worker secret, and verifies user JWTs with `auth.getUser` before user-scoped actions. The rollback package preserves the v164 `verify_jwt=true` configuration separately. This candidate-only authentication change requires Deno tests, isolated bundle validation, and a full review before any production approval.
 
 ## 5. Required pre-deployment validation
 
@@ -76,7 +76,7 @@ Before requesting production approval:
 - [ ] Confirm the coordinator writes separate Programmer/Test Engineer memories and fails closed if persistence fails.
 - [ ] Confirm KNIA enablement and cost-consent gates remain off by default.
 - [ ] Confirm worker async gate and worker-secret checks remain independent and fail closed.
-- [ ] Confirm `verify_jwt=true`, worker authentication, CORS behavior, request limits, redaction, and task lease fencing are preserved.
+- [ ] Confirm candidate `verify_jwt=false` is paired with complete handler-level authentication for every non-OPTIONS request; confirm worker API key and independent secret checks, user JWT verification with `auth.getUser`, CORS behavior, request limits, redaction, and task lease fencing. Keep the v164 rollback config at `verify_jwt=true`.
 - [ ] Run Deno tests and type-check on the exact release commit.
 - [ ] Run the migration against a disposable database, verify table/index/function/grants/RLS, exercise save/load/retention/isolation/credential rejection, and run Supabase security/performance issues/advisors.
 - [ ] Prepare a rollback package: prior function version/source manifest and a database rollback decision. Do not automatically drop agent-memory data after deployment; rollback should disable the new code path first and preserve evidence/data.
