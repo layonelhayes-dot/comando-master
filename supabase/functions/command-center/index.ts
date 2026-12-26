@@ -1824,9 +1824,6 @@ Deno.serve(async (req) => {
   try {
     const workerHeader = req.headers.get("x-stinger-worker-secret");
     if (workerHeader !== null) {
-      if (!isStingerAsyncWorkerEnabled(Deno.env.get("STINGER_ASYNC_WORKER_ENABLED"))) {
-        return json({ error: "A execução assíncrona do STINGER está desativada no servidor." }, 503);
-      }
       const expectedWorkerSecret = Deno.env.get("STINGER_WORKER_SECRET") ?? "";
       const expectedServiceKey = resolveStingerWorkerApiKey({
         SUPABASE_SECRET_KEYS: Deno.env.get("SUPABASE_SECRET_KEYS"),
@@ -1836,6 +1833,9 @@ Deno.serve(async (req) => {
       });
       if (!isAuthorizedStingerWorkerRequest(req.headers, expectedServiceKey, expectedWorkerSecret)) {
         return json({ error: "Acesso interno do worker não autorizado." }, 401);
+      }
+      if (!isStingerAsyncWorkerEnabled(Deno.env.get("STINGER_ASYNC_WORKER_ENABLED"))) {
+        return json({ error: "A execução assíncrona do STINGER está desativada no servidor." }, 503);
       }
       const workerBody = await parseJsonRequest(req, 16 * 1024);
       if (workerBody.action === "worker-ready") {
