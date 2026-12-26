@@ -1833,6 +1833,9 @@ Deno.serve(async (req) => {
         return json({ error: "Acesso interno do worker não autorizado." }, 401);
       }
       const workerBody = await parseJsonRequest(req, 16 * 1024);
+      if (workerBody.action === "worker-ready") {
+        return json({ ready: true, workerEnabled: true }, 200);
+      }
       if (workerBody.action !== "worker-process") return json({ error: "Ação interna do worker inválida." }, 400);
       return await processStingerTask(workerBody.taskId, workerBody.leaseToken, true);
     }
