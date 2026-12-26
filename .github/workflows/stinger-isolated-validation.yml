@@ -9,6 +9,7 @@ on:
       - "supabase/**"
       - "stinger-worker/**"
       - ".github/workflows/stinger-isolated-validation.yml"
+      - "docs/STINGER-PHASE-7.9-CONSOLIDATED-FINAL-VERIFICATION.md"
   pull_request:
     branches:
       - main
