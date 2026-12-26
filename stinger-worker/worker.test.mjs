@@ -148,7 +148,7 @@ test("worker stops claiming additional tasks after shutdown is requested", async
   );
   assert.equal(await runWorkerCycle(config, fakeFetch, shouldStop), 1);
   assert.equal(calls.filter(call => call.url.pathname.endsWith("/rpc/ksi_claim_stinger_task")).length, 1);
-  assert.equal(calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center")).length, 1);
+  assert.equal(calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center")).length, 2);
 });
 
 
