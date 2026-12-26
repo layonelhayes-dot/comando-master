@@ -102,6 +102,9 @@ test("worker scans expired leases even when the user has no queued tasks", async
       assert.match(url.searchParams.get("or") ?? "", /lease_until\.lte\./);
       return new Response(JSON.stringify([{user_id:userId}]), {status:200});
     }
+    if (url.pathname.endsWith("/functions/v1/command-center")) {
+      return new Response(JSON.stringify({ ready: true }), { status: 200 });
+    }
     if (url.pathname.endsWith("/rpc/ksi_claim_stinger_task")) return new Response("[]", {status:200});
     return new Response("not found", {status:404});
   };
@@ -189,8 +192,9 @@ test("worker never re-dispatches a task when the execution response is uncertain
 
   await assert.rejects(() => runWorkerCycle(config, fakeFetch), /HTTP 503/);
   assert.equal(calls.filter(call => call.url.pathname.endsWith("/rpc/ksi_claim_stinger_task")).length, 1);
-  assert.equal(calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center")).length, 1);
-  const dispatch = calls.find(call => call.url.pathname.endsWith("/functions/v1/command-center"));
+  const workerCalls = calls.filter(call => call.url.pathname.endsWith("/functions/v1/command-center"));
+  assert.equal(workerCalls.length, 2);
+  const dispatch = workerCalls.find(call => JSON.parse(call.init.body).action === "worker-process");
   assert.equal(JSON.parse(dispatch.init.body).taskId, taskId);
 });
 
